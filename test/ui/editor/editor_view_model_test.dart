@@ -1,4 +1,7 @@
+import 'dart:ui' show Size;
+
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -56,18 +59,24 @@ void main() {
 
   tearDown(() => db.close());
 
-  Future<EditorViewModel> openEditor() async {
-    final viewModel = EditorViewModel(
-      notebookRepository: NotebookRepository(db),
-      pageRepository: pages,
-      pdfRepository: PdfRepository(
-        db,
-        MemoryPdfStore(),
-        reader: FakePdfReader(),
-      ),
-      settingsRepository: settings,
-      notebookId: notebookId,
-    );
+  EditorViewModel newEditor({String? notebook, FakePdfReader? pdfReader}) =>
+      EditorViewModel(
+        notebookRepository: NotebookRepository(db),
+        pageRepository: pages,
+        pdfRepository: PdfRepository(
+          db,
+          MemoryPdfStore(),
+          reader: pdfReader ?? FakePdfReader(),
+        ),
+        settingsRepository: settings,
+        notebookId: notebook ?? notebookId,
+      );
+
+  Future<EditorViewModel> openEditor({
+    String? notebook,
+    FakePdfReader? pdfReader,
+  }) async {
+    final viewModel = newEditor(notebook: notebook, pdfReader: pdfReader);
     addTearDown(viewModel.dispose);
     await viewModel.ready;
     return viewModel;
@@ -854,5 +863,60 @@ void main() {
         expect(viewModel.pickingColor, isFalse);
       },
     );
+  });
+
+  group('PDF pages', () {
+    late FakePdfReader reader;
+    late String slides;
+
+    setUp(() async {
+      reader = FakePdfReader([const Size(720, 540), const Size(720, 540)]);
+      slides = (await PdfRepository(
+        db,
+        MemoryPdfStore(),
+        reader: reader,
+      ).importPdf('/Slides.pdf', fileName: 'Slides.pdf')).id;
+    });
+
+    test('open their PDF once and close it with the editor', () async {
+      final viewModel = newEditor(notebook: slides, pdfReader: reader);
+      await viewModel.ready;
+
+      final pdf = reader.opened.single;
+      expect([for (final page in viewModel.pages) page.pdfPage], pdf.pages);
+      expect(pdf.closed, isFalse);
+
+      viewModel.dispose();
+      expect(pdf.closed, isTrue);
+    });
+
+    test('still open when their PDF is missing', () async {
+      final errors = <FlutterErrorDetails>[];
+      final onError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = onError);
+
+      final viewModel = await openEditor(
+        notebook: slides,
+        pdfReader: FakePdfReader(null),
+      );
+
+      expect(viewModel.pages, hasLength(2));
+      expect(viewModel.pages.map((page) => page.pdfPage), everyElement(isNull));
+      expect(errors, hasLength(1));
+    });
+
+    test('new pages take their size but not their PDF', () async {
+      final viewModel = await openEditor(notebook: slides, pdfReader: reader);
+
+      final index = viewModel.addPage();
+      final added = viewModel.pages[index];
+      await viewModel.saved;
+
+      expect((added.width, added.height), (720, 540));
+      expect(added.pdfPage, isNull);
+      final saved = await pages.getPages(slides);
+      expect(saved.map((page) => page.pdf != null), [true, false, true]);
+    });
   });
 }
