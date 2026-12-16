@@ -7,12 +7,17 @@ class NotebookCard extends StatelessWidget {
   const NotebookCard({
     super.key,
     required this.notebook,
+    required this.onShare,
     required this.onRename,
     required this.onDelete,
     this.onOpen,
   });
 
   final Notebook notebook;
+
+  /// Shares the notebook as a file. Gets where the card is, for the share
+  /// sheet to point at on tablets.
+  final ValueChanged<Rect> onShare;
   final VoidCallback onRename;
   final VoidCallback onDelete;
   final VoidCallback? onOpen;
@@ -72,6 +77,9 @@ class NotebookCard extends StatelessWidget {
                     tooltip: 'More options',
                     onSelected: (action) {
                       switch (action) {
+                        case _CardAction.share:
+                          final card = context.findRenderObject()! as RenderBox;
+                          onShare(card.localToGlobal(Offset.zero) & card.size);
                         case _CardAction.rename:
                           onRename();
                         case _CardAction.delete:
@@ -79,6 +87,10 @@ class NotebookCard extends StatelessWidget {
                       }
                     },
                     itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: _CardAction.share,
+                        child: Text('Share'),
+                      ),
                       PopupMenuItem(
                         value: _CardAction.rename,
                         child: Text('Rename'),
@@ -99,4 +111,4 @@ class NotebookCard extends StatelessWidget {
   }
 }
 
-enum _CardAction { rename, delete }
+enum _CardAction { share, rename, delete }

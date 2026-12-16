@@ -2,6 +2,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/routing/routes.dart';
@@ -9,8 +10,10 @@ import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart'
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -23,11 +26,14 @@ Future<void> _pumpScreen(
   AppDatabase db, {
   Size size = _phone,
   FakePdfReader? pdfReader,
+  FakeNotebookArchive? archive,
 }) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final pdfStore = MemoryPdfStore();
+  final recordingParts = FakeRecordingParts();
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -37,10 +43,16 @@ Future<void> _pumpScreen(
             notebookRepository: NotebookRepository(db),
             pdfRepository: PdfRepository(
               db,
-              MemoryPdfStore(),
+              pdfStore,
               reader: pdfReader ?? FakePdfReader(),
             ),
-            recordingRepository: FakeRecordingParts().repository(db),
+            recordingRepository: recordingParts.repository(db),
+            notebookFileRepository: NotebookFileRepository(
+              db,
+              pdfStore,
+              recordingParts.store,
+              archive: archive ?? FakeNotebookArchive(),
+            ),
           ),
           child: const NotebookListScreen(),
         ),
@@ -86,6 +98,20 @@ _FakeFileSelector _pickFile(XFile? file) {
   return FileSelectorPlatform.instance = _FakeFileSelector(file);
 }
 
+/// Stands in for the system's share sheet.
+class _FakeShare extends SharePlatform {
+  final shared = <ShareParams>[];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    shared.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  }
+}
+
+// The share plugin takes its platform once, so every test shares one.
+final _share = _FakeShare();
+
 Future<void> _chooseFromMenu(WidgetTester tester, String item) async {
   await tester.tap(find.byTooltip('More options'));
   await tester.pumpAndSettle();
@@ -94,6 +120,9 @@ Future<void> _chooseFromMenu(WidgetTester tester, String item) async {
 }
 
 void main() {
+  setUpAll(() => SharePlatform.instance = _share);
+  setUp(_share.shared.clear);
+
   testWidgetsWithDatabase('shows a message when there are no notebooks', (
     tester,
     db,
@@ -131,6 +160,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('shares a notebook as a file', (tester, db) async {
+    await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    await _pumpScreen(tester, db, archive: archive);
+
+    await _chooseFromMenu(tester, 'Share');
+
+    final params = _share.shared.single;
+    final file = params.files!.single;
+    expect(
+      (file.path, file.mimeType),
+      ('/exports/Biology.lockinz', 'application/zip'),
+    );
+    expect(params.subject, 'Biology');
+    expect(params.sharePositionOrigin, isNotNull);
+    expect(archive.written.keys, ['/exports/Biology.lockinz']);
+  });
+
+  testWidgetsWithDatabase('says so when the notebook file can\'t be made', (
+    tester,
+    db,
+  ) async {
+    await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive()..writeError = Exception('Disk full');
+    await _pumpScreen(tester, db, archive: archive);
+
+    await _chooseFromMenu(tester, 'Share');
+
+    expect(find.text("Couldn't make the notebook file."), findsOneWidget);
+    expect(_share.shared, isEmpty);
+    // The app reports the error too.
+    expect(tester.takeException(), isException);
   });
 
   testWidgetsWithDatabase('renames a notebook', (tester, db) async {

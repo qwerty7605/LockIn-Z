@@ -2,8 +2,10 @@ import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../domain/models/notebook.dart';
+import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/notebook_list_view_model.dart';
@@ -61,7 +63,7 @@ class NotebookListScreen extends StatelessWidget {
             ),
           const SizedBox(width: 8),
         ],
-        bottom: viewModel.isImporting
+        bottom: viewModel.isImporting || viewModel.isExporting
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),
                 child: LinearProgressIndicator(),
@@ -118,6 +120,7 @@ class _NotebookGrid extends StatelessWidget {
           key: ValueKey(notebook.id),
           notebook: notebook,
           onOpen: () => context.go(Routes.notebook(notebook.id)),
+          onShare: (origin) => _shareNotebook(context, notebook, origin),
           onRename: () => _renameNotebook(context, notebook),
           onDelete: () => _deleteNotebook(context, notebook),
         );
@@ -225,6 +228,31 @@ Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
     context,
     () => viewModel.renameNotebook(notebook.id, name),
     "Couldn't rename the notebook.",
+  );
+}
+
+Future<void> _shareNotebook(
+  BuildContext context,
+  Notebook notebook,
+  Rect origin,
+) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final path = await _tryOrTell(
+    context,
+    () => viewModel.exportNotebook(notebook.id),
+    "Couldn't make the notebook file.",
+  );
+  if (path == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(path, mimeType: NotebookFile.mimeType)],
+        subject: notebook.title,
+        sharePositionOrigin: origin,
+      ),
+    ),
+    "Couldn't share the notebook.",
   );
 }
 

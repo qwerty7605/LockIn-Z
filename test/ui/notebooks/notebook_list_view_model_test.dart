@@ -4,11 +4,13 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
+import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -16,6 +18,7 @@ void main() {
   late AppDatabase db;
   late MemoryPdfStore pdfStore;
   late FakeRecordingParts recordingParts;
+  late FakeNotebookArchive archive;
   late NotebookListViewModel viewModel;
 
   NotebookListViewModel open({PdfRepository? pdfRepository}) =>
@@ -25,12 +28,19 @@ void main() {
             pdfRepository ??
             PdfRepository(db, pdfStore, reader: FakePdfReader()),
         recordingRepository: recordingParts.repository(db),
+        notebookFileRepository: NotebookFileRepository(
+          db,
+          pdfStore,
+          recordingParts.store,
+          archive: archive,
+        ),
       );
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     pdfStore = MemoryPdfStore();
     recordingParts = FakeRecordingParts();
+    archive = FakeNotebookArchive();
     viewModel = open();
   });
 
@@ -84,6 +94,49 @@ void main() {
     final pages = await PageRepository(db).getPages(notebook.id);
     expect(pages.single.pdf, isNotNull);
     expect(pdfStore.files.values, ['/Download/Week 1.pdf']);
+  });
+
+  test('makes a notebook file, finishing cut-off recordings first', () async {
+    final notebook = await viewModel.createNotebook('Biology');
+    const recordingId = '01936f1e-0000-7000-8000-000000000001';
+    final now = DateTime.utc(2026, 12, 16, 9);
+    await db
+        .into(db.recordings)
+        .insert(
+          RecordingRow(
+            id: recordingId,
+            notebookId: notebook.id,
+            startedAt: now,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    recordingParts.store.files.add(
+      await recordingParts.store.capturePath(recordingId),
+    );
+    final states = <bool>[];
+    viewModel.addListener(() {
+      if (states.lastOrNull != viewModel.isExporting) {
+        states.add(viewModel.isExporting);
+      }
+    });
+
+    final path = await viewModel.exportNotebook(notebook.id);
+
+    expect(path, '/exports/Biology.lockinz');
+    expect(archive.written[path]!.files.keys, ['recordings/$recordingId.m4a']);
+    expect(states, [true, false]);
+  });
+
+  test('makes one notebook file at a time', () async {
+    final notebook = await viewModel.createNotebook('Biology');
+
+    final first = viewModel.exportNotebook(notebook.id);
+    final second = await viewModel.exportNotebook(notebook.id);
+
+    expect(second, isNull);
+    expect(await first, '/exports/Biology.lockinz');
+    expect(archive.written, hasLength(1));
   });
 
   test('returns nothing for files that are not PDFs', () async {

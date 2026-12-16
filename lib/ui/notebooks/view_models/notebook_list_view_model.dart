@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
@@ -14,6 +15,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._notebookRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._notebookFileRepository,
   }) {
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
@@ -23,13 +25,7 @@ class NotebookListViewModel extends ChangeNotifier {
         notifyListeners();
       },
       onError: (Object error, StackTrace stackTrace) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'notebooks',
-          ),
-        );
+        _report(error, stackTrace);
         _isLoading = false;
         _hasError = true;
         notifyListeners();
@@ -40,12 +36,14 @@ class NotebookListViewModel extends ChangeNotifier {
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final NotebookFileRepository _notebookFileRepository;
   late final StreamSubscription<List<Notebook>> _subscription;
 
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
   bool _hasError = false;
   bool _isImporting = false;
+  bool _isExporting = false;
   bool _isDisposed = false;
 
   /// Most recently edited first.
@@ -55,6 +53,9 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Whether a PDF is being imported.
   bool get isImporting => _isImporting;
+
+  /// Whether a notebook file is being made.
+  bool get isExporting => _isExporting;
 
   Future<Notebook> createNotebook(String title) =>
       _notebookRepository.createNotebook(title);
@@ -78,6 +79,27 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Writes notebook [id] to a notebook file to share, and returns the
+  /// file's path. Recordings cut off by a crash are finished first, so
+  /// they go with it. Returns null while another file is being made.
+  Future<String?> exportNotebook(String id) async {
+    if (_isExporting) return null;
+    _isExporting = true;
+    notifyListeners();
+    try {
+      try {
+        await _recordingRepository.finishCutOff(id);
+      } catch (error, stackTrace) {
+        // The finished recordings still go with it.
+        _report(error, stackTrace);
+      }
+      return await _notebookFileRepository.exportNotebook(id);
+    } finally {
+      _isExporting = false;
+      if (!_isDisposed) notifyListeners();
+    }
+  }
+
   /// Deletes the notebook, then the PDFs and recordings no notebook uses
   /// any more.
   Future<void> deleteNotebook(String id) async {
@@ -90,15 +112,19 @@ class NotebookListViewModel extends ChangeNotifier {
         await deleteUnusedFiles();
       } catch (error, stackTrace) {
         // The notebook is gone; the next delete will try the files again.
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'notebooks',
-          ),
-        );
+        _report(error, stackTrace);
       }
     }
+  }
+
+  static void _report(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'notebooks',
+      ),
+    );
   }
 
   @override
