@@ -635,6 +635,7 @@ void main() {
       expect(recolored.color, 0xFFD32F2F);
       expect(viewModel.hasSelection, isTrue);
       expect(viewModel.recentColors, [0xFFD32F2F]);
+      expect(viewModel.selectionColor, 0xFFD32F2F);
       final other = (await pages.getStrokes(viewModel.pages.single.pageId))
           .singleWhere((s) => s.id != recolored.id);
       expect(other.color, EditorTool.pen.defaultColor);

@@ -437,5 +437,42 @@ void main() {
       final colors = await SettingsRepository(db).colorPreferences();
       expect(colors.recents, [EditorTool.pen.defaultColor]);
     });
+
+    testWidgetsWithDatabase('selected ink can take any color', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      final semantics = tester.ensureSemantics();
+      final start = _onPage(tester);
+      await tester.dragFrom(start, const Offset(80, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lasso'));
+      await tester.pumpAndSettle();
+      final lasso = await tester.startGesture(start + const Offset(-20, -30));
+      for (final corner in const [
+        Offset(100, -30),
+        Offset(100, 30),
+        Offset(-20, 30),
+        Offset(-20, -29),
+      ]) {
+        await lasso.moveTo(start + corner);
+      }
+      await lasso.up();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('More colors'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dark'));
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Navy'));
+      await tester.pumpAndSettle();
+
+      expect((await db.select(db.strokes).get()).single.color, 0xFF1A237E);
+      expect(find.byTooltip('Navy'), findsOneWidget);
+      semantics.dispose();
+    });
   });
 }

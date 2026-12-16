@@ -1,26 +1,36 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/color_palettes.dart';
+import '../../core/color_labels.dart';
 import '../view_models/editor_view_model.dart';
+import 'color_picker.dart';
 
-/// Colors selected ink can be changed to, as 32-bit ARGB.
-// TODO(colors): use the palettes and color picker from Part 1 step 6.
-const selectionColors = <(String, int)>[
-  ('Black', 0xFF1B1B1F),
-  ('Gray', 0xFF757575),
-  ('Red', 0xFFD32F2F),
-  ('Orange', 0xFFF57C00),
-  ('Yellow', 0xFFFBC02D),
-  ('Green', 0xFF388E3C),
-  ('Blue', 0xFF1976D2),
-  ('Purple', 0xFF7B1FA2),
-];
-
-/// Actions for ink selected with the lasso, floating over the page.
+/// Actions for ink selected with the lasso, floating over the page: a few
+/// colors to change it to, the color picker for any other, delete and
+/// deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
 
   final EditorViewModel viewModel;
+
+  /// How many colors the bar offers before "More colors".
+  static const quickColorCount = 5;
+
+  /// Recent colors first, then the Material palette's.
+  List<int> get _quickColors => {
+    ...viewModel.recentColors,
+    for (final named in colorPalettes.first.colors) named.value,
+  }.take(quickColorCount).toList();
+
+  Future<void> _pickColor(BuildContext context) async {
+    final picked = await showColorPicker(
+      context,
+      viewModel: viewModel,
+      initial: viewModel.selectionColor ?? _quickColors.first,
+    );
+    if (picked != null) viewModel.recolorSelection(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +46,9 @@ class SelectionBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (name, color) in selectionColors)
+            for (final color in _quickColors)
               IconButton(
-                tooltip: name,
+                tooltip: colorName(color),
                 visualDensity: VisualDensity.compact,
                 onPressed: () => viewModel.recolorSelection(color),
                 icon: Container(
@@ -51,6 +61,11 @@ class SelectionBar extends StatelessWidget {
                   ),
                 ),
               ),
+            IconButton(
+              tooltip: 'More colors',
+              icon: const Icon(Symbols.palette),
+              onPressed: () => _pickColor(context),
+            ),
             const SizedBox(height: 24, child: VerticalDivider(width: 16)),
             IconButton(
               tooltip: 'Delete',

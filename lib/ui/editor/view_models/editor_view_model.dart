@@ -104,6 +104,11 @@ class EditorViewModel extends ChangeNotifier {
   /// Whether the lasso has selected some ink.
   bool get hasSelection => _selectionPage != null;
 
+  /// The color of the selected ink, or of its first stroke if it has
+  /// several. Null if nothing is selected.
+  int? get selectionColor =>
+      _selectionPage?.selection.value?.strokes.firstOrNull?.stroke.color;
+
   EditorTool get tool => _tools.tool;
 
   /// The picked tool's size, in page points.
