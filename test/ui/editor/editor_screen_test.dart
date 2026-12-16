@@ -140,6 +140,20 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
+  testWidgetsWithDatabase('shares the page as an image', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share page as image'));
+    await tester.pumpAndSettle();
+
+    final file = _share.shared.single.files!.single;
+    expect(file.path, '/exports/Biology page 1.png');
+    expect(file.mimeType, 'image/png');
+  });
+
   testWidgetsWithDatabase('records audio from the app bar', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();

@@ -1101,6 +1101,23 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  /// Writes the page being viewed as a PNG image, as it looks now, and
+  /// returns the file's path.
+  Future<String> exportPageImage() async {
+    _isExporting = true;
+    notifyListeners();
+    try {
+      return await _pdfRepository.exportPageImage(
+        _exportOf(_pages[_currentPage]),
+        title: _notebook?.title ?? Notebook.defaultTitle,
+        pageNumber: _currentPage + 1,
+      );
+    } finally {
+      _isExporting = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   PageExport _exportOf(PageInk page) => PageExport(
     width: page.width,
     height: page.height,
