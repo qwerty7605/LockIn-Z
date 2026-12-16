@@ -4,10 +4,12 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
@@ -17,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/drive.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -32,6 +35,7 @@ Future<void> _pumpScreen(
   FakePdfReader? pdfReader,
   FakeNotebookArchive? archive,
   FakeOpenedFiles? openedFiles,
+  DriveBackupRepository? backups,
 }) async {
   tester.view
     ..physicalSize = size
@@ -53,6 +57,15 @@ Future<void> _pumpScreen(
             ),
             recordingRepository: recordingParts.repository(db),
             settingsRepository: SettingsRepository(db),
+            driveBackupRepository:
+                backups ??
+                DriveBackupRepository(
+                  db,
+                  pdfStore,
+                  recordingParts.store,
+                  account: FakeGoogleAccount(),
+                  network: FakeNetworkStatus(),
+                ),
             notebookFileRepository: NotebookFileRepository(
               db,
               pdfStore,
@@ -69,6 +82,10 @@ Future<void> _pumpScreen(
             path: Routes.editor,
             builder: (context, state) =>
                 Text('Editor for ${state.pathParameters['id']}'),
+          ),
+          GoRoute(
+            path: Routes.driveBackup,
+            builder: (context, state) => const Text('Drive backup screen'),
           ),
         ],
       ),
@@ -381,6 +398,44 @@ void main() {
     );
     expect(find.text('Biology'), findsOneWidget);
     expect(find.text('Chemistry'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('opens Google Drive backup from the menu', (
+    tester,
+    db,
+  ) async {
+    await _pumpScreen(tester, db);
+
+    await _chooseFromMenu(tester, 'Google Drive backup', menu: 'Menu');
+
+    expect(find.text('Drive backup screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('offers to back up to Google Drive', (
+    tester,
+    db,
+  ) async {
+    final account = FakeGoogleAccount();
+    final backups = DriveBackupRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      account: account,
+      network: FakeNetworkStatus(),
+    );
+    await backups.connect();
+    await backups.setMode(DriveBackupMode.ask);
+    await NotebookRepository(db).createNotebook('Biology');
+    await _pumpScreen(tester, db, backups: backups);
+
+    const offer = 'Some notebooks changed since your last Google Drive backup.';
+    expect(find.text(offer), findsOneWidget);
+    await tester.tap(find.text('Back up'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Backed up to Google Drive.'), findsOneWidget);
+    expect(find.text(offer), findsNothing);
+    expect(account.drive.appJson('backup.json')['notebooks'], hasLength(1));
   });
 
   testWidgetsWithDatabase('renames a notebook', (tester, db) async {

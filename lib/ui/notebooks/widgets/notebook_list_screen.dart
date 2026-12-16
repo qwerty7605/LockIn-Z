@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
+import '../../backup/widgets/drive_backup_problem.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'notebook_card.dart';
 import 'notebook_dialogs.dart';
@@ -23,6 +25,7 @@ class NotebookListScreen extends StatefulWidget {
 
 class _NotebookListScreenState extends State<NotebookListScreen> {
   late final NotebookListViewModel _viewModel = context.read();
+  late final AppLifecycleListener _lifecycle;
   bool _openingFile = false;
 
   @override
@@ -31,10 +34,12 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     _viewModel.addListener(_openWaitingFile);
     // The app may have been opened with a file.
     WidgetsBinding.instance.addPostFrameCallback((_) => _openWaitingFile());
+    _lifecycle = AppLifecycleListener(onPause: _viewModel.appPaused);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _viewModel.removeListener(_openWaitingFile);
     super.dispose();
   }
@@ -115,6 +120,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   context,
                   _boundsOf(button),
                 ),
+                _ListAction.driveBackup => context.go(Routes.driveBackupPath),
               },
               itemBuilder: (context) => [
                 const PopupMenuItem(
@@ -127,19 +133,33 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       viewModel.notebooks.isNotEmpty && !viewModel.isExporting,
                   child: const Text('Back up everything'),
                 ),
+                const PopupMenuItem(
+                  value: _ListAction.driveBackup,
+                  child: Text('Google Drive backup'),
+                ),
               ],
             ),
           ),
           const SizedBox(width: 8),
         ],
-        bottom: viewModel.isImporting || viewModel.isExporting
+        bottom:
+            viewModel.isImporting ||
+                viewModel.isExporting ||
+                viewModel.isBackingUp
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),
                 child: LinearProgressIndicator(),
               )
             : null,
       ),
-      body: body,
+      body: viewModel.offersBackup
+          ? Column(
+              children: [
+                _BackupOffer(viewModel: viewModel),
+                Expanded(child: body),
+              ],
+            )
+          : body,
       // Phones get the compact button; tablets have room for a label.
       floatingActionButton: isPhone
           ? FloatingActionButton(
@@ -156,7 +176,50 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { openNotebookFile, backUpEverything }
+enum _ListAction { openNotebookFile, backUpEverything, driveBackup }
+
+/// Offers to back up to Google Drive what changed, for users who asked to
+/// be asked.
+class _BackupOffer extends StatelessWidget {
+  const _BackupOffer({required this.viewModel});
+
+  final NotebookListViewModel viewModel;
+
+  Future<void> _backUp(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void tell(String message) =>
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+    try {
+      await viewModel.backUpNow();
+      tell('Backed up to Google Drive.');
+    } on DriveBackupException catch (error) {
+      tell(driveBackupProblemText(error.problem));
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      tell("Couldn't back up to Google Drive.");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialBanner(
+      leading: const Icon(Icons.backup_outlined),
+      content: const Text(
+        'Some notebooks changed since your last Google Drive backup.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: viewModel.dismissBackupOffer,
+          child: const Text('Not now'),
+        ),
+        TextButton(
+          onPressed: () => _backUp(context),
+          child: const Text('Back up'),
+        ),
+      ],
+    );
+  }
+}
 
 class _NotebookGrid extends StatelessWidget {
   const _NotebookGrid({required this.notebooks, required this.isPhone});
