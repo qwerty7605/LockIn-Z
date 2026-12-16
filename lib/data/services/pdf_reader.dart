@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show Offset, Rect, Size;
 
@@ -48,6 +49,10 @@ abstract interface class OpenPdfPage {
   /// Starts drawing the part [area] of the page, in points, at [scale] pixels
   /// per point.
   PdfDrawing draw(Rect area, double scale);
+
+  /// Draws the whole page on white at [scale] pixels per point, as a PNG
+  /// image. Throws if the page can't be drawn.
+  Future<Uint8List> drawPng(double scale);
 }
 
 /// A drawing of part of a PDF page, finished or not.
@@ -96,6 +101,18 @@ class _PdfrxPage implements OpenPdfPage {
 
   @override
   Size get size => Size(_page.width, _page.height);
+
+  @override
+  Future<Uint8List> drawPng(double scale) async {
+    final image = await draw(Offset.zero & size, scale).image;
+    if (image == null) throw StateError("Couldn't draw the page");
+    try {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      return png!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
 
   @override
   PdfDrawing draw(Rect area, double scale) {
