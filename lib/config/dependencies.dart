@@ -49,6 +49,7 @@ List<SingleChildWidget> appProviders(
         database,
         pdfs,
         recordings,
+        imageStore: images,
         archive: notebookArchive,
       ),
     ),

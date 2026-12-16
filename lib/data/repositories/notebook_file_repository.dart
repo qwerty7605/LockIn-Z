@@ -7,10 +7,12 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
+import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
 import '../database/stroke_points_converter.dart';
 import '../services/file_names.dart';
+import '../services/image_store.dart';
 import '../services/notebook_archive.dart';
 import '../services/opened_files.dart';
 import '../services/pdf_store.dart';
@@ -18,17 +20,21 @@ import '../services/recording_store.dart';
 
 /// Moves notebooks in and out of the app as notebook files, which the app
 /// on another phone can open. Nothing is lost on the way: ink stays ink,
-/// and PDFs and recordings are copied byte for byte.
+/// and PDFs, images and recordings are copied byte for byte.
 ///
 /// A notebook file is a ZIP archive holding:
 /// - `manifest.json`: `type` "lockinz"; `version`, the format the file is
 ///   written in; `minReaderVersion`, the oldest format an app must know to
 ///   read it; `createdAt`; and `notebooks`, each with its `id`, `title` and
 ///   `updatedAt`.
-/// - `notebooks/<id>.json`: a notebook with its PDFs (`pdfFiles`), its
-///   `pages` with their `strokes`, and its `recordings`. A stroke's `points`
+/// - `notebooks/<id>.json`: a notebook with its PDFs (`pdfFiles`), the
+///   files of its images (`imageFiles`, since version 2), its `pages` with
+///   their `strokes` and `images`, and its `recordings`. A stroke's `points`
 ///   are in the database's format (see [StrokePointsConverter]), in base64.
-/// - `pdfs/<id>.pdf` and `recordings/<id>.m4a`: the files themselves.
+///   An image's place on its page is its top-left corner (`x`, `y`) and its
+///   `width` and `height`.
+/// - `pdfs/<id>.pdf`, `images/<id>.png` or `images/<id>.jpg`, and
+///   `recordings/<id>.m4a`: the files themselves.
 /// - `settings.json`, in backups only: the settings that belong to the user
 ///   rather than to the device, as SettingsRepository keeps them.
 ///
@@ -39,19 +45,22 @@ class NotebookFileRepository {
     this._db,
     this._pdfStore,
     this._recordingStore, {
+    ImageStore? imageStore,
     NotebookArchive? archive,
     OpenedFiles? openedFiles,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _archive = archive ?? NotebookArchive(),
+  }) : _imageStore = imageStore ?? ImageStore(),
+       _archive = archive ?? NotebookArchive(),
        _openedFiles = openedFiles ?? OpenedFiles(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The format files are written in. Raise it when the format changes,
   /// and raise [minReaderVersion] to it too unless apps that know only
-  /// older formats still read the new one correctly.
-  static const version = 1;
-  static const minReaderVersion = 1;
+  /// older formats still read the new one correctly. Version 2 added
+  /// images, which older apps would leave out.
+  static const version = 2;
+  static const minReaderVersion = 2;
 
   static const _type = 'lockinz';
   static const _manifest = 'manifest.json';
@@ -65,6 +74,7 @@ class NotebookFileRepository {
   final AppDatabase _db;
   final PdfStore _pdfStore;
   final RecordingStore _recordingStore;
+  final ImageStore _imageStore;
   final NotebookArchive _archive;
   final OpenedFiles _openedFiles;
   final Uuid _uuid;
@@ -164,8 +174,8 @@ class NotebookFileRepository {
     return path;
   }
 
-  /// [notebook] as JSON, with all that's in it. Adds the paths of its PDFs
-  /// and recordings to [files].
+  /// [notebook] as JSON, with all that's in it. Adds the paths of its PDFs,
+  /// images and recordings to [files].
   Future<Uint8List> _notebookJson(
     NotebookRow notebook,
     Map<String, String> files,
@@ -179,6 +189,17 @@ class NotebookFileRepository {
     for (final pdf in data.pdfFiles) {
       if (keptPdfs.contains(pdf.id)) {
         files[_pdfEntry(pdf.id)] = await _pdfStore.pathOf(pdf.id);
+      }
+    }
+    if (data.imageFiles.isNotEmpty) {
+      final keptImages = await _imageStore.fileIds();
+      for (final image in data.imageFiles) {
+        if (keptImages.contains(image.id)) {
+          files[_imageEntry(image.id, image.format)] = await _imageStore.pathOf(
+            image.id,
+            image.format,
+          );
+        }
       }
     }
     for (final recording in data.recordings) {
@@ -213,8 +234,9 @@ class NotebookFileRepository {
   /// them. Those here already are replaced by the file's copies, or kept
   /// along with them, as [existing] says: a kept copy gets new IDs and a
   /// number after its title. Throws [NotebookFileException] if the file
-  /// can't be imported, and then imports nothing. The PDFs and recordings
-  /// of replaced notebooks are left for the other repositories' cleanups.
+  /// can't be imported, and then imports nothing. The PDFs, images and
+  /// recordings of replaced notebooks are left for the other repositories'
+  /// cleanups.
   Future<List<Notebook>> importFile(
     String path, {
     required ExistingNotebooks existing,
@@ -230,12 +252,14 @@ class NotebookFileRepository {
     // database has their records, so a cleanup in between can't take them
     // for leftovers.
     final pdfs = <String, String>{};
+    final images = <String, ({ImageFormat format, String path})>{};
     final audio = <String, String>{};
     final staging = await _archive.newImportDirectory();
     try {
       // Kept files never change, so those here already stay.
       final keptPdfs = await _pdfStore.fileIds();
       final keptAudio = await _recordingStore.finishedIds();
+      Set<String>? keptImages;
       await _db.transaction(() async {
         if (!keepBoth) {
           for (final id in here.keys) {
@@ -254,12 +278,23 @@ class NotebookFileRepository {
               title: NotebookData.copyTitle(notebook.notebook.title, titles),
             );
           }
+          if (notebook.imageFiles.isNotEmpty) {
+            keptImages ??= await _imageStore.fileIds();
+          }
           // Files are found in the file by the IDs they have there.
           final source = notebook.sourceIds;
+          String stagedImage(ImageFileRow image) =>
+              p.join(staging, ImageStore.fileName(image.id, image.format));
           final files = <String, String>{
             for (final pdf in notebook.pdfFiles)
               if (!keptPdfs.contains(pdf.id))
                 p.join(staging, '${pdf.id}.pdf'): _pdfEntry(source[pdf.id]!),
+            for (final image in notebook.imageFiles)
+              if (!keptImages!.contains(image.id))
+                stagedImage(image): _imageEntry(
+                  source[image.id]!,
+                  image.format,
+                ),
             for (final recording in notebook.recordings)
               if (!keptAudio.contains(recording.id))
                 p.join(staging, '${recording.id}.m4a'): _audioEntry(
@@ -275,6 +310,12 @@ class NotebookFileRepository {
           for (final pdf in notebook.pdfFiles) {
             final staged = p.join(staging, '${pdf.id}.pdf');
             if (extracted.contains(staged)) pdfs[pdf.id] = staged;
+          }
+          for (final image in notebook.imageFiles) {
+            final staged = stagedImage(image);
+            if (extracted.contains(staged)) {
+              images[image.id] = (format: image.format, path: staged);
+            }
           }
           for (final recording in notebook.recordings) {
             final staged = p.join(staging, '${recording.id}.m4a');
@@ -294,6 +335,9 @@ class NotebookFileRepository {
       });
       for (final MapEntry(key: id, value: staged) in pdfs.entries) {
         await _pdfStore.moveIn(id, staged);
+      }
+      for (final MapEntry(key: id, value: staged) in images.entries) {
+        await _imageStore.moveIn(id, staged.format, staged.path);
       }
       for (final MapEntry(key: id, value: staged) in audio.entries) {
         await _recordingStore.moveIn(id, staged);
@@ -423,6 +467,9 @@ class NotebookFileRepository {
   static String _notebookEntry(String id) => 'notebooks/$id.json';
 
   static String _pdfEntry(String id) => 'pdfs/$id.pdf';
+
+  static String _imageEntry(String id, ImageFormat format) =>
+      'images/${ImageStore.fileName(id, format)}';
 
   static String _audioEntry(String id) => 'recordings/$id.m4a';
 
