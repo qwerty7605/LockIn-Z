@@ -1,0 +1,306 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'page_canvas.dart';
+
+/// The notebook's pages in a column that scrolls and zooms. Only pages in
+/// view are built.
+///
+/// Pens never move the view, so writing can't scroll the page. Two fingers
+/// always pan and pinch to zoom, and so does a trackpad; one finger pans too
+/// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
+/// pen touches the screen,
+/// fingers stop panning until they lift, so a palm resting on the screen
+/// while writing can't drag the page. A mouse wheel scrolls, and zooms with
+/// Ctrl held.
+class PageScroller extends StatefulWidget {
+  const PageScroller({
+    super.key,
+    required this.pageCount,
+    required this.pageKey,
+    required this.pageBuilder,
+    required this.panWithOneFinger,
+    this.margin = 16,
+    this.onCurrentPageChanged,
+  });
+
+  final int pageCount;
+
+  /// Identifies the page at an index, so a page keeps its widgets when pages
+  /// before it are added or removed.
+  final Key Function(int index) pageKey;
+  final IndexedWidgetBuilder pageBuilder;
+  final bool panWithOneFinger;
+
+  /// Space around the pages at normal zoom, in logical pixels.
+  final double margin;
+
+  /// Called with the index of the page being viewed whenever that changes:
+  /// the page that fills most of the view, or the one [showPage] showed.
+  final ValueChanged<int>? onCurrentPageChanged;
+
+  @override
+  State<PageScroller> createState() => PageScrollerState();
+}
+
+class PageScrollerState extends State<PageScroller>
+    with SingleTickerProviderStateMixin {
+  static const minZoom = 0.5;
+  static const maxZoom = 5.0;
+
+  /// Space between pages at normal zoom, in logical pixels.
+  static const gap = 16.0;
+
+  /// At zoom 1, pages are as wide as the view, less the margins.
+  double _zoom = 1;
+
+  /// The view's top-left corner, in pixels of the zoomed column of pages.
+  Offset _offset = Offset.zero;
+  Size _viewport = Size.zero;
+  int _pageCount = 0;
+  int _currentPage = 0;
+
+  // The touch gesture in progress.
+  double _zoomAtStart = 1;
+  Offset _lastFocal = Offset.zero;
+  bool _trackpad = false;
+  bool _panned = false;
+  bool _penTouched = false;
+  final _pensDown = <int>{};
+
+  late final AnimationController _fling = AnimationController.unbounded(
+    vsync: this,
+  )..addListener(_onFlingTick);
+  Offset _flingStart = Offset.zero;
+  Offset _flingDirection = Offset.zero;
+
+  double get zoom => _zoom;
+
+  /// Scrolls the top of the page at [index] to the top of the view, and makes
+  /// it the page being viewed.
+  void showPage(int index) {
+    _fling.stop();
+    setState(() {
+      _offset = _clamp(
+        Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom),
+      );
+    });
+    _setCurrentPage(index);
+  }
+
+  // Layout at zoom 1.
+  double get _pageWidth => math.max(0, _viewport.width - 2 * widget.margin);
+  double get _pageHeight => _pageWidth / PageCanvas.aspectRatio;
+  double _pageTop(int index) => widget.margin + index * (_pageHeight + gap);
+  double get _columnHeight => widget.pageCount == 0
+      ? 0
+      : _pageTop(widget.pageCount - 1) + _pageHeight + widget.margin;
+
+  /// Keeps the pages in view, and centers them when they're smaller than it.
+  Offset _clamp(Offset offset) {
+    final width = _viewport.width * _zoom;
+    final height = _columnHeight * _zoom;
+    return Offset(
+      width <= _viewport.width
+          ? (width - _viewport.width) / 2
+          : offset.dx.clamp(0.0, width - _viewport.width),
+      height <= _viewport.height
+          ? (height - _viewport.height) / 2
+          : offset.dy.clamp(0.0, height - _viewport.height),
+    );
+  }
+
+  /// Call inside setState, never during build: it may notify the parent.
+  void _setView(double zoom, Offset offset) {
+    _zoom = zoom;
+    _offset = _clamp(offset);
+    _updateCurrentPage();
+  }
+
+  /// How much of the page at [index] is in view, in pixels of height.
+  double _visibleHeight(int index) {
+    if (index < 0 || index >= widget.pageCount) return 0;
+    final top = _pageTop(index) * _zoom - _offset.dy;
+    final bottom = top + _pageHeight * _zoom;
+    return math.max(0, math.min(bottom, _viewport.height) - math.max(top, 0));
+  }
+
+  /// Switches the page being viewed when another page fills more of the
+  /// view, so pages that fit side by side in the view don't flicker.
+  void _updateCurrentPage() {
+    if (widget.pageCount == 0 || _viewport.isEmpty || _pageHeight == 0) {
+      return;
+    }
+    final stride = (_pageHeight + gap) * _zoom;
+    final first = ((_offset.dy - widget.margin * _zoom) / stride).floor();
+    var best = _currentPage;
+    var bestHeight = _visibleHeight(best);
+    for (
+      var i = math.max(0, first);
+      i < widget.pageCount &&
+          _pageTop(i) * _zoom - _offset.dy < _viewport.height;
+      i++
+    ) {
+      final height = _visibleHeight(i);
+      if (height > bestHeight) {
+        best = i;
+        bestHeight = height;
+      }
+    }
+    _setCurrentPage(best.clamp(0, widget.pageCount - 1));
+  }
+
+  void _setCurrentPage(int index) {
+    if (index == _currentPage) return;
+    _currentPage = index;
+    widget.onCurrentPageChanged?.call(index);
+  }
+
+  /// Fits the view to a new size or page count, during build.
+  void _layOut(Size viewport) {
+    if (viewport == _viewport && widget.pageCount == _pageCount) return;
+    final oldWidth = _viewport.width;
+    _viewport = viewport;
+    _pageCount = widget.pageCount;
+    // The column scales with the view's width, so keep the same spot in it.
+    if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
+    _offset = _clamp(_offset);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateCurrentPage();
+    });
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.stylus ||
+        event.kind == PointerDeviceKind.invertedStylus) {
+      _pensDown.add(event.pointer);
+      _penTouched = true;
+      _fling.stop();
+    }
+  }
+
+  void _onPointerGone(PointerEvent event) => _pensDown.remove(event.pointer);
+
+  void _onScaleStart(ScaleStartDetails details) {
+    _fling.stop();
+    _zoomAtStart = _zoom;
+    _lastFocal = details.localFocalPoint;
+    _trackpad = details.kind == PointerDeviceKind.trackpad;
+    _panned = false;
+    _penTouched = _pensDown.isNotEmpty;
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails details) {
+    final focal = details.localFocalPoint;
+    final twoFingers = details.pointerCount >= 2 || _trackpad;
+    if (_penTouched || !(twoFingers || widget.panWithOneFinger)) {
+      _lastFocal = focal;
+      return;
+    }
+    _panned = true;
+    final zoom = twoFingers
+        ? (_zoomAtStart * details.scale).clamp(minZoom, maxZoom)
+        : _zoom;
+    // Keep the spot that was under the fingers under them as they move and
+    // spread.
+    final anchor = (_offset + _lastFocal) / _zoom;
+    setState(() => _setView(zoom, anchor * zoom - focal));
+    _lastFocal = focal;
+  }
+
+  void _onScaleEnd(ScaleEndDetails details) {
+    // Lifting one of two fingers ends the gesture too; fling only once all
+    // are up, so the page doesn't slide under a finger still resting on it.
+    if (!_panned || _penTouched || details.pointerCount > 0) return;
+    final velocity = details.velocity.pixelsPerSecond;
+    final speed = velocity.distance;
+    if (speed < kMinFlingVelocity) return;
+    _flingStart = _offset;
+    _flingDirection = velocity / speed;
+    _fling
+      ..value = 0
+      ..animateWith(FrictionSimulation(0.135, 0, speed));
+  }
+
+  void _onFlingTick() {
+    final target = _flingStart - _flingDirection * _fling.value;
+    setState(() => _setView(_zoom, target));
+    // Stop at the ends instead of pushing against them.
+    if ((_offset - target).distance > 0.5) _fling.stop();
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (event) {
+      final scroll = event as PointerScrollEvent;
+      _fling.stop();
+      setState(() {
+        if (HardwareKeyboard.instance.isControlPressed) {
+          final zoom = (_zoom * math.exp(-scroll.scrollDelta.dy / 300)).clamp(
+            minZoom,
+            maxZoom,
+          );
+          final anchor = (_offset + scroll.localPosition) / _zoom;
+          _setView(zoom, anchor * zoom - scroll.localPosition);
+        } else {
+          _setView(_zoom, _offset + scroll.scrollDelta);
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _fling.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _layOut(constraints.biggest);
+        final width = _pageWidth * _zoom;
+        final height = _pageHeight * _zoom;
+        final left = widget.margin * _zoom - _offset.dx;
+        return Listener(
+          onPointerDown: _onPointerDown,
+          onPointerUp: _onPointerGone,
+          onPointerCancel: _onPointerGone,
+          onPointerSignal: _onPointerSignal,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            supportedDevices: const {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.trackpad,
+            },
+            onScaleStart: _onScaleStart,
+            onScaleUpdate: _onScaleUpdate,
+            onScaleEnd: _onScaleEnd,
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  for (var i = 0; i < widget.pageCount; i++)
+                    if (_pageTop(i) * _zoom - _offset.dy case final top
+                        when top < _viewport.height && top + height > 0)
+                      Positioned(
+                        key: widget.pageKey(i),
+                        left: left,
+                        top: top,
+                        width: width,
+                        height: height,
+                        child: widget.pageBuilder(context, i),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

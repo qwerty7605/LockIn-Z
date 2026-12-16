@@ -29,6 +29,60 @@ class PageRepository {
     ];
   }
 
+  /// Adds [page] at its position, moving the pages from there on down one.
+  Future<void> insertPage(NotebookPage page) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      await (_db.update(_db.pages)..where(
+            (p) =>
+                p.notebookId.equals(page.notebookId) &
+                p.position.isBiggerOrEqualValue(page.position),
+          ))
+          .write(
+            PagesCompanion.custom(
+              position: _db.pages.position + const Constant(1),
+            ),
+          );
+      await _db
+          .into(_db.pages)
+          .insert(
+            PageRow(
+              id: page.id,
+              notebookId: page.notebookId,
+              position: page.position,
+              paper: page.paper,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await _touchNotebook(page.notebookId, now);
+    });
+  }
+
+  /// Deletes the page with [pageId] and its ink, moving the pages after it
+  /// up one.
+  Future<void> deletePage(String pageId) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      final page = await (_db.select(
+        _db.pages,
+      )..where((p) => p.id.equals(pageId))).getSingleOrNull();
+      if (page == null) return;
+      await (_db.delete(_db.pages)..where((p) => p.id.equals(pageId))).go();
+      await (_db.update(_db.pages)..where(
+            (p) =>
+                p.notebookId.equals(page.notebookId) &
+                p.position.isBiggerThanValue(page.position),
+          ))
+          .write(
+            PagesCompanion.custom(
+              position: _db.pages.position - const Constant(1),
+            ),
+          );
+      await _touchNotebook(page.notebookId, now);
+    });
+  }
+
   /// Changes the paper of the page with [pageId].
   Future<void> setPaper(String pageId, PaperStyle paper) async {
     final now = _clock();
@@ -77,6 +131,11 @@ class PageRepository {
       await _touchNotebooksOf(pageIds, now);
     });
   }
+
+  Future<void> _touchNotebook(String notebookId, DateTime now) =>
+      (_db.update(_db.notebooks)..where((n) => n.id.equals(notebookId))).write(
+        NotebooksCompanion(updatedAt: Value(now)),
+      );
 
   /// Marks the notebooks holding [pageIds] as edited at [now].
   Future<void> _touchNotebooksOf(Set<String> pageIds, DateTime now) async {

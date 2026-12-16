@@ -10,6 +10,7 @@ import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
+import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
 InkPointer _finger(double x, double y, {int pointer = 1, int ms = 0}) =>
     InkPointer(
@@ -631,5 +632,92 @@ void main() {
     expect((await pages.getPages(notebookId)).single.paper, PaperStyle.dotted);
     final reopened = await openEditor();
     expect(reopened.paper, PaperStyle.dotted);
+  });
+
+  group('pages', () {
+    void scribble(EditorViewModel viewModel, PageInk page) => viewModel
+      ..pointerDown(page, _finger(10, 10))
+      ..pointerMove(_finger(20, 20, ms: 8))
+      ..pointerUp(_finger(30, 30, ms: 16));
+
+    test('adds pages after the one being viewed, with its paper', () async {
+      final viewModel = await openEditor();
+      viewModel.setPaper(PaperStyle.grid);
+
+      expect(viewModel.addPage(), 1);
+      expect(viewModel.addPage(), 2);
+      viewModel.setCurrentPage(0);
+      expect(viewModel.addPage(), 1);
+      await viewModel.saved;
+
+      expect(viewModel.currentPage, 1);
+      expect(viewModel.pages, hasLength(4));
+      expect(
+        viewModel.pages.map((page) => page.paper),
+        everyElement(PaperStyle.grid),
+      );
+      expect(
+        [for (final page in await pages.getPages(notebookId)) page.id],
+        [for (final page in viewModel.pages) page.pageId],
+      );
+    });
+
+    test('changes the paper of the page being viewed', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..addPage()
+        ..setCurrentPage(0)
+        ..setPaper(PaperStyle.lined);
+      await viewModel.saved;
+
+      expect(viewModel.pages.map((page) => page.paper), [
+        PaperStyle.lined,
+        PaperStyle.blank,
+      ]);
+    });
+
+    test('deleting a page deletes its ink and its undo steps', () async {
+      final viewModel = await openEditor();
+      final first = viewModel.pages.single;
+      viewModel.addPage();
+      final second = viewModel.pages[1];
+      scribble(viewModel, first);
+      scribble(viewModel, second);
+
+      viewModel.deletePage(second);
+      await viewModel.saved;
+
+      expect(viewModel.pages, [first]);
+      expect(viewModel.currentPage, 0);
+      expect(await pages.getPages(notebookId), hasLength(1));
+      expect(await db.select(db.strokes).get(), hasLength(1));
+      viewModel.undo();
+      expect(first.strokes.value, isEmpty);
+      expect(viewModel.canUndo, isFalse);
+    });
+
+    test('the page being viewed stays in view when others go', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..addPage()
+        ..addPage();
+      final third = viewModel.pages[2];
+
+      viewModel.deletePage(viewModel.pages.first);
+      expect(viewModel.pages[viewModel.currentPage], third);
+
+      viewModel.deletePage(third);
+      expect(viewModel.currentPage, 0);
+    });
+
+    test('the last page left cannot be deleted', () async {
+      final viewModel = await openEditor();
+
+      viewModel.deletePage(viewModel.pages.single);
+      await viewModel.saved;
+
+      expect(viewModel.pages, hasLength(1));
+      expect(await pages.getPages(notebookId), hasLength(1));
+    });
   });
 }

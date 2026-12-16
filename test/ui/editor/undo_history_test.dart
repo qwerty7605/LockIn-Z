@@ -3,11 +3,11 @@ import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/stroke_change.dart';
 import 'package:lockin_z/ui/editor/view_models/undo_history.dart';
 
-StrokeChange _add(String id) => StrokeChange(
+StrokeChange _add(String id, {String pageId = 'page'}) => StrokeChange(
   added: [
     Stroke(
       id: id,
-      pageId: 'page',
+      pageId: pageId,
       tool: StrokeTool.pen,
       color: 0xFF000000,
       width: 2,
@@ -58,5 +58,19 @@ void main() {
     expect(history.undo()!.removed.single.id, 'c');
     expect(history.undo()!.removed.single.id, 'b');
     expect(history.undo(), isNull);
+  });
+
+  test('forgets the changes to a deleted page', () {
+    final history = UndoHistory()
+      ..record(_add('a'))
+      ..record(_add('b', pageId: 'other'))
+      ..record(_add('c'));
+    history.undo();
+
+    history.forgetPage('page');
+
+    expect(history.canRedo, isFalse);
+    expect(history.undo()!.removed.single.id, 'b');
+    expect(history.canUndo, isFalse);
   });
 }

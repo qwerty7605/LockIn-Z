@@ -9,13 +9,16 @@ import '../../../domain/models/notebook_page.dart';
 
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
+import '../view_models/page_ink.dart';
 import 'page_canvas.dart';
+import 'page_scroller.dart';
 import 'selection_bar.dart';
 import 'tool_bar.dart';
 
-/// Where the user writes: a page of the open notebook on a desk background.
-/// Phones give the page nearly the whole screen and keep the tools at the
-/// bottom; tablets leave a wider margin and show the tools at the top.
+/// Where the user writes: the open notebook's pages in a column on a desk
+/// background, which scrolls and zooms. Phones give the pages nearly the
+/// whole width and keep the tools at the bottom; tablets leave a wider
+/// margin and show the tools at the top.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
 
@@ -25,6 +28,7 @@ class EditorScreen extends StatefulWidget {
 
 class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<void> _penFirstUsed;
+  final _scroller = GlobalKey<PageScrollerState>();
 
   @override
   void initState() {
@@ -68,6 +72,38 @@ class _EditorScreenState extends State<EditorScreen> {
     if (picked != null) viewModel.setPaper(picked);
   }
 
+  void _addPage(EditorViewModel viewModel) {
+    final index = viewModel.addPage();
+    // Scroll once the new page is laid out.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scroller.currentState?.showPage(index),
+    );
+  }
+
+  Future<void> _deletePage(EditorViewModel viewModel) async {
+    final page = viewModel.pages[viewModel.currentPage];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete page ${viewModel.currentPage + 1}?'),
+        content: const Text(
+          "Everything on it will be deleted. This can't be undone.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) viewModel.deletePage(page);
+  }
+
   void _explainPenMode() {
     final viewModel = context.read<EditorViewModel>();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -102,20 +138,31 @@ class _EditorScreenState extends State<EditorScreen> {
       body = const Center(child: Text('This notebook no longer exists.'));
     } else {
       canEdit = true;
-      final page = viewModel.pages.first;
+      final pages = viewModel.pages;
       body = SafeArea(
         top: false,
         child: Stack(
           children: [
             Positioned.fill(
-              child: PageCanvas(
-                ink: page,
+              child: PageScroller(
+                key: _scroller,
+                pageCount: pages.length,
+                pageKey: (index) => ValueKey(pages[index].pageId),
                 margin: isPhone ? 12 : 32,
-                onPointerDown: (pointer) =>
-                    viewModel.pointerDown(page, pointer),
-                onPointerMove: viewModel.pointerMove,
-                onPointerUp: viewModel.pointerUp,
-                onPointerCancel: viewModel.pointerCancel,
+                panWithOneFinger: !viewModel.drawWithFinger,
+                onCurrentPageChanged: viewModel.setCurrentPage,
+                pageBuilder: (context, index) =>
+                    _pageCanvas(viewModel, pages[index]),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 12,
+              child: IgnorePointer(
+                child: _PageNumber(
+                  current: viewModel.currentPage + 1,
+                  count: pages.length,
+                ),
               ),
             ),
             if (viewModel.hasSelection)
@@ -160,6 +207,14 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
+    ink: page,
+    onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
+    onPointerMove: viewModel.pointerMove,
+    onPointerUp: viewModel.pointerUp,
+    onPointerCancel: viewModel.pointerCancel,
+  );
+
   Widget _scaffold(
     BuildContext context,
     EditorViewModel viewModel,
@@ -189,6 +244,8 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
+              _MenuItem.addPage => _addPage(viewModel),
+              _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
             },
             itemBuilder: (context) => [
@@ -196,6 +253,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.drawWithFinger,
                 checked: viewModel.drawWithFinger,
                 child: const Text('Draw with finger'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.addPage,
+                enabled: canEdit,
+                child: const Text('Add page'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.deletePage,
+                enabled: canEdit && viewModel.pages.length > 1,
+                child: const Text('Delete page'),
               ),
               PopupMenuItem(
                 value: _MenuItem.paper,
@@ -217,7 +284,34 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 
-enum _MenuItem { drawWithFinger, paper }
+enum _MenuItem { drawWithFinger, addPage, deletePage, paper }
+
+/// Which page is being viewed, such as "2 / 5".
+class _PageNumber extends StatelessWidget {
+  const _PageNumber({required this.current, required this.count});
+
+  final int current;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Page $current of $count',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.9),
+          shape: const StadiumBorder(),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text('$current / $count', style: theme.textTheme.labelMedium),
+        ),
+      ),
+    );
+  }
+}
 
 extension on PaperStyle {
   String get label => switch (this) {

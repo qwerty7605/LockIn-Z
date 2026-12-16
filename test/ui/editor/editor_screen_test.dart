@@ -41,6 +41,12 @@ Future<void> _pumpEditor(
   await tester.pumpAndSettle();
 }
 
+/// A spot on the first page with room around it, on screen whatever the
+/// page's size: pages fill the width, so on tablets they reach below the
+/// screen.
+Offset _onPage(WidgetTester tester) =>
+    tester.getTopLeft(find.byType(PageCanvas).first) + const Offset(150, 150);
+
 Future<int> _strokeCount(AppDatabase db) async =>
     (await db.select(db.strokes).get()).length;
 
@@ -91,10 +97,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await _pumpEditor(tester, db, notebook.id);
 
-    await tester.dragFrom(
-      tester.getCenter(find.byType(PageCanvas)),
-      const Offset(80, 40),
-    );
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
 
     expect(await _strokeCount(db), 1);
@@ -111,10 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Draw with finger'));
     await tester.pumpAndSettle();
-    await tester.dragFrom(
-      tester.getCenter(find.byType(PageCanvas)),
-      const Offset(80, 40),
-    );
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
 
     expect(await _strokeCount(db), 0);
@@ -128,7 +128,7 @@ void main() {
     await _pumpEditor(tester, db, notebook.id);
 
     final pen = await tester.startGesture(
-      tester.getCenter(find.byType(PageCanvas)),
+      _onPage(tester),
       kind: PointerDeviceKind.stylus,
     );
     await pen.moveBy(const Offset(40, 20));
@@ -146,10 +146,7 @@ void main() {
         tester.widget(find.widgetWithIcon(IconButton, icon));
     expect(button(Icons.undo).onPressed, isNull);
 
-    await tester.dragFrom(
-      tester.getCenter(find.byType(PageCanvas)),
-      const Offset(80, 40),
-    );
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
@@ -172,10 +169,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Highlighter'));
     await tester.pumpAndSettle();
-    await tester.dragFrom(
-      tester.getCenter(find.byType(PageCanvas)),
-      const Offset(80, 40),
-    );
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
 
     final stroke = (await db.select(db.strokes).get()).single;
@@ -214,7 +208,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
-    final center = tester.getCenter(find.byType(PageCanvas));
+    final center = _onPage(tester);
     await tester.dragFrom(center - const Offset(100, 0), const Offset(200, 0));
     await tester.pumpAndSettle();
 
@@ -239,10 +233,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Rectangle'));
     await tester.pumpAndSettle();
-    await tester.dragFrom(
-      tester.getCenter(find.byType(PageCanvas)),
-      const Offset(80, 40),
-    );
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
 
     final stroke = (await db.select(db.strokes).get()).single;
@@ -269,7 +260,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
-    final center = tester.getCenter(find.byType(PageCanvas));
+    final center = _onPage(tester);
     await tester.dragFrom(center - const Offset(40, 0), const Offset(80, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Lasso'));
@@ -317,5 +308,33 @@ void main() {
 
     expect(shownPaper(), PaperStyle.lined);
     expect((await db.select(db.pages).getSingle()).paper, PaperStyle.lined);
+  });
+
+  testWidgetsWithDatabase('the menu adds and deletes pages', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    expect(find.text('1 / 1'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add page'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(await db.select(db.pages).get(), hasLength(2));
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete page'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete page 2?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(await db.select(db.pages).get(), hasLength(1));
   });
 }
