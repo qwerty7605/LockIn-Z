@@ -74,10 +74,23 @@ class FakeVoiceCapture implements VoiceCapture {
   FakeVoiceCapture(this.path);
 
   final String path;
+  var paused = false;
   var stopped = false;
+
+  /// What resuming throws, if anything.
+  Object? resumeError;
 
   /// What stopping throws, if anything.
   Object? stopError;
+
+  @override
+  Future<void> pause() async => paused = true;
+
+  @override
+  Future<void> resume() async {
+    if (resumeError case final error?) throw error;
+    paused = false;
+  }
 
   @override
   Future<void> stop() async {
@@ -168,8 +181,17 @@ class FakeAudioPlayback implements AudioPlayback {
 class FakeBackgroundRecording implements BackgroundRecording {
   var running = false;
 
+  /// Whether the notification says recording is paused.
+  var paused = false;
+
   @override
   Future<void> start() async => running = true;
+
+  @override
+  Future<void> pause() async => paused = true;
+
+  @override
+  Future<void> resume() async => paused = false;
 
   @override
   Future<void> stop() async => running = false;

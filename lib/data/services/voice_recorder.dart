@@ -60,7 +60,14 @@ class VoiceRecorder {
 
 /// A recording in progress.
 abstract interface class VoiceCapture {
-  /// Stops recording, once everything recorded is in the file.
+  /// Stops taking in sound until [resume]. The file just goes on after
+  /// the pause, with no gap.
+  Future<void> pause();
+
+  Future<void> resume();
+
+  /// Stops recording, paused or not, once everything recorded is in the
+  /// file.
   Future<void> stop();
 }
 
@@ -70,6 +77,12 @@ class _RecordCapture implements VoiceCapture {
   final AudioRecorder _recorder;
   final Future<void> _writing;
   late final Future<void> _stopped = _stop();
+
+  @override
+  Future<void> pause() => _recorder.pause();
+
+  @override
+  Future<void> resume() => _recorder.resume();
 
   @override
   Future<void> stop() => _stopped;

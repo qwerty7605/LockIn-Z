@@ -79,6 +79,8 @@ class RecordingRepository {
       final started = capture;
       return ActiveRecording._(
         Recording(id: id, notebookId: notebookId, startedAt: startedAt),
+        started,
+        _background,
         () => _stop(id, started),
       );
     } catch (_) {
@@ -197,14 +199,47 @@ class RecordingRepository {
 
 /// A recording in progress.
 class ActiveRecording {
-  ActiveRecording._(this.recording, this._stop);
+  ActiveRecording._(
+    this.recording,
+    this._capture,
+    this._background,
+    this._stop,
+  );
 
   /// The recording so far, which has no duration yet.
   final Recording recording;
+  final VoiceCapture _capture;
+  final BackgroundRecording _background;
   final Future<Recording?> Function() _stop;
   late final Future<Recording?> _stopped = _stop();
+  var _paused = false;
+  var _stopping = false;
 
-  /// Stops recording and finishes the file. Returns the finished
-  /// recording, or null if nothing was recorded.
-  Future<Recording?> stop() => _stopped;
+  /// Whether recording is paused.
+  bool get isPaused => _paused;
+
+  /// Pauses recording until [resume]. The time paused isn't in the
+  /// recording.
+  Future<void> pause() async {
+    if (_paused || _stopping) return;
+    await _capture.pause();
+    _paused = true;
+    await _background.pause();
+  }
+
+  /// Goes on recording after a pause. If it fails, such as when no
+  /// microphone is left, recording stays paused.
+  Future<void> resume() async {
+    if (!_paused || _stopping) return;
+    await _capture.resume();
+    _paused = false;
+    await _background.resume();
+  }
+
+  /// Stops recording, paused or not, and finishes the file. Returns the
+  /// finished recording, or null if nothing was recorded.
+  Future<Recording?> stop() {
+    _stopping = true;
+    return _stopped;
+  }
 }
