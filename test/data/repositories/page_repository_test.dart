@@ -100,4 +100,61 @@ void main() {
     final saved = await db.select(db.notebooks).getSingle();
     expect(saved.updatedAt, now);
   });
+
+  group('pages', () {
+    NotebookPage page(String id, int position) => NotebookPage(
+      id: id,
+      notebookId: notebook.id,
+      position: position,
+      paper: PaperStyle.lined,
+    );
+
+    Future<List<(String, int)>> order() async => [
+      for (final page in await pages.getPages(notebook.id))
+        (page.id, page.position),
+    ];
+
+    test('inserting a page moves later pages down', () async {
+      await pages.insertPage(page('b', 1));
+      await pages.insertPage(page('c', 1));
+
+      expect(await order(), [(pageId, 0), ('c', 1), ('b', 2)]);
+      expect((await pages.getPages(notebook.id)).last.paper, PaperStyle.lined);
+    });
+
+    test('deleting a page removes its ink and moves later pages up', () async {
+      await pages.insertPage(page('b', 1));
+      await pages.insertPage(page('c', 2));
+      final onB = stroke('on b', startedAt: now);
+      await pages.applyStrokeChange(
+        StrokeChange(
+          added: [
+            Stroke(
+              id: onB.id,
+              pageId: 'b',
+              tool: onB.tool,
+              color: onB.color,
+              width: onB.width,
+              points: onB.points,
+              startedAt: onB.startedAt,
+            ),
+          ],
+        ),
+      );
+
+      now = now.add(const Duration(minutes: 5));
+      await pages.deletePage('b');
+
+      expect(await order(), [(pageId, 0), ('c', 1)]);
+      expect(await pages.getStrokes('b'), isEmpty);
+      final saved = await db.select(db.notebooks).getSingle();
+      expect(saved.updatedAt, now);
+    });
+
+    test('deleting a page that is gone does nothing', () async {
+      await pages.deletePage('missing');
+
+      expect(await order(), [(pageId, 0)]);
+    });
+  });
 }
