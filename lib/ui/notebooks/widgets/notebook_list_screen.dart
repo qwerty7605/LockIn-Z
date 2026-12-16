@@ -205,7 +205,7 @@ class _BackupOffer extends StatelessWidget {
     return MaterialBanner(
       leading: const Icon(Icons.backup_outlined),
       content: const Text(
-        'Some notebooks changed since your last Google Drive backup.',
+        "Some of your changes aren't in your Google Drive backup yet.",
       ),
       actions: [
         TextButton(
