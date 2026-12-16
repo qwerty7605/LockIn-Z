@@ -14,6 +14,7 @@ void main() {
     temp = await Directory.systemTemp.createTemp('notebook_archive');
     archive = NotebookArchive(
       exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
+      stagingDirectory: () async => Directory(p.join(temp.path, 'staging')),
       importDirectory: () async => Directory(p.join(temp.path, 'import')),
     );
   });
@@ -128,5 +129,24 @@ void main() {
 
     expect((second, empty), (first, true));
     expect(Directory(second).existsSync(), isFalse);
+  });
+
+  test('adds staged files compressed, then deletes them', () async {
+    final staged = await archive.stage('a.json', utf8.encode('{"a": 1}'));
+    final path = await archive.newExportPath('Backup.lockinz');
+
+    await archive.write(
+      path,
+      entries: {'manifest.json': utf8.encode('{}')},
+      compressedFiles: {'notebooks/a.json': staged},
+    );
+    await archive.deleteStaged();
+
+    final entries = await archive.read(path, {
+      'notebooks/a.json',
+    }, maxSize: 100);
+    expect(utf8.decode(entries['notebooks/a.json']!), '{"a": 1}');
+    expect(File(staged).existsSync(), isFalse);
+    expect(File(path).existsSync(), isTrue);
   });
 }
