@@ -5,6 +5,8 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 
@@ -212,5 +214,52 @@ void main() {
 
     expect(viewModel.canRedo, isFalse);
     expect(await savedStrokeCount(viewModel), 1);
+  });
+
+  test('draws with the picked tool, size and color', () async {
+    final viewModel = await openEditor();
+    viewModel
+      ..setTool(EditorTool.highlighter)
+      ..setToolSize(20);
+
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+    await viewModel.saved;
+
+    final stroke = (await pages.getStrokes(viewModel.pages.single.pageId))
+        .single;
+    expect(stroke.tool, StrokeTool.highlighter);
+    expect(stroke.width, 20);
+    expect(stroke.color, EditorTool.highlighter.defaultColor);
+  });
+
+  test('a stroke keeps its tool when the tool changes mid-stroke', () async {
+    final viewModel = await openEditor();
+    final page = viewModel.pages.single;
+
+    viewModel
+      ..pointerDown(page, _finger(10, 10))
+      ..setTool(EditorTool.brush)
+      ..setToolSize(12)
+      ..pointerMove(_finger(20, 20, ms: 8))
+      ..pointerUp(_finger(30, 30, ms: 16));
+    await viewModel.saved;
+
+    final stroke = (await pages.getStrokes(page.pageId)).single;
+    expect(stroke.tool, StrokeTool.pen);
+    expect(stroke.width, EditorTool.pen.defaultSize);
+  });
+
+  test('remembers the picked tool and its size', () async {
+    final first = await openEditor();
+    first
+      ..setTool(EditorTool.brush)
+      ..setToolSize(9)
+      ..setToolSize(10);
+    await first.saved;
+
+    final reopened = await openEditor();
+
+    expect(reopened.tool, EditorTool.brush);
+    expect(reopened.toolSize, 10);
   });
 }

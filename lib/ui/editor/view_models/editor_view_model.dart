@@ -10,6 +10,7 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
+import '../../../domain/models/tool_preferences.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/rendered_stroke.dart';
 import 'page_ink.dart';
@@ -63,9 +64,8 @@ class EditorViewModel extends ChangeNotifier {
   Future<void> _saving = Future.value();
   _StrokeDraft? _draft;
 
-  /// The pen's color and base width. Later steps add tools, sizes and colors.
-  int penColor = 0xFF1B1B1F;
-  double penWidth = 2;
+  ToolPreferences _tools = const ToolPreferences();
+  bool _toolsSaveQueued = false;
 
   /// Null while loading, or when the notebook doesn't exist.
   Notebook? get notebook => _notebook;
@@ -75,6 +75,14 @@ class EditorViewModel extends ChangeNotifier {
   bool get drawWithFinger => _drawWithFinger;
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
+
+  EditorTool get tool => _tools.tool;
+
+  /// The picked tool's size, in page points.
+  double get toolSize => _tools.sizeOf(tool);
+
+  /// The picked tool's color as 32-bit ARGB, or null if it has none.
+  int? get toolColor => _tools.colorOf(tool);
 
   /// Fires when a pen is used for the first time and finger drawing turns
   /// off, so the screen can explain why fingers stopped drawing.
@@ -87,6 +95,34 @@ class EditorViewModel extends ChangeNotifier {
     _drawWithFinger = value;
     notifyListeners();
     return _enqueue(() => _settings.setDrawWithFinger(value));
+  }
+
+  /// Picks the tool for the next stroke. A stroke being drawn keeps the
+  /// tool, color and size it started with, so a palm brushing the tool bar
+  /// can't spoil it.
+  void setTool(EditorTool tool) {
+    if (tool == _tools.tool) return;
+    _tools = _tools.withTool(tool);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Sets the picked tool's size, kept within the tool's range.
+  void setToolSize(double size) {
+    _tools = _tools.withSize(tool, size);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Saves the tool preferences. A slider calls this many times a second,
+  /// so saves that haven't started yet are merged into one.
+  void _saveTools() {
+    if (_toolsSaveQueued) return;
+    _toolsSaveQueued = true;
+    _enqueue(() {
+      _toolsSaveQueued = false;
+      return _settings.setToolPreferences(_tools);
+    });
   }
 
   void undo() {
@@ -183,7 +219,12 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _startDraft(PageInk page, InkPointer pointer) {
+    final strokeTool = tool.strokeTool;
+    if (strokeTool == null) return;
     final draft = _draft = _StrokeDraft(
+      tool: strokeTool,
+      color: toolColor!,
+      width: toolSize,
       id: _uuid.v7(),
       page: page,
       pointer: pointer.pointer,
@@ -240,9 +281,9 @@ class EditorViewModel extends ChangeNotifier {
   Stroke _strokeFrom(_StrokeDraft draft) => Stroke(
     id: draft.id,
     pageId: draft.page.pageId,
-    tool: StrokeTool.pen,
-    color: penColor,
-    width: penWidth,
+    tool: draft.tool,
+    color: draft.color,
+    width: draft.width,
     points: List.unmodifiable(draft.points),
     startedAt: draft.startedAt,
   );
@@ -252,6 +293,7 @@ class EditorViewModel extends ChangeNotifier {
     try {
       _drawWithFinger = await _settings.drawWithFinger();
       _penDetected = await _settings.penDetected();
+      _tools = await _settings.toolPreferences();
       for (final page in await _pageRepository.getPages(notebookId)) {
         pages.add(PageInk(page.id, await _pageRepository.getStrokes(page.id)));
       }
@@ -308,6 +350,9 @@ class EditorViewModel extends ChangeNotifier {
 /// The stroke being drawn.
 class _StrokeDraft {
   _StrokeDraft({
+    required this.tool,
+    required this.color,
+    required this.width,
     required this.id,
     required this.page,
     required this.pointer,
@@ -316,6 +361,11 @@ class _StrokeDraft {
     required this.startTime,
   });
 
+  // Captured when the stroke starts, so changing the tool's color or size
+  // mid-stroke can't change it.
+  final StrokeTool tool;
+  final int color;
+  final double width;
   final String id;
   final PageInk page;
   final int pointer;
