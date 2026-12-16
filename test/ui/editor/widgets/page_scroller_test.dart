@@ -25,6 +25,7 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
   ],
   bool panWithOneFinger = true,
   ValueChanged<int>? onCurrentPageChanged,
+  ValueGetter<bool>? holdsFingers,
 }) async {
   tester.view
     ..physicalSize = const Size(400, 800)
@@ -40,6 +41,7 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
         pageKey: ValueKey<int>.new,
         panWithOneFinger: panWithOneFinger,
         onCurrentPageChanged: onCurrentPageChanged,
+        holdsFingers: holdsFingers,
         pageBuilder: (context, index) => ColoredBox(
           color: const Color(0xFFFFFFFF),
           child: Text('Page $index'),
@@ -91,6 +93,27 @@ void main() {
     await tester.drag(find.text('Page 0'), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(_page(tester, 0).top, lessThan(-200));
+  });
+
+  testWidgets('fingers the pages hold, such as one dragging a selection, '
+      "don't scroll", (tester) async {
+    var held = true;
+    await _pumpScroller(tester, holdsFingers: () => held);
+
+    final finger = await tester.startGesture(const Offset(200, 600));
+    await finger.moveBy(const Offset(0, -100));
+    await finger.moveBy(const Offset(0, -100));
+    await tester.pump();
+    expect(_page(tester, 0).top, 16);
+
+    // Once let go, it pans from where it is, without jumping.
+    held = false;
+    await finger.moveBy(const Offset(0, -100));
+    await finger.moveBy(const Offset(0, -100));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(_page(tester, 0).top, lessThan(-150));
+    expect(_page(tester, 0).top, greaterThan(-250));
   });
 
   testWidgets('a pen never scrolls', (tester) async {

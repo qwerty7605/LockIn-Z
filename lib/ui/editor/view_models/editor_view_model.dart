@@ -25,6 +25,7 @@ import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/lasso.dart';
+import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_transform.dart';
@@ -199,8 +200,20 @@ class EditorViewModel extends ChangeNotifier {
   PaperStyle get paper =>
       _pages.isEmpty ? PaperStyle.blank : _pages[_currentPage].paper;
 
-  /// Whether the lasso has selected some ink.
+  /// Whether some ink or images are selected.
   bool get hasSelection => _selectionPage != null;
+
+  /// Whether the selection has ink, which can change color, and not just
+  /// images.
+  bool get selectionHasInk =>
+      _selectionPage?.selection.value?.strokes.isNotEmpty ?? false;
+
+  /// Whether a finger is dragging the selection, so it mustn't scroll the
+  /// page as well.
+  bool get dragsWithFinger => switch (_gesture) {
+    final _SelectionDrag drag => !drag.isPen,
+    _ => false,
+  };
 
   /// The color of the selected ink, or of its first stroke if it has
   /// several. Null if nothing is selected.
@@ -427,7 +440,7 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _pageRepository.setPaper(page.pageId, paper));
   }
 
-  /// Deletes the selected ink.
+  /// Deletes the selected ink and images.
   void deleteSelection() {
     _cancelGesture();
     final page = _selectionPage;
@@ -435,31 +448,34 @@ class EditorViewModel extends ChangeNotifier {
     if (page == null || selected == null) return;
     _selectionPage = null;
     page.selection.value = null;
-    _commit(
-      PageChange(
-        removedStrokes: [
-          for (final rendered in selected.strokes) rendered.stroke,
-        ],
-      ),
+    final change = PageChange(
+      removedStrokes: [
+        for (final rendered in selected.strokes) rendered.stroke,
+      ],
+      removedImages: selected.images,
     );
+    // Selected strokes are off the page already; images leave it now.
+    page.apply(change);
+    _commit(change);
     notifyListeners();
   }
 
-  /// Changes the selected ink to [color], as 32-bit ARGB.
+  /// Changes the selected ink to [color], as 32-bit ARGB. Images keep their
+  /// colors.
   void recolorSelection(int color) {
     _cancelGesture();
     final page = _selectionPage;
     final selected = page?.selection.value;
-    if (page == null || selected == null) return;
+    if (page == null || selected == null || selected.strokes.isEmpty) return;
     final before = [for (final rendered in selected.strokes) rendered.stroke];
     final after = [for (final stroke in before) stroke.copyWith(color: color)];
-    page.replaceSelection(after);
+    page.replaceSelection(after, updatedImages: selected.images);
     _commit(PageChange(addedStrokes: after, removedStrokes: before));
     _useColor(color);
     notifyListeners();
   }
 
-  /// Lets go of the selected ink.
+  /// Lets go of the selected ink and images.
   void clearSelection() => _deselect();
 
   void undo() {
@@ -503,7 +519,11 @@ class EditorViewModel extends ChangeNotifier {
       if (!gesture.isPen) _cancelGesture();
       return;
     }
-    if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) return;
+    if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) {
+      // Fingers don't draw, but they can move what's selected.
+      _startSelectionDrag(page, pointer);
+      return;
+    }
     _startGesture(page, pointer);
   }
 
@@ -555,19 +575,31 @@ class EditorViewModel extends ChangeNotifier {
         // The page already shows the erasing.
         if (!change.isEmpty) _commit(change);
       case _LassoDraft():
-        gesture.page.lasso.value = const [];
-        final ids = strokesInLasso([
-          for (final rendered in gesture.page.strokes.value) rendered.stroke,
-        ], gesture.points);
-        if (ids.isEmpty) return;
-        gesture.page.select(ids);
-        _selectionPage = gesture.page;
+        final page = gesture.page;
+        final points = gesture.points;
+        page.lasso.value = const [];
+        final strokeIds = strokesInLasso([
+          for (final rendered in page.strokes.value) rendered.stroke,
+        ], points);
+        var imageIds = imagesInLasso(page.images.value, points);
+        if (strokeIds.isEmpty &&
+            imageIds.isEmpty &&
+            _isTap(points, pointer.hitRadius)) {
+          // A tap selects the image under it.
+          if (page.imageAt(points.first) case final image?) {
+            imageIds = {image.id};
+          }
+        }
+        if (strokeIds.isEmpty && imageIds.isEmpty) return;
+        page.select(strokeIds, imageIds: imageIds);
+        _selectionPage = page;
         notifyListeners();
       case _SelectionDrag():
+        final page = gesture.page;
         final transform = _dragTransform(gesture, pointer);
-        final selected = gesture.page.selection.value;
+        final selected = page.selection.value;
         if (transform.isIdentity || selected == null) {
-          gesture.page.transformSelection(null);
+          page.transformSelection(null);
           return;
         }
         final before = [
@@ -576,8 +608,20 @@ class EditorViewModel extends ChangeNotifier {
         final after = [
           for (final stroke in before) transform.applyToStroke(stroke),
         ];
-        gesture.page.replaceSelection(after);
-        _commit(PageChange(addedStrokes: after, removedStrokes: before));
+        final imagesBefore = selected.images;
+        final imagesAfter = [
+          for (final image in imagesBefore)
+            image.movedTo(transform.applyToRect(image.frame)),
+        ];
+        page.replaceSelection(after, updatedImages: imagesAfter);
+        _commit(
+          PageChange(
+            addedStrokes: after,
+            removedStrokes: before,
+            addedImages: imagesAfter,
+            removedImages: imagesBefore,
+          ),
+        );
     }
   }
 
@@ -629,7 +673,13 @@ class EditorViewModel extends ChangeNotifier {
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
       _deselect();
       _startErase(page, pointer);
-    } else if (tool == EditorTool.lasso) {
+      return;
+    }
+    // What's selected moves whatever the tool, so a new image can be put in
+    // place straight away. Touching elsewhere lets go of it.
+    if (_startSelectionDrag(page, pointer)) return;
+    _deselect();
+    if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
     } else if (tool == EditorTool.shapes) {
       _startShape(page, pointer);
@@ -722,27 +772,29 @@ class EditorViewModel extends ChangeNotifier {
     startedAt: draft.startedAt,
   );
 
-  /// Starts dragging the selection if the pointer is on it or its resize
-  /// handle, and otherwise a new lasso.
+  /// Starts dragging the selection if [pointer] is on it, or resizing it if
+  /// it's on its handle. Returns whether it did.
+  bool _startSelectionDrag(PageInk page, InkPointer pointer) {
+    final selected = page.selection.value;
+    if (selected == null) return false;
+    final at = Offset(pointer.x, pointer.y);
+    final frame = selected.frame;
+    final onHandle = (at - frame.bottomRight).distance <= pointer.hitRadius;
+    if (!onHandle && !frame.contains(at)) return false;
+    _gesture = _SelectionDrag(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
+      start: at,
+      resize: onHandle,
+      bounds: selected.bounds,
+    );
+    return true;
+  }
+
+  /// Starts a lasso, which selects the ink and images it goes around.
   void _startLasso(PageInk page, InkPointer pointer) {
     final at = Offset(pointer.x, pointer.y);
-    final selected = page.selection.value;
-    if (selected != null) {
-      final frame = selected.frame;
-      final onHandle = (at - frame.bottomRight).distance <= pointer.hitRadius;
-      if (onHandle || frame.contains(at)) {
-        _gesture = _SelectionDrag(
-          page: page,
-          pointer: pointer.pointer,
-          isPen: pointer.isPen,
-          start: at,
-          resize: onHandle,
-          bounds: selected.bounds,
-        );
-        return;
-      }
-    }
-    _deselect();
     final lasso = _LassoDraft(
       page: page,
       pointer: pointer.pointer,
@@ -752,6 +804,11 @@ class EditorViewModel extends ChangeNotifier {
     page.lasso.value = List.unmodifiable(lasso.points);
   }
 
+  /// Whether a lasso through [points] stayed within [radius] of where it
+  /// started, like a tap.
+  static bool _isTap(List<Offset> points, double radius) =>
+      points.every((point) => (point - points.first).distance <= radius);
+
   SelectionTransform _dragTransform(_SelectionDrag drag, InkPointer pointer) {
     final delta = Offset(pointer.x, pointer.y) - drag.start;
     return drag.resize
@@ -759,7 +816,8 @@ class EditorViewModel extends ChangeNotifier {
         : SelectionTransform.move(drag.bounds, delta);
   }
 
-  /// Puts selected ink back among the page's strokes.
+  /// Lets go of the selection, putting selected ink back among the page's
+  /// strokes.
   void _deselect() {
     final page = _selectionPage;
     if (page == null) return;

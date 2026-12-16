@@ -535,6 +535,36 @@ void main() {
     });
   });
 
+  /// Circles the box from [topLeft] to [bottomRight] with the lasso.
+  void lassoAround(
+    EditorViewModel viewModel,
+    Offset topLeft,
+    Offset bottomRight,
+  ) {
+    viewModel
+      ..pointerDown(
+        viewModel.pages.single,
+        _finger(topLeft.dx, topLeft.dy, pointer: 7),
+      )
+      ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
+      ..pointerMove(_finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16))
+      ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
+      ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
+  }
+
+  /// Drags from [from] by [by].
+  void drag(EditorViewModel viewModel, Offset from, Offset by) {
+    final to = from + by;
+    final middle = from + by / 2;
+    viewModel
+      ..pointerDown(
+        viewModel.pages.single,
+        _finger(from.dx, from.dy, pointer: 8),
+      )
+      ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
+      ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
+  }
+
   group('lasso', () {
     /// Draws a short dash from ([x], [y]) to ([x] + 20, [y]).
     void drawDash(EditorViewModel viewModel, double x, double y) {
@@ -542,38 +572,6 @@ void main() {
         ..pointerDown(viewModel.pages.single, _finger(x, y))
         ..pointerMove(_finger(x + 10, y, ms: 8))
         ..pointerUp(_finger(x + 20, y, ms: 16));
-    }
-
-    /// Circles the box from [topLeft] to [bottomRight] with the lasso.
-    void lassoAround(
-      EditorViewModel viewModel,
-      Offset topLeft,
-      Offset bottomRight,
-    ) {
-      viewModel
-        ..pointerDown(
-          viewModel.pages.single,
-          _finger(topLeft.dx, topLeft.dy, pointer: 7),
-        )
-        ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
-        ..pointerMove(
-          _finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16),
-        )
-        ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
-        ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
-    }
-
-    /// Drags from [from] by [by].
-    void drag(EditorViewModel viewModel, Offset from, Offset by) {
-      final to = from + by;
-      final middle = from + by / 2;
-      viewModel
-        ..pointerDown(
-          viewModel.pages.single,
-          _finger(from.dx, from.dy, pointer: 8),
-        )
-        ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
-        ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
     }
 
     Future<EditorViewModel> selectDash() async {
@@ -1398,6 +1396,167 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(viewModel.pictures[file.id], isNotNull);
       expect(pictureDecoder.decoded, ['/images/${file.id}.png']);
+    });
+
+    Future<PageImage> savedImage(EditorViewModel viewModel) async {
+      await viewModel.saved;
+      return (await pages.getImages(viewModel.pages.single.pageId)).single;
+    }
+
+    /// Opens the editor with image 'a' on the page, from (100, 100) to
+    /// (300, 250), and selects it with the lasso.
+    Future<EditorViewModel> selectImage() async {
+      await placeImage(await keepImage('a.png'), id: 'a');
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, const Offset(90, 90), const Offset(310, 260));
+      return viewModel;
+    }
+
+    test('the lasso selects images it goes around', () async {
+      final viewModel = await selectImage();
+
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.selectionHasInk, isFalse);
+      expect(viewModel.pages.single.selection.value!.images.single.id, 'a');
+    });
+
+    test('dragging moves selected images, in one undo step', () async {
+      final viewModel = await selectImage();
+
+      drag(viewModel, const Offset(200, 175), const Offset(50, -40));
+
+      final moved = await savedImage(viewModel);
+      expect(
+        (moved.x, moved.y, moved.width, moved.height),
+        (150, 60, 200, 150),
+      );
+      expect(viewModel.pages.single.images.value.single.x, 150);
+      expect(viewModel.hasSelection, isTrue);
+
+      viewModel.undo();
+
+      final restored = await savedImage(viewModel);
+      expect((restored.x, restored.y), (100, 100));
+      expect(viewModel.pages.single.images.value.single.x, 100);
+      expect(viewModel.hasSelection, isFalse);
+    });
+
+    test('the corner handle resizes images, keeping their shape', () async {
+      final viewModel = await selectImage();
+      final frame = viewModel.pages.single.selection.value!.frame;
+
+      drag(viewModel, frame.bottomRight, const Offset(100, 75));
+
+      final resized = await savedImage(viewModel);
+      expect(resized.x, closeTo(100, 1e-9));
+      expect(resized.y, closeTo(100, 1e-9));
+      expect(resized.width, closeTo(300, 1e-9));
+      expect(resized.height, closeTo(225, 1e-9));
+    });
+
+    test('a tap with the lasso selects the image on top there', () async {
+      final file = await keepImage('a.png');
+      await placeImage(file, id: 'below', addedAt: DateTime.utc(2026, 12, 17));
+      await placeImage(file, id: 'above', addedAt: DateTime.utc(2026, 12, 18));
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.lasso);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(160, 160, pointer: 7))
+        ..pointerUp(_finger(160, 160, pointer: 7, ms: 50));
+
+      expect(viewModel.pages.single.selection.value!.images.single.id, 'above');
+    });
+
+    test('a lasso around ink on an image selects just the ink', () async {
+      final file = await keepImage('a.png');
+      final pageId = (await pages.getPages(notebookId)).single.id;
+      await pages.applyChange(
+        PageChange(
+          addedImages: [
+            PageImage(
+              id: 'big',
+              pageId: pageId,
+              fileId: file.id,
+              x: 0,
+              y: 0,
+              width: 500,
+              height: 500,
+              addedAt: DateTime.utc(2026, 12, 17),
+            ),
+          ],
+        ),
+      );
+      final viewModel = await openEditor();
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(100, 100))
+        ..pointerMove(_finger(110, 100, ms: 8))
+        ..pointerUp(_finger(120, 100, ms: 16))
+        ..setTool(EditorTool.lasso);
+
+      lassoAround(viewModel, const Offset(90, 90), const Offset(140, 120));
+
+      final selected = viewModel.pages.single.selection.value!;
+      expect(selected.strokes, hasLength(1));
+      expect(selected.images, isEmpty);
+    });
+
+    test('deletes selected images, and undo brings them back', () async {
+      final viewModel = await selectImage();
+
+      viewModel.deleteSelection();
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(viewModel.pages.single.images.value, isEmpty);
+      await viewModel.saved;
+      expect(await pages.getImages(viewModel.pages.single.pageId), isEmpty);
+
+      viewModel.undo();
+
+      expect(viewModel.pages.single.images.value.single.id, 'a');
+      expect((await savedImage(viewModel)).id, 'a');
+    });
+
+    test('recoloring leaves images alone', () async {
+      final viewModel = await selectImage();
+
+      viewModel.recolorSelection(0xFFD32F2F);
+
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.canUndo, isFalse);
+      expect(viewModel.recentColors, isEmpty);
+    });
+
+    test("when fingers don't draw, they move the selection instead of the "
+        'page', () async {
+      await placeImage(await keepImage('a.png'), id: 'a');
+      final viewModel = await openEditor();
+      await viewModel.setDrawWithFinger(false);
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _pen(90, 90))
+        ..pointerMove(_pen(310, 90, ms: 8))
+        ..pointerMove(_pen(310, 260, ms: 16))
+        ..pointerMove(_pen(90, 260, ms: 24))
+        ..pointerUp(_pen(90, 91, ms: 32));
+      expect(viewModel.hasSelection, isTrue);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(200, 175, pointer: 3))
+        ..pointerMove(_finger(220, 175, pointer: 3, ms: 8));
+      expect(viewModel.dragsWithFinger, isTrue);
+      viewModel.pointerUp(_finger(250, 175, pointer: 3, ms: 16));
+
+      expect(viewModel.dragsWithFinger, isFalse);
+      expect((await savedImage(viewModel)).x, 150);
+
+      // Elsewhere, a finger neither draws nor lets go of the selection.
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(450, 450, pointer: 4))
+        ..pointerUp(_finger(460, 450, pointer: 4, ms: 8));
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.pages.single.strokes.value, isEmpty);
     });
 
     test('opening a notebook deletes images deleted before', () async {

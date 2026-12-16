@@ -355,6 +355,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 pageKey: (index) => ValueKey(pages[index].pageId),
                 margin: isPhone ? 12 : 32,
                 panWithOneFinger: !viewModel.drawWithFinger,
+                holdsFingers: () => viewModel.dragsWithFinger,
                 onCurrentPageChanged: viewModel.setCurrentPage,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),

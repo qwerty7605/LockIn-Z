@@ -6,9 +6,9 @@ import '../../core/color_labels.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 
-/// Actions for ink selected with the lasso, floating over the page: a few
-/// colors to change it to, the color picker for any other, delete and
-/// deselect.
+/// Actions for the selected ink and images, floating over the page: a few
+/// colors to change the ink to and the color picker for any other, when
+/// ink is selected, then delete and deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
 
@@ -46,27 +46,29 @@ class SelectionBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final color in _quickColors)
-              IconButton(
-                tooltip: colorName(color),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => viewModel.recolorSelection(color),
-                icon: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: Color(color),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.outlineVariant),
+            if (viewModel.selectionHasInk) ...[
+              for (final color in _quickColors)
+                IconButton(
+                  tooltip: colorName(color),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => viewModel.recolorSelection(color),
+                  icon: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: Color(color),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
                   ),
                 ),
+              IconButton(
+                tooltip: 'More colors',
+                icon: const Icon(Symbols.palette),
+                onPressed: () => _pickColor(context),
               ),
-            IconButton(
-              tooltip: 'More colors',
-              icon: const Icon(Symbols.palette),
-              onPressed: () => _pickColor(context),
-            ),
-            const SizedBox(height: 24, child: VerticalDivider(width: 16)),
+              const SizedBox(height: 24, child: VerticalDivider(width: 16)),
+            ],
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(Symbols.delete),

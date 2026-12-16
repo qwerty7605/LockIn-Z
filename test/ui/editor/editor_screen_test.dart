@@ -7,6 +7,8 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
@@ -516,6 +518,61 @@ void main() {
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
     expect(await _strokeCount(db), 0);
+    expect(find.byTooltip('Delete'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('selected images can be deleted, and have no '
+      'colors to pick', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final now = DateTime.utc(2026, 12, 17);
+    await db
+        .into(db.imageFiles)
+        .insert(
+          ImageFileRow(
+            id: 'file',
+            notebookId: notebook.id,
+            name: 'Capture.png',
+            format: ImageFormat.png,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    final pageId = (await PageRepository(db).getPages(notebook.id)).single.id;
+    await PageRepository(db).applyChange(
+      PageChange(
+        addedImages: [
+          PageImage(
+            id: 'image',
+            pageId: pageId,
+            fileId: 'file',
+            x: 50,
+            y: 50,
+            width: 100,
+            height: 80,
+            addedAt: now,
+          ),
+        ],
+      ),
+    );
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    final page = tester.getRect(find.byType(PageCanvas).first);
+    final scale = page.width / NotebookPage.a4Width;
+    Offset onPage(double x, double y) => page.topLeft + Offset(x, y) * scale;
+    await tester.tap(find.byTooltip('Lasso'));
+    await tester.pumpAndSettle();
+
+    final lasso = await tester.startGesture(onPage(40, 40));
+    for (final corner in [onPage(160, 40), onPage(160, 140), onPage(40, 140)]) {
+      await lasso.moveTo(corner);
+    }
+    await lasso.moveTo(onPage(40, 41));
+    await lasso.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('More colors'), findsNothing);
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.pageImages).get(), isEmpty);
     expect(find.byTooltip('Delete'), findsNothing);
   });
 

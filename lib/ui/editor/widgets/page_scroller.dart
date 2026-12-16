@@ -14,8 +14,9 @@ import 'package:material_ui/material_ui.dart';
 /// always pan and pinch to zoom, and so does a trackpad; one finger pans too
 /// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
 /// pen touches the screen, fingers stop panning until they lift, so a palm
-/// resting on the screen while writing can't drag the page. A mouse wheel
-/// scrolls, and zooms with Ctrl held.
+/// resting on the screen while writing can't drag the page. Fingers the
+/// pages hold, such as one dragging a selection, don't pan either. A mouse
+/// wheel scrolls, and zooms with Ctrl held.
 class PageScroller extends StatefulWidget {
   const PageScroller({
     super.key,
@@ -25,6 +26,7 @@ class PageScroller extends StatefulWidget {
     required this.panWithOneFinger,
     this.margin = 16,
     this.onCurrentPageChanged,
+    this.holdsFingers,
   });
 
   /// Each page's width over its height.
@@ -42,6 +44,10 @@ class PageScroller extends StatefulWidget {
   /// Called with the index of the page being viewed whenever that changes:
   /// the page that fills most of the view, or the one [showPage] showed.
   final ValueChanged<int>? onCurrentPageChanged;
+
+  /// Whether the pages hold the fingers on them now, such as one dragging a
+  /// selection, so they mustn't pan the view.
+  final ValueGetter<bool>? holdsFingers;
 
   @override
   State<PageScroller> createState() => PageScrollerState();
@@ -217,7 +223,8 @@ class PageScrollerState extends State<PageScroller>
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final focal = details.localFocalPoint;
     final twoFingers = details.pointerCount >= 2 || _trackpad;
-    if (_penTouched || !(twoFingers || widget.panWithOneFinger)) {
+    final held = widget.holdsFingers?.call() ?? false;
+    if (_penTouched || held || !(twoFingers || widget.panWithOneFinger)) {
       _lastFocal = focal;
       return;
     }

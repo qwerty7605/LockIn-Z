@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import '../../../domain/models/page_image.dart';
 import '../../../domain/models/stroke.dart';
 
 /// The ids of the [strokes] that a lasso through [lasso] encloses: those
@@ -12,6 +13,36 @@ Set<String> strokesInLasso(Iterable<Stroke> strokes, List<Offset> lasso) {
     for (final stroke in strokes)
       if (_enclosed(stroke, lasso, area)) stroke.id,
   };
+}
+
+/// The ids of the [images] that a lasso through [lasso] encloses: those
+/// with at least half of their area inside it, judged by spots spread
+/// evenly over each.
+Set<String> imagesInLasso(Iterable<PageImage> images, List<Offset> lasso) {
+  if (lasso.length < 3) return const {};
+  final area = _boundsOf(lasso);
+  return {
+    for (final image in images)
+      if (_imageEnclosed(image, lasso, area)) image.id,
+  };
+}
+
+/// Spots across an image's width and down its height, to judge how much
+/// of it a lasso encloses.
+const _imageSpots = 5;
+
+bool _imageEnclosed(PageImage image, List<Offset> lasso, Rect area) {
+  var inside = 0;
+  for (var row = 0; row < _imageSpots; row++) {
+    for (var column = 0; column < _imageSpots; column++) {
+      final spot = Offset(
+        image.x + image.width * (column + 0.5) / _imageSpots,
+        image.y + image.height * (row + 0.5) / _imageSpots,
+      );
+      if (area.contains(spot) && _contains(lasso, spot)) inside++;
+    }
+  }
+  return inside * 2 >= _imageSpots * _imageSpots;
 }
 
 bool _enclosed(Stroke stroke, List<Offset> lasso, Rect area) {
