@@ -1089,6 +1089,20 @@ void main() {
       expect(viewModel.listeningTo?.id, second.id);
     });
 
+    test('switches recordings without closing the player', () async {
+      final first = await recorded();
+      final second = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(first);
+      final listening = <bool>[];
+      viewModel.addListener(() => listening.add(viewModel.isListening));
+
+      await viewModel.listen(second);
+
+      expect(listening, everyElement(isTrue));
+      expect(recordingParts.player.opened.first.closed, isTrue);
+    });
+
     test('goes on where a recording was left', () async {
       final recording = await recorded();
       final viewModel = await openEditor();

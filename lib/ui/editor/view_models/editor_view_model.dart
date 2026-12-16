@@ -903,13 +903,18 @@ class EditorViewModel extends ChangeNotifier {
   /// if it played before. Not while recording.
   Future<void> listen(Recording recording) async {
     if (_disposed || _recording != null || _startingRecording) return;
-    await closePlayer();
     final change = ++_playerChanges;
+    // What's playing stops at once, but stays in the player until the
+    // next recording is ready, so the tools don't flash in between.
+    if (_playback case final previous?) {
+      unawaited(previous.pause().catchError(_report));
+    }
     final playback = await _recordingRepository.open(recording.id);
     if (_disposed || change != _playerChanges) {
       await playback.close();
       return;
     }
+    unawaited(_releasePlayback());
     // Writing stops while listening.
     _cancelGesture();
     _deselect();
@@ -975,10 +980,21 @@ class EditorViewModel extends ChangeNotifier {
   /// Closes the player, remembering where the recording was, and goes
   /// back to writing.
   Future<void> closePlayer() async {
+    // Also stops a recording still opening from showing.
     _playerChanges++;
+    if (!isListening) return;
+    final closing = _releasePlayback();
+    _playbackPosition.value = Duration.zero;
+    notifyListeners();
+    await closing;
+  }
+
+  /// Takes the recording out of the player, remembering where it was,
+  /// and closes it. The returned future completes once it's closed.
+  Future<void> _releasePlayback() {
     final playback = _playback;
     final recording = _listeningTo;
-    if (playback == null || recording == null) return;
+    if (playback == null || recording == null) return Future.value();
     // Played to the end, it starts over next time.
     final position = _playbackPosition.value;
     if (position < playback.duration - const Duration(seconds: 1)) {
@@ -990,9 +1006,7 @@ class EditorViewModel extends ChangeNotifier {
     _listeningTo = null;
     _isPlaying = false;
     _stopFollowingPlayback();
-    _playbackPosition.value = Duration.zero;
-    notifyListeners();
-    await playback.close().catchError(_report);
+    return playback.close().catchError(_report);
   }
 
   void _stopFollowingPlayback() {
@@ -1103,12 +1117,7 @@ class EditorViewModel extends ChangeNotifier {
     // Closing the notebook ends its recording.
     if (_recording case final recording?) _stopWithoutWaiting(recording);
     _recordingsSubscription.cancel();
-    _stopFollowingPlayback();
-    if (_playback case final playback?) {
-      _playback = null;
-      _listeningTo = null;
-      unawaited(playback.close().catchError(_report));
-    }
+    unawaited(_releasePlayback());
     _playbackPosition.dispose();
     for (final page in _pages) {
       page.dispose();
