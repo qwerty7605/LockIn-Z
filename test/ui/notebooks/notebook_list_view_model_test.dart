@@ -10,10 +10,12 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
 import '../../helpers/pdf.dart';
+import '../../helpers/recording.dart';
 
 void main() {
   late AppDatabase db;
   late MemoryPdfStore pdfStore;
+  late FakeRecordingParts recordingParts;
   late NotebookListViewModel viewModel;
 
   NotebookListViewModel open({PdfRepository? pdfRepository}) =>
@@ -22,11 +24,13 @@ void main() {
         pdfRepository:
             pdfRepository ??
             PdfRepository(db, pdfStore, reader: FakePdfReader()),
+        recordingRepository: recordingParts.repository(db),
       );
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     pdfStore = MemoryPdfStore();
+    recordingParts = FakeRecordingParts();
     viewModel = open();
   });
 
@@ -103,6 +107,22 @@ void main() {
 
     final keptPage = (await PageRepository(db).getPages(kept!.id)).single;
     expect(pdfStore.files.keys, [keptPage.pdf!.fileId]);
+  });
+
+  test('deleting a notebook deletes its recordings', () async {
+    final notebooks = NotebookRepository(db);
+    final kept = await notebooks.createNotebook('Kept');
+    final deleted = await notebooks.createNotebook('Deleted');
+    final recordings = recordingParts.repository(db);
+    final keptRecording = await recordings.startRecording(kept.id);
+    await keptRecording.stop();
+    await (await recordings.startRecording(deleted.id)).stop();
+
+    await viewModel.deleteNotebook(deleted.id);
+
+    expect(recordingParts.store.files, {
+      '/recordings/${keptRecording.recording.id}.m4a',
+    });
   });
 }
 

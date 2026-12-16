@@ -8,11 +8,16 @@ import 'package:provider/provider.dart';
 
 import 'helpers/database.dart';
 import 'helpers/pdf.dart';
+import 'helpers/recording.dart';
 
 Future<void> _pumpApp(WidgetTester tester, AppDatabase db) async {
   await tester.pumpWidget(
     MultiProvider(
-      providers: appProviders(db, pdfStore: MemoryPdfStore()),
+      providers: appProviders(
+        db,
+        pdfStore: MemoryPdfStore(),
+        recordingStore: MemoryRecordingStore(),
+      ),
       child: const LockInZApp(),
     ),
   );

@@ -7,7 +7,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
-| 3 | Voice recording with tap-to-replay | Not started |
+| 3 | Voice recording with tap-to-replay | In progress: step 1 of 3 done |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
@@ -45,7 +45,16 @@ Notes:
 - "Export PDF" in the editor's menu opens the share sheet (`share_plus`), which also saves to Files or Drive.
 
 ## 3. Voice
-- Record with `record`. Each stroke stores its time offset in the recording; tapping ink seeks playback to that moment.
+Three steps, each pushed as its own branches, stacked on Part 2's. The owner tests them together later.
+1. Record: a microphone button records audio into the open notebook, and keeps recording with the screen off. Branch `feature/voice-recording`. Done (2026-12-16)
+2. Listen: the notebook's recordings in a list, and a player to play, pause, skip, seek and change speed. Recordings can be deleted.
+3. Tap to replay: while a recording plays, ink written later is faded until the recording reaches it, and tapping ink plays from the moment it was written.
+
+Notes:
+- `record` streams AAC frames into a `.aac` file, which stays playable if the app is killed mid-recording. When recording stops, or the next time the notebook opens after a crash, the app repacks the frames as `.m4a`, which players seek exactly. A cut-off `.aac` can only be seeked approximately.
+- Strokes already store when they were drawn (`startedAt`), so ink drawn t seconds into a recording plays from t. Nothing links the two in the database, so deleting a recording leaves its ink as it is.
+- Android silences the microphone of apps in the background, so recording runs a foreground service, which shows a notification. iOS needs the `audio` background mode.
+- Playback with `just_audio` (MIT).
 
 ## 4. Moving notebooks
 Export and import:
