@@ -74,8 +74,8 @@ class EditorViewModel extends ChangeNotifier {
   /// The page with selected ink, if any.
   PageInk? _selectionPage;
 
-  /// Index of the page being viewed. Only the first page shows so far.
-  final int _currentPage = 0;
+  /// Index of the page being viewed.
+  int _currentPage = 0;
 
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
@@ -88,6 +88,10 @@ class EditorViewModel extends ChangeNotifier {
   bool get drawWithFinger => _drawWithFinger;
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
+
+  /// Index of the page being viewed. Page actions, like changing the paper,
+  /// act on it.
+  int get currentPage => _currentPage;
 
   /// The ruling of the page being viewed.
   PaperStyle get paper =>
@@ -162,6 +166,50 @@ class EditorViewModel extends ChangeNotifier {
       _toolsSaveQueued = false;
       return _settings.setToolPreferences(_tools);
     });
+  }
+
+  /// Notes which page is being viewed.
+  void setCurrentPage(int index) {
+    if (index == _currentPage || index < 0 || index >= _pages.length) return;
+    _currentPage = index;
+    notifyListeners();
+  }
+
+  /// Adds a page after the one being viewed, with the same paper, makes it
+  /// the page being viewed, and returns its index.
+  int addPage() {
+    final index = _pages.isEmpty ? 0 : _currentPage + 1;
+    final page = NotebookPage(
+      id: _uuid.v7(),
+      notebookId: notebookId,
+      position: index,
+      paper: paper,
+    );
+    _pages = [..._pages]
+      ..insert(index, PageInk(page.id, const [], paper: page.paper));
+    _currentPage = index;
+    notifyListeners();
+    _enqueue(() => _pageRepository.insertPage(page));
+    return index;
+  }
+
+  /// Deletes [page] and its ink, which can't be undone. A notebook keeps at
+  /// least one page.
+  void deletePage(PageInk page) {
+    final index = _pages.indexOf(page);
+    if (index < 0 || _pages.length < 2) return;
+    if (_gesture?.page == page) _cancelGesture();
+    if (_selectionPage == page) _deselect();
+    _history.forgetPage(page.pageId);
+    _pages = [..._pages]..removeAt(index);
+    if (index < _currentPage || _currentPage == _pages.length) {
+      _currentPage--;
+    }
+    notifyListeners();
+    _enqueue(() => _pageRepository.deletePage(page.pageId));
+    // Its painters stop listening when the screen rebuilds, which is allowed
+    // after disposal.
+    page.dispose();
   }
 
   /// Rules the page being viewed with [paper].
