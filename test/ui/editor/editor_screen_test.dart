@@ -6,7 +6,9 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
+import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
@@ -336,5 +338,141 @@ void main() {
 
     expect(find.text('1 / 1'), findsOneWidget);
     expect(await db.select(db.pages).get(), hasLength(1));
+  });
+
+  group('colors', () {
+    testWidgetsWithDatabase('a palette color colors the pen', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      // Swatches are found by name, as screen readers announce them.
+      final semantics = tester.ensureSemantics();
+
+      await tester.tap(find.byTooltip('Color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pastel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Mint'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ColorPicker), findsNothing);
+      await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+      await tester.pumpAndSettle();
+      expect((await db.select(db.strokes).get()).single.color, 0xFFA5D6A7);
+
+      await tester.tap(find.byTooltip('Color'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgetsWithDatabase('a custom color can be typed in hex', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id);
+
+      await tester.tap(find.byTooltip('Color'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Custom'));
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '123456');
+      await tester.ensureVisible(find.text('Use color'));
+      await tester.tap(find.text('Use color'));
+      await tester.pumpAndSettle();
+
+      final tools = await SettingsRepository(db).toolPreferences();
+      expect(tools.colorOf(EditorTool.pen), 0xFF123456);
+    });
+
+    testWidgetsWithDatabase('favorites stay until long-pressed', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      final favorite = find.byWidgetPredicate(
+        (widget) => widget is InkWell && widget.onLongPress != null,
+      );
+
+      await tester.tap(find.byTooltip('Color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add to favorites'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Remove from favorites'), findsOneWidget);
+      expect(favorite, findsOneWidget);
+
+      await tester.longPress(favorite);
+      await tester.pumpAndSettle();
+
+      expect(favorite, findsNothing);
+      expect(find.byTooltip('Add to favorites'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('the eyedropper picks a color from the page', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      final start = _onPage(tester);
+      await tester.dragFrom(start, const Offset(80, 40));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Pick a color from the page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap ink to pick its color'), findsOneWidget);
+
+      await tester.tapAt(start + const Offset(40, 20));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tap ink to pick its color'), findsNothing);
+      final colors = await SettingsRepository(db).colorPreferences();
+      expect(colors.recents, [EditorTool.pen.defaultColor]);
+    });
+
+    testWidgetsWithDatabase('selected ink can take any color', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      final semantics = tester.ensureSemantics();
+      final start = _onPage(tester);
+      await tester.dragFrom(start, const Offset(80, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lasso'));
+      await tester.pumpAndSettle();
+      final lasso = await tester.startGesture(start + const Offset(-20, -30));
+      for (final corner in const [
+        Offset(100, -30),
+        Offset(100, 30),
+        Offset(-20, 30),
+        Offset(-20, -29),
+      ]) {
+        await lasso.moveTo(start + corner);
+      }
+      await lasso.up();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('More colors'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dark'));
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Navy'));
+      await tester.pumpAndSettle();
+
+      expect((await db.select(db.strokes).get()).single.color, 0xFF1A237E);
+      expect(find.byTooltip('Navy'), findsOneWidget);
+      semantics.dispose();
+    });
   });
 }

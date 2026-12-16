@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/color_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
 
@@ -12,6 +13,7 @@ class SettingsRepository {
   static const _drawWithFinger = 'draw_with_finger';
   static const _penDetected = 'pen_detected';
   static const _tools = 'tools';
+  static const _colors = 'colors';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -31,6 +33,13 @@ class SettingsRepository {
 
   Future<void> setToolPreferences(ToolPreferences value) =>
       _write(_tools, value.toJson());
+
+  /// Recent and favorite colors.
+  Future<ColorPreferences> colorPreferences() async =>
+      ColorPreferences.fromJson(await _read(_colors));
+
+  Future<void> setColorPreferences(ColorPreferences value) =>
+      _write(_colors, value.toJson());
 
   Future<Object?> _read(String key) async {
     final row = await (_db.select(

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
@@ -79,6 +80,9 @@ class EditorViewModel extends ChangeNotifier {
 
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
+  ColorPreferences _colors = const ColorPreferences();
+  bool _colorsSaveQueued = false;
+  bool _pickingColor = false;
 
   /// Null while loading, or when the notebook doesn't exist.
   Notebook? get notebook => _notebook;
@@ -100,6 +104,11 @@ class EditorViewModel extends ChangeNotifier {
   /// Whether the lasso has selected some ink.
   bool get hasSelection => _selectionPage != null;
 
+  /// The color of the selected ink, or of its first stroke if it has
+  /// several. Null if nothing is selected.
+  int? get selectionColor =>
+      _selectionPage?.selection.value?.strokes.firstOrNull?.stroke.color;
+
   EditorTool get tool => _tools.tool;
 
   /// The picked tool's size, in page points.
@@ -107,6 +116,15 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The picked tool's color as 32-bit ARGB, or null if it has none.
   int? get toolColor => _tools.colorOf(tool);
+
+  /// Whether the next touch on a page picks the color of the ink there.
+  bool get pickingColor => _pickingColor;
+
+  /// Colors used lately, most recent first, as 32-bit ARGB.
+  List<int> get recentColors => _colors.recents;
+
+  /// Colors the user keeps, in the order they were added.
+  List<int> get favoriteColors => _colors.favorites;
 
   /// The shape the shapes tool draws.
   ShapeKind get shape => _tools.shape;
@@ -133,12 +151,48 @@ class EditorViewModel extends ChangeNotifier {
   void setTool(EditorTool tool) {
     if (tool == _tools.tool) return;
     _deselect();
+    _pickingColor = false;
     _tools = _tools.withTool(tool);
     notifyListeners();
     _saveTools();
   }
 
   /// Sets the picked tool's size, kept within the tool's range.
+  /// Gives the picked tool [color], as 32-bit ARGB, if it has a color.
+  void setToolColor(int color) {
+    if (toolColor == null) return;
+    _tools = _tools.withColor(tool, color);
+    _saveTools();
+    _useColor(color);
+    notifyListeners();
+  }
+
+  /// Makes the next touch on a page pick the color of the ink there: for
+  /// the selected ink if there is some, or else for the picked tool.
+  void startPickingColor() {
+    _cancelGesture();
+    _pickingColor = true;
+    notifyListeners();
+  }
+
+  void cancelPickingColor() {
+    if (!_pickingColor) return;
+    _pickingColor = false;
+    notifyListeners();
+  }
+
+  void addFavoriteColor(int color) {
+    _colors = _colors.withFavorite(color);
+    _saveColors();
+    notifyListeners();
+  }
+
+  void removeFavoriteColor(int color) {
+    _colors = _colors.withoutFavorite(color);
+    _saveColors();
+    notifyListeners();
+  }
+
   void setToolSize(double size) {
     _tools = _tools.withSize(tool, size);
     notifyListeners();
@@ -159,6 +213,46 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Saves the tool preferences. A slider calls this many times a second,
   /// so saves that haven't started yet are merged into one.
+  /// Picks the color of the topmost ink under [pointer]. Bare paper picks
+  /// nothing, and picking goes on.
+  void _pickColorAt(PageInk page, InkPointer pointer) {
+    final at = Offset(pointer.x, pointer.y);
+    final sweep = EraserSweep(at, at, pointer.hitRadius);
+    final selected = page.selection.value?.strokes ?? const [];
+    // Selected ink shows above the rest, and later strokes above earlier.
+    final ink = [...page.strokes.value, ...selected].reversed;
+    final hit = ink
+        .where(
+          (rendered) =>
+              rendered.bounds.overlaps(sweep.bounds) &&
+              touchesStroke(rendered.stroke, sweep),
+        )
+        .firstOrNull;
+    if (hit == null) return;
+    _pickingColor = false;
+    if (hasSelection) {
+      recolorSelection(hit.stroke.color);
+    } else {
+      setToolColor(hit.stroke.color);
+    }
+    notifyListeners();
+  }
+
+  /// Puts [color] first among the recent colors.
+  void _useColor(int color) {
+    _colors = _colors.withRecent(color);
+    _saveColors();
+  }
+
+  void _saveColors() {
+    if (_colorsSaveQueued) return;
+    _colorsSaveQueued = true;
+    _enqueue(() {
+      _colorsSaveQueued = false;
+      return _settings.setColorPreferences(_colors);
+    });
+  }
+
   void _saveTools() {
     if (_toolsSaveQueued) return;
     _toolsSaveQueued = true;
@@ -248,6 +342,8 @@ class EditorViewModel extends ChangeNotifier {
     final after = [for (final stroke in before) stroke.copyWith(color: color)];
     page.replaceSelection(after);
     _commit(StrokeChange(added: after, removed: before));
+    _useColor(color);
+    notifyListeners();
   }
 
   /// Lets go of the selected ink.
@@ -275,6 +371,11 @@ class EditorViewModel extends ChangeNotifier {
 
   /// A pointer touched [page].
   void pointerDown(PageInk page, InkPointer pointer) {
+    if (_pickingColor) {
+      if (pointer.isPen) _notePenUsed();
+      _pickColorAt(page, pointer);
+      return;
+    }
     final gesture = _gesture;
     if (pointer.isPen) {
       _notePenUsed();
@@ -643,6 +744,7 @@ class EditorViewModel extends ChangeNotifier {
       _drawWithFinger = await _settings.drawWithFinger();
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
+      _colors = await _settings.colorPreferences();
       for (final page in await _pageRepository.getPages(notebookId)) {
         pages.add(
           PageInk(
