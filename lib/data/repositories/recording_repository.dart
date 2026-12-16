@@ -102,7 +102,16 @@ class RecordingRepository {
   /// Deletes recording [id] and its audio. Ink written during it stays.
   Future<void> deleteRecording(String id) => _oneAtATime(() async {
     if (_recording.contains(id)) throw StateError('Still recording');
-    await (_db.delete(_db.recordings)..where((row) => row.id.equals(id))).go();
+    await _db.transaction(() async {
+      final row = await (_db.select(
+        _db.recordings,
+      )..where((row) => row.id.equals(id))).getSingleOrNull();
+      if (row == null) return;
+      await (_db.delete(
+        _db.recordings,
+      )..where((row) => row.id.equals(id))).go();
+      if (row.durationMs != null) await _touchNotebook(row.notebookId);
+    });
     await _store.delete(id);
   });
 
@@ -175,11 +184,21 @@ class RecordingRepository {
       durationMs: Value(duration.inMilliseconds),
       updatedAt: _clock(),
     );
-    await _db.update(_db.recordings).replace(finished);
+    await _db.transaction(() async {
+      await _db.update(_db.recordings).replace(finished);
+      await _touchNotebook(row.notebookId);
+    });
     // Only now: until the duration is saved, the frames are what counts.
     await _store.deleteCapture(id);
     return _toRecording(finished);
   }
+
+  /// Marks notebook [id] as changed: a finished recording is part of it,
+  /// so a backup must take it along.
+  Future<void> _touchNotebook(String id) =>
+      (_db.update(_db.notebooks)..where((row) => row.id.equals(id))).write(
+        NotebooksCompanion(updatedAt: Value(_clock())),
+      );
 
   Future<T> _oneAtATime<T>(Future<T> Function() task) {
     final result = _busy.then((_) => task());

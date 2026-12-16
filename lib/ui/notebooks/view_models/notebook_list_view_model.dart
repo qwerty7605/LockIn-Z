@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 
@@ -19,9 +21,12 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._recordingRepository,
     required this._notebookFileRepository,
     required this._settingsRepository,
+    required this._driveBackupRepository,
   }) {
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
+        // The first load checks at once for what changed while away.
+        _scheduleBackupCheck(_isLoading ? Duration.zero : backupDelay);
         _notebooks = notebooks;
         _isLoading = false;
         _hasError = false;
@@ -38,15 +43,29 @@ class NotebookListViewModel extends ChangeNotifier {
       _fileWaiting = true;
       notifyListeners();
     });
+    // The mode may have changed, or a backup started or ended.
+    _backupSubscription = _driveBackupRepository.changes.listen((_) {
+      notifyListeners();
+      unawaited(_checkBackup(mayBackUp: false));
+    });
   }
+
+  /// How long an automatic backup waits after the last change, so it
+  /// doesn't run while the user writes.
+  static const backupDelay = Duration(minutes: 1);
 
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
+  final DriveBackupRepository _driveBackupRepository;
   late final StreamSubscription<List<Notebook>> _subscription;
   late final StreamSubscription<void> _openedSubscription;
+  late final StreamSubscription<void> _backupSubscription;
+  Timer? _backupTimer;
+  bool _offersBackup = false;
+  bool _backupOfferDismissed = false;
 
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
@@ -136,6 +155,73 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether to offer backing up to Google Drive: the user asked to be
+  /// asked, and notebooks changed since the last backup.
+  bool get offersBackup => _offersBackup;
+
+  /// Whether a Google Drive backup is running.
+  bool get isBackingUp => _driveBackupRepository.isBackingUp;
+
+  /// Backs up to Google Drive now, as offered. Throws
+  /// [DriveBackupException] if it fails.
+  Future<void> backUpNow() async {
+    _offersBackup = false;
+    notifyListeners();
+    await _driveBackupRepository.backUp(
+      settings: await _settingsRepository.userSettings(),
+    );
+  }
+
+  /// Stops offering to back up until the app starts again.
+  void dismissBackupOffer() {
+    _backupOfferDismissed = true;
+    _offersBackup = false;
+    notifyListeners();
+  }
+
+  /// The user left the app: backs up at once what changed, if backups are
+  /// automatic.
+  Future<void> appPaused() {
+    _backupTimer?.cancel();
+    return _checkBackup();
+  }
+
+  void _scheduleBackupCheck(Duration delay) {
+    _backupTimer?.cancel();
+    _backupTimer = Timer(delay, _checkBackup);
+  }
+
+  /// Offers to back up what changed, or backs it up if backups are
+  /// automatic, the network allows, and [mayBackUp].
+  Future<void> _checkBackup({bool mayBackUp = true}) async {
+    if (_isDisposed || _driveBackupRepository.isBackingUp) return;
+    try {
+      final mode = await _driveBackupRepository.mode();
+      final settings = await _settingsRepository.userSettings();
+      final changed =
+          mode != DriveBackupMode.off &&
+          await _driveBackupRepository.hasChanges(settings: settings);
+      if (_isDisposed) return;
+      final offers =
+          changed && mode == DriveBackupMode.ask && !_backupOfferDismissed;
+      if (offers != _offersBackup) {
+        _offersBackup = offers;
+        notifyListeners();
+      }
+      if (mayBackUp &&
+          changed &&
+          mode == DriveBackupMode.automatic &&
+          await _driveBackupRepository.isOnUnmeteredNetwork()) {
+        await _driveBackupRepository.backUp(settings: settings);
+      }
+    } on DriveBackupException {
+      // Offline, or the account needs connecting again: tried again after
+      // the next change, and the backup screen shows when it last worked.
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
   /// Whether another app opened a file with this one, to import. Take it
   /// with [takeOpenedFile].
   bool get hasOpenedFile => _fileWaiting;
@@ -218,6 +304,8 @@ class NotebookListViewModel extends ChangeNotifier {
     _isDisposed = true;
     _subscription.cancel();
     _openedSubscription.cancel();
+    _backupSubscription.cancel();
+    _backupTimer?.cancel();
     super.dispose();
   }
 }

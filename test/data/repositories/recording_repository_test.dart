@@ -221,6 +221,24 @@ void main() {
     expect(parts.store.files, {'/recordings/${kept.recording.id}.m4a'});
   });
 
+  test('finishing or deleting a recording changes its notebook', () async {
+    Future<DateTime> changed() async => (await (db.select(
+      db.notebooks,
+    )..where((row) => row.id.equals(notebook))).getSingle()).updatedAt;
+    final active = await recordings.startRecording(notebook);
+    final started = await changed();
+
+    now = now.add(const Duration(minutes: 5));
+    await active.stop();
+    final stopped = await changed();
+    now = now.add(const Duration(minutes: 5));
+    await recordings.deleteRecording(active.recording.id);
+
+    expect(stopped, isNot(started));
+    expect(stopped, now.subtract(const Duration(minutes: 5)));
+    expect(await changed(), now);
+  });
+
   test('doesn\'t delete a recording still recording', () async {
     final active = await recordings.startRecording(notebook);
 

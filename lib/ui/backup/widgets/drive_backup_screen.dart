@@ -1,0 +1,274 @@
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../domain/models/drive_backup.dart';
+import '../view_models/drive_backup_view_model.dart';
+import 'drive_backup_problem.dart';
+
+/// Connects a Google account and picks when notebooks are backed up to its
+/// Drive.
+class DriveBackupScreen extends StatelessWidget {
+  const DriveBackupScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<DriveBackupViewModel>();
+    final busy = viewModel.isBackingUp || viewModel.isConnecting;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Google Drive backup'),
+        bottom: busy
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(4),
+                child: LinearProgressIndicator(),
+              )
+            : null,
+      ),
+      body: viewModel.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Text(
+                        'Keep a copy of your notebooks in your own Google '
+                        'Drive, to bring them back on this phone or a new '
+                        'one. PDFs and recordings go in a "Lock In Z" folder '
+                        'you can open in Drive. Your ink and settings go in a '
+                        'hidden folder only Lock In Z can see.',
+                      ),
+                    ),
+                    ...switch (viewModel.account) {
+                      _ when !viewModel.isAvailable => const [_Unavailable()],
+                      null => [_ConnectButton(viewModel: viewModel)],
+                      final account => [
+                        _AccountTile(account: account),
+                        const Divider(),
+                        _ModeChoice(viewModel: viewModel),
+                        const Divider(),
+                        _LastBackup(viewModel: viewModel),
+                      ],
+                    },
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _Unavailable extends StatelessWidget {
+  const _Unavailable();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ListTile(
+      leading: Icon(Symbols.cloud_off),
+      title: Text("This version of the app can't connect to Google yet."),
+    );
+  }
+}
+
+/// Asks the user to pick a Google account, and says if that fails.
+Future<void> _connect(
+  ScaffoldMessengerState messenger,
+  DriveBackupViewModel viewModel,
+) async {
+  try {
+    await viewModel.connect();
+  } on DriveBackupException catch (error) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          error.problem == DriveBackupProblem.notConnected
+              ? "Couldn't connect your Google account. Try again."
+              : driveBackupProblemText(error.problem),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectButton extends StatelessWidget {
+  const _ConnectButton({required this.viewModel});
+
+  final DriveBackupViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          onPressed: viewModel.isConnecting
+              ? null
+              : () => _connect(ScaffoldMessenger.of(context), viewModel),
+          icon: const Icon(Symbols.account_circle),
+          label: const Text('Connect Google account'),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountTile extends StatelessWidget {
+  const _AccountTile({required this.account});
+
+  final DriveAccount account;
+
+  Future<void> _disconnect(BuildContext context) async {
+    final viewModel = context.read<DriveBackupViewModel>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Disconnect Google account?'),
+        content: const Text(
+          'Backups stop. What\'s already in your Google Drive stays there.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) await viewModel.disconnect();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = account.name;
+    return ListTile(
+      leading: const Icon(Symbols.account_circle),
+      title: Text(name ?? account.email),
+      subtitle: name == null ? null : Text(account.email),
+      trailing: TextButton(
+        onPressed: () => _disconnect(context),
+        child: const Text('Disconnect'),
+      ),
+    );
+  }
+}
+
+class _ModeChoice extends StatelessWidget {
+  const _ModeChoice({required this.viewModel});
+
+  final DriveBackupViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return RadioGroup<DriveBackupMode>(
+      groupValue: viewModel.mode,
+      onChanged: (mode) {
+        if (mode != null) viewModel.setMode(mode);
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'When to back up',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          const RadioListTile(
+            value: DriveBackupMode.off,
+            title: Text('Only when I tap "Back up now"'),
+          ),
+          const RadioListTile(
+            value: DriveBackupMode.ask,
+            title: Text('Ask me first'),
+            subtitle: Text(
+              'When notebooks change, the notebook list offers to back them '
+              'up.',
+            ),
+          ),
+          const RadioListTile(
+            value: DriveBackupMode.automatic,
+            title: Text('Automatically on Wi-Fi'),
+            subtitle: Text(
+              'Backs up changes by itself, but never on mobile data.',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LastBackup extends StatelessWidget {
+  const _LastBackup({required this.viewModel});
+
+  final DriveBackupViewModel viewModel;
+
+  Future<void> _backUpNow(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void tell(String message) =>
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+    try {
+      await viewModel.backUpNow();
+      tell('Backed up to Google Drive.');
+    } on DriveBackupException catch (error) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(driveBackupProblemText(error.problem)),
+          action: error.problem == DriveBackupProblem.notConnected
+              ? SnackBarAction(
+                  label: 'Connect',
+                  onPressed: () => _connect(messenger, viewModel),
+                )
+              : null,
+        ),
+      );
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stackTrace),
+      );
+      tell("Couldn't back up to Google Drive.");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lastBackup = viewModel.lastBackup?.toLocal();
+    final String text;
+    if (lastBackup == null) {
+      text = 'Not backed up yet';
+    } else {
+      final localizations = MaterialLocalizations.of(context);
+      final time = localizations.formatTimeOfDay(
+        TimeOfDay.fromDateTime(lastBackup),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      text =
+          'Last backup: ${localizations.formatMediumDate(lastBackup)}, $time';
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(leading: const Icon(Symbols.cloud_done), title: Text(text)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: FilledButton.icon(
+            onPressed: viewModel.isBackingUp ? null : () => _backUpNow(context),
+            icon: const Icon(Symbols.backup),
+            label: Text(viewModel.isBackingUp ? 'Backing up…' : 'Back up now'),
+          ),
+        ),
+      ],
+    );
+  }
+}

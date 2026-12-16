@@ -4,15 +4,18 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
+import '../../helpers/drive.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -23,6 +26,9 @@ void main() {
   late FakeRecordingParts recordingParts;
   late FakeNotebookArchive archive;
   late FakeOpenedFiles openedFiles;
+  late FakeGoogleAccount googleAccount;
+  late FakeNetworkStatus network;
+  late DriveBackupRepository backups;
   late NotebookListViewModel viewModel;
 
   NotebookListViewModel open({PdfRepository? pdfRepository}) =>
@@ -33,6 +39,7 @@ void main() {
             PdfRepository(db, pdfStore, reader: FakePdfReader()),
         recordingRepository: recordingParts.repository(db),
         settingsRepository: SettingsRepository(db),
+        driveBackupRepository: backups,
         notebookFileRepository: NotebookFileRepository(
           db,
           pdfStore,
@@ -48,6 +55,15 @@ void main() {
     recordingParts = FakeRecordingParts();
     archive = FakeNotebookArchive();
     openedFiles = FakeOpenedFiles();
+    googleAccount = FakeGoogleAccount();
+    network = FakeNetworkStatus();
+    backups = DriveBackupRepository(
+      db,
+      pdfStore,
+      recordingParts.store,
+      account: googleAccount,
+      network: network,
+    );
     viewModel = open();
   });
 
@@ -206,6 +222,43 @@ void main() {
 
     expect(imported.single.id, notebook.id);
     expect((await settings.toolPreferences()).tool, EditorTool.pencil);
+  });
+
+  test('backs up to Google Drive by itself, on Wi-Fi only', () async {
+    await backups.connect();
+    await backups.setMode(DriveBackupMode.automatic);
+    await viewModel.createNotebook('Biology');
+    network.unmetered = false;
+
+    await viewModel.appPaused();
+    expect(googleAccount.drive.files, isEmpty);
+
+    network.unmetered = true;
+    await viewModel.appPaused();
+    final manifest = googleAccount.drive.appJson('backup.json');
+    expect(manifest['notebooks'], hasLength(1));
+    expect(viewModel.offersBackup, isFalse);
+  });
+
+  test('offers to back up to Google Drive, when asked to ask', () async {
+    await backups.connect();
+    await backups.setMode(DriveBackupMode.ask);
+    await viewModel.createNotebook('Biology');
+
+    await viewModel.appPaused();
+    expect(viewModel.offersBackup, isTrue);
+    expect(googleAccount.drive.files, isEmpty);
+
+    await viewModel.backUpNow();
+    expect(viewModel.offersBackup, isFalse);
+    expect(googleAccount.drive.files, isNotEmpty);
+
+    await viewModel.createNotebook('Physics');
+    await viewModel.appPaused();
+    expect(viewModel.offersBackup, isTrue);
+    viewModel.dismissBackupOffer();
+    await viewModel.appPaused();
+    expect(viewModel.offersBackup, isFalse);
   });
 
   test('takes files other apps open with it', () async {
