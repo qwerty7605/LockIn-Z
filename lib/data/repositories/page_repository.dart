@@ -24,8 +24,20 @@ class PageRepository {
           id: row.id,
           notebookId: row.notebookId,
           position: row.position,
+          paper: row.paper,
         ),
     ];
+  }
+
+  /// Changes the paper of the page with [pageId].
+  Future<void> setPaper(String pageId, PaperStyle paper) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      await (_db.update(_db.pages)..where((p) => p.id.equals(pageId))).write(
+        PagesCompanion(paper: Value(paper), updatedAt: Value(now)),
+      );
+      await _touchNotebooksOf({pageId}, now);
+    });
   }
 
   /// The page's strokes, in the order they were drawn.
@@ -62,13 +74,17 @@ class PageRepository {
       await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
         PagesCompanion(updatedAt: Value(now)),
       );
-      final notebookIds = _db.selectOnly(_db.pages)
-        ..addColumns([_db.pages.notebookId])
-        ..where(_db.pages.id.isIn(pageIds));
-      await (_db.update(_db.notebooks)
-            ..where((n) => n.id.isInQuery(notebookIds)))
-          .write(NotebooksCompanion(updatedAt: Value(now)));
+      await _touchNotebooksOf(pageIds, now);
     });
+  }
+
+  /// Marks the notebooks holding [pageIds] as edited at [now].
+  Future<void> _touchNotebooksOf(Set<String> pageIds, DateTime now) async {
+    final notebookIds = _db.selectOnly(_db.pages)
+      ..addColumns([_db.pages.notebookId])
+      ..where(_db.pages.id.isIn(pageIds));
+    await (_db.update(_db.notebooks)..where((n) => n.id.isInQuery(notebookIds)))
+        .write(NotebooksCompanion(updatedAt: Value(now)));
   }
 
   Stroke _toStroke(StrokeRow row) => Stroke(

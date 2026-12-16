@@ -4,6 +4,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/stroke_change.dart';
 
@@ -87,5 +88,16 @@ void main() {
     await notebooks.deleteNotebook(notebook.id);
 
     expect(await db.select(db.strokes).get(), isEmpty);
+  });
+
+  test('pages start blank and remember their paper', () async {
+    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.blank);
+
+    now = now.add(const Duration(minutes: 5));
+    await pages.setPaper(pageId, PaperStyle.grid);
+
+    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.grid);
+    final saved = await db.select(db.notebooks).getSingle();
+    expect(saved.updatedAt, now);
   });
 }

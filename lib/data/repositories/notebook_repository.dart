@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/notebook.dart';
+import '../../domain/models/notebook_page.dart';
 import '../database/app_database.dart';
 
 /// Reads and writes notebooks. The only code that touches their tables.
@@ -49,6 +50,7 @@ class NotebookRepository {
               id: _uuid.v7(),
               notebookId: notebook.id,
               position: 0,
+              paper: PaperStyle.blank,
               createdAt: now,
               updatedAt: now,
             ),

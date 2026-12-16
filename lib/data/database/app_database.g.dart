@@ -350,6 +350,16 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<PaperStyle, String> paper =
+      GeneratedColumn<String>(
+        'paper',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(PaperStyle.blank.name),
+      ).withConverter<PaperStyle>($PagesTable.$converterpaper);
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -377,6 +387,7 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     id,
     notebookId,
     position,
+    paper,
     createdAt,
     updatedAt,
   ];
@@ -450,6 +461,12 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
         DriftSqlType.int,
         data['${effectivePrefix}position'],
       )!,
+      paper: $PagesTable.$converterpaper.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}paper'],
+        )!,
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -465,6 +482,9 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
   $PagesTable createAlias(String alias) {
     return $PagesTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<PaperStyle, String, String> $converterpaper =
+      const EnumNameConverter<PaperStyle>(PaperStyle.values);
 }
 
 class PageRow extends DataClass implements Insertable<PageRow> {
@@ -473,12 +493,14 @@ class PageRow extends DataClass implements Insertable<PageRow> {
 
   /// Zero-based place of the page in its notebook.
   final int position;
+  final PaperStyle paper;
   final DateTime createdAt;
   final DateTime updatedAt;
   const PageRow({
     required this.id,
     required this.notebookId,
     required this.position,
+    required this.paper,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -488,6 +510,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     map['id'] = Variable<String>(id);
     map['notebook_id'] = Variable<String>(notebookId);
     map['position'] = Variable<int>(position);
+    {
+      map['paper'] = Variable<String>($PagesTable.$converterpaper.toSql(paper));
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -498,6 +523,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       id: Value(id),
       notebookId: Value(notebookId),
       position: Value(position),
+      paper: Value(paper),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -512,6 +538,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       id: serializer.fromJson<String>(json['id']),
       notebookId: serializer.fromJson<String>(json['notebookId']),
       position: serializer.fromJson<int>(json['position']),
+      paper: $PagesTable.$converterpaper.fromJson(
+        serializer.fromJson<String>(json['paper']),
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -523,6 +552,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       'id': serializer.toJson<String>(id),
       'notebookId': serializer.toJson<String>(notebookId),
       'position': serializer.toJson<int>(position),
+      'paper': serializer.toJson<String>(
+        $PagesTable.$converterpaper.toJson(paper),
+      ),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -532,12 +564,14 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     String? id,
     String? notebookId,
     int? position,
+    PaperStyle? paper,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => PageRow(
     id: id ?? this.id,
     notebookId: notebookId ?? this.notebookId,
     position: position ?? this.position,
+    paper: paper ?? this.paper,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -548,6 +582,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           ? data.notebookId.value
           : this.notebookId,
       position: data.position.present ? data.position.value : this.position,
+      paper: data.paper.present ? data.paper.value : this.paper,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -559,6 +594,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           ..write('id: $id, ')
           ..write('notebookId: $notebookId, ')
           ..write('position: $position, ')
+          ..write('paper: $paper, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -567,7 +603,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
 
   @override
   int get hashCode =>
-      Object.hash(id, notebookId, position, createdAt, updatedAt);
+      Object.hash(id, notebookId, position, paper, createdAt, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -575,6 +611,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           other.id == this.id &&
           other.notebookId == this.notebookId &&
           other.position == this.position &&
+          other.paper == this.paper &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -583,6 +620,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
   final Value<String> id;
   final Value<String> notebookId;
   final Value<int> position;
+  final Value<PaperStyle> paper;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -590,6 +628,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.id = const Value.absent(),
     this.notebookId = const Value.absent(),
     this.position = const Value.absent(),
+    this.paper = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -598,6 +637,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     required String id,
     required String notebookId,
     required int position,
+    this.paper = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -610,6 +650,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Expression<String>? id,
     Expression<String>? notebookId,
     Expression<int>? position,
+    Expression<String>? paper,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -618,6 +659,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       if (id != null) 'id': id,
       if (notebookId != null) 'notebook_id': notebookId,
       if (position != null) 'position': position,
+      if (paper != null) 'paper': paper,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -628,6 +670,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Value<String>? id,
     Value<String>? notebookId,
     Value<int>? position,
+    Value<PaperStyle>? paper,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -636,6 +679,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       id: id ?? this.id,
       notebookId: notebookId ?? this.notebookId,
       position: position ?? this.position,
+      paper: paper ?? this.paper,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -653,6 +697,11 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     }
     if (position.present) {
       map['position'] = Variable<int>(position.value);
+    }
+    if (paper.present) {
+      map['paper'] = Variable<String>(
+        $PagesTable.$converterpaper.toSql(paper.value),
+      );
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -672,6 +721,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
           ..write('id: $id, ')
           ..write('notebookId: $notebookId, ')
           ..write('position: $position, ')
+          ..write('paper: $paper, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -1784,6 +1834,7 @@ typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   required String id,
   required String notebookId,
   required int position,
+  Value<PaperStyle> paper,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -1792,6 +1843,7 @@ typedef $$PagesTableUpdateCompanionBuilder = PagesCompanion Function({
   Value<String> id,
   Value<String> notebookId,
   Value<int> position,
+  Value<PaperStyle> paper,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -1855,6 +1907,12 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
     column: $table.position,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<PaperStyle, PaperStyle, String> get paper =>
+      $composableBuilder(
+        column: $table.paper,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
@@ -1934,6 +1992,11 @@ class $$PagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get paper => $composableBuilder(
+    column: $table.paper,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -1982,6 +2045,9 @@ class $$PagesTableAnnotationComposer
 
   GeneratedColumn<int> get position =>
       $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<PaperStyle, String> get paper =>
+      $composableBuilder(column: $table.paper, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2069,6 +2135,7 @@ class $$PagesTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> notebookId = const Value.absent(),
                 Value<int> position = const Value.absent(),
+                Value<PaperStyle> paper = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2076,6 +2143,7 @@ class $$PagesTableTableManager
                 id: id,
                 notebookId: notebookId,
                 position: position,
+                paper: paper,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -2085,6 +2153,7 @@ class $$PagesTableTableManager
                 required String id,
                 required String notebookId,
                 required int position,
+                Value<PaperStyle> paper = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -2092,6 +2161,7 @@ class $$PagesTableTableManager
                 id: id,
                 notebookId: notebookId,
                 position: position,
+                paper: paper,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
