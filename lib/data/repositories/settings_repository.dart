@@ -41,6 +41,24 @@ class SettingsRepository {
   Future<void> setColorPreferences(ColorPreferences value) =>
       _write(_colors, value.toJson());
 
+  /// The settings that belong to the user rather than to this device, for
+  /// backups: the tools and colors. Finger drawing depends on the device.
+  Future<Map<String, Object?>> userSettings() async => {
+    _tools: (await toolPreferences()).toJson(),
+    _colors: (await colorPreferences()).toJson(),
+  };
+
+  /// Restores [settings] from [userSettings] in a backup. Leaves out
+  /// anything else, and keeps what's usable of damaged values.
+  Future<void> restoreUserSettings(Map<String, Object?> settings) async {
+    if (settings.containsKey(_tools)) {
+      await setToolPreferences(ToolPreferences.fromJson(settings[_tools]));
+    }
+    if (settings.containsKey(_colors)) {
+      await setColorPreferences(ColorPreferences.fromJson(settings[_colors]));
+    }
+  }
+
   Future<Object?> _read(String key) async {
     final row = await (_db.select(
       _db.settings,

@@ -7,6 +7,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
@@ -51,6 +52,7 @@ Future<void> _pumpScreen(
               reader: pdfReader ?? FakePdfReader(),
             ),
             recordingRepository: recordingParts.repository(db),
+            settingsRepository: SettingsRepository(db),
             notebookFileRepository: NotebookFileRepository(
               db,
               pdfStore,
@@ -329,6 +331,56 @@ void main() {
     opened.open(OpenedFile(path: chemistryFile, name: 'Chemistry.lockinz'));
     await tester.pumpAndSettle();
     expect(find.text('Editor for ${chemistry.id}'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('backs up everything and shares the file', (
+    tester,
+    db,
+  ) async {
+    final archive = FakeNotebookArchive();
+    await _pumpScreen(tester, db, archive: archive);
+
+    // Nothing to back up yet.
+    await _chooseFromMenu(tester, 'Back up everything', menu: 'Menu');
+    expect(_share.shared, isEmpty);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await NotebookRepository(db).createNotebook('Biology');
+    await tester.pumpAndSettle();
+
+    await _chooseFromMenu(tester, 'Back up everything', menu: 'Menu');
+
+    final params = _share.shared.single;
+    final path = params.files!.single.path;
+    expect(path, startsWith('/exports/Lock In Z backup '));
+    expect(archive.written[path]!.entries, contains('settings.json'));
+    expect(params.sharePositionOrigin, isNotNull);
+  });
+
+  testWidgetsWithDatabase('restores a backup', (tester, db) async {
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    final chemistry = await notebooks.createNotebook('Chemistry');
+    final archive = FakeNotebookArchive();
+    final path = await NotebookFileRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      archive: archive,
+    ).exportEverything(settings: const {});
+    await notebooks.deleteNotebook(biology.id);
+    await notebooks.deleteNotebook(chemistry.id);
+    _pickFile(XFile(path, name: 'Lock In Z backup.lockinz'));
+    await _pumpScreen(tester, db, archive: archive);
+
+    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+
+    expect(
+      find.text('Restored 2 notebooks and your pen and color settings.'),
+      findsOneWidget,
+    );
+    expect(find.text('Biology'), findsOneWidget);
+    expect(find.text('Chemistry'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('renames a notebook', (tester, db) async {

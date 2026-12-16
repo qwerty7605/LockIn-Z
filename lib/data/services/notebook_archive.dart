@@ -9,23 +9,29 @@ import 'package:path_provider/path_provider.dart';
 /// Writes and reads notebook files, which are ZIP archives. What they hold
 /// is up to NotebookFileRepository.
 class NotebookArchive {
-  /// Writes files to share in [exportDirectory], and copies files out of
-  /// notebook files to [importDirectory] before they're kept. Both are by
-  /// default in folders the system may clear.
+  /// Writes files to share in [exportDirectory], what goes in them to
+  /// [stagingDirectory] first, and copies files out of notebook files to
+  /// [importDirectory] before they're kept. All are by default in folders
+  /// the system may clear.
   NotebookArchive({
     Future<Directory> Function()? exportDirectory,
+    Future<Directory> Function()? stagingDirectory,
     Future<Directory> Function()? importDirectory,
   }) : _findExportDirectory = exportDirectory ?? _temporary('notebook-files'),
+       _findStagingDirectory =
+           stagingDirectory ?? _temporary('notebook-staging'),
        _findImportDirectory = importDirectory ?? _temporary('notebook-import');
 
   static Future<Directory> Function() _temporary(String name) =>
       () async => Directory(p.join((await getTemporaryDirectory()).path, name));
 
   final Future<Directory> Function() _findExportDirectory;
+  final Future<Directory> Function() _findStagingDirectory;
   final Future<Directory> Function() _findImportDirectory;
 
   // Found on first use, so creating the archive touches no files.
   late final Future<Directory> _exportDirectory = _findExportDirectory();
+  late final Future<Directory> _stagingDirectory = _findStagingDirectory();
   late final Future<Directory> _importDirectory = _findImportDirectory();
 
   /// Where to write a notebook file called [fileName] to share. Earlier
@@ -36,6 +42,22 @@ class NotebookArchive {
     if (await directory.exists()) await directory.delete(recursive: true);
     await directory.create(recursive: true);
     return p.join(directory.path, fileName);
+  }
+
+  /// Writes [bytes] to a file called [name], to add to a notebook file
+  /// later without keeping them in memory, and returns its path. Deleted by
+  /// [deleteStaged].
+  Future<String> stage(String name, Uint8List bytes) async {
+    final directory = await _stagingDirectory;
+    await directory.create(recursive: true);
+    final file = await File(p.join(directory.path, name)).writeAsBytes(bytes);
+    return file.path;
+  }
+
+  /// Deletes the files [stage] wrote.
+  Future<void> deleteStaged() async {
+    final directory = await _stagingDirectory;
+    if (await directory.exists()) await directory.delete(recursive: true);
   }
 
   /// The path of an empty folder to copy files out of a notebook file to,
@@ -51,16 +73,17 @@ class NotebookArchive {
     if (await directory.exists()) await directory.delete(recursive: true);
   }
 
-  /// Writes a ZIP archive at [path] holding [entries], compressed, then
-  /// the files at the paths in [files], each named by its key and stored as
-  /// it is: PDFs and audio are compressed already. Runs on another isolate,
-  /// so big files don't stall the app. If writing fails, nothing is left at
-  /// [path].
+  /// Writes a ZIP archive at [path] holding [entries] and the files at the
+  /// paths in [compressedFiles], compressed, then the files at the paths in
+  /// [files], stored as they are: PDFs and audio are compressed already.
+  /// Each file is named by its key. Runs on another isolate, so big files
+  /// don't stall the app. If writing fails, nothing is left at [path].
   Future<void> write(
     String path, {
     required Map<String, Uint8List> entries,
+    Map<String, String> compressedFiles = const {},
     Map<String, String> files = const {},
-  }) => _writeOnIsolate(path, entries, files);
+  }) => _writeOnIsolate(path, entries, compressedFiles, files);
 
   /// Reads the entries of the ZIP archive at [path] whose names are in
   /// [names], leaving out those it doesn't hold. Throws [FormatException]
@@ -83,8 +106,9 @@ class NotebookArchive {
   static Future<void> _writeOnIsolate(
     String path,
     Map<String, Uint8List> entries,
+    Map<String, String> compressedFiles,
     Map<String, String> files,
-  ) => Isolate.run(() => _write(path, entries, files));
+  ) => Isolate.run(() => _write(path, entries, compressedFiles, files));
 
   static Future<Map<String, Uint8List>> _readOnIsolate(
     String path,
@@ -101,6 +125,7 @@ class NotebookArchive {
 void _write(
   String path,
   Map<String, Uint8List> entries,
+  Map<String, String> compressedFiles,
   Map<String, String> files,
 ) {
   final encoder = ZipFileEncoder()..create(path);
@@ -108,6 +133,9 @@ void _write(
   try {
     for (final MapEntry(key: name, value: bytes) in entries.entries) {
       encoder.addArchiveFile(ArchiveFile.bytes(name, bytes));
+    }
+    for (final MapEntry(key: name, value: source) in compressedFiles.entries) {
+      encoder.addFileSync(File(source), name);
     }
     for (final MapEntry(key: name, value: source) in files.entries) {
       encoder.addFileSync(File(source), name, ZipFileEncoder.store);

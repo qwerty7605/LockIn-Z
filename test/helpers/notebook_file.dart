@@ -17,17 +17,38 @@ class FakeNotebookArchive implements NotebookArchive {
   /// What was copied out of files: each path written, with its entry.
   final extracted = <String, String>{};
 
+  /// What [stage] wrote, by path, until [deleteStaged].
+  final staged = <String, Uint8List>{};
+
   @override
   Future<String> newExportPath(String fileName) async => '/exports/$fileName';
+
+  @override
+  Future<String> stage(String name, Uint8List bytes) async {
+    staged['/staged/$name'] = bytes;
+    return '/staged/$name';
+  }
+
+  @override
+  Future<void> deleteStaged() async => staged.clear();
 
   @override
   Future<void> write(
     String path, {
     required Map<String, Uint8List> entries,
+    Map<String, String> compressedFiles = const {},
     Map<String, String> files = const {},
   }) async {
     if (writeError case final error?) throw error;
-    written[path] = (entries: entries, files: files);
+    written[path] = (
+      entries: {
+        ...entries,
+        for (final MapEntry(key: name, value: source)
+            in compressedFiles.entries)
+          name: staged[source]!,
+      },
+      files: files,
+    );
   }
 
   @override

@@ -8,7 +8,9 @@ import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
 import '../../helpers/notebook_file.dart';
@@ -30,6 +32,7 @@ void main() {
             pdfRepository ??
             PdfRepository(db, pdfStore, reader: FakePdfReader()),
         recordingRepository: recordingParts.repository(db),
+        settingsRepository: SettingsRepository(db),
         notebookFileRepository: NotebookFileRepository(
           db,
           pdfStore,
@@ -168,6 +171,42 @@ void main() {
       expect(pdfStore.files, isEmpty);
     },
   );
+
+  test('backs up every notebook with the settings', () async {
+    final biology = await viewModel.createNotebook('Biology');
+    final chemistry = await viewModel.createNotebook('Chemistry');
+
+    final path = (await viewModel.backUpEverything())!;
+
+    expect(archive.written[path]!.entries.keys, [
+      'manifest.json',
+      'settings.json',
+      'notebooks/${biology.id}.json',
+      'notebooks/${chemistry.id}.json',
+    ]);
+    expect(archive.staged, isEmpty);
+    expect(viewModel.isExporting, isFalse);
+  });
+
+  test('restores a backup\'s settings with its notebooks', () async {
+    final settings = SettingsRepository(db);
+    await settings.setToolPreferences(
+      const ToolPreferences(tool: EditorTool.pencil),
+    );
+    final notebook = await viewModel.createNotebook('Biology');
+    final path = (await viewModel.backUpEverything())!;
+    await settings.setToolPreferences(
+      const ToolPreferences(tool: EditorTool.highlighter),
+    );
+
+    final imported = await viewModel.importNotebookFile(
+      path,
+      existing: ExistingNotebooks.replace,
+    );
+
+    expect(imported.single.id, notebook.id);
+    expect((await settings.toolPreferences()).tool, EditorTool.pencil);
+  });
 
   test('takes files other apps open with it', () async {
     expect(viewModel.hasOpenedFile, isTrue);

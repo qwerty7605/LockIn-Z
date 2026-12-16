@@ -144,6 +144,20 @@ void main() {
     expect(parts.store.files, isNot(contains(cutOff)));
   });
 
+  test('finishes the cut-off recordings of every notebook', () async {
+    final other = (await NotebookRepository(db).createNotebook('Math')).id;
+    // Killed while recording, twice.
+    await recordings.startRecording(notebook);
+    await parts.repository(db, clock: () => now).startRecording(other);
+    final restarted = parts.repository(db, clock: () => now);
+
+    await restarted.finishCutOff();
+
+    final rows = await db.select(db.recordings).get();
+    expect(rows, hasLength(2));
+    expect(rows.map((row) => row.durationMs), everyElement(isNotNull));
+  });
+
   test('finishes a recording later if stopping fails', () async {
     final active = await recordings.startRecording(notebook);
     parts.recorder.captures.single.stopError = Exception('Recorder failed');

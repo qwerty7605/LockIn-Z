@@ -64,7 +64,7 @@ Notes:
 Steps, each pushed as its own branches, stacked on Part 3's. The owner tests them together later.
 1. Notebook file: share a notebook as one `.lockinz` file holding its pages, ink, PDFs and recordings. Branch `feature/notebook-export`. Done (2026-12-16)
 2. Open notebook files: import a `.lockinz` file picked in the app or opened from another app. A file from a newer app asks to update; a notebook that's already here asks to replace it or keep both. Branch `feature/notebook-import`. Done (2026-12-16)
-3. Back up everything: one file with every notebook and the settings, for a new phone. Branch `feature/backup-file`.
+3. Back up everything: one file with every notebook and the settings, for a new phone. Branch `feature/backup-file`. Done (2026-12-16)
 4. Share a page as an image, for people without the app. Branch `feature/page-image`.
 5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`.
 6. Restore from Google Drive: bring backed-up notebooks onto this or a new phone. Branch `feature/drive-restore`.
@@ -75,13 +75,15 @@ Notes:
 - Import: "Open notebook file" in the list's menu, or open a `.lockinz` file from another app (Files, Gmail, Drive, Quick Share), which `MainActivity.kt` copies into the app. Android doesn't know the extension, so the app offers to open ZIP and unknown files, and says so when one isn't a notebook file.
 - Every ID in a file is checked as a UUID before it names a file, and the whole notebook is checked before anything is saved; a damaged file imports nothing. Files are copied out to a temporary folder first and moved in only once the database has their records, so a cleanup can't take them for leftovers.
 - "Keep both" gives the copy new IDs throughout and a number after its title, like "Biology (2)". "Replace" deletes the notebook here and saves the file's copy with the same IDs.
+- Backup: "Back up everything" in the list's menu shares `Lock In Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
+- Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
 
 Export and import:
 - Move a whole notebook as one file (for example `Biology.lockinz`, a ZIP holding the notebook data plus the original PDFs and audio). Share it through Android's share sheet (Quick Share, Google Drive, Bluetooth, email); opening the file imports it.
 - Lossless: strokes stay vector data, and PDFs and audio are copied byte for byte.
 - The file carries a format version, so an older app asks the user to update instead of failing.
 - If a notebook with the same ID already exists, ask whether to replace it or keep both.
-- Also: one backup file of everything (for a new phone), and "share as PDF or image" for people without the app. Those are one-way; they can't be re-imported as editable ink.
+- Also: one backup file of everything (for a new phone), and "share as PDF or image" for people without the app. PDFs and images are one-way; they can't be re-imported as editable ink.
 
 Google Drive sync and backup (optional for users):
 - The user connects their own Google account and approves Google's consent screen. A setting picks Off, Ask each time, or Automatic on Wi-Fi only.

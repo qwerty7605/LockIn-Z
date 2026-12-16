@@ -51,6 +51,7 @@ void main() {
       recordingStore,
       archive: NotebookArchive(
         exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
+        stagingDirectory: () async => Directory(p.join(temp.path, 'staging')),
         importDirectory: () async => Directory(p.join(temp.path, 'import')),
       ),
       clock: () => DateTime.utc(2026, 12, 16, 9, 30),
@@ -570,6 +571,90 @@ void main() {
         );
       }
       expect(await db.select(db.notebooks).get(), hasLength(1));
+    });
+  });
+
+  group('backup', () {
+    test(
+      'holds every notebook and the settings, and brings them back',
+      () async {
+        await addBiology();
+        // Cut off recordings stay behind.
+        await (db.delete(
+          db.recordings,
+        )..where((row) => row.id.equals(_id(7)))).go();
+        final biology = await contents(_id(1));
+        final chemistry = await contents(_id(9));
+        const settings = {
+          'tools': {'tool': 'pencil'},
+        };
+
+        final path = await notebookFiles.exportEverything(settings: settings);
+
+        expect(p.basename(path), 'Lock In Z backup 2026-12-16.lockinz');
+        final zip = readZip(path);
+        expect(readJson(zip, 'settings.json'), settings);
+        expect(
+          [
+            for (final notebook
+                in readJson(zip, 'manifest.json')['notebooks']! as List)
+              (notebook as Map)['title'],
+          ],
+          ['Biology', 'Chemistry'],
+        );
+        expect(Directory(p.join(temp.path, 'staging')).existsSync(), isFalse);
+
+        await deleteNotebook(_id(1));
+        await deleteNotebook(_id(9));
+        final summary = await notebookFiles.readSummary(path);
+        final imported = await notebookFiles.importFile(
+          path,
+          existing: ExistingNotebooks.replace,
+        );
+
+        expect(summary.hasSettings, isTrue);
+        expect(await notebookFiles.readSettings(path), settings);
+        expect(
+          [for (final notebook in imported) notebook.title],
+          ['Biology', 'Chemistry'],
+        );
+        expect(await contents(_id(1)), biology);
+        expect(await contents(_id(9)), chemistry);
+      },
+    );
+
+    test('a notebook\'s own file holds no settings', () async {
+      await addBiology();
+
+      final path = await notebookFiles.exportNotebook(_id(1));
+
+      expect(await notebookFiles.readSettings(path), isNull);
+      expect((await notebookFiles.readSummary(path)).hasSettings, isFalse);
+    });
+
+    test('changes nothing if a later notebook is damaged', () async {
+      await addBiology();
+      final biology = await contents(_id(1));
+      final chemistry = await contents(_id(9));
+      final path = await notebookFiles.exportEverything(settings: const {});
+      final entries = {
+        for (final file in readZip(path).files) file.name: file.content,
+        // Chemistry, after Biology.
+        'notebooks/${_id(9)}.json': utf8.encode('{"id": "${_id(9)}"}'),
+      };
+      final damaged = p.join(temp.path, 'damaged.lockinz');
+      await NotebookArchive().write(damaged, entries: entries);
+      await pdfStore.delete(_id(2));
+
+      await expectLater(
+        notebookFiles.importFile(damaged, existing: ExistingNotebooks.replace),
+        throwsProblem(NotebookFileProblem.unreadable),
+      );
+
+      expect(await contents(_id(1)), biology);
+      expect(await contents(_id(9)), chemistry);
+      expect(await pdfStore.fileIds(), isEmpty);
+      expect(Directory(p.join(temp.path, 'import')).existsSync(), isFalse);
     });
   });
 }

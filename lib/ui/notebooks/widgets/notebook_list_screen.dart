@@ -105,18 +105,30 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Import PDF'),
             ),
-          PopupMenuButton<_ListAction>(
-            tooltip: 'Menu',
-            enabled: !viewModel.isImporting,
-            onSelected: (action) => switch (action) {
-              _ListAction.openNotebookFile => _pickNotebookFile(context),
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _ListAction.openNotebookFile,
-                child: Text('Open notebook file'),
-              ),
-            ],
+          Builder(
+            builder: (button) => PopupMenuButton<_ListAction>(
+              tooltip: 'Menu',
+              enabled: !viewModel.isImporting,
+              onSelected: (action) => switch (action) {
+                _ListAction.openNotebookFile => _pickNotebookFile(context),
+                _ListAction.backUpEverything => _backUpEverything(
+                  context,
+                  _boundsOf(button),
+                ),
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: _ListAction.openNotebookFile,
+                  child: Text('Open notebook file'),
+                ),
+                PopupMenuItem(
+                  value: _ListAction.backUpEverything,
+                  enabled:
+                      viewModel.notebooks.isNotEmpty && !viewModel.isExporting,
+                  child: const Text('Back up everything'),
+                ),
+              ],
+            ),
           ),
           const SizedBox(width: 8),
         ],
@@ -144,7 +156,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { openNotebookFile }
+enum _ListAction { openNotebookFile, backUpEverything }
 
 class _NotebookGrid extends StatelessWidget {
   const _NotebookGrid({required this.notebooks, required this.isPhone});
@@ -345,11 +357,45 @@ Future<void> _openNotebookFile(
     tell("Couldn't import $name.");
     return;
   }
-  if (notebooks case [final notebook] when context.mounted) {
+  final count = notebooks.length == 1
+      ? '1 notebook'
+      : '${notebooks.length} notebooks';
+  if (summary.hasSettings) {
+    tell('Restored $count and your pen and color settings.');
+  } else if (notebooks case [final notebook] when context.mounted) {
     context.go(Routes.notebook(notebook.id));
-  } else if (notebooks.length > 1) {
-    tell('Imported ${notebooks.length} notebooks.');
+  } else {
+    tell('Imported $count.');
   }
+}
+
+/// Writes every notebook and the settings to a backup file, then shares it
+/// from [origin], where the share sheet points on tablets.
+Future<void> _backUpEverything(BuildContext context, Rect origin) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final path = await _tryOrTell(
+    context,
+    viewModel.backUpEverything,
+    "Couldn't make the backup.",
+  );
+  if (path == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(path, mimeType: NotebookFile.mimeType)],
+        subject: 'Lock In Z backup',
+        sharePositionOrigin: origin,
+      ),
+    ),
+    "Couldn't share the backup.",
+  );
+}
+
+/// Where the widget of [context] is on the screen.
+Rect _boundsOf(BuildContext context) {
+  final box = context.findRenderObject()! as RenderBox;
+  return box.localToGlobal(Offset.zero) & box.size;
 }
 
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {

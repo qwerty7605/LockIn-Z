@@ -30,6 +30,8 @@ import '../services/recording_store.dart';
 ///   `pages` with their `strokes`, and its `recordings`. A stroke's `points`
 ///   are in the database's format (see [StrokePointsConverter]), in base64.
 /// - `pdfs/<id>.pdf` and `recordings/<id>.m4a`: the files themselves.
+/// - `settings.json`, in backups only: the settings that belong to the user
+///   rather than to the device, as SettingsRepository keeps them.
 ///
 /// Times are UTC ISO-8601 text, sizes are in PDF points, and colors are
 /// 32-bit ARGB.
@@ -54,6 +56,7 @@ class NotebookFileRepository {
 
   static const _type = 'lockinz';
   static const _manifest = 'manifest.json';
+  static const _settings = 'settings.json';
   static const _points = StrokePointsConverter();
 
   // A notebook of ink takes a few megabytes; anything near these is no
@@ -76,31 +79,90 @@ class NotebookFileRepository {
     final notebook = await (_db.select(
       _db.notebooks,
     )..where((row) => row.id.equals(notebookId))).getSingle();
-    final files = <String, String>{};
-    final data = await _notebookJson(notebook, files);
-    final path = await _archive.newExportPath(
-      fileNameFor(notebook.title, NotebookFile.extension),
+    return _export([
+      notebook,
+    ], fileNameFor(notebook.title, NotebookFile.extension));
+  }
+
+  /// Writes every notebook and [settings] to a backup file named after
+  /// today, such as `Lock In Z backup 2026-12-16.lockinz`, in a folder the
+  /// system may clear, and returns its path.
+  Future<String> exportEverything({
+    required Map<String, Object?> settings,
+  }) async {
+    final notebooks =
+        await (_db.select(_db.notebooks)..orderBy([
+              (row) => OrderingTerm(expression: row.createdAt),
+              (row) => OrderingTerm(expression: row.id),
+            ]))
+            .get();
+    final today = _clock().toLocal();
+    String two(int number) => '$number'.padLeft(2, '0');
+    return _export(
+      notebooks,
+      'Lock In Z backup ${today.year}-${two(today.month)}-${two(today.day)}'
+      '.${NotebookFile.extension}',
+      settings: settings,
     );
-    await _archive.write(
-      path,
-      entries: {
-        _manifest: _json({
-          'type': _type,
-          'version': version,
-          'minReaderVersion': minReaderVersion,
-          'createdAt': _time(_clock()),
-          'notebooks': [
-            {
-              'id': notebook.id,
-              'title': notebook.title,
-              'updatedAt': _time(notebook.updatedAt),
-            },
-          ],
-        }),
-        _notebookEntry(notebook.id): data,
+  }
+
+  /// The settings a backup file at [path] holds, to restore; null if it
+  /// holds none. Throws [NotebookFileException] if it can't be read.
+  Future<Map<String, Object?>?> readSettings(String path) async {
+    final entries = await _readEntries(path, {
+      _settings,
+    }, maxSize: _maxManifestSize);
+    final bytes = entries[_settings];
+    if (bytes == null) return null;
+    return _parse(
+      () => switch (jsonDecode(utf8.decode(bytes))) {
+        final Map<String, Object?> settings => settings,
+        _ => throw const FormatException('Settings aren\'t an object'),
       },
-      files: files,
     );
+  }
+
+  Future<String> _export(
+    List<NotebookRow> notebooks,
+    String fileName, {
+    Map<String, Object?>? settings,
+  }) async {
+    final path = await _archive.newExportPath(fileName);
+    final files = <String, String>{};
+    final staged = <String, String>{};
+    try {
+      for (final notebook in notebooks) {
+        // Each notebook waits on disk, so only one is in memory at a time.
+        staged[_notebookEntry(notebook.id)] = await _archive.stage(
+          '${notebook.id}.json',
+          await _notebookJson(notebook, files),
+        );
+      }
+      await _archive.write(
+        path,
+        entries: {
+          _manifest: _json({
+            'type': _type,
+            'version': version,
+            'minReaderVersion': minReaderVersion,
+            'createdAt': _time(_clock()),
+            'notebooks': [
+              for (final notebook in notebooks)
+                {
+                  'id': notebook.id,
+                  'title': notebook.title,
+                  'updatedAt': _time(notebook.updatedAt),
+                },
+            ],
+          }),
+          if (settings != null) _settings: _json(settings),
+        },
+        compressedFiles: staged,
+        files: files,
+      );
+    } finally {
+      await _archive.deleteStaged();
+    }
     return path;
   }
 
@@ -222,6 +284,9 @@ class NotebookFileRepository {
   Future<NotebookFileSummary> readSummary(String path) async {
     final manifest = await _readManifest(path);
     final here = await _notebooksHere({for (final entry in manifest) entry.id});
+    final settings = await _readEntries(path, {
+      _settings,
+    }, maxSize: _maxManifestSize);
     return NotebookFileSummary([
       for (final entry in manifest)
         NotebookFileEntry(
@@ -230,7 +295,7 @@ class NotebookFileRepository {
           updatedAt: entry.updatedAt,
           existing: here[entry.id],
         ),
-    ]);
+    ], hasSettings: settings.isNotEmpty);
   }
 
   /// Imports the notebooks in the notebook file at [path], and returns
@@ -244,97 +309,96 @@ class NotebookFileRepository {
     required ExistingNotebooks existing,
   }) async {
     final manifest = await _readManifest(path);
-    final entries = await _readEntries(path, {
-      for (final entry in manifest) _notebookEntry(entry.id),
-    }, maxSize: _maxNotebookSize);
-    final read = [
-      for (final entry in manifest)
-        _parse(
-          () => _FileNotebook.read(
-            entries[_notebookEntry(entry.id)] ??
-                (throw FormatException('${entry.id} is missing')),
-            entry.id,
-          ),
-        ),
-    ];
     final here = await _notebooksHere({for (final entry in manifest) entry.id});
     final titles = {
       for (final row in await _db.select(_db.notebooks).get()) row.title,
     };
     final keepBoth = existing == ExistingNotebooks.keepBoth;
-    final notebooks = [
-      for (final notebook in read)
-        if (keepBoth && here.containsKey(notebook.notebook.id))
-          notebook.copy(
-            newId: _uuid.v7,
-            title: _copyTitle(notebook.notebook.title, titles),
-          )
-        else
-          notebook,
-    ];
-    final replaced = keepBoth ? const <String>{} : here.keys.toSet();
-
+    final imported = <Notebook>[];
+    // The files copied out, by ID, to move into the stores only once the
+    // database has their records, so a cleanup in between can't take them
+    // for leftovers.
+    final pdfs = <String, String>{};
+    final audio = <String, String>{};
     final staging = await _archive.newImportDirectory();
     try {
       // Kept files never change, so those here already stay.
       final keptPdfs = await _pdfStore.fileIds();
       final keptAudio = await _recordingStore.finishedIds();
-      final pdfs = <String, String>{};
-      final audio = <String, String>{};
-      final files = <String, String>{};
-      for (final notebook in notebooks) {
-        for (final MapEntry(key: id, value: entry)
-            in notebook.pdfEntries.entries) {
-          if (keptPdfs.contains(id)) continue;
-          files[pdfs[id] = p.join(staging, '$id.pdf')] = entry;
-        }
-        for (final MapEntry(key: id, value: entry)
-            in notebook.audioEntries.entries) {
-          if (keptAudio.contains(id)) continue;
-          files[audio[id] = p.join(staging, '$id.m4a')] = entry;
-        }
-      }
-      final Set<String> extracted;
-      try {
-        extracted = await _archive.extract(path, files);
-      } on FormatException catch (error) {
-        throw NotebookFileException(NotebookFileProblem.unreadable, error);
-      }
-      // A recording without its audio is of no use, unlike a PDF, which
-      // its pages still point at.
-      final noAudio = {
-        for (final MapEntry(key: id, value: staged) in audio.entries)
-          if (!extracted.contains(staged)) id,
-      };
-
       await _db.transaction(() async {
-        for (final id in replaced) {
-          await (_db.delete(
-            _db.notebooks,
-          )..where((row) => row.id.equals(id))).go();
+        if (!keepBoth) {
+          for (final id in here.keys) {
+            await (_db.delete(
+              _db.notebooks,
+            )..where((row) => row.id.equals(id))).go();
+          }
         }
-        await _db.batch((batch) {
-          for (final notebook in notebooks) {
+        // One notebook at a time, so a big backup fits in memory. If one
+        // can't be read, the transaction undoes the rest.
+        for (final entry in manifest) {
+          var notebook = await _readNotebook(path, entry.id);
+          if (keepBoth && here.containsKey(entry.id)) {
+            notebook = notebook.copy(
+              newId: _uuid.v7,
+              title: _copyTitle(notebook.notebook.title, titles),
+            );
+          }
+          final files = <String, String>{};
+          for (final MapEntry(key: id, value: entry)
+              in notebook.pdfEntries.entries) {
+            if (keptPdfs.contains(id)) continue;
+            files[p.join(staging, '$id.pdf')] = entry;
+          }
+          for (final MapEntry(key: id, value: entry)
+              in notebook.audioEntries.entries) {
+            if (keptAudio.contains(id)) continue;
+            files[p.join(staging, '$id.m4a')] = entry;
+          }
+          final Set<String> extracted;
+          try {
+            extracted = await _archive.extract(path, files);
+          } on FormatException catch (error) {
+            throw NotebookFileException(NotebookFileProblem.unreadable, error);
+          }
+          for (final id in notebook.pdfEntries.keys) {
+            final staged = p.join(staging, '$id.pdf');
+            if (extracted.contains(staged)) pdfs[id] = staged;
+          }
+          for (final id in notebook.audioEntries.keys) {
+            final staged = p.join(staging, '$id.m4a');
+            if (extracted.contains(staged)) audio[id] = staged;
+          }
+          await _db.batch((batch) {
             batch
               ..insert(_db.notebooks, notebook.notebook)
               ..insertAll(_db.pdfFiles, notebook.pdfFiles)
               ..insertAll(_db.pages, notebook.pages)
               ..insertAll(_db.strokes, notebook.strokes)
+              // A recording without its audio is of no use, unlike a PDF,
+              // which its pages still point at.
               ..insertAll(_db.recordings, [
                 for (final recording in notebook.recordings)
-                  if (!noAudio.contains(recording.id)) recording,
+                  if (keptAudio.contains(recording.id) ||
+                      audio.containsKey(recording.id))
+                    recording,
               ]);
-          }
-        });
+          });
+          final row = notebook.notebook;
+          imported.add(
+            Notebook(
+              id: row.id,
+              title: row.title,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            ),
+          );
+        }
       });
-      // Only now, so a cleanup in between can't take them for leftovers.
       for (final MapEntry(key: id, value: staged) in pdfs.entries) {
-        if (extracted.contains(staged)) await _pdfStore.moveIn(id, staged);
+        await _pdfStore.moveIn(id, staged);
       }
       for (final MapEntry(key: id, value: staged) in audio.entries) {
-        if (extracted.contains(staged)) {
-          await _recordingStore.moveIn(id, staged);
-        }
+        await _recordingStore.moveIn(id, staged);
       }
     } finally {
       try {
@@ -350,15 +414,7 @@ class NotebookFileRepository {
         );
       }
     }
-    return [
-      for (final notebook in notebooks)
-        Notebook(
-          id: notebook.notebook.id,
-          title: notebook.notebook.title,
-          createdAt: notebook.notebook.createdAt,
-          updatedAt: notebook.notebook.updatedAt,
-        ),
-    ];
+    return imported;
   }
 
   /// Fires when another app opens a file with this one while it runs. Take
@@ -409,6 +465,18 @@ class NotebookFileRepository {
       }
       return notebooks;
     });
+  }
+
+  /// Reads and checks notebook [id] in the notebook file at [path].
+  Future<_FileNotebook> _readNotebook(String path, String id) async {
+    final name = _notebookEntry(id);
+    final entries = await _readEntries(path, {name}, maxSize: _maxNotebookSize);
+    return _parse(
+      () => _FileNotebook.read(
+        entries[name] ?? (throw FormatException('$id is missing')),
+        id,
+      ),
+    );
   }
 
   Future<Map<String, Uint8List>> _readEntries(

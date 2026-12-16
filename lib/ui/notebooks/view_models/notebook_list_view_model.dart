@@ -6,6 +6,7 @@ import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 
@@ -17,6 +18,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._pdfRepository,
     required this._recordingRepository,
     required this._notebookFileRepository,
+    required this._settingsRepository,
   }) {
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
@@ -42,6 +44,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final NotebookFileRepository _notebookFileRepository;
+  final SettingsRepository _settingsRepository;
   late final StreamSubscription<List<Notebook>> _subscription;
   late final StreamSubscription<void> _openedSubscription;
 
@@ -109,6 +112,30 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Writes every notebook and the user's settings to a backup file to
+  /// share, and returns its path. Recordings cut off by a crash are
+  /// finished first, so they go with it. Returns null while another file
+  /// is being made.
+  Future<String?> backUpEverything() async {
+    if (_isExporting) return null;
+    _isExporting = true;
+    notifyListeners();
+    try {
+      try {
+        await _recordingRepository.finishCutOff();
+      } catch (error, stackTrace) {
+        // The finished recordings still go with it.
+        _report(error, stackTrace);
+      }
+      return await _notebookFileRepository.exportEverything(
+        settings: await _settingsRepository.userSettings(),
+      );
+    } finally {
+      _isExporting = false;
+      if (!_isDisposed) notifyListeners();
+    }
+  }
+
   /// Whether another app opened a file with this one, to import. Take it
   /// with [takeOpenedFile].
   bool get hasOpenedFile => _fileWaiting;
@@ -128,8 +155,8 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Imports the notebooks in the notebook file at [path], and returns
   /// them. Those here already are replaced, or kept along with the copies,
-  /// as [existing] says. Throws [NotebookFileException] if the file can't be
-  /// imported.
+  /// as [existing] says. A backup's settings are restored too. Throws
+  /// [NotebookFileException] if the file can't be imported.
   Future<List<Notebook>> importNotebookFile(
     String path, {
     required ExistingNotebooks existing,
@@ -137,10 +164,15 @@ class NotebookListViewModel extends ChangeNotifier {
     _isImporting = true;
     notifyListeners();
     try {
+      // Read first, so damaged settings stop the import before it starts.
+      final settings = await _notebookFileRepository.readSettings(path);
       final notebooks = await _notebookFileRepository.importFile(
         path,
         existing: existing,
       );
+      if (settings != null) {
+        await _settingsRepository.restoreUserSettings(settings);
+      }
       // Replaced notebooks leave their PDFs and recordings behind.
       await _deleteUnusedFiles();
       return notebooks;

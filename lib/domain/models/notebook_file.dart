@@ -36,9 +36,12 @@ class NotebookFileEntry {
 
 /// What a notebook file holds, read before importing it.
 class NotebookFileSummary {
-  const NotebookFileSummary(this.notebooks);
+  const NotebookFileSummary(this.notebooks, {this.hasSettings = false});
 
   final List<NotebookFileEntry> notebooks;
+
+  /// Whether the file is a backup, with settings to restore too.
+  final bool hasSettings;
 
   /// The notebooks in the file that are here already.
   List<NotebookFileEntry> get existing => [
