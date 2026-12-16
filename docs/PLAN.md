@@ -1,0 +1,64 @@
+# Plan
+
+Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish.
+
+| # | Part | Status |
+|---|---|---|
+| 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
+| 1 | Canvas, drawing tools, colors; notes saved in SQLite | Not started |
+| 2 | PDF: import, annotate, export | Not started |
+| 3 | Voice recording with tap-to-replay | Not started |
+| 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
+| 5 | Handwriting to text, with user fonts | Not started |
+| 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
+| 7 | Web search (in-app browser) | Optional |
+
+## 1. Canvas, drawing tools, colors
+- The Flutter project doesn't exist yet; `flutter create` runs at the start of this part.
+- Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
+- Paper: blank, lined, grid, dotted.
+- Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
+- Separate phone and tablet layouts.
+- Pressure, tilt and palm rejection need a real stylus device; the emulator can't test them.
+- Data rules, needed for Part 4 and any later sync: every notebook, page and stroke gets a UUID and an updated-at time, and ink is stored as vector points (position, pressure, tilt, time), never as images.
+
+## 2. PDF
+- View with `pdfrx`; draw on an overlay using the Part 1 canvas. The original PDF file is never modified; annotations live in the database.
+- Export: write strokes into a copy of the PDF with `pdfium_dart`, either as ink annotations (`FPDFPage_CreateAnnot`, `FPDFAnnot_AddInkStroke`) or as page paths (`FPDFPageObj_CreateNewPath`, `FPDFPage_InsertObject`, `FPDFPage_GenerateContent`), then save with `FPDF_SaveAsCopy`. The original text stays selectable.
+- Fallback: render pages to images and rebuild the PDF with the `pdf` package (text is no longer selectable).
+
+## 3. Voice
+- Record with `record`. Each stroke stores its time offset in the recording; tapping ink seeks playback to that moment.
+
+## 4. Moving notebooks
+Export and import:
+- Move a whole notebook as one file (for example `Biology.lockinz`, a ZIP holding the notebook data plus the original PDFs and audio). Share it through Android's share sheet (Quick Share, Google Drive, Bluetooth, email); opening the file imports it.
+- Lossless: strokes stay vector data, and PDFs and audio are copied byte for byte.
+- The file carries a format version, so an older app asks the user to update instead of failing.
+- If a notebook with the same ID already exists, ask whether to replace it or keep both.
+- Also: one backup file of everything (for a new phone), and "share as PDF or image" for people without the app. Those are one-way; they can't be re-imported as editable ink.
+
+Google Drive sync and backup (optional for users):
+- The user connects their own Google account and approves Google's consent screen. A setting picks Off, Ask each time, or Automatic on Wi-Fi only.
+- Visible folder, easy to browse in Drive (`drive.file` scope): `My Drive/Lock In Z/<Notebook>/` holds the imported PDFs under their original names, a `Recordings/` subfolder with date-time names, and an optional readable PDF of the handwritten notes.
+- Hidden app folder, invisible in Drive (`drive.appdata` scope): drawing data, settings, font choices, flashcards and review history.
+- Both scopes are non-sensitive, so Google's security assessment for full-Drive access doesn't apply.
+- Files are tracked by Drive file ID: renaming or moving them in Drive breaks nothing, and a deleted file shows as missing and can be re-uploaded from the phone. Renaming a notebook in the app renames its folder.
+- Always back up whole notebooks. PDFs and recordings upload once, since they never change; only the small data re-uploads after edits.
+- Packages: `google_sign_in`, `googleapis`.
+
+## 5. Handwriting to text
+- ML Kit digital ink. It downloads a model per language on first use. No math equations.
+- Converted text appears in the user's chosen font: a default font plus a per-text-box choice. PDF export embeds the font.
+- Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into Lock In Z only, because Android doesn't let apps install fonts for the whole phone.
+
+## 6. Study tools (on hold)
+- Summaries, quizzes, flashcards, FSRS review scheduling. The AI option is the owner's call. An API key must never be committed or built into the app; for example, the user pastes their own key into the app's settings.
+
+## 7. Web search (optional)
+- A `webview_flutter` screen with a search box that opens the search engine's results page. Showing results in our own UI would need a search API, so that is out of scope.
+
+## Server: not needed
+- All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Flashcard sync arrives with Part 6.
+- A server would only be for things Drive can't do, such as sharing between users or hiding an AI key. It would hold small data only, never PDFs or recordings. Expected scale: under 1,000 users.
+- Hosting options then: Supabase (Postgres, auth, Flutter SDK; the free tier pauses after 7 idle days), Cloudflare Workers with D1, Vercel (the free plan is non-commercial only), AWS Lambda with Bref (reuses Laravel). Serverless hosts have no permanent disk: files go to object storage, data to a database, secrets to environment variables.
