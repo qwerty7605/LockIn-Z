@@ -1,0 +1,91 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/domain/models/notebook.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/stroke_change.dart';
+
+void main() {
+  late AppDatabase db;
+  late NotebookRepository notebooks;
+  late PageRepository pages;
+  late DateTime now;
+  late Notebook notebook;
+  late String pageId;
+
+  Stroke stroke(String id, {required DateTime startedAt}) => Stroke(
+    id: id,
+    pageId: pageId,
+    tool: StrokeTool.pen,
+    color: 0xFF000000,
+    width: 2,
+    points: const [
+      StrokePoint(x: 1, y: 2, pressure: 0.25),
+      StrokePoint(x: 3, y: 4, pressure: 0.75, time: 8),
+    ],
+    startedAt: startedAt,
+  );
+
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    now = DateTime.utc(2026, 12, 16, 9);
+    notebooks = NotebookRepository(db, clock: () => now);
+    pages = PageRepository(db, clock: () => now);
+    notebook = await notebooks.createNotebook('Biology');
+    pageId = (await pages.getPages(notebook.id)).single.id;
+  });
+
+  tearDown(() => db.close());
+
+  test('a new notebook has one page', () async {
+    final page = (await pages.getPages(notebook.id)).single;
+
+    expect(page.notebookId, notebook.id);
+    expect(page.position, 0);
+  });
+
+  test('saves strokes and returns them in drawing order', () async {
+    final first = stroke('b', startedAt: now);
+    final second = stroke('a', startedAt: now.add(const Duration(seconds: 1)));
+
+    await pages.applyStrokeChange(StrokeChange(added: [second, first]));
+    final saved = await pages.getStrokes(pageId);
+
+    expect(saved.map((s) => s.id), ['b', 'a']);
+    expect(saved.first.tool, StrokeTool.pen);
+    expect(saved.first.points.map((p) => p.pressure), [0.25, 0.75]);
+    expect(saved.first.points.last.time, 8);
+  });
+
+  test('applying the inverse undoes a change', () async {
+    final change = StrokeChange(added: [stroke('a', startedAt: now)]);
+
+    await pages.applyStrokeChange(change);
+    await pages.applyStrokeChange(change.inverse);
+
+    expect(await pages.getStrokes(pageId), isEmpty);
+  });
+
+  test('saving ink marks the notebook as edited', () async {
+    now = now.add(const Duration(minutes: 5));
+
+    await pages.applyStrokeChange(
+      StrokeChange(added: [stroke('a', startedAt: now)]),
+    );
+
+    final edited = await notebooks.watchNotebook(notebook.id).first;
+    expect(edited!.updatedAt, now);
+  });
+
+  test('deleting a notebook deletes its ink', () async {
+    await pages.applyStrokeChange(
+      StrokeChange(added: [stroke('a', startedAt: now)]),
+    );
+
+    await notebooks.deleteNotebook(notebook.id);
+
+    expect(await db.select(db.strokes).get(), isEmpty);
+  });
+}

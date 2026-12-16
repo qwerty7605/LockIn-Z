@@ -14,7 +14,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 7 | Web search (in-app browser) | Optional |
 
 ## 1. Canvas, drawing tools, colors
-Six steps. Each one is pushed as its own branches, and the owner tries it before the next starts.
+Six steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
 1. Setup: Flutter project, MVVM folders, SQLite database, notebook list and a blank page, for phone and tablet. Done (2026-12-16)
 2. Pen: smooth pressure-sensitive writing, palm rejection, undo/redo, autosave.
 3. Tools: pencil, brush, highlighter, stroke and partial erasers, sizes.

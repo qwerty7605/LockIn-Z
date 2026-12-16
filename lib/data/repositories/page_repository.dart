@@ -1,0 +1,95 @@
+import 'package:drift/drift.dart';
+
+import '../../domain/models/notebook_page.dart';
+import '../../domain/models/stroke.dart';
+import '../../domain/models/stroke_change.dart';
+import '../database/app_database.dart';
+
+/// Reads and writes pages and the ink on them.
+class PageRepository {
+  PageRepository(this._db, {DateTime Function()? clock})
+    : _clock = clock ?? (() => DateTime.now().toUtc());
+
+  final AppDatabase _db;
+  final DateTime Function() _clock;
+
+  /// The notebook's pages, in order.
+  Future<List<NotebookPage>> getPages(String notebookId) async {
+    final query = _db.select(_db.pages)
+      ..where((p) => p.notebookId.equals(notebookId))
+      ..orderBy([(p) => OrderingTerm.asc(p.position)]);
+    return [
+      for (final row in await query.get())
+        NotebookPage(
+          id: row.id,
+          notebookId: row.notebookId,
+          position: row.position,
+        ),
+    ];
+  }
+
+  /// The page's strokes, in the order they were drawn.
+  Future<List<Stroke>> getStrokes(String pageId) async {
+    final query = _db.select(_db.strokes)
+      ..where((s) => s.pageId.equals(pageId))
+      ..orderBy([
+        (s) => OrderingTerm.asc(s.startedAt),
+        (s) => OrderingTerm.asc(s.id),
+      ]);
+    return [for (final row in await query.get()) _toStroke(row)];
+  }
+
+  /// Saves [change] in one transaction, and marks the pages and notebooks it
+  /// touches as edited.
+  Future<void> applyStrokeChange(StrokeChange change) async {
+    if (change.isEmpty) return;
+    final now = _clock();
+    final pageIds = {
+      for (final stroke in [...change.removed, ...change.added]) stroke.pageId,
+    };
+    await _db.transaction(() async {
+      if (change.removed.isNotEmpty) {
+        final ids = [for (final stroke in change.removed) stroke.id];
+        await (_db.delete(_db.strokes)..where((s) => s.id.isIn(ids))).go();
+      }
+      if (change.added.isNotEmpty) {
+        await _db.batch(
+          (batch) => batch.insertAll(_db.strokes, [
+            for (final stroke in change.added) _toRow(stroke, now),
+          ], mode: InsertMode.insertOrReplace),
+        );
+      }
+      await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
+        PagesCompanion(updatedAt: Value(now)),
+      );
+      final notebookIds = _db.selectOnly(_db.pages)
+        ..addColumns([_db.pages.notebookId])
+        ..where(_db.pages.id.isIn(pageIds));
+      await (_db.update(_db.notebooks)
+            ..where((n) => n.id.isInQuery(notebookIds)))
+          .write(NotebooksCompanion(updatedAt: Value(now)));
+    });
+  }
+
+  Stroke _toStroke(StrokeRow row) => Stroke(
+    id: row.id,
+    pageId: row.pageId,
+    tool: row.tool,
+    color: row.color,
+    width: row.width,
+    points: row.points,
+    startedAt: row.startedAt,
+  );
+
+  StrokeRow _toRow(Stroke stroke, DateTime now) => StrokeRow(
+    id: stroke.id,
+    pageId: stroke.pageId,
+    tool: stroke.tool,
+    color: stroke.color,
+    width: stroke.width,
+    points: stroke.points,
+    startedAt: stroke.startedAt,
+    createdAt: now,
+    updatedAt: now,
+  );
+}

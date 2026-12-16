@@ -1,6 +1,9 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../domain/models/stroke.dart';
+import 'stroke_points_converter.dart';
+
 part 'app_database.g.dart';
 
 // IDs are UUIDs made on the device, so records stay unique when notebooks
@@ -36,12 +39,38 @@ class Pages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Notebooks, Pages])
+/// A stroke of ink on a page. Deleting the page deletes its strokes.
+@DataClassName('StrokeRow')
+@TableIndex(name: 'strokes_by_page', columns: {#pageId, #startedAt})
+class Strokes extends Table {
+  TextColumn get id => text()();
+  TextColumn get pageId =>
+      text().references(Pages, #id, onDelete: KeyAction.cascade)();
+  TextColumn get tool => textEnum<StrokeTool>()();
+
+  /// 32-bit ARGB.
+  IntColumn get color => integer()();
+
+  /// Base width in page points.
+  RealColumn get width => real()();
+  BlobColumn get points => blob().map(const StrokePointsConverter())();
+
+  /// When drawing began. Orders the strokes on a page.
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Notebooks, Pages, Strokes])
 class AppDatabase extends _$AppDatabase {
   /// Opens the app's database file. Tests pass an in-memory [executor].
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'lockin_z'));
 
+  // Stays at 1 until the first release; see AGENTS.md.
   @override
   int get schemaVersion => 1;
 
