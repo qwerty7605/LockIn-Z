@@ -1,12 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/notebook_page.dart';
-
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';

@@ -21,7 +21,7 @@ Future<void> _pumpScreen(
   WidgetTester tester,
   AppDatabase db, {
   Size size = _phone,
-  FakePdfReader pdfReader = const FakePdfReader(),
+  FakePdfReader? pdfReader,
 }) async {
   tester.view
     ..physicalSize = size
@@ -37,7 +37,7 @@ Future<void> _pumpScreen(
             pdfRepository: PdfRepository(
               db,
               MemoryPdfStore(),
-              reader: pdfReader,
+              reader: pdfReader ?? FakePdfReader(),
             ),
           ),
           child: const NotebookListScreen(),
@@ -207,7 +207,7 @@ void main() {
     db,
   ) async {
     _pickFile(XFile('/Download/notes.pdf', name: 'notes.pdf'));
-    await _pumpScreen(tester, db, pdfReader: const FakePdfReader(null));
+    await _pumpScreen(tester, db, pdfReader: FakePdfReader(null));
 
     await tester.tap(find.byTooltip('Import PDF'));
     await tester.pumpAndSettle();

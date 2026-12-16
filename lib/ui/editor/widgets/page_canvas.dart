@@ -6,6 +6,7 @@ import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
 import '../view_models/page_ink.dart';
 import 'paper_painter.dart';
+import 'pdf_page_layer.dart';
 
 /// One page filling the space it's given, showing its paper and ink and
 /// passing pointer input on in page coordinates. The page scroller gives it
@@ -51,6 +52,8 @@ class PageCanvas extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
+                if (ink.pdfPage case final pdfPage?)
+                  PdfPageLayer(page: pdfPage),
                 RepaintBoundary(
                   child: CustomPaint(
                     painter: PaperPainter(

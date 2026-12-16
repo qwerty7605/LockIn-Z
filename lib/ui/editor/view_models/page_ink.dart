@@ -2,6 +2,7 @@ import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 
+import '../../../data/services/pdf_reader.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
@@ -20,6 +21,7 @@ class PageInk {
     this.paper = PaperStyle.blank,
     this.width = NotebookPage.a4Width,
     this.height = NotebookPage.a4Height,
+    this.pdfPage,
   }) : strokes = ValueNotifier([
          for (final stroke in strokes) RenderedStroke(stroke),
        ]);
@@ -32,6 +34,9 @@ class PageInk {
   /// The page's size in PDF points, the unit of its ink's coordinates.
   final double width;
   final double height;
+
+  /// The PDF page shown under the ink, for pages imported from a PDF.
+  final OpenPdfPage? pdfPage;
 
   /// Finished strokes, in drawing order.
   final ValueNotifier<List<RenderedStroke>> strokes;

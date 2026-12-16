@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -16,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/pdf.dart';
 
 Future<void> _pumpEditor(
   WidgetTester tester,
@@ -33,6 +35,11 @@ Future<void> _pumpEditor(
         create: (_) => EditorViewModel(
           notebookRepository: NotebookRepository(db),
           pageRepository: PageRepository(db),
+          pdfRepository: PdfRepository(
+            db,
+            MemoryPdfStore(),
+            reader: FakePdfReader(),
+          ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
         ),

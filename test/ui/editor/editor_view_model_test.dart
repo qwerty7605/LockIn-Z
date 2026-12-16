@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -11,6 +12,8 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
+
+import '../../helpers/pdf.dart';
 
 InkPointer _finger(double x, double y, {int pointer = 1, int ms = 0}) =>
     InkPointer(
@@ -57,6 +60,11 @@ void main() {
     final viewModel = EditorViewModel(
       notebookRepository: NotebookRepository(db),
       pageRepository: pages,
+      pdfRepository: PdfRepository(
+        db,
+        MemoryPdfStore(),
+        reader: FakePdfReader(),
+      ),
       settingsRepository: settings,
       notebookId: notebookId,
     );

@@ -7,7 +7,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
+import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/services/pdf_reader.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
@@ -37,6 +39,7 @@ class EditorViewModel extends ChangeNotifier {
   EditorViewModel({
     required NotebookRepository notebookRepository,
     required this._pageRepository,
+    required this._pdfRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
@@ -51,6 +54,7 @@ class EditorViewModel extends ChangeNotifier {
 
   final String notebookId;
   final PageRepository _pageRepository;
+  final PdfRepository _pdfRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -66,6 +70,9 @@ class EditorViewModel extends ChangeNotifier {
   bool _pagesLoaded = false;
   bool _hasError = false;
   bool _disposed = false;
+
+  /// The PDFs the pages show, open while the editor is.
+  final _pdfs = <OpenPdf>[];
   List<PageInk> _pages = const [];
   bool _drawWithFinger = true;
   bool _penDetected = false;
@@ -753,6 +760,7 @@ class EditorViewModel extends ChangeNotifier {
 
   Future<void> _loadPages() async {
     final pages = <PageInk>[];
+    final pdfs = <String, OpenPdf?>{};
     try {
       _drawWithFinger = await _settings.drawWithFinger();
       _penDetected = await _settings.penDetected();
@@ -766,6 +774,7 @@ class EditorViewModel extends ChangeNotifier {
             paper: page.paper,
             width: page.width,
             height: page.height,
+            pdfPage: await _pdfPage(page.pdf, pdfs),
           ),
         );
       }
@@ -773,15 +782,43 @@ class EditorViewModel extends ChangeNotifier {
       _report(error, stackTrace);
       _hasError = true;
     }
+    _pdfs.addAll(pdfs.values.nonNulls);
     if (_disposed) {
       for (final page in pages) {
         page.dispose();
       }
+      _closePdfs();
       return;
     }
     _pages = pages;
     _pagesLoaded = true;
     notifyListeners();
+  }
+
+  /// The page of the PDF [ref] points to, opening its file into [open] if
+  /// it isn't yet.
+  Future<OpenPdfPage?> _pdfPage(
+    PdfPageRef? ref,
+    Map<String, OpenPdf?> open,
+  ) async {
+    if (ref == null) return null;
+    if (!open.containsKey(ref.fileId)) {
+      try {
+        open[ref.fileId] = await _pdfRepository.open(ref.fileId);
+      } catch (error, stackTrace) {
+        // The pages still open, without their PDF.
+        _report(error, stackTrace);
+        open[ref.fileId] = null;
+      }
+    }
+    return open[ref.fileId]?.pages.elementAtOrNull(ref.index);
+  }
+
+  void _closePdfs() {
+    for (final pdf in _pdfs) {
+      unawaited(pdf.close().catchError(_report));
+    }
+    _pdfs.clear();
   }
 
   void _onNotebook(Notebook? notebook) {
@@ -815,6 +852,7 @@ class EditorViewModel extends ChangeNotifier {
     for (final page in _pages) {
       page.dispose();
     }
+    _closePdfs();
     super.dispose();
   }
 }

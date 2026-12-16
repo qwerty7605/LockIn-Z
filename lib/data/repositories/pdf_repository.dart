@@ -65,6 +65,11 @@ class PdfRepository {
   /// Where the kept copy of the PDF with [fileId] is.
   Future<String> pathOf(String fileId) => _store.pathOf(fileId);
 
+  /// Opens the kept copy of the PDF with [fileId] to draw its pages. Close
+  /// it when done.
+  Future<OpenPdf> open(String fileId) async =>
+      _reader.open(await _store.pathOf(fileId));
+
   /// Deletes kept PDFs that no notebook uses any more, such as those of
   /// deleted notebooks.
   Future<void> deleteUnusedFiles() => _oneAtATime(() async {
