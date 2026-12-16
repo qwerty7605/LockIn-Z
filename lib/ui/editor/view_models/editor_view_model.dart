@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Rect, Size;
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,7 @@ import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
+import '../../../domain/models/page_image.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
@@ -477,6 +479,86 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Lets go of the selected ink and images.
   void clearSelection() => _deselect();
+
+  /// Puts the images in [files] on [page], centered on [center], in page
+  /// points, each a little below and right of the one before, and selects
+  /// them so they can be moved into place. An image starts at [pointsPerPixel]
+  /// page points to its pixel, so one dropped from another app is as big as
+  /// it was there, but no bigger than most of the page. [files] have a path
+  /// and the name to keep.
+  ///
+  /// Returns how many of [files] it couldn't add, being too big or not
+  /// images.
+  Future<int> addImages(
+    PageInk page,
+    List<({String path, String name})> files, {
+    required Offset center,
+    required double pointsPerPixel,
+  }) async {
+    final added = <ImageFile>[];
+    var failed = 0;
+    for (final file in files) {
+      try {
+        added.add(
+          await _imageRepository.importImage(
+            notebookId,
+            file.path,
+            name: file.name,
+          ),
+        );
+      } on ImageImportException {
+        failed++;
+      }
+    }
+    // The page may have been deleted, or the editor closed, meanwhile. The
+    // kept files go when the notebook is next opened.
+    if (added.isEmpty || _disposed || !_pages.contains(page)) return failed;
+
+    _cancelGesture();
+    _deselect();
+    final now = _clock();
+    // In order, so the last one is on top.
+    final ids = [for (final _ in added) _uuid.v7()]..sort();
+    final images = <PageImage>[];
+    for (final (i, file) in added.indexed) {
+      var size = Size(
+        file.width * pointsPerPixel,
+        file.height * pointsPerPixel,
+      );
+      final fit = math.min(
+        page.width * _maxImageShare / size.width,
+        page.height * _maxImageShare / size.height,
+      );
+      if (fit < 1) size *= fit;
+      final middle = center + Offset(i * _imageStep, i * _imageStep);
+      images.add(
+        PageImage(
+          id: ids[i],
+          pageId: page.pageId,
+          fileId: file.id,
+          x: (middle.dx - size.width / 2).clamp(0, page.width - size.width),
+          y: (middle.dy - size.height / 2).clamp(0, page.height - size.height),
+          width: size.width,
+          height: size.height,
+          addedAt: now,
+        ),
+      );
+    }
+    final change = PageChange(addedImages: images);
+    _show(change);
+    _commit(change);
+    page.select(const {}, imageIds: {for (final image in images) image.id});
+    _selectionPage = page;
+    notifyListeners();
+    return failed;
+  }
+
+  /// The most of the page's width or height a new image takes.
+  static const _maxImageShare = 0.8;
+
+  /// How far right and down each new image is from the one before, in page
+  /// points.
+  static const _imageStep = 24.0;
 
   void undo() {
     _cancelGesture();

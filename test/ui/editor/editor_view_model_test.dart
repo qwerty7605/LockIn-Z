@@ -1570,5 +1570,116 @@ void main() {
 
       expect(await imageStore.fileIds(), {shown.id});
     });
+
+    /// Writes an image file [width] by [height] pixels, to add.
+    ({String path, String name}) imageFile(
+      String name, {
+      int width = 400,
+      int height = 300,
+    }) {
+      final file = File('${temp.path}/$name')
+        ..writeAsBytesSync(fakeImage(width, height));
+      return (path: file.path, name: name);
+    }
+
+    test('adds images where asked, selected, in one undo step', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+
+      final failed = await viewModel.addImages(
+        page,
+        [imageFile('capture.png')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      expect(failed, 0);
+      final added = await savedImage(viewModel);
+      expect(
+        (added.x, added.y, added.width, added.height),
+        (200, 325, 200, 150),
+      );
+      expect(page.images.value.single.id, added.id);
+      expect(page.selection.value!.images.single.id, added.id);
+      expect(viewModel.hasSelection, isTrue);
+      expect(await images.load(added.fileId), isNotNull);
+
+      viewModel.undo();
+
+      expect(page.images.value, isEmpty);
+      await viewModel.saved;
+      expect(await pages.getImages(page.pageId), isEmpty);
+    });
+
+    test(
+      'a big image shrinks to fit most of the page, and stays on it',
+      () async {
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+
+        await viewModel.addImages(
+          page,
+          [imageFile('photo.jpg', width: 4000, height: 3000)],
+          center: Offset.zero,
+          pointsPerPixel: 1,
+        );
+
+        final added = await savedImage(viewModel);
+        expect(added.width, closeTo(page.width * 0.8, 1e-9));
+        expect(added.height, closeTo(page.width * 0.8 * 3 / 4, 1e-9));
+        expect((added.x, added.y), (0, 0));
+      },
+    );
+
+    test('each image comes a little below and right of the one before, on '
+        'top of it', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+
+      await viewModel.addImages(
+        page,
+        [imageFile('first.png'), imageFile('second.png')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      final [first, second] = page.images.value;
+      expect((first.x, first.y), (200, 325));
+      expect((second.x, second.y), (224, 349));
+      expect(page.selection.value!.images, hasLength(2));
+      viewModel.undo();
+      expect(page.images.value, isEmpty);
+    });
+
+    test("counts the files it couldn't add", () async {
+      final viewModel = await openEditor();
+      final notes = File('${temp.path}/notes.txt')..writeAsStringSync('hello');
+
+      final failed = await viewModel.addImages(
+        viewModel.pages.single,
+        [(path: notes.path, name: 'notes.txt'), imageFile('capture.png')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      expect(failed, 1);
+      expect(viewModel.pages.single.images.value, hasLength(1));
+    });
+
+    test('adds nothing when no file is an image', () async {
+      final viewModel = await openEditor();
+      final notes = File('${temp.path}/notes.txt')..writeAsStringSync('hello');
+
+      final failed = await viewModel.addImages(
+        viewModel.pages.single,
+        [(path: notes.path, name: 'notes.txt')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      expect(failed, 1);
+      expect(viewModel.hasSelection, isFalse);
+      expect(viewModel.canUndo, isFalse);
+    });
   });
 }

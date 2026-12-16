@@ -116,6 +116,27 @@ void main() {
     expect(_page(tester, 0).top, greaterThan(-250));
   });
 
+  testWidgets('finds the middle of the part of a page in view', (tester) async {
+    final key = await _pumpScroller(tester);
+    const pageHeight = 368 / _a4;
+
+    final first = key.currentState!.middleOfPage(0)!;
+    expect(first.index, 0);
+    expect(first.pageSize, const Size(368, pageHeight));
+    expect(first.offset.dx, closeTo(184, 1e-9));
+    expect(first.offset.dy, closeTo(pageHeight / 2, 1e-9));
+
+    // The second page starts below the first, and the view shows its top.
+    final second = key.currentState!.middleOfPage(1)!;
+    final top = 16 + pageHeight + 16;
+    expect(second.offset.dy, closeTo((800 - top) / 2, 1e-9));
+
+    // A page out of view gives its own middle.
+    final last = key.currentState!.middleOfPage(9)!;
+    expect(last.offset.dy, closeTo(pageHeight / 2, 1e-9));
+    expect(key.currentState!.middleOfPage(10), isNull);
+  });
+
   testWidgets('a pen never scrolls', (tester) async {
     await _pumpScroller(tester);
 

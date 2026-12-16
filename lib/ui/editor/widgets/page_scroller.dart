@@ -53,6 +53,25 @@ class PageScroller extends StatefulWidget {
   State<PageScroller> createState() => PageScrollerState();
 }
 
+/// A point on one of the pages, as the scroller shows them now.
+class PagePoint {
+  const PagePoint({
+    required this.index,
+    required this.offset,
+    required this.pageSize,
+  });
+
+  /// The page's index.
+  final int index;
+
+  /// Where the point is on the page, in logical pixels from its top-left
+  /// corner.
+  final Offset offset;
+
+  /// The page's size on screen, in logical pixels.
+  final Size pageSize;
+}
+
 class PageScrollerState extends State<PageScroller>
     with SingleTickerProviderStateMixin {
   static const minZoom = 0.5;
@@ -102,6 +121,28 @@ class PageScrollerState extends State<PageScroller>
     });
     _setCurrentPage(index);
   }
+
+  /// The middle of the part of the page at [index] in view, or of the whole
+  /// page when it's out of view. Null until the pages are laid out.
+  PagePoint? middleOfPage(int index) {
+    if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
+    final page = _pageRect(index);
+    final inView = page.intersect(Offset.zero & _viewport);
+    final middle = inView.isEmpty ? page.center : inView.center;
+    return PagePoint(
+      index: index,
+      offset: middle - page.topLeft,
+      pageSize: page.size,
+    );
+  }
+
+  /// Where the page at [index] is in the view.
+  Rect _pageRect(int index) => Rect.fromLTWH(
+    widget.margin * _zoom - _offset.dx,
+    _pageTop(index) * _zoom - _offset.dy,
+    _pageWidth * _zoom,
+    _pageHeight(index) * _zoom,
+  );
 
   double get _pageWidth => math.max(0, _viewport.width - 2 * widget.margin);
   double _pageHeight(int index) => _pageWidth / _aspects[index];

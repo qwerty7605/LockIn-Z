@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -67,6 +70,42 @@ Future<void> _pumpEditor(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Stands in for the system's file picker, which tests can't open.
+class _FakeFileSelector extends FileSelectorPlatform {
+  _FakeFileSelector(this.files);
+
+  /// What the user picks; empty when they cancel.
+  final List<XFile> files;
+
+  List<XTypeGroup>? acceptedTypeGroups;
+
+  @override
+  Future<List<XFile>> openFiles({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async {
+    this.acceptedTypeGroups = acceptedTypeGroups;
+    return files;
+  }
+}
+
+_FakeFileSelector _pickFiles(List<XFile> files) {
+  final previous = FileSelectorPlatform.instance;
+  addTearDown(() => FileSelectorPlatform.instance = previous);
+  return FileSelectorPlatform.instance = _FakeFileSelector(files);
+}
+
+/// Lets real file reading, which the test clock doesn't run, finish.
+Future<void> _readFiles(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
 }
 
 /// A spot on the first page with room around it, on screen whatever the
@@ -574,6 +613,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(await db.select(db.pageImages).get(), isEmpty);
     expect(find.byTooltip('Delete'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('inserts images from files, in the middle of the '
+      'page in view', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    final picker = _pickFiles([XFile(capture.path)]);
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect(picker.acceptedTypeGroups!.single.mimeTypes, ['image/*']);
+    final file = (await db.select(db.imageFiles).get()).single;
+    expect(file.name, 'capture.png');
+    final image = (await db.select(db.pageImages).get()).single;
+    final page = tester.getRect(find.byType(PageCanvas).first);
+    // As big as its pixels on screen.
+    final pointsPerPixel = NotebookPage.a4Width / page.width;
+    expect(image.width, closeTo(200 * pointsPerPixel, 1e-6));
+    expect(image.height, closeTo(100 * pointsPerPixel, 1e-6));
+    expect(image.x + image.width / 2, closeTo(NotebookPage.a4Width / 2, 1e-6));
+    expect(find.byTooltip('Delete'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says when a picked file is no image', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final notes = File('${temp.path}/notes.png')..writeAsStringSync('hello');
+    _pickFiles([XFile(notes.path)]);
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text("Couldn't add an image. It may be too big, or not a picture."),
+      findsOneWidget,
+    );
+    expect(await db.select(db.pageImages).get(), isEmpty);
   });
 
   testWidgetsWithDatabase('the menu changes the paper', (tester, db) async {
