@@ -7,6 +7,9 @@ class Notebook {
     required this.updatedAt,
   });
 
+  /// The name used when the user leaves it empty.
+  static const defaultTitle = 'Untitled notebook';
+
   final String id;
   final String title;
   final DateTime createdAt;

@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/domain/models/notebook.dart';
 
 void main() {
   late AppDatabase db;
@@ -30,7 +31,7 @@ void main() {
   test('uses the default name when the name is blank', () async {
     final notebook = await repository.createNotebook('   ');
 
-    expect(notebook.title, NotebookRepository.defaultTitle);
+    expect(notebook.title, Notebook.defaultTitle);
   });
 
   test('lists notebooks most recently edited first', () async {
