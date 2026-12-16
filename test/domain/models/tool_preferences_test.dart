@@ -9,6 +9,7 @@ void main() {
 
     expect(preferences.tool, EditorTool.pen);
     expect(preferences.sizeOf(EditorTool.highlighter), 14);
+    expect(preferences.eraseWholeStrokes, isFalse);
     expect(preferences.colorOf(EditorTool.pen), EditorTool.pen.defaultColor);
   });
 
@@ -16,7 +17,8 @@ void main() {
     final preferences = const ToolPreferences()
         .withTool(EditorTool.brush)
         .withSize(EditorTool.brush, 8)
-        .withColor(EditorTool.pen, 0xFF0000FF);
+        .withColor(EditorTool.pen, 0xFF0000FF)
+        .withEraseWholeStrokes(true);
 
     final restored = ToolPreferences.fromJson(
       jsonDecode(jsonEncode(preferences.toJson())),
@@ -25,6 +27,7 @@ void main() {
     expect(restored.tool, EditorTool.brush);
     expect(restored.sizeOf(EditorTool.brush), 8);
     expect(restored.colorOf(EditorTool.pen), 0xFF0000FF);
+    expect(restored.eraseWholeStrokes, isTrue);
     expect(restored.sizeOf(EditorTool.pen), EditorTool.pen.defaultSize);
   });
 

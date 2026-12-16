@@ -205,4 +205,24 @@ void main() {
     expect(find.byTooltip('Pen'), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
   });
+
+  testWidgetsWithDatabase('the eraser can remove whole strokes', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    final center = tester.getCenter(find.byType(PageCanvas));
+    await tester.dragFrom(center - const Offset(100, 0), const Offset(200, 0));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Eraser'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Erase whole strokes'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(center - const Offset(0, 50), const Offset(0, 100));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 0);
+  });
 }

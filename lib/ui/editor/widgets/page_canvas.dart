@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook_page.dart';
+import '../ink/eraser_cursor.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../view_models/page_ink.dart';
@@ -68,6 +69,7 @@ class PageCanvas extends StatelessWidget {
                       RepaintBoundary(
                         child: CustomPaint(
                           painter: InkLayerPainter(ink.active),
+                          foregroundPainter: EraserCursorPainter(ink.eraser),
                         ),
                       ),
                     ],
