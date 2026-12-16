@@ -40,9 +40,11 @@ class ImageRepository {
   /// The biggest file taken, in bytes.
   static const maxFileSize = 64 << 20;
 
-  /// Images that aren't PNG or JPEG are kept as PNG, at most this many
-  /// pixels on their longer side.
-  static const maxConvertedSide = 4096;
+  /// The most pixels a PNG image is kept with, about 16 million, so drawing
+  /// or exporting it can't run out of memory. Bigger ones, and images that
+  /// aren't PNG or JPEG, are kept as PNG made this small. JPEG photos keep
+  /// their size: the device decodes them smaller, and PDFs take them whole.
+  static const maxKeptPixels = 16 << 20;
 
   /// The most pixels an image is drawn from, so a big photo doesn't fill
   /// the memory: about 4 million, 16 MB.
@@ -82,8 +84,9 @@ class ImageRepository {
   /// Keeps a copy of the image file at [path], called [name] where it came
   /// from, for notebook [notebookId], and returns it. PNG and JPEG files
   /// are kept byte for byte, so see-through parts stay see-through; other
-  /// formats become PNG. Throws [ImageImportException] if the file isn't
-  /// an image the device can show.
+  /// formats, and PNG images over [maxKeptPixels], become PNG within it.
+  /// Throws [ImageImportException] if the file isn't an image the device
+  /// can show.
   Future<ImageFile> importImage(
     String notebookId,
     String path, {
@@ -101,13 +104,16 @@ class ImageRepository {
     }
     var format = formatOf(bytes);
     var kept = bytes;
-    final ({int width, int height}) size;
+    ({int width, int height}) size;
     try {
-      if (format == null) {
-        kept = await _decoder.toPng(bytes, maxSide: maxConvertedSide);
+      size = await _decoder.sizeOf(bytes);
+      if (format == null ||
+          format == ImageFormat.png &&
+              size.width * size.height > maxKeptPixels) {
+        kept = await _decoder.toPng(bytes, maxPixels: maxKeptPixels);
         format = ImageFormat.png;
+        size = await _decoder.sizeOf(kept);
       }
-      size = await _decoder.sizeOf(kept);
     } on ImageImportException {
       rethrow;
     } catch (error) {

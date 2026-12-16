@@ -36,7 +36,7 @@ void main() {
   });
 
   test('writes images as smaller PNG files', () async {
-    final png = await decoder.toPng(await _png(400, 100), maxSide: 200);
+    final png = await decoder.toPng(await _png(400, 100), maxPixels: 10000);
 
     expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
     expect(await decoder.sizeOf(png), (width: 200, height: 50));

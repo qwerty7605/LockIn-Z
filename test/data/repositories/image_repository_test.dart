@@ -101,18 +101,43 @@ void main() {
     expect(kept.readAsBytesSync(), bytes);
   });
 
-  test('turns other formats into PNG within the size limit', () async {
+  test('turns other formats into PNG within the pixel limit', () async {
     final file = await images.importImage(
       notebook.id,
-      write('wide.gif', fakeImage(8192, 1024, format: 'gif')),
-      name: 'wide.gif',
+      write('tall.gif', fakeImage(2048, 16384, format: 'gif')),
+      name: 'tall.gif',
     );
 
     expect(file.format, ImageFormat.png);
-    expect(file.name, 'wide.png');
-    expect((file.width, file.height), (4096, 512));
+    expect(file.name, 'tall.png');
+    // Half as wide and tall has a quarter of the pixels.
+    expect((file.width, file.height), (1448, 11585));
     final kept = File(await store.pathOf(file.id, ImageFormat.png));
-    expect(kept.readAsBytesSync(), fakeImage(4096, 512));
+    expect(kept.readAsBytesSync(), fakeImage(1448, 11585));
+  });
+
+  test('makes PNG images over the pixel limit smaller', () async {
+    final small = await import(notebook.id, 'small.png');
+    final big = await images.importImage(
+      notebook.id,
+      write('big.png', fakeImage(8192, 4096)),
+      name: 'big.png',
+    );
+
+    expect((small.width, small.height), (8, 8));
+    expect((big.width, big.height), (5793, 2896));
+    expect(big.format, ImageFormat.png);
+  });
+
+  test('keeps big JPEG photos whole', () async {
+    final photo = await images.importImage(
+      notebook.id,
+      write('photo.jpg', fakeImage(8160, 6120, format: 'jpeg')),
+      name: 'photo.jpg',
+    );
+
+    expect((photo.width, photo.height), (8160, 6120));
+    expect(photo.format, ImageFormat.jpeg);
   });
 
   test('names images that have no name "Image"', () async {

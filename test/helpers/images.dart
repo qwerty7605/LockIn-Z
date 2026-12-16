@@ -35,9 +35,12 @@ class FakePictureDecoder implements PictureDecoder {
       _size(bytes);
 
   @override
-  Future<Uint8List> toPng(Uint8List bytes, {required int maxSide}) async {
+  Future<Uint8List> toPng(Uint8List bytes, {required int maxPixels}) async {
     final size = _size(bytes);
-    final scale = math.min(1.0, maxSide / math.max(size.width, size.height));
+    final scale = math.min(
+      1.0,
+      math.sqrt(maxPixels / (size.width * size.height)),
+    );
     return fakeImage(
       (size.width * scale).round(),
       (size.height * scale).round(),

@@ -120,7 +120,7 @@ Notes:
 - Selecting: the lasso selects images it mostly encloses, along with ink, and a tap with the lasso on an image selects it. A new image starts selected. While something is selected, the pen (or a finger) moves it by dragging inside its frame and resizes it by its corner handle, whatever the tool; touching elsewhere lets go of it. In pen mode a finger on a selection moves it instead of scrolling.
 - Dropping: while a notebook is open, an image dragged over the app (from Smart Select, Gallery, Files, a browser) shows a frame and "Drop on a page to add it". It lands centered where it's let go, or in the middle of the page in view when let go off the pages. Android only for now.
 - Size: an image starts at the size it had on screen in the other app (its pixels at the screen's density), made smaller if it doesn't fit on the page, and never off the page.
-- Files: each image is kept by ID in the app's storage, like PDFs (`images/<id>.png` or `.jpg`). PNG and JPEG files are kept byte for byte, so cut-outs keep their see-through parts; other formats become PNG. An image deleted from a page keeps its file until the notebook is opened again, so undo still works.
+- Files: each image is kept by ID in the app's storage, like PDFs (`images/<id>.png` or `.jpg`). PNG and JPEG files are kept byte for byte, so cut-outs keep their see-through parts; other formats become PNG, and PNG images over 16 megapixels are made smaller. An image deleted from a page keeps its file until the notebook is opened again, so undo still works.
 - Not built: rotating, cropping, pasting from the clipboard, and a sticker library.
 
 ## 5. Handwriting to text
