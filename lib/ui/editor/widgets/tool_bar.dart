@@ -12,6 +12,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.brush => 'Brush',
     EditorTool.highlighter => 'Highlighter',
     EditorTool.eraser => 'Eraser',
+    EditorTool.shapes => 'Shapes',
   };
 
   IconData get icon => switch (this) {
@@ -20,6 +21,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.brush => Symbols.brush,
     EditorTool.highlighter => Symbols.ink_highlighter,
     EditorTool.eraser => Symbols.ink_eraser,
+    EditorTool.shapes => Symbols.shapes,
   };
 }
 
@@ -46,8 +48,10 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
               ToolPicker(viewModel: viewModel),
               const SizedBox(width: 16),
               SizedBox(width: 260, child: ToolSizeSlider(viewModel: viewModel)),
-              if (viewModel.tool == EditorTool.eraser)
-                EraseWholeStrokesChip(viewModel: viewModel),
+              for (final option in _extraOptions(viewModel)) ...[
+                const SizedBox(width: 8),
+                option,
+              ],
             ],
           ),
         ),
@@ -101,8 +105,10 @@ class PhoneToolBar extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 ToolSizeSlider(viewModel: viewModel),
-                if (viewModel.tool == EditorTool.eraser)
-                  EraseWholeStrokesChip(viewModel: viewModel),
+                for (final option in _extraOptions(viewModel)) ...[
+                  const SizedBox(height: 8),
+                  option,
+                ],
               ],
             ),
           ),
@@ -155,6 +161,55 @@ class ToolPicker extends StatelessWidget {
             },
           ),
       ],
+    );
+  }
+}
+
+/// Options only some tools have, shown after the size.
+List<Widget> _extraOptions(EditorViewModel viewModel) =>
+    switch (viewModel.tool) {
+      EditorTool.eraser => [EraseWholeStrokesChip(viewModel: viewModel)],
+      EditorTool.shapes => [ShapePicker(viewModel: viewModel)],
+      _ => const [],
+    };
+
+/// Names and icons for the shapes.
+extension ShapeKindLabels on ShapeKind {
+  String get label => switch (this) {
+    ShapeKind.line => 'Line',
+    ShapeKind.arrow => 'Arrow',
+    ShapeKind.rectangle => 'Rectangle',
+    ShapeKind.ellipse => 'Ellipse',
+  };
+
+  IconData get icon => switch (this) {
+    ShapeKind.line => Symbols.horizontal_rule,
+    ShapeKind.arrow => Symbols.arrow_right_alt,
+    ShapeKind.rectangle => Symbols.rectangle,
+    ShapeKind.ellipse => Symbols.circle,
+  };
+}
+
+/// Picks the shape the shapes tool draws.
+class ShapePicker extends StatelessWidget {
+  const ShapePicker({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<ShapeKind>(
+      showSelectedIcon: false,
+      segments: [
+        for (final kind in ShapeKind.values)
+          ButtonSegment(
+            value: kind,
+            icon: Icon(kind.icon),
+            tooltip: kind.label,
+          ),
+      ],
+      selected: {viewModel.shape},
+      onSelectionChanged: (selection) => viewModel.setShape(selection.single),
     );
   }
 }

@@ -33,7 +33,16 @@ enum EditorTool {
   ),
 
   /// Its size is the diameter it erases.
-  eraser(null, defaultSize: 16, minSize: 4, maxSize: 64);
+  eraser(null, defaultSize: 16, minSize: 4, maxSize: 64),
+
+  /// Draws the picked [ShapeKind] with even lines.
+  shapes(
+    StrokeTool.line,
+    defaultSize: 2,
+    minSize: 0.5,
+    maxSize: 10,
+    defaultColor: 0xFF1B1B1F,
+  );
 
   const EditorTool(
     this.strokeTool, {
@@ -53,6 +62,10 @@ enum EditorTool {
   final int? defaultColor;
 }
 
+/// The shapes the shapes tool draws. Stored by name, so values can be added
+/// but never renamed.
+enum ShapeKind { line, arrow, rectangle, ellipse }
+
 /// The picked tool and each tool's size and color, remembered between
 /// sessions. Only what the user changed is stored; the rest are defaults.
 class ToolPreferences {
@@ -61,6 +74,7 @@ class ToolPreferences {
     this.sizes = const {},
     this.colors = const {},
     this.eraseWholeStrokes = false,
+    this.shape = ShapeKind.line,
   });
 
   /// Reads saved preferences. Anything missing or unknown, such as a tool
@@ -89,6 +103,7 @@ class ToolPreferences {
               tool: color,
       },
       eraseWholeStrokes: json['eraseWholeStrokes'] == true,
+      shape: ShapeKind.values.asNameMap()[json['shape']] ?? ShapeKind.line,
     );
   }
 
@@ -99,6 +114,9 @@ class ToolPreferences {
   /// Whether the eraser removes every stroke it touches, rather than only
   /// the parts it passes over.
   final bool eraseWholeStrokes;
+
+  /// The shape the shapes tool draws.
+  final ShapeKind shape;
 
   double sizeOf(EditorTool tool) =>
       (sizes[tool] ?? tool.defaultSize).clamp(tool.minSize, tool.maxSize);
@@ -117,16 +135,20 @@ class ToolPreferences {
   ToolPreferences withEraseWholeStrokes(bool value) =>
       _copy(eraseWholeStrokes: value);
 
+  ToolPreferences withShape(ShapeKind shape) => _copy(shape: shape);
+
   ToolPreferences _copy({
     EditorTool? tool,
     Map<EditorTool, double>? sizes,
     Map<EditorTool, int>? colors,
     bool? eraseWholeStrokes,
+    ShapeKind? shape,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
     colors: colors ?? this.colors,
     eraseWholeStrokes: eraseWholeStrokes ?? this.eraseWholeStrokes,
+    shape: shape ?? this.shape,
   );
 
   Map<String, Object> toJson() => {
@@ -138,5 +160,6 @@ class ToolPreferences {
       for (final MapEntry(:key, :value) in colors.entries) key.name: value,
     },
     'eraseWholeStrokes': eraseWholeStrokes,
+    'shape': shape.name,
   };
 }

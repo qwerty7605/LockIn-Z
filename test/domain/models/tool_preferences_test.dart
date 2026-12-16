@@ -18,7 +18,8 @@ void main() {
         .withTool(EditorTool.brush)
         .withSize(EditorTool.brush, 8)
         .withColor(EditorTool.pen, 0xFF0000FF)
-        .withEraseWholeStrokes(true);
+        .withEraseWholeStrokes(true)
+        .withShape(ShapeKind.arrow);
 
     final restored = ToolPreferences.fromJson(
       jsonDecode(jsonEncode(preferences.toJson())),
@@ -28,6 +29,7 @@ void main() {
     expect(restored.sizeOf(EditorTool.brush), 8);
     expect(restored.colorOf(EditorTool.pen), 0xFF0000FF);
     expect(restored.eraseWholeStrokes, isTrue);
+    expect(restored.shape, ShapeKind.arrow);
     expect(restored.sizeOf(EditorTool.pen), EditorTool.pen.defaultSize);
   });
 

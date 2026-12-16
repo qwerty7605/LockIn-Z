@@ -225,4 +225,26 @@ void main() {
 
     expect(await _strokeCount(db), 0);
   });
+
+  testWidgetsWithDatabase('the shapes tool offers its shapes', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+
+    await tester.tap(find.byTooltip('Shapes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Rectangle'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(
+      tester.getCenter(find.byType(PageCanvas)),
+      const Offset(80, 40),
+    );
+    await tester.pumpAndSettle();
+
+    final stroke = (await db.select(db.strokes).get()).single;
+    expect(stroke.tool, StrokeTool.line);
+    expect(stroke.points, hasLength(5));
+  });
 }
