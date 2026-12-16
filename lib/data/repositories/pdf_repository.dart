@@ -7,6 +7,7 @@ import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/page_export.dart';
 import '../database/app_database.dart';
+import '../services/file_names.dart';
 import '../services/pdf_reader.dart';
 import '../services/pdf_store.dart';
 import '../services/pdf_writer.dart';
@@ -92,15 +93,8 @@ class PdfRepository {
     return path;
   }
 
-  /// [title] as a file name: characters some systems don't allow in names
-  /// become dashes.
-  static String exportFileName(String title) {
-    var name = title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '-').trim();
-    // Leading dots hide files on some systems.
-    name = name.replaceFirst(RegExp(r'^\.+'), '').trim();
-    if (name.length > 100) name = name.substring(0, 100).trim();
-    return '${name.isEmpty ? Notebook.defaultTitle : name}.pdf';
-  }
+  /// [title] as the name of a PDF file; see [fileNameFor].
+  static String exportFileName(String title) => fileNameFor(title, 'pdf');
 
   /// Deletes kept PDFs that no notebook uses any more, such as those of
   /// deleted notebooks.
