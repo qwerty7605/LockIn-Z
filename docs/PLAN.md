@@ -66,7 +66,7 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 2. Open notebook files: import a `.lockinz` file picked in the app or opened from another app. A file from a newer app asks to update; a notebook that's already here asks to replace it or keep both. Branch `feature/notebook-import`. Done (2026-12-16)
 3. Back up everything: one file with every notebook and the settings, for a new phone. Branch `feature/backup-file`. Done (2026-12-16)
 4. Share a page as an image, for people without the app. Branch `feature/page-image`. Done (2026-12-16)
-5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`.
+5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`. Done (2026-12-16)
 6. Restore from Google Drive: bring backed-up notebooks onto this or a new phone. Branch `feature/drive-restore`.
 
 Notes:
@@ -78,6 +78,12 @@ Notes:
 - Backup: "Back up everything" in the list's menu shares `Lock In Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
 - Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
 - Page image: "Share page as image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
+- Drive backup: "Google Drive backup" in the list's menu opens its screen, where the user connects a Google account, picks when to back up (only when they tap "Back up now", ask first, or automatically on Wi-Fi), and sees when the last backup was. It needs the owner's one-time Google Cloud setup in `docs/GOOGLE_DRIVE.md`; until then the screen says the app can't connect to Google yet.
+- Ask first: when notebooks changed since the last backup, the list shows a banner offering to back up. "Not now" hides it until the app starts again.
+- Automatic: backs up a minute after the last change, and when the user leaves the app, only on a network that isn't metered, such as Wi-Fi (`MainActivity.kt` asks Android). Failed automatic backups are tried again after the next change; the backup screen shows when the last one worked.
+- In Drive: `Lock In Z/<notebook>/` holds the notebook's PDFs under their names and `Recordings/` with date-time names. The hidden app folder holds `backup.json` (every notebook backed up, with its Drive file IDs), `notebook-<id>.json` (the same JSON as in notebook files) and `settings.json`.
+- Only what changed uploads: PDFs and recordings once, a notebook's data after it changes, and a renamed notebook renames its folder. A file deleted in Drive is uploaded again. A notebook deleted on the phone goes to Drive's trash; notebooks other phones backed up stay, and a notebook changed on another phone since isn't overwritten.
+- Not built: the readable PDF of the handwritten notes in Drive. It can come later.
 
 Export and import:
 - Move a whole notebook as one file (for example `Biology.lockinz`, a ZIP holding the notebook data plus the original PDFs and audio). Share it through Android's share sheet (Quick Share, Google Drive, Bluetooth, email); opening the file imports it.
