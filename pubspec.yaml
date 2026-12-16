@@ -40,6 +40,7 @@ dependencies:
   drift_flutter: ^0.3.1
   uuid: ^4.7.0
   provider: ^6.1.6
+  perfect_freehand: ^2.5.2+1
 
 dev_dependencies:
   flutter_test:

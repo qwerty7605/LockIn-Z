@@ -21,8 +21,12 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.editor,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) =>
-                EditorViewModel(context.read(), state.pathParameters['id']!),
+            create: (context) => EditorViewModel(
+              notebookRepository: context.read(),
+              pageRepository: context.read(),
+              settingsRepository: context.read(),
+              notebookId: state.pathParameters['id']!,
+            ),
             child: const EditorScreen(),
           ),
         ),

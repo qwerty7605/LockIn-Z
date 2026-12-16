@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,8 +9,45 @@ import 'page_canvas.dart';
 
 /// Where the user writes: a page of the open notebook on a desk background.
 /// Phones give the page nearly the whole screen; tablets leave a wider margin.
-class EditorScreen extends StatelessWidget {
+class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
+
+  @override
+  State<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends State<EditorScreen> {
+  late final StreamSubscription<void> _penFirstUsed;
+
+  @override
+  void initState() {
+    super.initState();
+    _penFirstUsed = context.read<EditorViewModel>().onPenFirstUsed.listen(
+      (_) => _explainPenMode(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _penFirstUsed.cancel();
+    super.dispose();
+  }
+
+  void _explainPenMode() {
+    final viewModel = context.read<EditorViewModel>();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Pen detected. Fingers no longer draw, so your hand can rest on '
+          'the screen.',
+        ),
+        action: SnackBarAction(
+          label: 'Let fingers draw',
+          onPressed: () => viewModel.setDrawWithFinger(true),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,16 +62,48 @@ class EditorScreen extends StatelessWidget {
       body = const SizedBox.shrink();
     } else if (viewModel.hasError) {
       body = const Center(child: Text("Couldn't open this notebook."));
-    } else if (notebook == null) {
+    } else if (notebook == null || viewModel.pages.isEmpty) {
       body = const Center(child: Text('This notebook no longer exists.'));
     } else {
-      body = SafeArea(top: false, child: PageCanvas(margin: isPhone ? 12 : 32));
+      final page = viewModel.pages.first;
+      body = SafeArea(
+        top: false,
+        child: PageCanvas(
+          ink: page,
+          margin: isPhone ? 12 : 32,
+          onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
+          onPointerMove: viewModel.pointerMove,
+          onPointerUp: viewModel.pointerUp,
+          onPointerCancel: viewModel.pointerCancel,
+        ),
+      );
     }
 
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      appBar: AppBar(title: Text(notebook?.title ?? '')),
+      appBar: AppBar(
+        title: Text(notebook?.title ?? ''),
+        actions: [
+          PopupMenuButton<_MenuItem>(
+            tooltip: 'More options',
+            onSelected: (item) => switch (item) {
+              _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
+                !viewModel.drawWithFinger,
+              ),
+            },
+            itemBuilder: (context) => [
+              CheckedPopupMenuItem(
+                value: _MenuItem.drawWithFinger,
+                checked: viewModel.drawWithFinger,
+                child: const Text('Draw with finger'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: body,
     );
   }
 }
+
+enum _MenuItem { drawWithFinger }

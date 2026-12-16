@@ -1,5 +1,9 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
@@ -10,7 +14,7 @@ import '../../helpers/database.dart';
 
 Future<void> _pumpEditor(
   WidgetTester tester,
-  NotebookRepository repository,
+  AppDatabase db,
   String notebookId, {
   Size size = const Size(412, 915),
 }) async {
@@ -21,7 +25,12 @@ Future<void> _pumpEditor(
   await tester.pumpWidget(
     MaterialApp(
       home: ChangeNotifierProvider(
-        create: (_) => EditorViewModel(repository, notebookId),
+        create: (_) => EditorViewModel(
+          notebookRepository: NotebookRepository(db),
+          pageRepository: PageRepository(db),
+          settingsRepository: SettingsRepository(db),
+          notebookId: notebookId,
+        ),
         child: const EditorScreen(),
       ),
     ),
@@ -29,15 +38,17 @@ Future<void> _pumpEditor(
   await tester.pumpAndSettle();
 }
 
+Future<int> _strokeCount(AppDatabase db) async =>
+    (await db.select(db.strokes).get()).length;
+
 void main() {
   testWidgetsWithDatabase('shows the notebook name and a blank page', (
     tester,
     db,
   ) async {
-    final repository = NotebookRepository(db);
-    final notebook = await repository.createNotebook('Biology');
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
 
-    await _pumpEditor(tester, repository, notebook.id);
+    await _pumpEditor(tester, db, notebook.id);
 
     expect(find.text('Biology'), findsOneWidget);
     expect(find.byType(PageCanvas), findsOneWidget);
@@ -47,7 +58,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpEditor(tester, NotebookRepository(db), 'deleted-id');
+    await _pumpEditor(tester, db, 'deleted-id');
 
     expect(find.text('This notebook no longer exists.'), findsOneWidget);
     expect(find.byType(PageCanvas), findsNothing);
@@ -57,17 +68,71 @@ void main() {
     tester,
     db,
   ) async {
-    final repository = NotebookRepository(db);
-    final notebook = await repository.createNotebook('Biology');
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
     final page = find.descendant(
       of: find.byType(PageCanvas),
       matching: find.byType(Material),
     );
 
     for (final size in const [Size(412, 915), Size(1280, 800)]) {
-      await _pumpEditor(tester, repository, notebook.id, size: size);
+      await _pumpEditor(tester, db, notebook.id, size: size);
       final pageSize = tester.getSize(page);
       expect(pageSize.width / pageSize.height, closeTo(210 / 297, 0.001));
     }
+  });
+
+  testWidgetsWithDatabase('drawing on the page saves a stroke', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.dragFrom(
+      tester.getCenter(find.byType(PageCanvas)),
+      const Offset(80, 40),
+    );
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 1);
+  });
+
+  testWidgetsWithDatabase('the menu turns finger drawing off', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Draw with finger'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(
+      tester.getCenter(find.byType(PageCanvas)),
+      const Offset(80, 40),
+    );
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 0);
+  });
+
+  testWidgetsWithDatabase('the first pen stroke explains the pen mode', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    final pen = await tester.startGesture(
+      tester.getCenter(find.byType(PageCanvas)),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(40, 20));
+    await pen.up();
+    await tester.pump();
+
+    expect(find.textContaining('Pen detected'), findsOneWidget);
+    expect(await _strokeCount(db), 1);
   });
 }

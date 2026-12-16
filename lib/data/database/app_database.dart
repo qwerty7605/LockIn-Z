@@ -64,7 +64,17 @@ class Strokes extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Notebooks, Pages, Strokes])
+/// App settings as key and JSON value pairs.
+@DataClassName('SettingRow')
+class Settings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+@DriftDatabase(tables: [Notebooks, Pages, Strokes, Settings])
 class AppDatabase extends _$AppDatabase {
   /// Opens the app's database file. Tests pass an in-memory [executor].
   AppDatabase([QueryExecutor? executor])

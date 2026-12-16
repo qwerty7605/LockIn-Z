@@ -1,0 +1,36 @@
+import 'dart:convert';
+
+import '../database/app_database.dart';
+
+/// Reads and writes app settings, stored as JSON values by key.
+class SettingsRepository {
+  SettingsRepository(this._db);
+
+  final AppDatabase _db;
+
+  static const _drawWithFinger = 'draw_with_finger';
+  static const _penDetected = 'pen_detected';
+
+  /// Whether fingers draw. Turns off by itself the first time a pen is used.
+  Future<bool> drawWithFinger() async =>
+      (await _read(_drawWithFinger)) as bool? ?? true;
+
+  Future<void> setDrawWithFinger(bool value) => _write(_drawWithFinger, value);
+
+  /// Whether a pen has ever been used on this device.
+  Future<bool> penDetected() async =>
+      (await _read(_penDetected)) as bool? ?? false;
+
+  Future<void> setPenDetected() => _write(_penDetected, true);
+
+  Future<Object?> _read(String key) async {
+    final row = await (_db.select(
+      _db.settings,
+    )..where((s) => s.key.equals(key))).getSingleOrNull();
+    return row == null ? null : jsonDecode(row.value);
+  }
+
+  Future<void> _write(String key, Object? value) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(SettingRow(key: key, value: jsonEncode(value)));
+}

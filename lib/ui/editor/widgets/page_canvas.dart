@@ -1,28 +1,80 @@
 import 'package:material_ui/material_ui.dart';
 
-/// One blank page with A4 proportions, as large as fits in the space given.
-/// Step 2 draws ink on it; step 5 adds paper styles, zoom and scrolling.
+import '../../../domain/models/notebook_page.dart';
+import '../ink/ink_layer_painter.dart';
+import '../ink/ink_pointer.dart';
+import '../view_models/page_ink.dart';
+
+/// One page as large as fits in the space given, showing its ink and passing
+/// pointer input on in page coordinates. Step 5 adds paper, zoom and scroll.
 class PageCanvas extends StatelessWidget {
-  const PageCanvas({super.key, this.margin = 16});
+  const PageCanvas({
+    super.key,
+    required this.ink,
+    required this.onPointerDown,
+    required this.onPointerMove,
+    required this.onPointerUp,
+    required this.onPointerCancel,
+    this.margin = 16,
+  });
+
+  final PageInk ink;
+  final ValueChanged<InkPointer> onPointerDown;
+  final ValueChanged<InkPointer> onPointerMove;
+  final ValueChanged<InkPointer> onPointerUp;
+
+  /// Called with the pointer's ID when the system takes the pointer away.
+  final ValueChanged<int> onPointerCancel;
 
   /// Space between the page and the edges of the screen.
   final double margin;
 
-  /// Width divided by height of an A4 sheet (210 × 297 mm).
-  static const aspectRatio = 210 / 297;
+  static const aspectRatio = NotebookPage.width / NotebookPage.height;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.all(margin),
-      child: const Center(
+      child: Center(
         child: AspectRatio(
           aspectRatio: aspectRatio,
           // Paper stays white in dark mode, like a real page.
           child: Material(
             color: Colors.white,
             elevation: 2,
-            child: SizedBox.expand(),
+            clipBehavior: Clip.hardEdge,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final scale = constraints.maxWidth / NotebookPage.width;
+                return Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) =>
+                      onPointerDown(InkPointer.fromEvent(event, scale)),
+                  onPointerMove: (event) =>
+                      onPointerMove(InkPointer.fromEvent(event, scale)),
+                  onPointerUp: (event) =>
+                      onPointerUp(InkPointer.fromEvent(event, scale)),
+                  onPointerCancel: (event) => onPointerCancel(event.pointer),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Separate layers: drawing repaints only the stroke in
+                      // progress, not every finished stroke.
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          painter: InkLayerPainter(ink.strokes),
+                        ),
+                      ),
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          painter: InkLayerPainter(ink.active),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
