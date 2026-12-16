@@ -21,9 +21,8 @@ class NotebookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final edited = MaterialLocalizations.of(
-      context,
-    ).formatShortDate(notebook.updatedAt.toLocal());
+    final edited = MaterialLocalizations.of(context)
+        .formatShortDate(notebook.updatedAt.toLocal());
 
     return Card(
       clipBehavior: Clip.antiAlias,
