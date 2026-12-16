@@ -35,6 +35,12 @@ class Pages extends Table {
   IntColumn get position => integer()();
   TextColumn get paper =>
       textEnum<PaperStyle>().withDefault(Constant(PaperStyle.blank.name))();
+
+  /// Size in PDF points.
+  RealColumn get width =>
+      real().withDefault(const Constant(NotebookPage.a4Width))();
+  RealColumn get height =>
+      real().withDefault(const Constant(NotebookPage.a4Height))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

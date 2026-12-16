@@ -18,8 +18,8 @@ class PageInk {
     this.pageId,
     List<Stroke> strokes, {
     this.paper = PaperStyle.blank,
-    this.width = NotebookPage.width,
-    this.height = NotebookPage.height,
+    this.width = NotebookPage.a4Width,
+    this.height = NotebookPage.a4Height,
   }) : strokes = ValueNotifier([
          for (final stroke in strokes) RenderedStroke(stroke),
        ]);

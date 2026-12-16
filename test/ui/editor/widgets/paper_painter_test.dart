@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 
-const _a4 = Size(NotebookPage.width, NotebookPage.height);
+const _a4 = Size(NotebookPage.a4Width, NotebookPage.a4Height);
 
 /// Paints [style] on a canvas the size of the page, one pixel per point,
 /// and returns the image's pixels.

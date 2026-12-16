@@ -51,6 +51,8 @@ class NotebookRepository {
               notebookId: notebook.id,
               position: 0,
               paper: PaperStyle.blank,
+              width: NotebookPage.a4Width,
+              height: NotebookPage.a4Height,
               createdAt: now,
               updatedAt: now,
             ),

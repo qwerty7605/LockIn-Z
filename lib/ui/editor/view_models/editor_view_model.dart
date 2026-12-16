@@ -269,18 +269,31 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds a page after the one being viewed, with the same paper, makes it
+  /// Adds a page after the one being viewed, with the same paper and size,
+  /// makes it
   /// the page being viewed, and returns its index.
   int addPage() {
-    final index = _pages.isEmpty ? 0 : _currentPage + 1;
+    final current = _pages.isEmpty ? null : _pages[_currentPage];
+    final index = current == null ? 0 : _currentPage + 1;
     final page = NotebookPage(
       id: _uuid.v7(),
       notebookId: notebookId,
       position: index,
       paper: paper,
+      width: current?.width ?? NotebookPage.a4Width,
+      height: current?.height ?? NotebookPage.a4Height,
     );
     _pages = [..._pages]
-      ..insert(index, PageInk(page.id, const [], paper: page.paper));
+      ..insert(
+        index,
+        PageInk(
+          page.id,
+          const [],
+          paper: page.paper,
+          width: page.width,
+          height: page.height,
+        ),
+      );
     _currentPage = index;
     notifyListeners();
     _enqueue(() => _pageRepository.insertPage(page));
@@ -751,6 +764,8 @@ class EditorViewModel extends ChangeNotifier {
             page.id,
             await _pageRepository.getStrokes(page.id),
             paper: page.paper,
+            width: page.width,
+            height: page.height,
           ),
         );
       }

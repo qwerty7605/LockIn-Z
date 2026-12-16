@@ -5,7 +5,7 @@ import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _a4 = NotebookPage.width / NotebookPage.height;
+const _a4 = NotebookPage.a4Width / NotebookPage.a4Height;
 
 /// Pages are 368 wide in a 400 x 800 view, with 16 of margin, so A4 pages
 /// are about 520 tall, 536 with the gap.
