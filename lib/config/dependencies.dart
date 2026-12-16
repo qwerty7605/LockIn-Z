@@ -59,6 +59,7 @@ List<SingleChildWidget> appProviders(
         pdfs,
         recordings,
         account: googleAccount ?? GoogleAccount(),
+        imageStore: images,
       ),
     ),
   ];
