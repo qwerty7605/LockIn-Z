@@ -147,6 +147,24 @@ class ImageRepository {
     );
   });
 
+  /// Where the kept files of images [fileIds] are, and their formats, such
+  /// as to export them. Files no notebook has are left out.
+  Future<Map<String, ({String path, ImageFormat format})>> filesOf(
+    Set<String> fileIds,
+  ) async {
+    if (fileIds.isEmpty) return const {};
+    final rows = await (_db.select(
+      _db.imageFiles,
+    )..where((row) => row.id.isIn(fileIds))).get();
+    return {
+      for (final row in rows)
+        row.id: (
+          path: await _store.pathOf(row.id, row.format),
+          format: row.format,
+        ),
+    };
+  }
+
   /// Image file [fileId], decoded to draw, with at most [maxPixels] pixels.
   Future<ui.Image> load(String fileId, {int maxPixels = maxDrawnPixels}) async {
     final row = await (_db.select(

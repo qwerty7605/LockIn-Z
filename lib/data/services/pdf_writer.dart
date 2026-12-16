@@ -1,12 +1,15 @@
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:image/image.dart' as img;
 import 'package:pdfium_dart/pdfium_dart.dart' as pdfium;
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../domain/models/page_export.dart';
+import '../../domain/models/page_image.dart';
 
 /// Thrown when a PDF can't be written.
 class PdfWriteException implements Exception {
@@ -23,7 +26,9 @@ class PdfWriter {
   const PdfWriter();
 
   /// Writes [pages] as a PDF at [path]. Pages from PDFs are copied from the
-  /// files at [pdfPaths], by file ID, so their text stays text.
+  /// files at [pdfPaths], by file ID, so their text stays text. Images are
+  /// read from their files: JPEG photos go in as they are, PNG images as
+  /// their pixels.
   Future<void> write(
     List<PageExport> pages, {
     required Map<String, String> pdfPaths,
@@ -74,7 +79,13 @@ void _writePdf(_Job job) {
         final handle = _addPage(lib, arena, document, index, page, source);
         try {
           final toPdf = _pageTransform(lib, arena, handle);
-          for (final shape in [...page.paper, ...page.ink]) {
+          for (final shape in page.paper) {
+            _addShape(lib, arena, handle, shape, toPdf);
+          }
+          for (final image in page.images) {
+            _addImage(lib, arena, document, handle, image, toPdf);
+          }
+          for (final shape in page.ink) {
             _addShape(lib, arena, handle, shape, toPdf);
           }
           if (lib.FPDFPage_GenerateContent(handle) == 0) {
@@ -232,6 +243,171 @@ void _addShape(
     // Once inserted, the page owns the shape.
     if (!inserted) lib.FPDFPageObj_Destroy(object);
   }
+}
+
+void _addImage(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_DOCUMENT document,
+  pdfium.FPDF_PAGE page,
+  ImageExport image,
+  _ToPdf toPdf,
+) {
+  final Uint8List bytes;
+  try {
+    bytes = File(image.path).readAsBytesSync();
+  } on FileSystemException catch (error) {
+    throw PdfWriteException("Couldn't read an image: ${error.message}");
+  }
+  final object = lib.FPDFPageObj_NewImageObj(document);
+  if (object == nullptr) {
+    throw const PdfWriteException("Couldn't make an image");
+  }
+  var inserted = false;
+  try {
+    var orientation = 1;
+    switch (image.format) {
+      case ImageFormat.jpeg:
+        _loadJpeg(lib, arena, object, bytes);
+        orientation = img.decodeJpgExif(bytes)?.imageIfd.orientation ?? 1;
+      case ImageFormat.png:
+        _loadPixels(lib, object, bytes);
+    }
+    final (a, b, c, d, e, f) = _imageMatrix(image, orientation, toPdf);
+    if (lib.FPDFImageObj_SetMatrix(object, a, b, c, d, e, f) == 0) {
+      throw const PdfWriteException("Couldn't place an image");
+    }
+    lib.FPDFPage_InsertObject(page, object);
+    inserted = true;
+  } finally {
+    // Once inserted, the page owns the image.
+    if (!inserted) lib.FPDFPageObj_Destroy(object);
+  }
+}
+
+typedef _GetBlock = Int Function(
+  Pointer<Void> param,
+  UnsignedLong position,
+  Pointer<UnsignedChar> buffer,
+  UnsignedLong size,
+);
+
+/// Puts the JPEG file [bytes] into [object] as they are, so the photo
+/// loses nothing.
+void _loadJpeg(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_PAGEOBJECT object,
+  Uint8List bytes,
+) {
+  // PDFium calls this from inside FPDFImageObj_LoadJpegFileInline, on this
+  // thread, and copies what it reads.
+  final getBlock = NativeCallable<_GetBlock>.isolateLocal((
+    Pointer<Void> param,
+    int position,
+    Pointer<UnsignedChar> buffer,
+    int size,
+  ) {
+    if (position + size > bytes.length) return 0;
+    buffer.cast<Uint8>().asTypedList(size).setRange(0, size, bytes, position);
+    return 1;
+  }, exceptionalReturn: 0);
+  try {
+    final file = arena<pdfium.FPDF_FILEACCESS>();
+    file.ref
+      ..m_FileLen = bytes.length
+      ..m_GetBlock = getBlock.nativeFunction
+      ..m_Param = nullptr;
+    if (lib.FPDFImageObj_LoadJpegFileInline(nullptr, 0, object, file) == 0) {
+      throw const PdfWriteException("Couldn't read a JPEG image");
+    }
+  } finally {
+    getBlock.close();
+  }
+}
+
+/// Decodes the PNG file [bytes] and puts its pixels into [object], with
+/// their see-through parts.
+void _loadPixels(
+  pdfium.PDFium lib,
+  pdfium.FPDF_PAGEOBJECT object,
+  Uint8List bytes,
+) {
+  var image = img.decodePng(bytes);
+  if (image == null) throw const PdfWriteException("Couldn't read a PNG image");
+  final seeThrough = image.hasAlpha;
+  if (image.format != img.Format.uint8 ||
+      image.numChannels != 4 ||
+      image.hasPalette) {
+    image = image.convert(format: img.Format.uint8, numChannels: 4);
+  }
+  final rgba = image.toUint8List();
+  // Freed as soon as PDFium has copied it, as a notebook may have many.
+  final pixels = malloc<Uint8>(rgba.length);
+  try {
+    final bgra = pixels.asTypedList(rgba.length);
+    for (var i = 0; i < rgba.length; i += 4) {
+      bgra[i] = rgba[i + 2];
+      bgra[i + 1] = rgba[i + 1];
+      bgra[i + 2] = rgba[i];
+      bgra[i + 3] = rgba[i + 3];
+    }
+    final bitmap = lib.FPDFBitmap_CreateEx(
+      image.width,
+      image.height,
+      // An image without see-through parts needs no mask in the PDF.
+      seeThrough ? pdfium.FPDFBitmap_BGRA : pdfium.FPDFBitmap_BGRx,
+      pixels.cast(),
+      image.width * 4,
+    );
+    if (bitmap == nullptr) {
+      throw const PdfWriteException("Couldn't make an image's pixels");
+    }
+    try {
+      if (lib.FPDFImageObj_SetBitmap(nullptr, 0, object, bitmap) == 0) {
+        throw const PdfWriteException("Couldn't add an image's pixels");
+      }
+    } finally {
+      lib.FPDFBitmap_Destroy(bitmap);
+    }
+  } finally {
+    malloc.free(pixels);
+  }
+}
+
+/// The matrix that draws an image's pixels as they're stored into its
+/// place on the page: PDF images fill a unit square, from the bottom-left
+/// corner of the stored pixels. Photos turned or flipped by their EXIF
+/// [orientation] are turned back, as they show everywhere else.
+(double, double, double, double, double, double) _imageMatrix(
+  ImageExport image,
+  int orientation,
+  _ToPdf toPdf,
+) {
+  final left = image.x;
+  final top = image.y;
+  final right = image.x + image.width;
+  final bottom = image.y + image.height;
+  final topLeft = (left, top);
+  final topRight = (right, top);
+  final bottomLeft = (left, bottom);
+  final bottomRight = (right, bottom);
+  // Where the stored pixels' bottom-left, bottom-right and top-left
+  // corners show.
+  final (origin, xEnd, yEnd) = switch (orientation) {
+    2 => (bottomRight, bottomLeft, topRight),
+    3 => (topRight, topLeft, bottomRight),
+    4 => (topLeft, topRight, bottomLeft),
+    5 => (topRight, bottomRight, topLeft),
+    6 => (topLeft, bottomLeft, topRight),
+    7 => (bottomLeft, topLeft, bottomRight),
+    8 => (bottomRight, topRight, bottomLeft),
+    _ => (bottomLeft, bottomRight, topLeft),
+  };
+  final (e, f) = toPdf(origin.$1, origin.$2);
+  final (xEndX, xEndY) = toPdf(xEnd.$1, xEnd.$2);
+  final (yEndX, yEndY) = toPdf(yEnd.$1, yEnd.$2);
+  return (xEndX - e, xEndY - f, yEndX - e, yEndY - f, e, f);
 }
 
 typedef _WriteBlock = Int Function(

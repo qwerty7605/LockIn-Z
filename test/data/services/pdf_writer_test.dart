@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/services/pdf_writer.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_export.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../helpers/pdf.dart';
@@ -28,6 +30,35 @@ PdfShape _square(
     ..closePath();
   return PdfShape.fill(path.build(), color: color, multiply: multiply);
 }
+
+/// A PNG image [width] by [height]: red on its left half, see-through on
+/// its right.
+List<int> _halfRedPng(int width, int height) {
+  final image = img.Image(width: width, height: height, numChannels: 4);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      if (x < width / 2) image.setPixelRgba(x, y, 255, 0, 0, 255);
+    }
+  }
+  return img.encodePng(image);
+}
+
+/// A JPEG photo stored 32 by 16 pixels, red on its left half and blue on
+/// its right, with the EXIF [orientation] tag.
+List<int> _redBlueJpeg({int? orientation}) {
+  final image = img.Image(width: 32, height: 16);
+  for (var y = 0; y < 16; y++) {
+    for (var x = 0; x < 32; x++) {
+      image.setPixelRgb(x, y, x < 16 ? 255 : 0, 0, x < 16 ? 0 : 255);
+    }
+  }
+  if (orientation != null) image.exif.imageIfd.orientation = orientation;
+  return img.encodeJpg(image);
+}
+
+bool _isRed(int argb) => (argb >> 16 & 0xFF) > 200 && (argb & 0xFF) < 60;
+
+bool _isBlue(int argb) => (argb & 0xFF) > 200 && (argb >> 16 & 0xFF) < 60;
 
 /// The color at ([x], [y]) on [page] drawn at a pixel per point, as ARGB.
 Future<int> _pixel(PdfPage page, double x, double y) async {
@@ -178,6 +209,144 @@ void main() {
     expect(await _pixel(page, 50, 50), _red);
     expect(await _pixel(page, 16, 50), _red);
     expect(await _pixel(page, 50, 60), _white);
+  });
+
+  String imageFile(String name, List<int> bytes) =>
+      (File('${temp.path}/$name')..writeAsBytesSync(bytes)).path;
+
+  ImageExport place(
+    String path,
+    ImageFormat format,
+    double x,
+    double y,
+    double width,
+    double height,
+  ) => ImageExport(
+    path: path,
+    format: format,
+    x: x,
+    y: y,
+    width: width,
+    height: height,
+  );
+
+  test('draws images over the paper and under the ink, see-through where '
+      'they are', () async {
+    final cutOut = imageFile('cut-out.png', _halfRedPng(40, 20));
+    final document = await write([
+      PageExport(
+        width: 100,
+        height: 100,
+        paper: [_square(0, 0, 100, 0xFF0000FF)],
+        images: [place(cutOut, ImageFormat.png, 10, 10, 80, 40)],
+        ink: [_square(20, 20, 10, 0xFF00AA00)],
+      ),
+    ]);
+
+    final page = document.pages.single;
+    expect(await _pixel(page, 40, 40), _red);
+    expect(await _pixel(page, 25, 25), 0xFF00AA00);
+    // The see-through half shows the paper.
+    expect(await _pixel(page, 70, 30), 0xFF0000FF);
+    expect(await _pixel(page, 50, 80), 0xFF0000FF);
+  });
+
+  test('copies JPEG photos, turned as their EXIF tag says', () async {
+    final document = await write([
+      PageExport(
+        width: 100,
+        height: 100,
+        images: [
+          place(
+            imageFile('plain.jpg', _redBlueJpeg()),
+            ImageFormat.jpeg,
+            10,
+            10,
+            80,
+            40,
+          ),
+        ],
+      ),
+      // Tag 6 shows the photo turned a quarter clockwise: 16 by 32, red on
+      // top.
+      PageExport(
+        width: 100,
+        height: 100,
+        images: [
+          place(
+            imageFile('turned.jpg', _redBlueJpeg(orientation: 6)),
+            ImageFormat.jpeg,
+            10,
+            10,
+            40,
+            80,
+          ),
+        ],
+      ),
+    ]);
+
+    final plain = document.pages.first;
+    expect(_isRed(await _pixel(plain, 30, 30)), isTrue);
+    expect(_isBlue(await _pixel(plain, 70, 30)), isTrue);
+    final turned = document.pages.last;
+    expect(_isRed(await _pixel(turned, 40, 25)), isTrue);
+    expect(_isBlue(await _pixel(turned, 20, 75)), isTrue);
+  });
+
+  test('places images on turned pages where they show', () async {
+    final cutOut = imageFile('cut-out.png', _halfRedPng(40, 20));
+    final document = await write(
+      [
+        PageExport(
+          width: 100,
+          height: 200,
+          pdf: _source,
+          images: [place(cutOut, ImageFormat.png, 10, 110, 80, 40)],
+        ),
+      ],
+      pdfPaths: {
+        'source': sourcePdf([(200, 100)], rotations: [90]),
+      },
+    );
+
+    final page = document.pages.single;
+    expect(await _pixel(page, 30, 130), _red);
+    expect(await _pixel(page, 70, 130), _white);
+    expect(await _pixel(page, 30, 60), _white);
+  });
+
+  test('keeps PDFs with images small', () async {
+    final image = img.Image(width: 600, height: 600);
+    img.fill(image, color: img.ColorRgb8(30, 120, 200));
+    final path = imageFile('flat.png', img.encodePng(image));
+    await write([
+      PageExport(
+        width: 100,
+        height: 100,
+        images: [place(path, ImageFormat.png, 0, 0, 100, 100)],
+      ),
+    ]);
+
+    expect(File('${temp.path}/out.pdf').lengthSync(), lessThan(50000));
+  });
+
+  test('fails when an image file is gone', () async {
+    await expectLater(
+      const PdfWriter().write(
+        [
+          PageExport(
+            width: 10,
+            height: 10,
+            images: [
+              place('${temp.path}/gone.png', ImageFormat.png, 0, 0, 5, 5),
+            ],
+          ),
+        ],
+        pdfPaths: const {},
+        path: '${temp.path}/out.pdf',
+      ),
+      throwsA(isA<PdfWriteException>()),
+    );
   });
 
   test('fails when a page comes from a PDF it does not have', () async {

@@ -231,4 +231,27 @@ void main() {
       expect(dropped.accepted, [true, false]);
     },
   );
+
+  test('finds where image files are kept, and their formats', () async {
+    final png = await import(notebook.id, 'a.png');
+    final jpeg = await images.importImage(
+      notebook.id,
+      write('b.jpg', fakeImage(8, 8, format: 'jpeg')),
+      name: 'b.jpg',
+    );
+
+    final files = await images.filesOf({png.id, jpeg.id, 'gone'});
+
+    expect(files, {
+      png.id: (
+        path: await store.pathOf(png.id, ImageFormat.png),
+        format: ImageFormat.png,
+      ),
+      jpeg.id: (
+        path: await store.pathOf(jpeg.id, ImageFormat.jpeg),
+        format: ImageFormat.jpeg,
+      ),
+    });
+    expect(await images.filesOf({}), isEmpty);
+  });
 }

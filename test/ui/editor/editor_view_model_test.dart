@@ -1585,6 +1585,26 @@ void main() {
       expect(viewModel.pages.single.strokes.value, isEmpty);
     });
 
+    test('exports images under the ink, selected ones too', () async {
+      final file = await keepImage('a.png');
+      await placeImage(file, id: 'a');
+      final writer = FakePdfWriter();
+      final viewModel = await openEditor(pdfWriter: writer);
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, const Offset(90, 90), const Offset(310, 260));
+      expect(viewModel.hasSelection, isTrue);
+
+      await viewModel.exportPdf();
+
+      final exported = writer.writes.single.pages.single.images.single;
+      expect(exported.path, '/images/${file.id}.png');
+      expect(exported.format, ImageFormat.png);
+      expect(
+        (exported.x, exported.y, exported.width, exported.height),
+        (100, 100, 200, 150),
+      );
+    });
+
     test('opening a notebook deletes images deleted before', () async {
       final shown = await keepImage('shown.png');
       final deleted = await keepImage('deleted.png');

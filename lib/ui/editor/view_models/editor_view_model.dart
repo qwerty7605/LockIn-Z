@@ -1268,7 +1268,7 @@ class EditorViewModel extends ChangeNotifier {
     try {
       final pages = <PageExport>[];
       for (final page in [..._pages]) {
-        pages.add(_exportOf(page));
+        pages.add(await _exportOf(page));
         // Lets the screen redraw between the pages of a long notebook.
         await Future<void>.delayed(Duration.zero);
       }
@@ -1289,7 +1289,7 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       return await _pdfRepository.exportPageImage(
-        _exportOf(_pages[_currentPage]),
+        await _exportOf(_pages[_currentPage]),
         title: _notebook?.title ?? Notebook.defaultTitle,
         pageNumber: _currentPage + 1,
       );
@@ -1299,15 +1299,35 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  PageExport _exportOf(PageInk page) => PageExport(
-    width: page.width,
-    height: page.height,
-    pdf: page.pdf,
-    paper: paperShapes(page.paper, Size(page.width, page.height)),
-    ink: [
+  /// [page] as it looks now, to export.
+  Future<PageExport> _exportOf(PageInk page) async {
+    final images = page.images.value;
+    final ink = [
       for (final rendered in page.allStrokes) ?strokeShape(rendered.stroke),
-    ],
-  );
+    ];
+    final files = await _imageRepository.filesOf({
+      for (final image in images) image.fileId,
+    });
+    return PageExport(
+      width: page.width,
+      height: page.height,
+      pdf: page.pdf,
+      paper: paperShapes(page.paper, Size(page.width, page.height)),
+      images: [
+        for (final image in images)
+          if (files[image.fileId] case final file?)
+            ImageExport(
+              path: file.path,
+              format: file.format,
+              x: image.x,
+              y: image.y,
+              width: image.width,
+              height: image.height,
+            ),
+      ],
+      ink: ink,
+    );
+  }
 
   /// The page of the PDF [ref] points to, opening its file into [open] if
   /// it isn't yet.
