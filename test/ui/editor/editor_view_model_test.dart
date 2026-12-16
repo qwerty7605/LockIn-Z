@@ -187,4 +187,30 @@ void main() {
 
     expect(reopened.pages.single.strokes.value, hasLength(1));
   });
+
+  test('undo removes the last stroke and redo brings it back', () async {
+    final viewModel = await openEditor();
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+    expect(viewModel.canUndo, isTrue);
+
+    viewModel.undo();
+    expect(await savedStrokeCount(viewModel), 0);
+    expect(viewModel.pages.single.strokes.value, isEmpty);
+    expect(viewModel.canRedo, isTrue);
+
+    viewModel.redo();
+    expect(await savedStrokeCount(viewModel), 1);
+    expect(viewModel.pages.single.strokes.value, hasLength(1));
+  });
+
+  test('drawing after an undo clears redo', () async {
+    final viewModel = await openEditor();
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+    viewModel.undo();
+
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+
+    expect(viewModel.canRedo, isFalse);
+    expect(await savedStrokeCount(viewModel), 1);
+  });
 }

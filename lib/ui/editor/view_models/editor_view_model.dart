@@ -13,6 +13,7 @@ import '../../../domain/models/stroke_change.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/rendered_stroke.dart';
 import 'page_ink.dart';
+import 'undo_history.dart';
 
 /// State and actions for the editor: the open notebook, its pages and ink,
 /// and turning pointer input into saved strokes.
@@ -46,6 +47,7 @@ class EditorViewModel extends ChangeNotifier {
   final DateTime Function() _clock;
   late final StreamSubscription<Notebook?> _notebookSubscription;
   final _penFirstUsed = StreamController<void>.broadcast();
+  final _history = UndoHistory();
 
   /// Completes once the pages, their ink and the settings are loaded.
   late final Future<void> ready;
@@ -71,6 +73,8 @@ class EditorViewModel extends ChangeNotifier {
   bool get hasError => _hasError;
   List<PageInk> get pages => _pages;
   bool get drawWithFinger => _drawWithFinger;
+  bool get canUndo => _history.canUndo;
+  bool get canRedo => _history.canRedo;
 
   /// Fires when a pen is used for the first time and finger drawing turns
   /// off, so the screen can explain why fingers stopped drawing.
@@ -83,6 +87,22 @@ class EditorViewModel extends ChangeNotifier {
     _drawWithFinger = value;
     notifyListeners();
     return _enqueue(() => _settings.setDrawWithFinger(value));
+  }
+
+  void undo() {
+    _cancelDraft();
+    final change = _history.undo();
+    if (change == null) return;
+    _apply(change);
+    notifyListeners();
+  }
+
+  void redo() {
+    _cancelDraft();
+    final change = _history.redo();
+    if (change == null) return;
+    _apply(change);
+    notifyListeners();
   }
 
   /// A pointer touched [page].
@@ -118,11 +138,20 @@ class EditorViewModel extends ChangeNotifier {
     _addPoint(draft, pointer, keepPressure: true);
     _draft = null;
     draft.page.active.value = const [];
-    _apply(StrokeChange(added: [_strokeFrom(draft)]));
+    _record(StrokeChange(added: [_strokeFrom(draft)]));
   }
 
   void pointerCancel(int pointer) {
     if (_draft?.pointer == pointer) _cancelDraft();
+  }
+
+  /// Applies a new user action and makes it undoable.
+  void _record(StrokeChange change) {
+    final before = (canUndo, canRedo);
+    _history.record(change);
+    _apply(change);
+    // Rebuild only when the undo and redo buttons change.
+    if ((canUndo, canRedo) != before) notifyListeners();
   }
 
   void _apply(StrokeChange change) {
