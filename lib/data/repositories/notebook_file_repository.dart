@@ -251,7 +251,7 @@ class NotebookFileRepository {
           if (keepBoth && here.containsKey(entry.id)) {
             notebook = notebook.copy(
               newId: _uuid.v7,
-              title: _copyTitle(notebook.notebook.title, titles),
+              title: NotebookData.copyTitle(notebook.notebook.title, titles),
             );
           }
           // Files are found in the file by the IDs they have there.
@@ -280,21 +280,7 @@ class NotebookFileRepository {
             final staged = p.join(staging, '${recording.id}.m4a');
             if (extracted.contains(staged)) audio[recording.id] = staged;
           }
-          await _db.batch((batch) {
-            batch
-              ..insert(_db.notebooks, notebook.notebook)
-              ..insertAll(_db.pdfFiles, notebook.pdfFiles)
-              ..insertAll(_db.pages, notebook.pages)
-              ..insertAll(_db.strokes, notebook.strokes)
-              // A recording without its audio is of no use, unlike a PDF,
-              // which its pages still point at.
-              ..insertAll(_db.recordings, [
-                for (final recording in notebook.recordings)
-                  if (keptAudio.contains(recording.id) ||
-                      audio.containsKey(recording.id))
-                    recording,
-              ]);
-          });
+          await notebook.insert(_db, withAudio: {...keptAudio, ...audio.keys});
           final row = notebook.notebook;
           imported.add(
             Notebook(
@@ -417,15 +403,6 @@ class NotebookFileRepository {
           updatedAt: row.updatedAt,
         ),
     };
-  }
-
-  /// [title] with the first number after it, like "Biology (2)", that's
-  /// not in [taken], which it's then added to.
-  static String _copyTitle(String title, Set<String> taken) {
-    for (var number = 2; ; number++) {
-      final copy = '$title ($number)';
-      if (taken.add(copy)) return copy;
-    }
   }
 
   /// Runs [read] on what a notebook file holds, turning what isn't as

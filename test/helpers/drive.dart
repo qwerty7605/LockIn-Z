@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:lockin_z/data/services/drive_files.dart';
 import 'package:lockin_z/data/services/google_account.dart';
 import 'package:lockin_z/data/services/network_status.dart';
+import 'package:lockin_z/data/services/staging_folder.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 
 /// A file or folder in [FakeDrive].
@@ -42,10 +43,23 @@ class FakeDrive implements DriveFiles {
   /// The names of the files uploaded, in order.
   final uploads = <String>[];
 
+  /// The files downloaded: the Drive ID of each, by the path it went to.
+  final downloads = <String, String>{};
+
   /// What the next request throws, if anything.
   Object? error;
 
+  final _failures = <String, Object>{};
+
   var closed = 0;
+
+  /// Makes the next read or download of the file called [name] throw
+  /// [error].
+  void failOnce(String name, Object error) => _failures[name] = error;
+
+  void _failFor(String id) {
+    if (_failures.remove(files[id]?.name) case final error?) throw error;
+  }
 
   String _add(FakeDriveFile file) {
     final id = 'drive${++_lastId}';
@@ -95,7 +109,17 @@ class FakeDrive implements DriveFiles {
   @override
   Future<Uint8List> read(String id) async {
     _fail();
+    _failFor(id);
     return files[id]!.bytes!;
+  }
+
+  @override
+  Future<bool> download(String id, String path) async {
+    _fail();
+    _failFor(id);
+    if (!files.containsKey(id)) return false;
+    downloads[path] = id;
+    return true;
   }
 
   @override
@@ -201,4 +225,15 @@ class FakeNetworkStatus implements NetworkStatus {
 
   @override
   Future<bool> isUnmetered() async => unmetered;
+}
+
+/// A staging folder that makes no folder.
+class MemoryStagingFolder implements StagingFolder {
+  var deleted = 0;
+
+  @override
+  Future<String> create() async => '/downloads';
+
+  @override
+  Future<void> delete() async => deleted++;
 }

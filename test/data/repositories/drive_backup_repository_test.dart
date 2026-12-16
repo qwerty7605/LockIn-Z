@@ -8,6 +8,7 @@ import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/services/drive_files.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 
 import '../../helpers/drive.dart';
@@ -24,6 +25,32 @@ const _settings = {
 Matcher _throwsProblem(DriveBackupProblem problem) => throwsA(
   isA<DriveBackupException>().having((e) => e.problem, 'problem', problem),
 );
+
+/// Another phone, with its own notebooks, on the same Google account.
+class _Phone {
+  _Phone(FakeDrive drive, {DateTime Function()? clock})
+    : account = FakeGoogleAccount(drive: drive) {
+    backups = DriveBackupRepository(
+      db,
+      pdfStore,
+      recordingStore,
+      account: account,
+      staging: staging,
+      clock: clock,
+    );
+  }
+
+  final db = AppDatabase(NativeDatabase.memory());
+  final pdfStore = MemoryPdfStore();
+  final recordingStore = MemoryRecordingStore();
+  final staging = MemoryStagingFolder();
+  final FakeGoogleAccount account;
+  late final DriveBackupRepository backups;
+
+  Future<List<String>> titles() async => [
+    for (final row in await db.select(db.notebooks).get()) row.title,
+  ];
+}
 
 void main() {
   late AppDatabase db;
@@ -46,6 +73,7 @@ void main() {
       pdfStore,
       recordingStore,
       account: account,
+      staging: MemoryStagingFolder(),
       clock: () => now,
     );
   });
@@ -130,6 +158,10 @@ void main() {
     expect(await backups.hasChanges(settings: _settings), isFalse);
     await expectLater(
       backups.backUp(settings: _settings),
+      _throwsProblem(DriveBackupProblem.notConnected),
+    );
+    await expectLater(
+      backups.contents(),
       _throwsProblem(DriveBackupProblem.notConnected),
     );
     expect(drive.files, isEmpty);
@@ -364,5 +396,168 @@ void main() {
       DriveBackupRepository.recordingFileName(DateTime(2026, 1, 2, 3, 4, 5)),
       '2026-01-02 03-04-05.m4a',
     );
+  });
+
+  group('restoring', () {
+    late _Phone phone;
+
+    setUp(() async {
+      await addBiology();
+      await backups.connect();
+      await backups.backUp(settings: _settings);
+      phone = _Phone(drive, clock: () => now);
+      await phone.backups.connect();
+    });
+
+    tearDown(() => phone.db.close());
+
+    test('lists what the backup holds', () async {
+      final contents = await phone.backups.contents();
+
+      expect(contents.hasSettings, isTrue);
+      final biology = contents.notebooks.single;
+      expect((biology.id, biology.title), (_id(1), 'Biology'));
+      expect(biology.updatedAt, DateTime.utc(2026, 12, 1, 8));
+      expect(biology.existing, isNull);
+      // The first phone has it.
+      final here = (await backups.contents()).notebooks.single.existing;
+      expect(here?.title, 'Biology');
+    });
+
+    test('brings notebooks and settings onto a new phone', () async {
+      final progress = <int>[];
+      final restored = await phone.backups.restore(
+        {_id(1)},
+        existing: ExistingNotebooks.replace,
+        withSettings: true,
+        onProgress: progress.add,
+      );
+
+      expect(restored.notebooks.single.title, 'Biology');
+      expect(restored.settings, _settings);
+      expect(progress, [1]);
+      final db2 = phone.db;
+      expect((await db2.select(db2.pages).getSingle()).pdfFileId, _id(2));
+      expect((await db2.select(db2.recordings).getSingle()).id, _id(4));
+      expect(phone.pdfStore.files[_id(2)], '/downloads/${_id(2)}.pdf');
+      expect(phone.recordingStore.files, {'/recordings/${_id(4)}.m4a'});
+      expect(drive.downloads, {
+        '/downloads/${_id(2)}.pdf': drive.idOf('Lecture 3.pdf'),
+        '/downloads/${_id(4)}.m4a': drive.idOf('2026-12-01 08-05-30.m4a'),
+      });
+      expect(phone.staging.deleted, 1);
+
+      // It's all in the backup already.
+      expect(await phone.backups.hasChanges(settings: _settings), isFalse);
+      final dataFile = drive.files[drive.idOf('notebook-${_id(1)}.json')]!;
+      final data = dataFile.bytes;
+      drive.uploads.clear();
+      await phone.backups.backUp(settings: _settings);
+      expect(drive.uploads, isEmpty);
+      expect(dataFile.bytes, same(data));
+    });
+
+    test('replaces notebooks here, or keeps both', () async {
+      await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+      // Changed on the first phone since.
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1), title: 'Cells');
+      await backups.backUp(settings: _settings);
+      drive.downloads.clear();
+
+      final contents = await phone.backups.contents();
+      expect(contents.notebooks.single.existing?.title, 'Biology');
+      await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+      expect(await phone.titles(), ['Cells']);
+      // Its files were here already.
+      expect(drive.downloads, isEmpty);
+      expect(await phone.backups.hasChanges(settings: _settings), isFalse);
+
+      final kept = await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.keepBoth);
+
+      final copy = kept.notebooks.single;
+      expect(copy.title, 'Cells (2)');
+      expect(copy.id, isNot(_id(1)));
+      expect(await phone.titles(), unorderedEquals(['Cells', 'Cells (2)']));
+      // The copy's files have IDs of their own.
+      expect(drive.downloads, hasLength(2));
+      expect(phone.pdfStore.files, hasLength(2));
+      expect(await phone.backups.hasChanges(settings: _settings), isTrue);
+    });
+
+    test('restores what it can of notebooks whose files are gone', () async {
+      drive.files.remove(drive.idOf('2026-12-01 08-05-30.m4a'));
+      drive.files.remove(drive.idOf('Lecture 3.pdf'));
+
+      await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+
+      final db2 = phone.db;
+      // Its page still shows where the PDF was; the recording is of no use.
+      expect(await db2.select(db2.pdfFiles).get(), hasLength(1));
+      expect(phone.pdfStore.files, isEmpty);
+      expect(await db2.select(db2.recordings).get(), isEmpty);
+    });
+
+    test('goes on where it stopped when its permission ran out', () async {
+      final created = DateTime.utc(2026, 12, 2);
+      await db
+          .into(db.notebooks)
+          .insert(
+            NotebookRow(
+              id: _id(9),
+              title: 'Physics',
+              createdAt: created,
+              updatedAt: created,
+            ),
+          );
+      await backups.backUp(settings: _settings);
+      final both = {_id(1), _id(9)};
+      await phone.backups.restore(both, existing: ExistingNotebooks.replace);
+      final opened = phone.account.opened;
+      drive.failOnce('notebook-${_id(9)}.json', const DriveAccessExpired());
+
+      final kept = await phone.backups.restore(
+        both,
+        existing: ExistingNotebooks.keepBoth,
+      );
+
+      expect(
+        [for (final notebook in kept.notebooks) notebook.title],
+        ['Biology (2)', 'Physics (2)'],
+      );
+      expect(await phone.titles(), hasLength(4));
+      expect(phone.account.opened, opened + 2);
+    });
+
+    test('says when the backup is damaged or too new', () async {
+      drive.files[drive.idOf('notebook-${_id(1)}.json')]!.bytes = utf8.encode(
+        '{"id": "${_id(1)}", "pages": 3}',
+      );
+      await expectLater(
+        phone.backups.restore({_id(1)}, existing: ExistingNotebooks.replace),
+        _throwsProblem(DriveBackupProblem.damaged),
+      );
+      expect(await phone.titles(), isEmpty);
+
+      drive.files[drive.idOf('backup.json')]!.bytes = utf8.encode(
+        jsonEncode({
+          'type': 'lockinz-drive',
+          'version': 2,
+          'minReaderVersion': 2,
+        }),
+      );
+      await expectLater(
+        phone.backups.contents(),
+        _throwsProblem(DriveBackupProblem.tooNew),
+      );
+    });
   });
 }

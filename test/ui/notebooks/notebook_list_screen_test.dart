@@ -428,7 +428,8 @@ void main() {
     await NotebookRepository(db).createNotebook('Biology');
     await _pumpScreen(tester, db, backups: backups);
 
-    const offer = 'Some notebooks changed since your last Google Drive backup.';
+    const offer =
+        "Some of your changes aren't in your Google Drive backup yet.";
     expect(find.text(offer), findsOneWidget);
     await tester.tap(find.text('Back up'));
     await tester.pumpAndSettle();

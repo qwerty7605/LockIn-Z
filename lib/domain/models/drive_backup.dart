@@ -24,6 +24,9 @@ enum DriveBackupProblem {
   /// This build of the app wasn't given a Google sign-in client ID.
   unavailable,
 
+  /// The backup in Drive can't be read: it's damaged.
+  damaged,
+
   /// Google sign-in failed, or no account is connected and the user must
   /// connect one again.
   notConnected,

@@ -239,6 +239,31 @@ class NotebookData {
     );
   }
 
+  /// Saves this notebook in [db], with only the recordings whose audio is
+  /// in [withAudio]: a recording without its audio is of no use, unlike a
+  /// PDF, which its pages still point at.
+  Future<void> insert(AppDatabase db, {required Set<String> withAudio}) =>
+      db.batch((batch) {
+        batch
+          ..insert(db.notebooks, notebook)
+          ..insertAll(db.pdfFiles, pdfFiles)
+          ..insertAll(db.pages, pages)
+          ..insertAll(db.strokes, strokes)
+          ..insertAll(db.recordings, [
+            for (final recording in recordings)
+              if (withAudio.contains(recording.id)) recording,
+          ]);
+      });
+
+  /// [title] with the first number after it, like "Biology (2)", that's
+  /// not in [taken], which it's then added to. For a kept copy's title.
+  static String copyTitle(String title, Set<String> taken) {
+    for (var number = 2; ; number++) {
+      final copy = '$title ($number)';
+      if (taken.add(copy)) return copy;
+    }
+  }
+
   /// This notebook with new IDs throughout, made by [newId], and [title].
   NotebookData copy({required String Function() newId, required String title}) {
     final ids = <String, String>{};

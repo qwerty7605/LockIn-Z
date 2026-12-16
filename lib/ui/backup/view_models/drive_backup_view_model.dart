@@ -82,6 +82,22 @@ class DriveBackupViewModel extends ChangeNotifier {
     }
   }
 
+  /// How many notebooks in the backup aren't on this phone; 0 if the
+  /// backup can't be read.
+  Future<int> notebooksNotHere() async {
+    try {
+      final contents = await _driveBackupRepository.contents();
+      return contents.notebooks
+          .where((notebook) => notebook.existing == null)
+          .length;
+    } on DriveBackupException {
+      return 0;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return 0;
+    }
+  }
+
   Future<void> disconnect() => _driveBackupRepository.disconnect();
 
   Future<void> setMode(DriveBackupMode mode) async {

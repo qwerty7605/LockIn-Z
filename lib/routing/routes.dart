@@ -11,4 +11,9 @@ abstract final class Routes {
   static const driveBackup = 'backup';
 
   static const driveBackupPath = '/backup';
+
+  /// Restoring from Google Drive, nested under [driveBackup].
+  static const driveRestore = 'restore';
+
+  static const driveRestorePath = '/backup/restore';
 }

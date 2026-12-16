@@ -2,8 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show FlutterError, FlutterErrorDetails;
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../../domain/models/drive_backup.dart';
+import '../../domain/models/notebook.dart';
+import '../../domain/models/notebook_file.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
 import '../services/drive_files.dart';
@@ -11,6 +16,14 @@ import '../services/google_account.dart';
 import '../services/network_status.dart';
 import '../services/pdf_store.dart';
 import '../services/recording_store.dart';
+import '../services/staging_folder.dart';
+
+/// What [DriveBackupRepository.restore] brought back: the notebooks, and
+/// the settings to restore, if asked for.
+typedef DriveRestore = ({
+  List<Notebook> notebooks,
+  Map<String, Object?>? settings,
+});
 
 /// Backs notebooks up to the user's own Google Drive.
 ///
@@ -36,6 +49,9 @@ import '../services/recording_store.dart';
 /// backup too, its folder going to Drive's trash, where it can be got back
 /// for a while. Notebooks backed up from another phone stay, and one
 /// changed on another phone since this one backed it up is left as it is.
+///
+/// Restoring brings notebooks from the backup onto this or another phone,
+/// as importing a notebook file does.
 class DriveBackupRepository {
   DriveBackupRepository(
     this._db,
@@ -43,8 +59,11 @@ class DriveBackupRepository {
     this._recordingStore, {
     required this._account,
     this._network = const NetworkStatus(),
+    StagingFolder? staging,
+    this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _clock = clock ?? (() => DateTime.now().toUtc());
+  }) : _staging = staging ?? StagingFolder(),
+       _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The format backups are written in; see NotebookFileRepository.version.
   static const version = 1;
@@ -65,6 +84,8 @@ class DriveBackupRepository {
   final RecordingStore _recordingStore;
   final GoogleAccount _account;
   final NetworkStatus _network;
+  final StagingFolder _staging;
+  final Uuid _uuid;
   final DateTime Function() _clock;
 
   final _changes = StreamController<void>.broadcast();
@@ -140,14 +161,19 @@ class DriveBackupRepository {
     final state = await _readState();
     if (state == null) return false;
     final notebooks = await _db.select(_db.notebooks).get();
-    if (state.lastBackup == null) return notebooks.isNotEmpty;
+    // Neither backed up from here nor restored yet.
+    if (state.lastBackup == null && state.notebooks.isEmpty) {
+      return notebooks.isNotEmpty;
+    }
     if (notebooks.length != state.notebooks.length) return true;
     for (final notebook in notebooks) {
       if (state.notebooks[notebook.id] != jsonTime(notebook.updatedAt)) {
         return true;
       }
     }
-    return state.settings != jsonEncode(settings);
+    // Settings count once this phone has backed up: restored ones, or
+    // none, aren't a change.
+    return state.lastBackup != null && state.settings != jsonEncode(settings);
   }
 
   /// Whether the device is on a network that doesn't charge by the
@@ -156,120 +182,344 @@ class DriveBackupRepository {
 
   /// Backs up every notebook and [settings]. One backup runs at a time; a
   /// second waits for the first. Throws [DriveBackupException] if it fails.
-  Future<void> backUp({required Map<String, Object?> settings}) =>
-      _oneAtATime(() async {
-        _isBackingUp = true;
+  Future<void> backUp({required Map<String, Object?> settings}) => _oneAtATime(
+    () async {
+      _isBackingUp = true;
+      _changes.add(null);
+      try {
+        await _withDrive((drive, state) => _backUpOnce(drive, state, settings));
+      } finally {
+        _isBackingUp = false;
         _changes.add(null);
-        try {
-          try {
-            await _backUpOnce(settings);
-          } on DriveAccessExpired {
-            // Opening Drive again gets a fresh permission.
-            await _backUpOnce(settings);
-          }
-        } on DriveAccessExpired catch (error) {
-          throw DriveBackupException(DriveBackupProblem.notConnected, error);
-        } finally {
-          _isBackingUp = false;
-          _changes.add(null);
-        }
-      });
+      }
+    },
+  );
 
-  Future<void> _backUpOnce(Map<String, Object?> settings) async {
-    final state = await _readState();
-    if (state == null) {
-      throw const DriveBackupException(DriveBackupProblem.notConnected);
+  Future<void> _backUpOnce(
+    DriveFiles drive,
+    _State state,
+    Map<String, Object?> settings,
+  ) async {
+    final manifestId = await drive.findAppFile(_manifestName);
+    final remote = manifestId == null
+        ? null
+        : _Manifest.read(await drive.read(manifestId));
+    final live = await drive.liveIds();
+
+    var folderId = remote?.folderId;
+    if (folderId == null || !live.contains(folderId)) {
+      folderId = await drive.createFolder(folderName);
     }
-    final drive =
-        await _account.openDrive() ??
-        (throw const DriveBackupException(DriveBackupProblem.notConnected));
-    try {
-      final manifestId = await drive.findAppFile(_manifestName);
-      final remote = manifestId == null
-          ? null
-          : _Manifest.read(await drive.read(manifestId));
-      final live = await drive.liveIds();
+    final entries = {
+      for (final entry in remote?.notebooks ?? const <_Entry>[])
+        entry.id: entry,
+    };
+    final notebooks =
+        await (_db.select(_db.notebooks)..orderBy([
+              (row) => OrderingTerm(expression: row.createdAt),
+              (row) => OrderingTerm(expression: row.id),
+            ]))
+            .get();
+    final here = {for (final notebook in notebooks) notebook.id};
 
-      var folderId = remote?.folderId;
-      if (folderId == null || !live.contains(folderId)) {
-        folderId = await drive.createFolder(folderName);
+    // Deleted here since this phone backed them up.
+    for (final id in state.notebooks.keys) {
+      if (here.contains(id)) continue;
+      final entry = entries.remove(id);
+      if (entry == null) continue;
+      if (live.contains(entry.folderId)) await drive.trash(entry.folderId);
+      await drive.delete(entry.dataFileId);
+    }
+
+    final keptPdfs = await _pdfStore.fileIds();
+    final keptAudio = await _recordingStore.finishedIds();
+    for (final notebook in notebooks) {
+      final entry = entries[notebook.id];
+      // Changed on another phone since: that copy is newer.
+      if (entry != null && entry.updatedAt.isAfter(notebook.updatedAt)) {
+        continue;
       }
-      final entries = {
-        for (final entry in remote?.notebooks ?? const <_Entry>[])
-          entry.id: entry,
-      };
-      final notebooks =
-          await (_db.select(_db.notebooks)..orderBy([
-                (row) => OrderingTerm(expression: row.createdAt),
-                (row) => OrderingTerm(expression: row.id),
-              ]))
-              .get();
-      final here = {for (final notebook in notebooks) notebook.id};
-
-      // Deleted here since this phone backed them up.
-      for (final id in state.notebooks.keys) {
-        if (here.contains(id)) continue;
-        final entry = entries.remove(id);
-        if (entry == null) continue;
-        if (live.contains(entry.folderId)) await drive.trash(entry.folderId);
-        await drive.delete(entry.dataFileId);
-      }
-
-      final keptPdfs = await _pdfStore.fileIds();
-      final keptAudio = await _recordingStore.finishedIds();
-      for (final notebook in notebooks) {
-        final entry = entries[notebook.id];
-        // Changed on another phone since: that copy is newer.
-        if (entry != null && entry.updatedAt.isAfter(notebook.updatedAt)) {
-          continue;
-        }
-        entries[notebook.id] = await _backUpNotebook(
-          drive,
-          notebook,
-          entry,
-          folderId: folderId,
-          live: live,
-          keptPdfs: keptPdfs,
-          keptAudio: keptAudio,
-        );
-      }
-
-      final settingsJson = jsonEncode(settings);
-      var settingsFileId = remote?.settingsFileId;
-      if (settingsFileId == null || state.settings != settingsJson) {
-        settingsFileId = await drive.writeAppFile(
-          _settingsName,
-          utf8.encode(settingsJson),
-          id: settingsFileId,
-        );
-      }
-
-      final now = _clock();
-      await drive.writeAppFile(
-        _manifestName,
-        _Manifest(
-          updatedAt: now,
-          folderId: folderId,
-          settingsFileId: settingsFileId,
-          notebooks: entries.values.toList(),
-        ).toJson(),
-        id: manifestId,
+      entries[notebook.id] = await _backUpNotebook(
+        drive,
+        notebook,
+        entry,
+        folderId: folderId,
+        live: live,
+        keptPdfs: keptPdfs,
+        keptAudio: keptAudio,
       );
-      await _writeState(
-        _State(
-          account: state.account,
-          lastBackup: now,
-          settings: settingsJson,
-          notebooks: {
-            for (final notebook in notebooks)
-              notebook.id: jsonTime(notebook.updatedAt),
+    }
+
+    final settingsJson = jsonEncode(settings);
+    var settingsFileId = remote?.settingsFileId;
+    if (settingsFileId == null || state.settings != settingsJson) {
+      settingsFileId = await drive.writeAppFile(
+        _settingsName,
+        utf8.encode(settingsJson),
+        id: settingsFileId,
+      );
+    }
+
+    final now = _clock();
+    await drive.writeAppFile(
+      _manifestName,
+      _Manifest(
+        updatedAt: now,
+        folderId: folderId,
+        settingsFileId: settingsFileId,
+        notebooks: entries.values.toList(),
+      ).toJson(),
+      id: manifestId,
+    );
+    await _writeState(
+      _State(
+        account: state.account,
+        lastBackup: now,
+        settings: settingsJson,
+        notebooks: {
+          for (final notebook in notebooks)
+            notebook.id: jsonTime(notebook.updatedAt),
+        },
+      ),
+    );
+  }
+
+  /// What the backup in Drive holds, newest first, to pick what to
+  /// restore. Throws [DriveBackupException] if it can't be read.
+  Future<NotebookFileSummary> contents() => _withDrive((drive, _) async {
+    final manifest = await _readManifest(drive);
+    if (manifest == null) return const NotebookFileSummary([]);
+    final ids = {for (final entry in manifest.notebooks) entry.id};
+    final here = {
+      if (ids.isNotEmpty)
+        for (final row in await (_db.select(
+          _db.notebooks,
+        )..where((row) => row.id.isIn(ids))).get())
+          row.id: _notebookOf(row),
+    };
+    final notebooks = [
+      for (final entry in manifest.notebooks)
+        NotebookFileEntry(
+          id: entry.id,
+          title: entry.title,
+          updatedAt: entry.updatedAt,
+          existing: here[entry.id],
+        ),
+    ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return NotebookFileSummary(
+      notebooks,
+      hasSettings: manifest.settingsFileId != null,
+    );
+  });
+
+  /// Brings notebooks [ids] from the backup in Drive onto this phone, one
+  /// at a time, and returns them, with the settings backed up if
+  /// [withSettings], to restore. Those here already are replaced by the
+  /// backup's copies, or kept along with them, as [existing] says: a kept
+  /// copy gets new IDs and a number after its title. [onProgress] is told
+  /// how many notebooks are done. Throws [DriveBackupException] if it
+  /// fails; the notebooks restored by then stay. The PDFs and recordings
+  /// of replaced notebooks are left for the other repositories' cleanups.
+  Future<DriveRestore> restore(
+    Set<String> ids, {
+    required ExistingNotebooks existing,
+    bool withSettings = false,
+    void Function(int done)? onProgress,
+  }) => _oneAtATime(() {
+    // Kept for a second try, so nothing is restored twice.
+    final restored = <String, Notebook>{};
+    Map<String, Object?>? settings;
+    return _withDrive((drive, _) async {
+      final manifest = await _readManifest(drive);
+      if (manifest == null) return (notebooks: <Notebook>[], settings: null);
+      final settingsFileId = manifest.settingsFileId;
+      if (withSettings && settings == null && settingsFileId != null) {
+        // Read first, so damaged settings stop the restore before it starts.
+        final bytes = await drive.read(settingsFileId);
+        settings = _parse(
+          () => switch (jsonDecode(utf8.decode(bytes))) {
+            final Map<String, Object?> json => json,
+            _ => throw const FormatException('Settings must be an object'),
           },
+        );
+      }
+      final titles = {
+        for (final row in await _db.select(_db.notebooks).get()) row.title,
+      };
+      final staging = await _staging.create();
+      try {
+        for (final entry in manifest.notebooks) {
+          if (!ids.contains(entry.id) || restored.containsKey(entry.id)) {
+            continue;
+          }
+          restored[entry.id] = await _restoreNotebook(
+            drive,
+            entry,
+            staging,
+            keepBoth: existing == ExistingNotebooks.keepBoth,
+            titles: titles,
+          );
+          onProgress?.call(restored.length);
+        }
+      } finally {
+        await _deleteStaging();
+      }
+      if (settings case final settings?) {
+        // As backed up, so the next backup has nothing to send.
+        final state = await _readState();
+        if (state != null) {
+          await _writeState(state.copyWith(settings: jsonEncode(settings)));
+        }
+      }
+      return (notebooks: restored.values.toList(), settings: settings);
+    });
+  });
+
+  /// Restores the notebook [entry] holds, downloading its files into
+  /// [staging], and returns it. Its title is added to [titles].
+  Future<Notebook> _restoreNotebook(
+    DriveFiles drive,
+    _Entry entry,
+    String staging, {
+    required bool keepBoth,
+    required Set<String> titles,
+  }) async {
+    final bytes = await drive.read(entry.dataFileId);
+    var data = _parse(() => NotebookData.fromJson(bytes, entry.id));
+    final here = await (_db.select(
+      _db.notebooks,
+    )..where((row) => row.id.equals(entry.id))).getSingleOrNull();
+    if (keepBoth && here != null) {
+      data = data.copy(
+        newId: _uuid.v7,
+        title: NotebookData.copyTitle(data.notebook.title, titles),
+      );
+    }
+
+    // Files never change, so those here already stay. The backup knows
+    // them by the IDs they had there.
+    final source = data.sourceIds;
+    final keptPdfs = await _pdfStore.fileIds();
+    final keptAudio = await _recordingStore.finishedIds();
+    final pdfs = <String, String>{};
+    for (final pdf in data.pdfFiles) {
+      final fileId = entry.pdfs[source[pdf.id]];
+      if (fileId == null || keptPdfs.contains(pdf.id)) continue;
+      final staged = p.join(staging, '${pdf.id}.pdf');
+      if (await drive.download(fileId, staged)) pdfs[pdf.id] = staged;
+    }
+    final audio = <String, String>{};
+    for (final recording in data.recordings) {
+      final fileId = entry.recordings[source[recording.id]];
+      if (fileId == null || keptAudio.contains(recording.id)) continue;
+      final staged = p.join(staging, '${recording.id}.m4a');
+      if (await drive.download(fileId, staged)) audio[recording.id] = staged;
+    }
+
+    final notebook = data.notebook;
+    await _db.transaction(() async {
+      if (here != null && !keepBoth) {
+        await (_db.delete(
+          _db.notebooks,
+        )..where((row) => row.id.equals(here.id))).go();
+      }
+      await data.insert(_db, withAudio: {...keptAudio, ...audio.keys});
+      final state = await _readState();
+      if (state != null && notebook.id == entry.id) {
+        // As backed up, so the next backup has nothing to send.
+        await _writeState(
+          state.copyWith(
+            notebooks: {
+              ...state.notebooks,
+              entry.id: jsonTime(notebook.updatedAt),
+            },
+          ),
+        );
+      }
+    });
+    for (final MapEntry(key: id, value: staged) in pdfs.entries) {
+      await _pdfStore.moveIn(id, staged);
+    }
+    for (final MapEntry(key: id, value: staged) in audio.entries) {
+      await _recordingStore.moveIn(id, staged);
+    }
+    titles.add(notebook.title);
+    return _notebookOf(notebook);
+  }
+
+  Future<void> _deleteStaging() async {
+    try {
+      await _staging.delete();
+    } catch (error, stackTrace) {
+      // The next restore deletes it.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'drive backup',
         ),
       );
-    } finally {
-      drive.close();
     }
   }
+
+  /// The backup's `backup.json`; null if there's none.
+  Future<_Manifest?> _readManifest(DriveFiles drive) async {
+    final id = await drive.findAppFile(_manifestName);
+    return id == null ? null : _Manifest.read(await drive.read(id));
+  }
+
+  /// Runs [task] with the user's Drive, opening it again once if the
+  /// permission ran out meanwhile. Throws [DriveBackupException] if no
+  /// account is connected, or it can't be used.
+  Future<T> _withDrive<T>(
+    Future<T> Function(DriveFiles drive, _State state) task,
+  ) async {
+    Future<T> once() async {
+      final state = await _readState();
+      if (state == null) {
+        throw const DriveBackupException(DriveBackupProblem.notConnected);
+      }
+      final drive =
+          await _account.openDrive() ??
+          (throw const DriveBackupException(DriveBackupProblem.notConnected));
+      try {
+        return await task(drive, state);
+      } finally {
+        drive.close();
+      }
+    }
+
+    try {
+      try {
+        return await once();
+      } on DriveAccessExpired {
+        // Opening Drive again gets a fresh permission.
+        return await once();
+      }
+    } on DriveAccessExpired catch (error) {
+      throw DriveBackupException(DriveBackupProblem.notConnected, error);
+    }
+  }
+
+  /// Runs [read] on what the backup holds, turning what isn't as expected
+  /// into a [DriveBackupException].
+  static T _parse<T>(T Function() read) {
+    try {
+      return read();
+    } on FormatException catch (error) {
+      throw DriveBackupException(DriveBackupProblem.damaged, error);
+    } on ArgumentError catch (error) {
+      // Such as an unknown paper or tool, or points with no bytes.
+      throw DriveBackupException(DriveBackupProblem.damaged, error);
+    }
+  }
+
+  static Notebook _notebookOf(NotebookRow row) => Notebook(
+    id: row.id,
+    title: row.title,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  );
 
   /// Backs up [notebook], whose last backup is [entry], if any, and returns
   /// what the backup now holds of it.
@@ -441,6 +691,13 @@ class _State {
   /// When each notebook backed up had last changed, by ID.
   final Map<String, String> notebooks;
 
+  _State copyWith({String? settings, Map<String, String>? notebooks}) => _State(
+    account: account,
+    lastBackup: lastBackup,
+    settings: settings ?? this.settings,
+    notebooks: notebooks ?? this.notebooks,
+  );
+
   Map<String, Object?> toJson() => {
     'account': account,
     'lastBackup': lastBackup == null ? null : jsonTime(lastBackup!),
@@ -499,7 +756,7 @@ class _Manifest {
         ],
       );
     } on FormatException catch (error) {
-      throw DriveBackupException(DriveBackupProblem.failed, error);
+      throw DriveBackupException(DriveBackupProblem.damaged, error);
     }
   }
 
