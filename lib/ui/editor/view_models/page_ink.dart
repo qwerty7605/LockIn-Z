@@ -103,6 +103,13 @@ class PageInk {
     }
   }
 
+  /// All the page's strokes in drawing order, the selected ones too.
+  List<RenderedStroke> get allStrokes {
+    final selected = selection.value?.strokes ?? const [];
+    if (selected.isEmpty) return strokes.value;
+    return [...strokes.value, ...selected]..sort(_byDrawingOrder);
+  }
+
   /// The top image under [point], in page coordinates, if any.
   PageImage? imageAt(Offset point) {
     for (final image in images.value.reversed) {

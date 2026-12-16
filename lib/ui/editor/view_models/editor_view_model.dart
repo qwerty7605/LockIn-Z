@@ -1305,7 +1305,7 @@ class EditorViewModel extends ChangeNotifier {
     pdf: page.pdf,
     shapes: [
       ...paperShapes(page.paper, Size(page.width, page.height)),
-      for (final rendered in page.strokes.value) ?strokeShape(rendered.stroke),
+      for (final rendered in page.allStrokes) ?strokeShape(rendered.stroke),
     ],
   );
 
