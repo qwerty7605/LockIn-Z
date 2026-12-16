@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -13,6 +13,7 @@ import '../../../data/services/pdf_reader.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
+import '../../../domain/models/page_export.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
 import '../../../domain/models/tool_preferences.dart';
@@ -20,6 +21,7 @@ import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/lasso.dart';
+import '../ink/pdf_shapes.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_transform.dart';
 import '../ink/shapes.dart';
@@ -70,6 +72,11 @@ class EditorViewModel extends ChangeNotifier {
   bool _pagesLoaded = false;
   bool _hasError = false;
   bool _disposed = false;
+
+  bool _isExporting = false;
+
+  /// Whether a PDF of the notebook is being made.
+  bool get isExporting => _isExporting;
 
   /// The PDFs the pages show, open while the editor is.
   final _pdfs = <OpenPdf>[];
@@ -774,6 +781,7 @@ class EditorViewModel extends ChangeNotifier {
             paper: page.paper,
             width: page.width,
             height: page.height,
+            pdf: page.pdf,
             pdfPage: await _pdfPage(page.pdf, pdfs),
           ),
         );
@@ -794,6 +802,32 @@ class EditorViewModel extends ChangeNotifier {
     _pagesLoaded = true;
     notifyListeners();
   }
+
+  /// Writes the notebook as a PDF, as it looks now, and returns the file's
+  /// path. Pages from PDFs are copied as they are, so their text stays
+  /// selectable.
+  Future<String> exportPdf() async {
+    _isExporting = true;
+    notifyListeners();
+    try {
+      return await _pdfRepository.exportPdf([
+        for (final page in _pages) _exportOf(page),
+      ], title: _notebook?.title ?? Notebook.defaultTitle);
+    } finally {
+      _isExporting = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  PageExport _exportOf(PageInk page) => PageExport(
+    width: page.width,
+    height: page.height,
+    pdf: page.pdf,
+    shapes: [
+      ...paperShapes(page.paper, Size(page.width, page.height)),
+      for (final rendered in page.strokes.value) ?strokeShape(rendered.stroke),
+    ],
+  );
 
   /// The page of the PDF [ref] points to, opening its file into [open] if
   /// it isn't yet.
