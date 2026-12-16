@@ -1,4 +1,9 @@
 /// Paths for every screen, so navigation code never builds them by hand.
 abstract final class Routes {
   static const notebooks = '/';
+
+  /// The editor, nested under [notebooks] so Back returns to the list.
+  static const editor = 'notebooks/:id';
+
+  static String notebook(String id) => '/notebooks/$id';
 }
