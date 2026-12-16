@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
 
 /// Reads and writes app settings, stored as JSON values by key.
@@ -10,6 +11,7 @@ class SettingsRepository {
 
   static const _drawWithFinger = 'draw_with_finger';
   static const _penDetected = 'pen_detected';
+  static const _tools = 'tools';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -22,6 +24,13 @@ class SettingsRepository {
       (await _read(_penDetected)) as bool? ?? false;
 
   Future<void> setPenDetected() => _write(_penDetected, true);
+
+  /// The picked tool and the size and color of each tool.
+  Future<ToolPreferences> toolPreferences() async =>
+      ToolPreferences.fromJson(await _read(_tools));
+
+  Future<void> setToolPreferences(ToolPreferences value) =>
+      _write(_tools, value.toJson());
 
   Future<Object?> _read(String key) async {
     final row = await (_db.select(

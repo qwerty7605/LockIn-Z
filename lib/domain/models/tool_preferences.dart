@@ -1,0 +1,124 @@
+import 'stroke.dart';
+
+/// The tools the user picks from in the editor. Sizes are in page points.
+/// Stored by name, so values can be added but never renamed.
+enum EditorTool {
+  pen(
+    StrokeTool.pen,
+    defaultSize: 2,
+    minSize: 0.5,
+    maxSize: 10,
+    defaultColor: 0xFF1B1B1F,
+  ),
+  pencil(
+    StrokeTool.pencil,
+    defaultSize: 1.5,
+    minSize: 0.5,
+    maxSize: 8,
+    defaultColor: 0xFF4A4A4F,
+  ),
+  brush(
+    StrokeTool.brush,
+    defaultSize: 5,
+    minSize: 1,
+    maxSize: 24,
+    defaultColor: 0xFF1B1B1F,
+  ),
+  highlighter(
+    StrokeTool.highlighter,
+    defaultSize: 14,
+    minSize: 4,
+    maxSize: 32,
+    defaultColor: 0xFFFFE135,
+  );
+
+  const EditorTool(
+    this.strokeTool, {
+    required this.defaultSize,
+    required this.minSize,
+    required this.maxSize,
+    this.defaultColor,
+  });
+
+  /// The kind of stroke the tool draws, or null if it doesn't draw.
+  final StrokeTool? strokeTool;
+  final double defaultSize;
+  final double minSize;
+  final double maxSize;
+
+  /// 32-bit ARGB, or null if the tool has no color.
+  final int? defaultColor;
+}
+
+/// The picked tool and each tool's size and color, remembered between
+/// sessions. Only what the user changed is stored; the rest are defaults.
+class ToolPreferences {
+  const ToolPreferences({
+    this.tool = EditorTool.pen,
+    this.sizes = const {},
+    this.colors = const {},
+  });
+
+  /// Reads saved preferences. Anything missing or unknown, such as a tool
+  /// from a newer version of the app, falls back to the default.
+  factory ToolPreferences.fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return const ToolPreferences();
+    final tools = EditorTool.values.asNameMap();
+    return ToolPreferences(
+      tool: tools[json['tool']] ?? EditorTool.pen,
+      sizes: {
+        if (json['sizes'] case final Map<String, Object?> sizes)
+          for (final MapEntry(:key, :value) in sizes.entries)
+            if ((tools[key], value) case (
+              final EditorTool tool,
+              final num size,
+            ))
+              tool: size.toDouble(),
+      },
+      colors: {
+        if (json['colors'] case final Map<String, Object?> colors)
+          for (final MapEntry(:key, :value) in colors.entries)
+            if ((tools[key], value) case (
+              final EditorTool tool,
+              final int color,
+            ))
+              tool: color,
+      },
+    );
+  }
+
+  final EditorTool tool;
+  final Map<EditorTool, double> sizes;
+  final Map<EditorTool, int> colors;
+
+  double sizeOf(EditorTool tool) =>
+      (sizes[tool] ?? tool.defaultSize).clamp(tool.minSize, tool.maxSize);
+
+  /// 32-bit ARGB, or null if the tool has no color.
+  int? colorOf(EditorTool tool) => colors[tool] ?? tool.defaultColor;
+
+  ToolPreferences withTool(EditorTool tool) =>
+      ToolPreferences(tool: tool, sizes: sizes, colors: colors);
+
+  ToolPreferences withSize(EditorTool tool, double size) => ToolPreferences(
+    tool: this.tool,
+    sizes: {...sizes, tool: size.clamp(tool.minSize, tool.maxSize)},
+    colors: colors,
+  );
+
+  ToolPreferences withColor(EditorTool tool, int color) => ToolPreferences(
+    tool: this.tool,
+    sizes: sizes,
+    colors: {...colors, tool: color},
+  );
+
+  Map<String, Object> toJson() => {
+    'tool': tool.name,
+    'sizes': {
+      for (final MapEntry(:key, :value) in sizes.entries) key.name: value,
+    },
+    'colors': {
+      for (final MapEntry(:key, :value) in colors.entries) key.name: value,
+    },
+  };
+}
