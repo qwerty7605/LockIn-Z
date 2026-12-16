@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
@@ -36,12 +37,14 @@ Future<void> _pumpEditor(
   AppDatabase db,
   String notebookId, {
   Size size = const Size(412, 915),
+  double pixelRatio = 1,
   FakePdfReader? pdfReader,
   FakeRecordingParts? recordingParts,
+  FakeDroppedImages? droppedImages,
 }) async {
   tester.view
-    ..physicalSize = size
-    ..devicePixelRatio = 1;
+    ..physicalSize = size * pixelRatio
+    ..devicePixelRatio = pixelRatio;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
@@ -61,6 +64,7 @@ Future<void> _pumpEditor(
             db,
             MemoryImageStore(),
             decoder: FakePictureDecoder(),
+            droppedImages: droppedImages,
           ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
@@ -642,6 +646,67 @@ void main() {
     expect(image.height, closeTo(100 * pointsPerPixel, 1e-6));
     expect(image.x + image.width / 2, closeTo(NotebookPage.a4Width / 2, 1e-6));
     expect(find.byTooltip('Delete'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('puts images dropped from other apps where they '
+      'were dropped, as big as they were there', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    final dropped = FakeDroppedImages();
+    await _pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      pixelRatio: 2,
+      droppedImages: dropped,
+    );
+    expect(dropped.accepting, isTrue);
+
+    dropped.hover(true);
+    await tester.pump();
+    expect(find.text('Drop on a page to add it'), findsOneWidget);
+
+    final page = tester.getRect(find.byType(PageCanvas).first);
+    final at = page.topLeft + const Offset(150, 200);
+    // Android gives physical pixels.
+    dropped.drop(
+      ImageDrop(
+        x: at.dx * 2,
+        y: at.dy * 2,
+        files: [(path: capture.path, name: 'Capture.png')],
+      ),
+    );
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Drop on a page to add it'), findsNothing);
+    final image = (await db.select(db.pageImages).get()).single;
+    final pointsPerPixel = NotebookPage.a4Width / page.width;
+    expect(image.width, closeTo(100 * pointsPerPixel, 1e-6));
+    expect(image.height, closeTo(50 * pointsPerPixel, 1e-6));
+    expect(image.x + image.width / 2, closeTo(150 * pointsPerPixel, 1e-6));
+    expect(image.y + image.height / 2, closeTo(200 * pointsPerPixel, 1e-6));
+    expect(find.byTooltip('Delete'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase("says when dropped images can't be read", (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final dropped = FakeDroppedImages();
+    await _pumpEditor(tester, db, notebook.id, droppedImages: dropped);
+
+    dropped.drop(const ImageDrop(x: 100, y: 300, files: [], failed: 2));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text("Couldn't add 2 images. They may be too big, or not pictures."),
+      findsOneWidget,
+    );
   });
 
   testWidgetsWithDatabase('says when a picked file is no image', (

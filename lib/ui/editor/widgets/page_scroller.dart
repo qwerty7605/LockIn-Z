@@ -136,6 +136,23 @@ class PageScrollerState extends State<PageScroller>
     );
   }
 
+  /// Where [globalPosition] is on a page, or null when it's off the pages.
+  PagePoint? pointAt(Offset globalPosition) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || _tops.isEmpty || _pageWidth == 0) {
+      return null;
+    }
+    final local = box.globalToLocal(globalPosition);
+    final index = _pageAt((local.dy + _offset.dy) / _zoom);
+    final page = _pageRect(index);
+    if (!page.contains(local)) return null;
+    return PagePoint(
+      index: index,
+      offset: local - page.topLeft,
+      pageSize: page.size,
+    );
+  }
+
   /// Where the page at [index] is in the view.
   Rect _pageRect(int index) => Rect.fromLTWH(
     widget.margin * _zoom - _offset.dx,

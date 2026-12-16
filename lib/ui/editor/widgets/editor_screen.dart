@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/recording.dart';
 import '../../core/clock_text.dart';
@@ -33,19 +34,23 @@ class EditorScreen extends StatefulWidget {
 
 class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<void> _penFirstUsed;
+  late final StreamSubscription<ImageDrop> _imagesDropped;
   final _scroller = GlobalKey<PageScrollerState>();
 
   @override
   void initState() {
     super.initState();
-    _penFirstUsed = context.read<EditorViewModel>().onPenFirstUsed.listen(
-      (_) => _explainPenMode(),
+    final viewModel = context.read<EditorViewModel>();
+    _penFirstUsed = viewModel.onPenFirstUsed.listen((_) => _explainPenMode());
+    _imagesDropped = viewModel.onImagesDropped.listen(
+      (drop) => _addDroppedImages(viewModel, drop),
     );
   }
 
   @override
   void dispose() {
     _penFirstUsed.cancel();
+    _imagesDropped.cancel();
     super.dispose();
   }
 
@@ -97,12 +102,24 @@ class _EditorScreenState extends State<EditorScreen> {
     ]);
   }
 
+  /// Puts images dropped from another app where they were dropped, or in
+  /// the middle of the page in view when that's off the pages.
+  Future<void> _addDroppedImages(EditorViewModel viewModel, ImageDrop drop) {
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final at = _scroller.currentState?.pointAt(
+      Offset(drop.x, drop.y) / pixelRatio,
+    );
+    return _addImages(viewModel, drop.files, at: at, unread: drop.failed);
+  }
+
   /// Puts the images in [files] on a page, centered on [at] or else in the
-  /// middle of the page in view, and selected. Says if some can't be added.
+  /// middle of the page in view, and selected. Says if some can't be added,
+  /// counting [unread] that couldn't be read already.
   Future<void> _addImages(
     EditorViewModel viewModel,
     List<({String path, String name})> files, {
     PagePoint? at,
+    int unread = 0,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
@@ -112,26 +129,28 @@ class _EditorScreenState extends State<EditorScreen> {
     final page = viewModel.pages[point.index];
     // Page points to a logical pixel.
     final scale = page.width / point.pageSize.width;
-    final int failed;
-    try {
-      failed = await viewModel.addImages(
-        page,
-        files,
-        center: point.offset * scale,
-        pointsPerPixel: scale / pixelRatio,
-      );
-    } catch (error, stackTrace) {
-      _reportError(error, stackTrace);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            files.length == 1
-                ? "Couldn't add the image."
-                : "Couldn't add the images.",
+    var failed = unread;
+    if (files.isNotEmpty) {
+      try {
+        failed += await viewModel.addImages(
+          page,
+          files,
+          center: point.offset * scale,
+          pointsPerPixel: scale / pixelRatio,
+        );
+      } catch (error, stackTrace) {
+        _reportError(error, stackTrace);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              files.length == 1
+                  ? "Couldn't add the image."
+                  : "Couldn't add the images.",
+            ),
           ),
-        ),
-      );
-      return;
+        );
+        return;
+      }
     }
     if (failed == 0) return;
     messenger.showSnackBar(
@@ -459,6 +478,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
+            if (viewModel.imagesDraggedOver)
+              const Positioned.fill(child: IgnorePointer(child: _DropHint())),
             if (viewModel.pickingColor)
               Positioned(
                 top: 8,
@@ -714,6 +735,53 @@ class _PickColorHint extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows that images dragged over the pages from another app can be
+/// dropped on them.
+class _DropHint extends StatelessWidget {
+  const _DropHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.08),
+        border: Border.all(color: colors.primary, width: 3),
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.all(48),
+          child: Material(
+            elevation: 3,
+            color: colors.inverseSurface,
+            borderRadius: BorderRadius.circular(24),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Symbols.add_photo_alternate,
+                    color: colors.onInverseSurface,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Drop on a page to add it',
+                      style: TextStyle(color: colors.onInverseSurface),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -15,6 +15,7 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
+import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
@@ -59,6 +60,10 @@ class EditorViewModel extends ChangeNotifier {
   }) : _settings = settingsRepository,
        _clock = clock ?? (() => DateTime.now().toUtc()) {
     pictures = PagePictures(_imageRepository.load, onError: _report);
+    _imagesOverSubscription = _imageRepository.imagesDraggedOver.listen((over) {
+      _imagesOver = over;
+      notifyListeners();
+    }, onError: _report);
     _notebookSubscription = notebookRepository
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
@@ -85,6 +90,9 @@ class EditorViewModel extends ChangeNotifier {
   final Uuid _uuid;
   final DateTime Function() _clock;
   late final StreamSubscription<Notebook?> _notebookSubscription;
+  late final StreamSubscription<bool> _imagesOverSubscription;
+  bool _imagesOver = false;
+  bool _acceptingDrops = false;
   final _penFirstUsed = StreamController<void>.broadcast();
   final _history = UndoHistory();
 
@@ -188,6 +196,13 @@ class EditorViewModel extends ChangeNotifier {
   /// Null while loading, or when the notebook doesn't exist.
   Notebook? get notebook => _notebook;
   bool get isLoading => !_notebookLoaded || !_pagesLoaded;
+
+  /// Whether images from another app are being dragged over the editor.
+  bool get imagesDraggedOver => _imagesOver;
+
+  /// Images dropped on the editor from other apps, once its pages are
+  /// shown. Add them with [addImages].
+  Stream<ImageDrop> get onImagesDropped => _imageRepository.imagesDropped;
   bool get hasError => _hasError;
   List<PageInk> get pages => _pages;
   bool get drawWithFinger => _drawWithFinger;
@@ -1034,7 +1049,15 @@ class EditorViewModel extends ChangeNotifier {
     }
     _pages = pages;
     _pagesLoaded = true;
+    if (!_hasError && pages.isNotEmpty) _acceptDrops(true);
     notifyListeners();
+  }
+
+  /// Lets images from other apps be dropped on the pages while [accept].
+  void _acceptDrops(bool accept) {
+    if (_acceptingDrops == accept) return;
+    _acceptingDrops = accept;
+    unawaited(_imageRepository.acceptDrops(accept).catchError(_report));
   }
 
   /// Starts recording audio into the notebook, if the user lets the app
@@ -1338,6 +1361,8 @@ class EditorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _acceptDrops(false);
+    _imagesOverSubscription.cancel();
     _notebookSubscription.cancel();
     _penFirstUsed.close();
     // Closing the notebook ends its recording.

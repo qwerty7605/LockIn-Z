@@ -189,4 +189,21 @@ void main() {
     expect(ImageRepository.formatOf(fakeImage(1, 1, format: 'gif')), isNull);
     expect(ImageRepository.formatOf(Uint8List(0)), isNull);
   });
+
+  test(
+    'takes drops while any screen that started taking them goes on',
+    () async {
+      final dropped = FakeDroppedImages();
+      final repository = ImageRepository(db, store, droppedImages: dropped);
+
+      // A notebook opens as the one before it closes.
+      await repository.acceptDrops(true);
+      await repository.acceptDrops(true);
+      await repository.acceptDrops(false);
+      expect(dropped.accepted, [true]);
+
+      await repository.acceptDrops(false);
+      expect(dropped.accepted, [true, false]);
+    },
+  );
 }
