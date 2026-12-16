@@ -1,0 +1,230 @@
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../domain/models/tool_preferences.dart';
+import '../view_models/editor_view_model.dart';
+
+/// Names and icons for the tools.
+extension EditorToolLabels on EditorTool {
+  String get label => switch (this) {
+    EditorTool.pen => 'Pen',
+    EditorTool.pencil => 'Pencil',
+    EditorTool.brush => 'Brush',
+    EditorTool.highlighter => 'Highlighter',
+  };
+
+  IconData get icon => switch (this) {
+    EditorTool.pen => Symbols.ink_pen,
+    EditorTool.pencil => Symbols.edit,
+    EditorTool.brush => Symbols.brush,
+    EditorTool.highlighter => Symbols.ink_highlighter,
+  };
+}
+
+/// The tools and the picked tool's size in one row, under the app bar on
+/// tablets.
+class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
+  const TabletToolBar({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(56);
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: preferredSize.height,
+      child: Center(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              ToolPicker(viewModel: viewModel),
+              const SizedBox(width: 16),
+              SizedBox(width: 260, child: ToolSizeSlider(viewModel: viewModel)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tools along the bottom of phones, where thumbs reach. Phones have no
+/// room for more, so tapping the picked tool again opens its options.
+class PhoneToolBar extends StatelessWidget {
+  const PhoneToolBar({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return BottomAppBar(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Center(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ToolPicker(
+            viewModel: viewModel,
+            onShowOptions: () => _showToolOptions(context),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showToolOptions(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      // The sheet is outside the editor's provider, so it listens to the
+      // view model directly.
+      builder: (context) => ListenableBuilder(
+        listenable: viewModel,
+        builder: (context, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  viewModel.tool.label,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                ToolSizeSlider(viewModel: viewModel),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A button for each tool. Tapping the picked tool again calls
+/// [onShowOptions].
+class ToolPicker extends StatelessWidget {
+  const ToolPicker({super.key, required this.viewModel, this.onShowOptions});
+
+  final EditorViewModel viewModel;
+  final VoidCallback? onShowOptions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final style = ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? colors.secondaryContainer
+            : null,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? colors.onSecondaryContainer
+            : colors.onSurfaceVariant,
+      ),
+    );
+    final picked = viewModel.tool;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final tool in EditorTool.values)
+          IconButton(
+            tooltip: tool.label,
+            isSelected: tool == picked,
+            icon: Icon(tool.icon),
+            selectedIcon: Icon(tool.icon, fill: 1),
+            style: style,
+            onPressed: () {
+              if (tool == picked) {
+                onShowOptions?.call();
+              } else {
+                viewModel.setTool(tool);
+              }
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// A slider for the picked tool's size, beside a preview on white paper.
+class ToolSizeSlider extends StatelessWidget {
+  const ToolSizeSlider({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  /// Sizes go up in half points.
+  static const _step = 0.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final tool = viewModel.tool;
+    final size = viewModel.toolSize;
+    return Row(
+      children: [
+        _SizePreview(tool: tool, size: size, color: viewModel.toolColor),
+        Expanded(
+          child: Slider(
+            value: size,
+            min: tool.minSize,
+            max: tool.maxSize,
+            divisions: ((tool.maxSize - tool.minSize) / _step).round(),
+            label: _formatSize(size),
+            semanticFormatterCallback: (value) =>
+                '${tool.label} size ${_formatSize(value)}',
+            onChanged: viewModel.setToolSize,
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _formatSize(double size) => size == size.roundToDouble()
+      ? size.toStringAsFixed(0)
+      : size.toStringAsFixed(1);
+}
+
+class _SizePreview extends StatelessWidget {
+  const _SizePreview({
+    required this.tool,
+    required this.size,
+    required this.color,
+  });
+
+  final EditorTool tool;
+  final double size;
+  final int? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Color(color ?? 0xFF000000);
+    final diameter = (size * 1.5).clamp(3.0, 32.0);
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        // White like the page, so dark ink shows in dark mode too.
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Container(
+        width: diameter,
+        height: diameter,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: tool == EditorTool.highlighter
+              ? ink.withValues(alpha: ink.a * 0.4)
+              : ink,
+        ),
+      ),
+    );
+  }
+}

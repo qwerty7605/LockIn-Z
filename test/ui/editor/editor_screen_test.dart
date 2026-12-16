@@ -4,6 +4,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
@@ -158,5 +159,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await _strokeCount(db), 1);
+  });
+
+  testWidgetsWithDatabase('the tool bar picks what to draw with', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('Highlighter'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(
+      tester.getCenter(find.byType(PageCanvas)),
+      const Offset(80, 40),
+    );
+    await tester.pumpAndSettle();
+
+    final stroke = (await db.select(db.strokes).get()).single;
+    expect(stroke.tool, StrokeTool.highlighter);
+  });
+
+  testWidgetsWithDatabase(
+    'phones show the size when the tool is tapped again',
+    (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id);
+      expect(find.byType(Slider), findsNothing);
+
+      await tester.tap(find.byTooltip('Pen'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Slider), findsOneWidget);
+    },
+  );
+
+  testWidgetsWithDatabase('tablets show the size beside the tools', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+
+    expect(find.byTooltip('Pen'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
   });
 }

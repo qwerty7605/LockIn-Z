@@ -7,9 +7,11 @@ import 'package:provider/provider.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import 'page_canvas.dart';
+import 'tool_bar.dart';
 
 /// Where the user writes: a page of the open notebook on a desk background.
-/// Phones give the page nearly the whole screen; tablets leave a wider margin.
+/// Phones give the page nearly the whole screen and keep the tools at the
+/// bottom; tablets leave a wider margin and show the tools at the top.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
 
@@ -57,6 +59,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final isPhone = WindowSize.of(context) == WindowSize.compact;
 
     final Widget body;
+    var canEdit = false;
     if (viewModel.isLoading) {
       // Loading from the local database takes a moment at most, so show
       // nothing rather than a spinner that would only flash.
@@ -66,6 +69,7 @@ class _EditorScreenState extends State<EditorScreen> {
     } else if (notebook == null || viewModel.pages.isEmpty) {
       body = const Center(child: Text('This notebook no longer exists.'));
     } else {
+      canEdit = true;
       final page = viewModel.pages.first;
       body = SafeArea(
         top: false,
@@ -98,7 +102,10 @@ class _EditorScreenState extends State<EditorScreen> {
         const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
             viewModel.redo,
       },
-      child: Focus(autofocus: true, child: _scaffold(context, viewModel, body)),
+      child: Focus(
+        autofocus: true,
+        child: _scaffold(context, viewModel, body, canEdit, isPhone),
+      ),
     );
   }
 
@@ -106,6 +113,8 @@ class _EditorScreenState extends State<EditorScreen> {
     BuildContext context,
     EditorViewModel viewModel,
     Widget body,
+    bool canEdit,
+    bool isPhone,
   ) {
     final notebook = viewModel.notebook;
     return Scaffold(
@@ -139,8 +148,14 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
         ],
+        bottom: canEdit && !isPhone
+            ? TabletToolBar(viewModel: viewModel)
+            : null,
       ),
       body: body,
+      bottomNavigationBar: canEdit && isPhone
+          ? PhoneToolBar(viewModel: viewModel)
+          : null,
     );
   }
 }
