@@ -2,7 +2,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_preferences.dart';
+import '../../core/color_labels.dart';
 import '../view_models/editor_view_model.dart';
+import 'color_picker.dart';
 
 /// Names and icons for the tools.
 extension EditorToolLabels on EditorTool {
@@ -27,8 +29,8 @@ extension EditorToolLabels on EditorTool {
   };
 }
 
-/// The tools and the picked tool's size in one row, under the app bar on
-/// tablets.
+/// The tools and the picked tool's color and size in one row, under the app
+/// bar on tablets.
 class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
   const TabletToolBar({super.key, required this.viewModel});
 
@@ -48,6 +50,10 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
           child: Row(
             children: [
               ToolPicker(viewModel: viewModel),
+              if (viewModel.toolColor != null) ...[
+                const SizedBox(width: 8),
+                ToolColorButton(viewModel: viewModel),
+              ],
               if (viewModel.tool.hasSize) ...[
                 const SizedBox(width: 16),
                 SizedBox(
@@ -67,8 +73,9 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// The tools along the bottom of phones, where thumbs reach. Phones have no
-/// room for more, so tapping the picked tool again opens its options.
+/// The tools and the picked tool's color along the bottom of phones, where
+/// thumbs reach. Phones have no room for more, so tapping the picked tool
+/// again opens its options.
 class PhoneToolBar extends StatelessWidget {
   const PhoneToolBar({super.key, required this.viewModel});
 
@@ -82,9 +89,16 @@ class PhoneToolBar extends StatelessWidget {
       child: Center(
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: ToolPicker(
-            viewModel: viewModel,
-            onShowOptions: () => _showToolOptions(context),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ToolPicker(
+                viewModel: viewModel,
+                onShowOptions: () => _showToolOptions(context),
+              ),
+              if (viewModel.toolColor != null)
+                ToolColorButton(viewModel: viewModel),
+            ],
           ),
         ),
       ),
@@ -171,6 +185,45 @@ class ToolPicker extends StatelessWidget {
             },
           ),
       ],
+    );
+  }
+}
+
+/// Shows the picked tool's color, and opens the color picker to change it.
+class ToolColorButton extends StatelessWidget {
+  const ToolColorButton({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = viewModel.toolColor;
+    if (color == null) return const SizedBox.shrink();
+    return Semantics(
+      value: colorName(color),
+      child: IconButton(
+        tooltip: 'Color',
+        icon: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: Color(color),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outline,
+              width: 1.5,
+            ),
+          ),
+        ),
+        onPressed: () async {
+          final picked = await showColorPicker(
+            context,
+            viewModel: viewModel,
+            initial: color,
+          );
+          if (picked != null) viewModel.setToolColor(picked);
+        },
+      ),
     );
   }
 }
