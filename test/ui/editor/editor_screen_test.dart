@@ -177,7 +177,7 @@ void main() {
     expect(find.byType(PlayerBar), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('plays recordings in place of the tools', (
+  testWidgetsWithDatabase('plays recordings above the tools', (
     tester,
     db,
   ) async {
@@ -199,7 +199,7 @@ void main() {
       '/recordings/${recording.recording.id}.m4a',
     );
     expect(find.byType(PlayerBar), findsOneWidget);
-    expect(find.byType(PhoneToolBar), findsNothing);
+    expect(find.byType(PhoneToolBar), findsOneWidget);
     expect(find.byTooltip('Pause'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close player'));

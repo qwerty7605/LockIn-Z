@@ -1134,16 +1134,14 @@ void main() {
       expect(recordingParts.player.opened.last.position, Duration.zero);
     });
 
-    test('pens don’t write while listening', () async {
+    test('pens write while a recording plays', () async {
       final viewModel = await openEditor();
       await viewModel.listen(await recorded());
 
       drawLine(viewModel, (x, y, ms) => _pen(x, y, ms: ms));
-      expect(viewModel.pages.single.strokes.value, isEmpty);
 
-      await viewModel.closePlayer();
-      drawLine(viewModel, (x, y, ms) => _pen(x, y, ms: ms));
       expect(viewModel.pages.single.strokes.value, hasLength(1));
+      expect(viewModel.isListening, isTrue);
     });
 
     test('recording closes the player and nothing plays meanwhile', () async {

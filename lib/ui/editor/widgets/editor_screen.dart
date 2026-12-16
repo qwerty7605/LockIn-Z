@@ -316,8 +316,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ],
                 pageKey: (index) => ValueKey(pages[index].pageId),
                 margin: isPhone ? 12 : 32,
-                panWithOneFinger:
-                    !viewModel.drawWithFinger || viewModel.isListening,
+                panWithOneFinger: !viewModel.drawWithFinger,
                 onCurrentPageChanged: viewModel.setCurrentPage,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
@@ -374,15 +373,10 @@ class _EditorScreenState extends State<EditorScreen> {
     // selected ink.
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (viewModel.pickingColor) {
-            viewModel.cancelPickingColor();
-          } else if (viewModel.isListening) {
-            viewModel.closePlayer();
-          } else {
-            viewModel.clearSelection();
-          }
-        },
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            viewModel.pickingColor
+            ? viewModel.cancelPickingColor()
+            : viewModel.clearSelection(),
         const SingleActivator(LogicalKeyboardKey.delete):
             viewModel.deleteSelection,
         const SingleActivator(LogicalKeyboardKey.backspace):
@@ -504,17 +498,29 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
         ],
-        bottom: canEdit && !isPhone && !viewModel.isListening
+        bottom: canEdit && !isPhone
             ? TabletToolBar(viewModel: viewModel)
             : null,
       ),
       body: body,
       bottomNavigationBar: !canEdit
           ? null
+          : isPhone
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Above the tools, which keep the bottom inset.
+                if (viewModel.isListening)
+                  MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: true,
+                    child: PlayerBar(viewModel: viewModel),
+                  ),
+                PhoneToolBar(viewModel: viewModel),
+              ],
+            )
           : viewModel.isListening
           ? PlayerBar(viewModel: viewModel)
-          : isPhone
-          ? PhoneToolBar(viewModel: viewModel)
           : null,
     );
   }

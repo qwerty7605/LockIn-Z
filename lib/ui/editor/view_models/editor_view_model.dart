@@ -117,8 +117,8 @@ class EditorViewModel extends ChangeNotifier {
   /// The notebook's recordings, oldest first.
   List<Recording> get recordings => _recordings;
 
-  /// The recording open in the player, if any. While one is, pens and
-  /// fingers don't write, and the player replaces the tools.
+  /// The recording open in the player, if any. Writing goes on as usual
+  /// while it plays.
   Recording? get listeningTo => _listeningTo;
   bool get isListening => _listeningTo != null;
   bool get isPlaying => _isPlaying;
@@ -459,7 +459,6 @@ class EditorViewModel extends ChangeNotifier {
 
   /// A pointer touched [page].
   void pointerDown(PageInk page, InkPointer pointer) {
-    if (isListening) return;
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
@@ -905,7 +904,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_disposed || _recording != null || _startingRecording) return;
     final change = ++_playerChanges;
     // What's playing stops at once, but stays in the player until the
-    // next recording is ready, so the tools don't flash in between.
+    // next recording is ready, so the player doesn't flash in between.
     if (_playback case final previous?) {
       unawaited(previous.pause().catchError(_report));
     }
@@ -915,10 +914,6 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     unawaited(_releasePlayback());
-    // Writing stops while listening.
-    _cancelGesture();
-    _deselect();
-    _pickingColor = false;
     _playback = playback;
     _listeningTo = recording;
     _playbackPosition.value = Duration.zero;

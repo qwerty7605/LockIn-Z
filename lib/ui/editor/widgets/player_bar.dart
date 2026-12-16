@@ -5,7 +5,8 @@ import '../../core/clock_text.dart';
 import '../view_models/editor_view_model.dart';
 
 /// Plays the recording being listened to: where it is, play and pause,
-/// skipping, speed and closing. Takes the tools' place while listening.
+/// skipping, speed and closing. Shows under the page, and writing goes on
+/// while it plays.
 class PlayerBar extends StatelessWidget {
   const PlayerBar({super.key, required this.viewModel});
 
