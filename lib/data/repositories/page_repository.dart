@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/stroke.dart';
-import '../../domain/models/stroke_change.dart';
+import '../../domain/models/page_change.dart';
 import '../database/app_database.dart';
 
 /// Reads and writes pages and the ink on them.
@@ -120,21 +120,22 @@ class PageRepository {
 
   /// Saves [change] in one transaction, and marks the pages and notebooks it
   /// touches as edited.
-  Future<void> applyStrokeChange(StrokeChange change) async {
+  Future<void> applyChange(PageChange change) async {
     if (change.isEmpty) return;
     final now = _clock();
     final pageIds = {
-      for (final stroke in [...change.removed, ...change.added]) stroke.pageId,
+      for (final stroke in [...change.removedStrokes, ...change.addedStrokes])
+        stroke.pageId,
     };
     await _db.transaction(() async {
-      if (change.removed.isNotEmpty) {
-        final ids = [for (final stroke in change.removed) stroke.id];
+      if (change.removedStrokes.isNotEmpty) {
+        final ids = [for (final stroke in change.removedStrokes) stroke.id];
         await (_db.delete(_db.strokes)..where((s) => s.id.isIn(ids))).go();
       }
-      if (change.added.isNotEmpty) {
+      if (change.addedStrokes.isNotEmpty) {
         await _db.batch(
           (batch) => batch.insertAll(_db.strokes, [
-            for (final stroke in change.added) _toRow(stroke, now),
+            for (final stroke in change.addedStrokes) _toRow(stroke, now),
           ], mode: InsertMode.insertOrReplace),
         );
       }

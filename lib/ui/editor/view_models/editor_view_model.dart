@@ -18,7 +18,7 @@ import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/stroke.dart';
-import '../../../domain/models/stroke_change.dart';
+import '../../../domain/models/page_change.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
@@ -428,8 +428,10 @@ class EditorViewModel extends ChangeNotifier {
     _selectionPage = null;
     page.selection.value = null;
     _commit(
-      StrokeChange(
-        removed: [for (final rendered in selected.strokes) rendered.stroke],
+      PageChange(
+        removedStrokes: [
+          for (final rendered in selected.strokes) rendered.stroke,
+        ],
       ),
     );
     notifyListeners();
@@ -444,7 +446,7 @@ class EditorViewModel extends ChangeNotifier {
     final before = [for (final rendered in selected.strokes) rendered.stroke];
     final after = [for (final stroke in before) stroke.copyWith(color: color)];
     page.replaceSelection(after);
-    _commit(StrokeChange(added: after, removed: before));
+    _commit(PageChange(addedStrokes: after, removedStrokes: before));
     _useColor(color);
     notifyListeners();
   }
@@ -527,7 +529,7 @@ class EditorViewModel extends ChangeNotifier {
         // Lift-off often reports zero pressure, so keep the last pressure.
         _addPoint(gesture, pointer, keepPressure: true);
         gesture.page.active.value = const [];
-        final change = StrokeChange(added: [_strokeFrom(gesture)]);
+        final change = PageChange(addedStrokes: [_strokeFrom(gesture)]);
         _show(change);
         _commit(change);
       case _ShapeDraft():
@@ -535,7 +537,7 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         // A tap isn't a shape.
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
-        final change = StrokeChange(added: [_shapeFrom(gesture)]);
+        final change = PageChange(addedStrokes: [_shapeFrom(gesture)]);
         _show(change);
         _commit(change);
       case _Erase():
@@ -567,7 +569,7 @@ class EditorViewModel extends ChangeNotifier {
           for (final stroke in before) transform.applyToStroke(stroke),
         ];
         gesture.page.replaceSelection(after);
-        _commit(StrokeChange(added: after, removed: before));
+        _commit(PageChange(addedStrokes: after, removedStrokes: before));
     }
   }
 
@@ -576,7 +578,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Makes [change], already shown on the page, undoable and saves it.
-  void _commit(StrokeChange change) {
+  void _commit(PageChange change) {
     final before = (canUndo, canRedo);
     _history.record(change);
     _save(change);
@@ -584,14 +586,14 @@ class EditorViewModel extends ChangeNotifier {
     if ((canUndo, canRedo) != before) notifyListeners();
   }
 
-  void _show(StrokeChange change) {
+  void _show(PageChange change) {
     for (final page in _pages) {
       page.apply(change);
     }
   }
 
-  void _save(StrokeChange change) =>
-      _enqueue(() => _pageRepository.applyStrokeChange(change));
+  void _save(PageChange change) =>
+      _enqueue(() => _pageRepository.applyChange(change));
 
   /// Runs writes one after another, in the order they were made, so a quick
   /// undo can never be saved before the stroke it undoes.
@@ -837,7 +839,7 @@ class EditorViewModel extends ChangeNotifier {
       }
     }
     if (removed.isEmpty) return;
-    erase.page.apply(StrokeChange(added: added, removed: removed));
+    erase.page.apply(PageChange(addedStrokes: added, removedStrokes: removed));
     erase.track(removed: removed, added: added);
   }
 
@@ -1307,9 +1309,9 @@ class _Erase extends _Gesture {
   final _added = <String, Stroke>{};
 
   /// Everything this gesture changed, as one undoable change.
-  StrokeChange get change => StrokeChange(
-    added: _added.values.toList(),
-    removed: _removed.values.toList(),
+  PageChange get change => PageChange(
+    addedStrokes: _added.values.toList(),
+    removedStrokes: _removed.values.toList(),
   );
 
   void track({required List<Stroke> removed, required List<Stroke> added}) {

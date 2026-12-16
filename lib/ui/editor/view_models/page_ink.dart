@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
-import '../../../domain/models/stroke_change.dart';
+import '../../../domain/models/page_change.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_painter.dart';
@@ -58,13 +58,13 @@ class PageInk {
   final ValueNotifier<InkSelection?> selection = ValueNotifier(null);
 
   /// Applies the part of [change] that is on this page.
-  void apply(StrokeChange change) {
+  void apply(PageChange change) {
     final removed = {
-      for (final stroke in change.removed)
+      for (final stroke in change.removedStrokes)
         if (stroke.pageId == pageId) stroke.id,
     };
     final added = [
-      for (final stroke in change.added)
+      for (final stroke in change.addedStrokes)
         if (stroke.pageId == pageId) RenderedStroke(stroke),
     ];
     if (removed.isEmpty && added.isEmpty) return;

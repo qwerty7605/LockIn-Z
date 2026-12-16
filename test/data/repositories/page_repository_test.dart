@@ -6,7 +6,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
-import 'package:lockin_z/domain/models/stroke_change.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
 
 void main() {
   late AppDatabase db;
@@ -51,7 +51,7 @@ void main() {
     final first = stroke('b', startedAt: now);
     final second = stroke('a', startedAt: now.add(const Duration(seconds: 1)));
 
-    await pages.applyStrokeChange(StrokeChange(added: [second, first]));
+    await pages.applyChange(PageChange(addedStrokes: [second, first]));
     final saved = await pages.getStrokes(pageId);
 
     expect(saved.map((s) => s.id), ['b', 'a']);
@@ -61,10 +61,10 @@ void main() {
   });
 
   test('applying the inverse undoes a change', () async {
-    final change = StrokeChange(added: [stroke('a', startedAt: now)]);
+    final change = PageChange(addedStrokes: [stroke('a', startedAt: now)]);
 
-    await pages.applyStrokeChange(change);
-    await pages.applyStrokeChange(change.inverse);
+    await pages.applyChange(change);
+    await pages.applyChange(change.inverse);
 
     expect(await pages.getStrokes(pageId), isEmpty);
   });
@@ -72,8 +72,8 @@ void main() {
   test('saving ink marks the notebook as edited', () async {
     now = now.add(const Duration(minutes: 5));
 
-    await pages.applyStrokeChange(
-      StrokeChange(added: [stroke('a', startedAt: now)]),
+    await pages.applyChange(
+      PageChange(addedStrokes: [stroke('a', startedAt: now)]),
     );
 
     final edited = await notebooks.watchNotebook(notebook.id).first;
@@ -81,8 +81,8 @@ void main() {
   });
 
   test('deleting a notebook deletes its ink', () async {
-    await pages.applyStrokeChange(
-      StrokeChange(added: [stroke('a', startedAt: now)]),
+    await pages.applyChange(
+      PageChange(addedStrokes: [stroke('a', startedAt: now)]),
     );
 
     await notebooks.deleteNotebook(notebook.id);
@@ -126,9 +126,9 @@ void main() {
       await pages.insertPage(page('b', 1));
       await pages.insertPage(page('c', 2));
       final onB = stroke('on b', startedAt: now);
-      await pages.applyStrokeChange(
-        StrokeChange(
-          added: [
+      await pages.applyChange(
+        PageChange(
+          addedStrokes: [
             Stroke(
               id: onB.id,
               pageId: 'b',

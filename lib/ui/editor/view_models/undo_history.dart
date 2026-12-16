@@ -1,4 +1,4 @@
-import '../../../domain/models/stroke_change.dart';
+import '../../../domain/models/page_change.dart';
 
 /// The changes the user can undo and redo in this editing session.
 class UndoHistory {
@@ -7,14 +7,14 @@ class UndoHistory {
   /// The most changes kept. Older ones can no longer be undone.
   final int limit;
 
-  final _undoable = <StrokeChange>[];
-  final _redoable = <StrokeChange>[];
+  final _undoable = <PageChange>[];
+  final _redoable = <PageChange>[];
 
   bool get canUndo => _undoable.isNotEmpty;
   bool get canRedo => _redoable.isNotEmpty;
 
   /// Records a new change. Changes that could be redone are dropped.
-  void record(StrokeChange change) {
+  void record(PageChange change) {
     _undoable.add(change);
     if (_undoable.length > limit) _undoable.removeAt(0);
     _redoable.clear();
@@ -34,20 +34,19 @@ class UndoHistory {
     }
   }
 
-  static StrokeChange _without(StrokeChange change, String pageId) =>
-      StrokeChange(
-        added: [
-          for (final stroke in change.added)
-            if (stroke.pageId != pageId) stroke,
-        ],
-        removed: [
-          for (final stroke in change.removed)
-            if (stroke.pageId != pageId) stroke,
-        ],
-      );
+  static PageChange _without(PageChange change, String pageId) => PageChange(
+    addedStrokes: [
+      for (final stroke in change.addedStrokes)
+        if (stroke.pageId != pageId) stroke,
+    ],
+    removedStrokes: [
+      for (final stroke in change.removedStrokes)
+        if (stroke.pageId != pageId) stroke,
+    ],
+  );
 
   /// Returns the change that undoes the latest one, or null if none is left.
-  StrokeChange? undo() {
+  PageChange? undo() {
     if (_undoable.isEmpty) return null;
     final change = _undoable.removeLast();
     _redoable.add(change);
@@ -55,7 +54,7 @@ class UndoHistory {
   }
 
   /// Returns the change to redo, or null if nothing was undone.
-  StrokeChange? redo() {
+  PageChange? redo() {
     if (_redoable.isEmpty) return null;
     final change = _redoable.removeLast();
     _undoable.add(change);
