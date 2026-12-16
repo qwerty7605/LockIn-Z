@@ -45,6 +45,10 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
   _View? _lastView;
   Timer? _settleTimer;
 
+  /// The screen, as of the last build.
+  Size _screenSize = Size.zero;
+  double _pixelRatio = 1;
+
   @override
   void didUpdateWidget(PdfPageLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -59,6 +63,8 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
 
   @override
   Widget build(BuildContext context) {
+    _screenSize = MediaQuery.sizeOf(context);
+    _pixelRatio = MediaQuery.devicePixelRatioOf(context);
     // The page scroller rebuilds its pages whenever it scrolls or zooms, so
     // checking after every build keeps up with the view.
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkView());
@@ -99,9 +105,7 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
     if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return null;
     final pageSize = widget.page.size;
     final topLeft = box.localToGlobal(Offset.zero);
-    final onScreen = (topLeft & box.size).intersect(
-      Offset.zero & MediaQuery.sizeOf(context),
-    );
+    final onScreen = (topLeft & box.size).intersect(Offset.zero & _screenSize);
     if (onScreen.width <= 0 || onScreen.height <= 0) return null;
     final pointsPerPixel = pageSize.width / box.size.width;
     return (
@@ -111,7 +115,7 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
         (onScreen.right - topLeft.dx) * pointsPerPixel,
         (onScreen.bottom - topLeft.dy) * pointsPerPixel,
       ),
-      scale: MediaQuery.devicePixelRatioOf(context) / pointsPerPixel,
+      scale: _pixelRatio / pointsPerPixel,
     );
   }
 
