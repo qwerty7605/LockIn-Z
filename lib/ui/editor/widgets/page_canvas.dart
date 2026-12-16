@@ -66,11 +66,7 @@ class PageCanvas extends StatelessWidget {
                 // progress, not every finished stroke.
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: InkLayerPainter(
-                      ink.strokes,
-                      pageWidth: ink.width,
-                      fade: ink.fade,
-                    ),
+                    painter: InkLayerPainter(ink.strokes, pageWidth: ink.width),
                   ),
                 ),
                 RepaintBoundary(

@@ -15,18 +15,11 @@ class RenderedStroke {
   final Path path;
   final Paint paint;
 
-  /// [paint], much lighter: for ink a recording playing hasn't reached.
-  late final Paint fadedPaint = Paint.from(paint)
-    ..color = paint.color.withValues(alpha: paint.color.a * fadedOpacity);
-
   /// The area the stroke covers, in page coordinates.
   late final Rect bounds = isPolyline(stroke)
       ? path.getBounds().inflate(stroke.width / 2)
       : path.getBounds();
 }
-
-/// How much of its color faded ink keeps.
-const fadedOpacity = 0.2;
 
 /// How see-through each tool's ink is, and whether it multiplies with what's
 /// under it.

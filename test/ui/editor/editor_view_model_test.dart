@@ -13,7 +13,6 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
-import 'package:lockin_z/domain/models/stroke_change.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
@@ -1172,68 +1171,6 @@ void main() {
       expect(viewModel.isListening, isFalse);
       expect(viewModel.recordings, isEmpty);
       expect(recordingParts.store.files, isEmpty);
-    });
-  });
-
-  group('replaying ink', () {
-    final recordedAt = DateTime.utc(2026, 12, 16, 9);
-
-    /// [seconds] after the first recording started.
-    DateTime at(int seconds) => recordedAt.add(Duration(seconds: seconds));
-
-    /// A 90-second recording of the notebook, started at [seconds].
-    Future<Recording> recordingFrom(int seconds) async {
-      final active = await recordingParts
-          .repository(db, clock: () => at(seconds))
-          .startRecording(notebookId);
-      return (await active.stop())!;
-    }
-
-    /// Saves a line from (x, x) to (x + 10, x + 10), written at [seconds].
-    Future<void> writeAt(double x, int seconds) async {
-      final page = (await pages.getPages(notebookId)).single;
-      await pages.applyStrokeChange(
-        StrokeChange(
-          added: [
-            Stroke(
-              id: 'at $seconds',
-              pageId: page.id,
-              tool: StrokeTool.pen,
-              color: 0xFF000000,
-              width: 2,
-              points: [
-                StrokePoint(x: x, y: x),
-                StrokePoint(x: x + 10, y: x + 10, time: 8),
-              ],
-              startedAt: at(seconds),
-            ),
-          ],
-        ),
-      );
-    }
-
-    test('fades the ink the recording hasn’t reached', () async {
-      await writeAt(10, -30);
-      await writeAt(30, 10);
-      await writeAt(50, 60);
-      await writeAt(70, 120);
-      final recording = await recordingFrom(0);
-      final viewModel = await openEditor();
-      final page = viewModel.pages.single;
-
-      await viewModel.listen(recording);
-      expect(page.fade.value, (from: at(10), to: at(90)));
-
-      recordingParts.player.opened.single.playTo(const Duration(seconds: 30));
-      await pumpEventQueue();
-      expect(page.fade.value, (from: at(60), to: at(90)));
-
-      viewModel.seekPlayback(const Duration(seconds: 70));
-      expect(page.fade.value, isNull);
-
-      viewModel.seekPlayback(Duration.zero);
-      await viewModel.closePlayer();
-      expect(page.fade.value, isNull);
     });
   });
 
