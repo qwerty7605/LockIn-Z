@@ -1,0 +1,63 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/ui/editor/ink/lasso.dart';
+
+Stroke _stroke(String id, List<(double, double)> points) => Stroke(
+  id: id,
+  pageId: 'page',
+  tool: StrokeTool.pen,
+  color: 0xFF000000,
+  width: 2,
+  points: [for (final (x, y) in points) StrokePoint(x: x, y: y)],
+  startedAt: DateTime.utc(2026),
+);
+
+/// A square lasso from (0, 0) to (100, 100), left open at the end.
+const _square = [
+  Offset(0, 0),
+  Offset(100, 0),
+  Offset(100, 100),
+  Offset(0, 100),
+];
+
+void main() {
+  test('picks strokes inside the lasso and skips those outside', () {
+    final ids = strokesInLasso([
+      _stroke('inside', [(10, 10), (50, 50), (90, 90)]),
+      _stroke('outside', [(110, 10), (150, 50)]),
+    ], _square);
+
+    expect(ids, {'inside'});
+  });
+
+  test('picks a stroke with at least half its points inside', () {
+    final ids = strokesInLasso([
+      _stroke('half in', [(50, 50), (90, 50), (110, 50), (150, 50)]),
+      _stroke('mostly out', [(90, 50), (110, 50), (130, 50), (150, 50)]),
+    ], _square);
+
+    expect(ids, {'half in'});
+  });
+
+  test('follows the shape of the lasso, not its box', () {
+    const triangle = [Offset(0, 0), Offset(100, 0), Offset(0, 100)];
+
+    final ids = strokesInLasso([
+      _stroke('in the corner', [(10, 10), (20, 20)]),
+      _stroke('past the edge', [(80, 80), (90, 90)]),
+    ], triangle);
+
+    expect(ids, {'in the corner'});
+  });
+
+  test('a lasso of fewer than three points picks nothing', () {
+    final ids = strokesInLasso(
+      [
+        _stroke('dot', [(5, 5)]),
+      ],
+      const [Offset(0, 0), Offset(10, 10)],
+    );
+
+    expect(ids, isEmpty);
+  });
+}
