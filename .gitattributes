@@ -1,0 +1,2 @@
+# Generated code: GitHub collapses these files in diffs and leaves them out of language stats.
+*.g.dart linguist-generated=true

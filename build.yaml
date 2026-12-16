@@ -1,0 +1,8 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # ISO-8601 text keeps millisecond precision and time zones, which
+          # matters for comparing edit times when notebooks are imported or synced.
+          store_date_time_values_as_text: true
