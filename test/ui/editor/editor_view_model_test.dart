@@ -615,6 +615,7 @@ void main() {
       final recolored = await savedStrokeStartingNear(viewModel, 150);
       expect(recolored.color, 0xFFD32F2F);
       expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.recentColors, [0xFFD32F2F]);
       final other = (await pages.getStrokes(viewModel.pages.single.pageId))
           .singleWhere((s) => s.id != recolored.id);
       expect(other.color, EditorTool.pen.defaultColor);
@@ -718,6 +719,52 @@ void main() {
 
       expect(viewModel.pages, hasLength(1));
       expect(await pages.getPages(notebookId), hasLength(1));
+    });
+  });
+
+  group('colors', () {
+    test('colors the picked tool and remembers the color', () async {
+      final viewModel = await openEditor();
+
+      viewModel.setToolColor(0xFFD32F2F);
+      drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+      viewModel
+        ..setTool(EditorTool.highlighter)
+        ..setToolColor(0xFF69F0AE);
+      await viewModel.saved;
+
+      final stroke = (await pages.getStrokes(viewModel.pages.single.pageId))
+          .single;
+      expect(stroke.color, 0xFFD32F2F);
+      final reopened = await openEditor();
+      expect(reopened.recentColors, [0xFF69F0AE, 0xFFD32F2F]);
+      expect(reopened.toolColor, 0xFF69F0AE);
+      reopened.setTool(EditorTool.pen);
+      expect(reopened.toolColor, 0xFFD32F2F);
+    });
+
+    test('tools without a color ignore colors', () async {
+      final viewModel = await openEditor();
+
+      viewModel
+        ..setTool(EditorTool.eraser)
+        ..setToolColor(0xFFD32F2F);
+
+      expect(viewModel.toolColor, isNull);
+      expect(viewModel.recentColors, isEmpty);
+    });
+
+    test('keeps favorite colors', () async {
+      final viewModel = await openEditor();
+
+      viewModel
+        ..addFavoriteColor(0xFF009E73)
+        ..addFavoriteColor(0xFFE69F00)
+        ..removeFavoriteColor(0xFF009E73);
+      await viewModel.saved;
+
+      expect(viewModel.favoriteColors, [0xFFE69F00]);
+      expect((await openEditor()).favoriteColors, [0xFFE69F00]);
     });
   });
 }
