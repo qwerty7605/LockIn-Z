@@ -11,6 +11,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.pencil => 'Pencil',
     EditorTool.brush => 'Brush',
     EditorTool.highlighter => 'Highlighter',
+    EditorTool.eraser => 'Eraser',
   };
 
   IconData get icon => switch (this) {
@@ -18,6 +19,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.pencil => Symbols.edit,
     EditorTool.brush => Symbols.brush,
     EditorTool.highlighter => Symbols.ink_highlighter,
+    EditorTool.eraser => Symbols.ink_eraser,
   };
 }
 
@@ -44,6 +46,8 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
               ToolPicker(viewModel: viewModel),
               const SizedBox(width: 16),
               SizedBox(width: 260, child: ToolSizeSlider(viewModel: viewModel)),
+              if (viewModel.tool == EditorTool.eraser)
+                EraseWholeStrokesChip(viewModel: viewModel),
             ],
           ),
         ),
@@ -97,6 +101,8 @@ class PhoneToolBar extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 ToolSizeSlider(viewModel: viewModel),
+                if (viewModel.tool == EditorTool.eraser)
+                  EraseWholeStrokesChip(viewModel: viewModel),
               ],
             ),
           ),
@@ -153,6 +159,23 @@ class ToolPicker extends StatelessWidget {
   }
 }
 
+/// Switches the eraser between removing whole strokes and only the parts
+/// it passes over.
+class EraseWholeStrokesChip extends StatelessWidget {
+  const EraseWholeStrokesChip({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilterChip(
+      label: const Text('Erase whole strokes'),
+      selected: viewModel.eraseWholeStrokes,
+      onSelected: viewModel.setEraseWholeStrokes,
+    );
+  }
+}
+
 /// A slider for the picked tool's size, beside a preview on white paper.
 class ToolSizeSlider extends StatelessWidget {
   const ToolSizeSlider({super.key, required this.viewModel});
@@ -203,8 +226,9 @@ class _SizePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = Color(color ?? 0xFF000000);
     final diameter = (size * 1.5).clamp(3.0, 32.0);
+    final color = this.color;
+    final ink = Color(color ?? 0x99000000);
     return Container(
       width: 40,
       height: 40,
@@ -220,9 +244,12 @@ class _SizePreview extends StatelessWidget {
         height: diameter,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: tool == EditorTool.highlighter
-              ? ink.withValues(alpha: ink.a * 0.4)
-              : ink,
+          color: switch (tool) {
+            _ when color == null => null,
+            EditorTool.highlighter => ink.withValues(alpha: ink.a * 0.4),
+            _ => ink,
+          },
+          border: color == null ? Border.all(color: ink, width: 1.5) : null,
         ),
       ),
     );

@@ -5,7 +5,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | # | Part | Status |
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
-| 1 | Canvas, drawing tools, colors; notes saved in SQLite | In progress: steps 1–2 of 6 done |
+| 1 | Canvas, drawing tools, colors; notes saved in SQLite | In progress: steps 1–3 of 6 done |
 | 2 | PDF: import, annotate, export | Not started |
 | 3 | Voice recording with tap-to-replay | Not started |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
@@ -17,7 +17,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 Six steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
 1. Setup: Flutter project, MVVM folders, SQLite database, notebook list and a blank page, for phone and tablet. Done (2026-12-16)
 2. Pen: smooth pressure-sensitive writing, palm rejection, undo/redo, autosave. Done (2026-12-16)
-3. Tools: pencil, brush, highlighter, stroke and partial erasers, sizes.
+3. Tools: pencil, brush, highlighter, stroke and partial erasers, sizes. Done (2026-12-16)
 4. Shapes and lasso: draw shapes; select, move, resize and recolor ink.
 5. Paper and pages: blank, lined, grid and dotted paper, multiple pages, zoom and scroll.
 6. Colors: palettes, color wheel, hex input, eyedropper, recents, favorites.

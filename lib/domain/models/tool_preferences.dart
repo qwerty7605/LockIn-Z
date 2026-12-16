@@ -30,7 +30,10 @@ enum EditorTool {
     minSize: 4,
     maxSize: 32,
     defaultColor: 0xFFFFE135,
-  );
+  ),
+
+  /// Its size is the diameter it erases.
+  eraser(null, defaultSize: 16, minSize: 4, maxSize: 64);
 
   const EditorTool(
     this.strokeTool, {
@@ -57,6 +60,7 @@ class ToolPreferences {
     this.tool = EditorTool.pen,
     this.sizes = const {},
     this.colors = const {},
+    this.eraseWholeStrokes = false,
   });
 
   /// Reads saved preferences. Anything missing or unknown, such as a tool
@@ -84,6 +88,7 @@ class ToolPreferences {
             ))
               tool: color,
       },
+      eraseWholeStrokes: json['eraseWholeStrokes'] == true,
     );
   }
 
@@ -91,25 +96,37 @@ class ToolPreferences {
   final Map<EditorTool, double> sizes;
   final Map<EditorTool, int> colors;
 
+  /// Whether the eraser removes every stroke it touches, rather than only
+  /// the parts it passes over.
+  final bool eraseWholeStrokes;
+
   double sizeOf(EditorTool tool) =>
       (sizes[tool] ?? tool.defaultSize).clamp(tool.minSize, tool.maxSize);
 
   /// 32-bit ARGB, or null if the tool has no color.
   int? colorOf(EditorTool tool) => colors[tool] ?? tool.defaultColor;
 
-  ToolPreferences withTool(EditorTool tool) =>
-      ToolPreferences(tool: tool, sizes: sizes, colors: colors);
+  ToolPreferences withTool(EditorTool tool) => _copy(tool: tool);
 
-  ToolPreferences withSize(EditorTool tool, double size) => ToolPreferences(
-    tool: this.tool,
-    sizes: {...sizes, tool: size.clamp(tool.minSize, tool.maxSize)},
-    colors: colors,
-  );
+  ToolPreferences withSize(EditorTool tool, double size) =>
+      _copy(sizes: {...sizes, tool: size.clamp(tool.minSize, tool.maxSize)});
 
-  ToolPreferences withColor(EditorTool tool, int color) => ToolPreferences(
-    tool: this.tool,
-    sizes: sizes,
-    colors: {...colors, tool: color},
+  ToolPreferences withColor(EditorTool tool, int color) =>
+      _copy(colors: {...colors, tool: color});
+
+  ToolPreferences withEraseWholeStrokes(bool value) =>
+      _copy(eraseWholeStrokes: value);
+
+  ToolPreferences _copy({
+    EditorTool? tool,
+    Map<EditorTool, double>? sizes,
+    Map<EditorTool, int>? colors,
+    bool? eraseWholeStrokes,
+  }) => ToolPreferences(
+    tool: tool ?? this.tool,
+    sizes: sizes ?? this.sizes,
+    colors: colors ?? this.colors,
+    eraseWholeStrokes: eraseWholeStrokes ?? this.eraseWholeStrokes,
   );
 
   Map<String, Object> toJson() => {
@@ -120,5 +137,6 @@ class ToolPreferences {
     'colors': {
       for (final MapEntry(:key, :value) in colors.entries) key.name: value,
     },
+    'eraseWholeStrokes': eraseWholeStrokes,
   };
 }

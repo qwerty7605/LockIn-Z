@@ -25,6 +25,7 @@ InkPointer _pen(
   int pointer = 9,
   int ms = 0,
   double pressure = 0.8,
+  bool wantsEraser = false,
 }) => InkPointer(
   pointer: pointer,
   kind: PointerDeviceKind.stylus,
@@ -32,6 +33,7 @@ InkPointer _pen(
   y: y,
   pressure: pressure,
   timeStamp: Duration(milliseconds: ms),
+  wantsEraser: wantsEraser,
 );
 
 void main() {
@@ -261,5 +263,129 @@ void main() {
 
     expect(reopened.tool, EditorTool.brush);
     expect(reopened.toolSize, 10);
+  });
+
+  group('eraser', () {
+    /// Draws a line along y = [y] from x = 10 to x = 210 in small moves.
+    void drawLongLine(EditorViewModel viewModel, {double y = 100}) {
+      viewModel.pointerDown(viewModel.pages.single, _finger(10, y));
+      for (var x = 20.0; x < 210; x += 10) {
+        viewModel.pointerMove(_finger(x, y, ms: x.round()));
+      }
+      viewModel.pointerUp(_finger(210, y, ms: 210));
+    }
+
+    /// Erases straight down across x = [x].
+    void eraseDown(
+      EditorViewModel viewModel,
+      double x, {
+      double top = 0,
+      double bottom = 300,
+    }) {
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(x, top, pointer: 5))
+        ..pointerMove(_finger(x, (top + bottom) / 2, pointer: 5, ms: 8))
+        ..pointerUp(_finger(x, bottom, pointer: 5, ms: 16));
+    }
+
+    test('cuts a stroke where it passes', () async {
+      final viewModel = await openEditor();
+      drawLongLine(viewModel);
+      viewModel.setTool(EditorTool.eraser);
+
+      eraseDown(viewModel, 110);
+      await viewModel.saved;
+
+      final strokes = await pages.getStrokes(viewModel.pages.single.pageId);
+      expect(strokes, hasLength(2));
+      // The eraser's radius is 8 and the ink's half width 1.
+      for (final stroke in strokes) {
+        expect(stroke.points.every((p) => (p.x - 110).abs() > 8), isTrue);
+      }
+    });
+
+    test('one undo brings back everything an erase took', () async {
+      final viewModel = await openEditor();
+      drawLongLine(viewModel);
+      final page = viewModel.pages.single;
+      final original = page.strokes.value.single.stroke;
+      viewModel.setTool(EditorTool.eraser);
+
+      // Rubbing along the line cuts it again with every move.
+      viewModel.pointerDown(page, _finger(60, 100, pointer: 5));
+      for (var x = 70.0; x <= 160; x += 10) {
+        viewModel.pointerMove(_finger(x, 100, pointer: 5, ms: x.round()));
+      }
+      viewModel.pointerUp(_finger(160, 100, pointer: 5, ms: 170));
+      expect(await savedStrokeCount(viewModel), 2);
+
+      viewModel.undo();
+      await viewModel.saved;
+      final restored = (await pages.getStrokes(page.pageId)).single;
+      expect(restored.id, original.id);
+      expect(restored.points, hasLength(original.points.length));
+
+      viewModel.redo();
+      expect(await savedStrokeCount(viewModel), 2);
+    });
+
+    test('can remove whole strokes instead', () async {
+      final viewModel = await openEditor();
+      drawLongLine(viewModel, y: 100);
+      drawLongLine(viewModel, y: 200);
+      viewModel
+        ..setTool(EditorTool.eraser)
+        ..setEraseWholeStrokes(true);
+
+      eraseDown(viewModel, 110, top: 90, bottom: 110);
+      await viewModel.saved;
+
+      final left = (await pages.getStrokes(viewModel.pages.single.pageId))
+          .single;
+      expect(left.points.first.y, 200);
+      expect(left.points, hasLength(21));
+    });
+
+    test('a cancelled erase puts the ink back', () async {
+      final viewModel = await openEditor();
+      drawLongLine(viewModel);
+      viewModel.setTool(EditorTool.eraser);
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _finger(110, 0, pointer: 5))
+        ..pointerMove(_finger(110, 300, pointer: 5, ms: 8));
+      expect(page.strokes.value, hasLength(2));
+      expect(page.eraser.value, isNotNull);
+
+      viewModel.pointerCancel(5);
+
+      expect(page.strokes.value, hasLength(1));
+      expect(page.eraser.value, isNull);
+      expect(await savedStrokeCount(viewModel), 1);
+    });
+
+    test("the pen's eraser end or side button erases", () async {
+      final viewModel = await openEditor();
+      drawLongLine(viewModel);
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _pen(110, 0, wantsEraser: true))
+        ..pointerMove(_pen(110, 150, ms: 8, wantsEraser: true))
+        ..pointerUp(_pen(110, 300, ms: 16, wantsEraser: true));
+
+      expect(await savedStrokeCount(viewModel), 2);
+      expect(viewModel.tool, EditorTool.pen);
+    });
+
+    test('erasing nothing adds no undo step', () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.eraser);
+
+      eraseDown(viewModel, 110);
+
+      expect(viewModel.canUndo, isFalse);
+    });
   });
 }

@@ -11,20 +11,22 @@ import '../../../domain/models/notebook.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
 import '../../../domain/models/tool_preferences.dart';
+import '../ink/eraser_cursor.dart';
+import '../ink/erasing.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/rendered_stroke.dart';
 import 'page_ink.dart';
 import 'undo_history.dart';
 
 /// State and actions for the editor: the open notebook, its pages and ink,
-/// and turning pointer input into saved strokes.
+/// and turning pointer input into strokes or erasing.
 ///
 /// Palm rejection: pens and mice always draw. Fingers draw only while
 /// [drawWithFinger] is on, never during a pen stroke, and a second finger
 /// cancels a finger stroke, because two fingers mean a gesture. A pen landing
 /// during a finger stroke cancels that stroke too: the "finger" was most
 /// likely the side of the hand. The first time a pen is used, finger drawing
-/// turns off by itself.
+/// turns off by itself. Erasing follows the same rules.
 class EditorViewModel extends ChangeNotifier {
   EditorViewModel({
     required NotebookRepository notebookRepository,
@@ -62,7 +64,7 @@ class EditorViewModel extends ChangeNotifier {
   bool _drawWithFinger = true;
   bool _penDetected = false;
   Future<void> _saving = Future.value();
-  _StrokeDraft? _draft;
+  _Gesture? _gesture;
 
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
@@ -83,6 +85,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The picked tool's color as 32-bit ARGB, or null if it has none.
   int? get toolColor => _tools.colorOf(tool);
+
+  /// Whether the eraser removes whole strokes rather than parts of them.
+  bool get eraseWholeStrokes => _tools.eraseWholeStrokes;
 
   /// Fires when a pen is used for the first time and finger drawing turns
   /// off, so the screen can explain why fingers stopped drawing.
@@ -114,6 +119,12 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
+  void setEraseWholeStrokes(bool value) {
+    _tools = _tools.withEraseWholeStrokes(value);
+    notifyListeners();
+    _saveTools();
+  }
+
   /// Saves the tool preferences. A slider calls this many times a second,
   /// so saves that haven't started yet are merged into one.
   void _saveTools() {
@@ -126,76 +137,96 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void undo() {
-    _cancelDraft();
+    _cancelGesture();
     final change = _history.undo();
     if (change == null) return;
-    _apply(change);
+    _show(change);
+    _save(change);
     notifyListeners();
   }
 
   void redo() {
-    _cancelDraft();
+    _cancelGesture();
     final change = _history.redo();
     if (change == null) return;
-    _apply(change);
+    _show(change);
+    _save(change);
     notifyListeners();
   }
 
   /// A pointer touched [page].
   void pointerDown(PageInk page, InkPointer pointer) {
-    final draft = _draft;
+    final gesture = _gesture;
     if (pointer.isPen) {
       _notePenUsed();
-      if (draft != null) {
-        if (draft.isPen) return;
-        _cancelDraft();
+      if (gesture != null) {
+        if (gesture.isPen) return;
+        _cancelGesture();
       }
-      _startDraft(page, pointer);
+      _startGesture(page, pointer);
       return;
     }
-    if (draft != null) {
-      if (!draft.isPen) _cancelDraft();
+    if (gesture != null) {
+      if (!gesture.isPen) _cancelGesture();
       return;
     }
     if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) return;
-    _startDraft(page, pointer);
+    _startGesture(page, pointer);
   }
 
   void pointerMove(InkPointer pointer) {
-    final draft = _draft;
-    if (draft == null || draft.pointer != pointer.pointer) return;
-    if (_addPoint(draft, pointer)) _showDraft(draft);
+    final gesture = _gesture;
+    if (gesture == null || gesture.pointer != pointer.pointer) return;
+    switch (gesture) {
+      case _StrokeDraft():
+        if (_addPoint(gesture, pointer)) _showDraft(gesture);
+      case _Erase():
+        _eraseTo(gesture, pointer);
+    }
   }
 
   void pointerUp(InkPointer pointer) {
-    final draft = _draft;
-    if (draft == null || draft.pointer != pointer.pointer) return;
-    // Lift-off often reports zero pressure, so keep the last pressure.
-    _addPoint(draft, pointer, keepPressure: true);
-    _draft = null;
-    draft.page.active.value = const [];
-    _record(StrokeChange(added: [_strokeFrom(draft)]));
+    final gesture = _gesture;
+    if (gesture == null || gesture.pointer != pointer.pointer) return;
+    _gesture = null;
+    switch (gesture) {
+      case _StrokeDraft():
+        // Lift-off often reports zero pressure, so keep the last pressure.
+        _addPoint(gesture, pointer, keepPressure: true);
+        gesture.page.active.value = const [];
+        final change = StrokeChange(added: [_strokeFrom(gesture)]);
+        _show(change);
+        _commit(change);
+      case _Erase():
+        _eraseTo(gesture, pointer);
+        gesture.page.eraser.value = null;
+        final change = gesture.change;
+        // The page already shows the erasing.
+        if (!change.isEmpty) _commit(change);
+    }
   }
 
   void pointerCancel(int pointer) {
-    if (_draft?.pointer == pointer) _cancelDraft();
+    if (_gesture?.pointer == pointer) _cancelGesture();
   }
 
-  /// Applies a new user action and makes it undoable.
-  void _record(StrokeChange change) {
+  /// Makes [change], already shown on the page, undoable and saves it.
+  void _commit(StrokeChange change) {
     final before = (canUndo, canRedo);
     _history.record(change);
-    _apply(change);
+    _save(change);
     // Rebuild only when the undo and redo buttons change.
     if ((canUndo, canRedo) != before) notifyListeners();
   }
 
-  void _apply(StrokeChange change) {
+  void _show(StrokeChange change) {
     for (final page in _pages) {
       page.apply(change);
     }
-    _enqueue(() => _pageRepository.applyStrokeChange(change));
   }
+
+  void _save(StrokeChange change) =>
+      _enqueue(() => _pageRepository.applyStrokeChange(change));
 
   /// Runs writes one after another, in the order they were made, so a quick
   /// undo can never be saved before the stroke it undoes.
@@ -218,27 +249,46 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  void _startGesture(PageInk page, InkPointer pointer) {
+    // The pen's eraser end or side button erases whatever tool is picked.
+    if (tool == EditorTool.eraser || pointer.wantsEraser) {
+      _startErase(page, pointer);
+    } else {
+      _startDraft(page, pointer);
+    }
+  }
+
+  void _cancelGesture() {
+    final gesture = _gesture;
+    _gesture = null;
+    switch (gesture) {
+      case null:
+        return;
+      case _StrokeDraft():
+        gesture.page.active.value = const [];
+      case _Erase():
+        gesture.page.eraser.value = null;
+        gesture.page.apply(gesture.change.inverse);
+    }
+  }
+
   void _startDraft(PageInk page, InkPointer pointer) {
     final strokeTool = tool.strokeTool;
     if (strokeTool == null) return;
-    final draft = _draft = _StrokeDraft(
+    final draft = _StrokeDraft(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
       tool: strokeTool,
       color: toolColor!,
       width: toolSize,
       id: _uuid.v7(),
-      page: page,
-      pointer: pointer.pointer,
-      isPen: pointer.isPen,
       startedAt: _clock(),
       startTime: pointer.timeStamp,
     );
+    _gesture = draft;
     _addPoint(draft, pointer);
     _showDraft(draft);
-  }
-
-  void _cancelDraft() {
-    _draft?.page.active.value = const [];
-    _draft = null;
   }
 
   /// Adds the pointer's position, skipping moves too small to matter.
@@ -287,6 +337,61 @@ class EditorViewModel extends ChangeNotifier {
     points: List.unmodifiable(draft.points),
     startedAt: draft.startedAt,
   );
+
+  void _startErase(PageInk page, InkPointer pointer) {
+    final erase = _Erase(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
+      wholeStrokes: _tools.eraseWholeStrokes,
+      radius: _tools.sizeOf(EditorTool.eraser) / 2,
+      last: Offset(pointer.x, pointer.y),
+    );
+    _gesture = erase;
+    _eraseTo(erase, pointer);
+  }
+
+  /// Erases along the line from the last eraser position to [pointer],
+  /// updating the page straight away. The whole gesture is saved, and undone,
+  /// as one change when the pointer lifts.
+  void _eraseTo(_Erase erase, InkPointer pointer) {
+    final to = Offset(pointer.x, pointer.y);
+    final sweep = EraserSweep(erase.last, to, erase.radius);
+    erase.last = to;
+    erase.page.eraser.value = EraserCursor(to, erase.radius);
+    final area = sweep.bounds;
+    final removed = <Stroke>[];
+    final added = <Stroke>[];
+    for (final rendered in erase.page.strokes.value) {
+      if (!rendered.bounds.overlaps(area)) continue;
+      final stroke = rendered.stroke;
+      if (erase.wholeStrokes) {
+        if (touchesStroke(stroke, sweep)) removed.add(stroke);
+        continue;
+      }
+      final pieces = eraseFromStroke(stroke, sweep);
+      if (pieces == null) continue;
+      removed.add(stroke);
+      for (final points in pieces) {
+        // Pieces keep the stroke's start time, so they stay in its place in
+        // the drawing order and stay in sync with any recording.
+        added.add(
+          Stroke(
+            id: _uuid.v7(),
+            pageId: stroke.pageId,
+            tool: stroke.tool,
+            color: stroke.color,
+            width: stroke.width,
+            points: List.unmodifiable(points),
+            startedAt: stroke.startedAt,
+          ),
+        );
+      }
+    }
+    if (removed.isEmpty) return;
+    erase.page.apply(StrokeChange(added: added, removed: removed));
+    erase.track(removed: removed, added: added);
+  }
 
   Future<void> _loadPages() async {
     final pages = <PageInk>[];
@@ -347,16 +452,25 @@ class EditorViewModel extends ChangeNotifier {
   }
 }
 
+/// What one pointer is doing on a page, from down to up.
+sealed class _Gesture {
+  _Gesture({required this.page, required this.pointer, required this.isPen});
+
+  final PageInk page;
+  final int pointer;
+  final bool isPen;
+}
+
 /// The stroke being drawn.
-class _StrokeDraft {
+class _StrokeDraft extends _Gesture {
   _StrokeDraft({
+    required super.page,
+    required super.pointer,
+    required super.isPen,
     required this.tool,
     required this.color,
     required this.width,
     required this.id,
-    required this.page,
-    required this.pointer,
-    required this.isPen,
     required this.startedAt,
     required this.startTime,
   });
@@ -367,12 +481,50 @@ class _StrokeDraft {
   final int color;
   final double width;
   final String id;
-  final PageInk page;
-  final int pointer;
-  final bool isPen;
   final DateTime startedAt;
 
   /// The first event's timestamp; point times count from here.
   final Duration startTime;
   final points = <StrokePoint>[];
+}
+
+/// An eraser moving over the page.
+class _Erase extends _Gesture {
+  _Erase({
+    required super.page,
+    required super.pointer,
+    required super.isPen,
+    required this.wholeStrokes,
+    required this.radius,
+    required this.last,
+  });
+
+  final bool wholeStrokes;
+  final double radius;
+
+  /// Where the eraser was at the last event.
+  Offset last;
+
+  /// Strokes saved before this gesture that it erased, by id.
+  final _removed = <String, Stroke>{};
+
+  /// Pieces this gesture cut that are still on the page, by id.
+  final _added = <String, Stroke>{};
+
+  /// Everything this gesture changed, as one undoable change.
+  StrokeChange get change => StrokeChange(
+    added: _added.values.toList(),
+    removed: _removed.values.toList(),
+  );
+
+  void track({required List<Stroke> removed, required List<Stroke> added}) {
+    for (final stroke in removed) {
+      // A piece cut earlier in this gesture was never saved, so erasing it
+      // again only drops it.
+      if (_added.remove(stroke.id) == null) _removed[stroke.id] = stroke;
+    }
+    for (final stroke in added) {
+      _added[stroke.id] = stroke;
+    }
+  }
 }
