@@ -810,9 +810,16 @@ class EditorViewModel extends ChangeNotifier {
     _isExporting = true;
     notifyListeners();
     try {
-      return await _pdfRepository.exportPdf([
-        for (final page in _pages) _exportOf(page),
-      ], title: _notebook?.title ?? Notebook.defaultTitle);
+      final pages = <PageExport>[];
+      for (final page in [..._pages]) {
+        pages.add(_exportOf(page));
+        // Lets the screen redraw between the pages of a long notebook.
+        await Future<void>.delayed(Duration.zero);
+      }
+      return await _pdfRepository.exportPdf(
+        pages,
+        title: _notebook?.title ?? Notebook.defaultTitle,
+      );
     } finally {
       _isExporting = false;
       if (!_disposed) notifyListeners();
