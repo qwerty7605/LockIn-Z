@@ -20,14 +20,16 @@ import android.os.IBinder
  * The app starts this service with startService while it's on screen, and
  * the service then moves itself to the foreground. Unlike
  * startForegroundService, that can't crash the app when recording fails to
- * start and the service is stopped at once.
+ * start and the service is stopped at once. Started again while running,
+ * it updates the notification to say whether recording is paused.
  */
 class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            val notification = buildNotification()
+            val paused = intent?.getBooleanExtra(EXTRA_PAUSED, false) ?: false
+            val notification = buildNotification(paused)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -44,7 +46,7 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(paused: Boolean): Notification {
         val builder =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 getSystemService(NotificationManager::class.java)
@@ -62,7 +64,7 @@ class RecordingService : Service() {
             }
         builder
             .setSmallIcon(R.drawable.ic_recording)
-            .setContentTitle("Recording audio")
+            .setContentTitle(if (paused) "Recording paused" else "Recording audio")
             .setContentText("Tap to go back to your notes.")
             .setOngoing(true)
         packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
@@ -76,8 +78,11 @@ class RecordingService : Service() {
         return builder.build()
     }
 
-    private companion object {
-        const val CHANNEL_ID = "recording"
-        const val NOTIFICATION_ID = 1
+    companion object {
+        /** Whether recording is paused, for the notification to say so. */
+        const val EXTRA_PAUSED = "paused"
+
+        private const val CHANNEL_ID = "recording"
+        private const val NOTIFICATION_ID = 1
     }
 }

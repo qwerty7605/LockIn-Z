@@ -49,6 +49,42 @@ void main() {
     expect(parts.store.files, {'/recordings/${active.recording.id}.m4a'});
   });
 
+  test('pauses and resumes, the notification saying so', () async {
+    final active = await recordings.startRecording(notebook);
+    final capture = parts.recorder.captures.single;
+
+    await active.pause();
+    expect((active.isPaused, capture.paused), (true, true));
+    expect(parts.background.paused, isTrue);
+
+    await active.resume();
+    expect((active.isPaused, capture.paused), (false, false));
+    expect(parts.background.paused, isFalse);
+  });
+
+  test('stays paused when resuming fails', () async {
+    final active = await recordings.startRecording(notebook);
+    await active.pause();
+    parts.recorder.captures.single.resumeError = Exception('No microphone');
+
+    await expectLater(active.resume(), throwsException);
+
+    expect(active.isPaused, isTrue);
+    expect(parts.background.paused, isTrue);
+  });
+
+  test('finishes a recording stopped while paused', () async {
+    final active = await recordings.startRecording(notebook);
+    await active.pause();
+
+    final finished = await active.stop();
+    await active.resume();
+
+    expect(finished?.duration, const Duration(seconds: 90));
+    expect(parts.recorder.captures.single.paused, isTrue);
+    expect(parts.background.running, isFalse);
+  });
+
   test('lists a notebook’s recordings, oldest first', () async {
     final other = (await NotebookRepository(db).createNotebook('Math')).id;
     final first = await recordings.startRecording(notebook);

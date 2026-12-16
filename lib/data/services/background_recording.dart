@@ -16,6 +16,11 @@ class BackgroundRecording {
   /// can't start, so errors are only reported.
   Future<void> start() => _call('start');
 
+  /// Says in the notification that recording is paused, or recording
+  /// again.
+  Future<void> pause() => _call('pause');
+  Future<void> resume() => _call('resume');
+
   Future<void> stop() => _call('stop');
 
   Future<void> _call(String method) async {

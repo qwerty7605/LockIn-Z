@@ -7,7 +7,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
-| 3 | Voice recording and playback | In progress: adding pause |
+| 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
@@ -49,11 +49,12 @@ Steps, each pushed as its own branches, stacked on Part 2's. The owner tests the
 1. Record: a microphone button records audio into the open notebook, and keeps recording with the screen off. Branch `feature/voice-recording`. Done (2026-12-16)
 2. Listen: the notebook's recordings in a list, and a player to play, pause, skip, seek and change speed. Recordings can be deleted. Branch `feature/voice-playback`. Done (2026-12-16)
 3. Tap to replay: removed at the owner's request (2026-12-16). It faded ink until a playing recording reached it and played from when tapped ink was written. Built on `feature/ink-replay`, taken out on `feature/remove-ink-replay`, where the pen also keeps writing while a recording plays.
-4. Pause: a recording can be paused and resumed. Branch `feature/recording-pause`.
+4. Pause: a recording can be paused and resumed. Branch `feature/recording-pause`. Done (2026-12-16)
 
 Notes:
 - `record` streams AAC frames into a `.aac` file, which stays playable if the app is killed mid-recording. When recording stops, or the next time the notebook opens after a crash, the app repacks the frames as `.m4a`, which players seek exactly. A cut-off `.aac` can only be seeked approximately.
 - Recordings are plain audio of the notebook, not linked to its ink.
+- Pause and Resume sit next to Stop in the app bar. The timer counts only what's recorded, and the Android notification says when recording is paused. Leaving the notebook stops a recording, paused or not.
 - Android silences the microphone of apps in the background, so recording runs a foreground service, which shows a notification. iOS needs the `audio` background mode.
 - Playback with `just_audio` (MIT). The player shows under the page and the pen keeps writing while it plays; recording closes the player.
 - A recording closed partway goes on from there when played again, until the notebook closes.

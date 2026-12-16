@@ -162,6 +162,30 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  Future<void> _pauseRecording(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await viewModel.pauseRecording();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't pause the recording.")),
+      );
+    }
+  }
+
+  Future<void> _resumeRecording(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await viewModel.resumeRecording();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't resume recording.")),
+      );
+    }
+  }
+
   Future<void> _listen(EditorViewModel viewModel, Recording recording) async {
     // A "Play" snack bar can outlast the editor.
     if (!mounted) return;
@@ -329,12 +353,15 @@ class _EditorScreenState extends State<EditorScreen> {
                 right: 0,
                 child: LinearProgressIndicator(),
               ),
-            if (viewModel.recordingStartedAt case final startedAt?)
+            if (viewModel.isRecording)
               Positioned(
                 top: 8,
                 left: 12,
                 child: IgnorePointer(
-                  child: _RecordingTime(startedAt: startedAt),
+                  child: _RecordingTime(
+                    recordedTime: () => viewModel.recordedTime,
+                    paused: viewModel.isRecordingPaused,
+                  ),
                 ),
               ),
             Positioned(
@@ -423,22 +450,33 @@ class _EditorScreenState extends State<EditorScreen> {
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
-          if (canEdit)
-            viewModel.isRecording
+          if (canEdit && viewModel.isRecording) ...[
+            viewModel.isRecordingPaused
                 ? IconButton(
-                    tooltip: 'Stop recording',
-                    icon: Icon(
-                      Symbols.stop_circle,
-                      fill: 1,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    onPressed: () => _stopRecording(viewModel),
+                    tooltip: 'Resume recording',
+                    icon: const Icon(Symbols.mic),
+                    onPressed: () => _resumeRecording(viewModel),
                   )
                 : IconButton(
-                    tooltip: 'Record',
-                    icon: const Icon(Symbols.mic),
-                    onPressed: () => _startRecording(viewModel),
+                    tooltip: 'Pause recording',
+                    icon: const Icon(Symbols.pause),
+                    onPressed: () => _pauseRecording(viewModel),
                   ),
+            IconButton(
+              tooltip: 'Stop recording',
+              icon: Icon(
+                Symbols.stop_circle,
+                fill: 1,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: () => _stopRecording(viewModel),
+            ),
+          ] else if (canEdit)
+            IconButton(
+              tooltip: 'Record',
+              icon: const Icon(Symbols.mic),
+              onPressed: () => _startRecording(viewModel),
+            ),
           IconButton(
             tooltip: 'Undo',
             icon: const Icon(Icons.undo),
@@ -575,11 +613,13 @@ class _PickColorHint extends StatelessWidget {
   }
 }
 
-/// How long the recording in progress has run, such as "● 4:05".
+/// How much the recording in progress holds, such as "● 4:05", or
+/// "Paused 4:05".
 class _RecordingTime extends StatefulWidget {
-  const _RecordingTime({required this.startedAt});
+  const _RecordingTime({required this.recordedTime, required this.paused});
 
-  final DateTime startedAt;
+  final Duration Function() recordedTime;
+  final bool paused;
 
   @override
   State<_RecordingTime> createState() => _RecordingTimeState();
@@ -603,9 +643,10 @@ class _RecordingTimeState extends State<_RecordingTime> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final time = clockText(DateTime.now().toUtc().difference(widget.startedAt));
+    final time = clockText(widget.recordedTime());
+    final paused = widget.paused;
     return Semantics(
-      label: 'Recording, $time',
+      label: paused ? 'Recording paused, $time' : 'Recording, $time',
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
@@ -617,10 +658,20 @@ class _RecordingTimeState extends State<_RecordingTime> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.circle, size: 10, color: theme.colorScheme.error),
+              paused
+                  ? Icon(
+                      Symbols.pause,
+                      size: 14,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  : Icon(
+                      Icons.circle,
+                      size: 10,
+                      color: theme.colorScheme.error,
+                    ),
               const SizedBox(width: 6),
               Text(
-                time,
+                paused ? 'Paused $time' : time,
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),

@@ -68,6 +68,7 @@ void main() {
     String? notebook,
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
+    DateTime Function()? clock,
   }) => EditorViewModel(
     notebookRepository: NotebookRepository(db),
     pageRepository: pages,
@@ -80,17 +81,20 @@ void main() {
     recordingRepository: recordingParts.repository(db),
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
+    clock: clock,
   );
 
   Future<EditorViewModel> openEditor({
     String? notebook,
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
+    DateTime Function()? clock,
   }) async {
     final viewModel = newEditor(
       notebook: notebook,
       pdfReader: pdfReader,
       pdfWriter: pdfWriter,
+      clock: clock,
     );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
@@ -927,16 +931,68 @@ void main() {
       expect(await viewModel.startRecording(), isTrue);
 
       expect(viewModel.isRecording, isTrue);
-      expect(viewModel.recordingStartedAt, isNotNull);
+      expect(viewModel.isRecordingPaused, isFalse);
       expect(recordingParts.background.running, isTrue);
       expect(await durations().first, [null]);
 
       await viewModel.stopRecording();
 
       expect(viewModel.isRecording, isFalse);
-      expect(viewModel.recordingStartedAt, isNull);
+      expect(viewModel.recordedTime, Duration.zero);
       expect(seen, [true, false]);
       expect(await durations().first, [const Duration(seconds: 90)]);
+    });
+
+    test('pauses and resumes, counting only the time recorded', () async {
+      var now = DateTime.utc(2026, 12, 16, 9);
+      final viewModel = await openEditor(clock: () => now);
+      await viewModel.startRecording();
+      final capture = recordingParts.recorder.captures.single;
+
+      now = now.add(const Duration(minutes: 2));
+      await viewModel.pauseRecording();
+      now = now.add(const Duration(minutes: 5));
+
+      expect(viewModel.isRecordingPaused, isTrue);
+      expect(capture.paused, isTrue);
+      expect(viewModel.recordedTime, const Duration(minutes: 2));
+
+      await viewModel.resumeRecording();
+      now = now.add(const Duration(minutes: 1));
+
+      expect(viewModel.isRecordingPaused, isFalse);
+      expect(capture.paused, isFalse);
+      expect(viewModel.recordedTime, const Duration(minutes: 3));
+    });
+
+    test('stops a paused recording', () async {
+      final viewModel = await openEditor();
+      await viewModel.startRecording();
+      await viewModel.pauseRecording();
+
+      await viewModel.stopRecording();
+
+      expect(viewModel.isRecording, isFalse);
+      expect(viewModel.isRecordingPaused, isFalse);
+      expect(recordingParts.background.running, isFalse);
+      expect(await durations().first, [const Duration(seconds: 90)]);
+    });
+
+    test('stays paused when resuming fails', () async {
+      var now = DateTime.utc(2026, 12, 16, 9);
+      final viewModel = await openEditor(clock: () => now);
+      await viewModel.startRecording();
+      now = now.add(const Duration(minutes: 2));
+      await viewModel.pauseRecording();
+      recordingParts.recorder.captures.single.resumeError = Exception(
+        'No microphone',
+      );
+
+      await expectLater(viewModel.resumeRecording(), throwsException);
+      now = now.add(const Duration(minutes: 1));
+
+      expect(viewModel.isRecordingPaused, isTrue);
+      expect(viewModel.recordedTime, const Duration(minutes: 2));
     });
 
     test('records only if the microphone is allowed', () async {
