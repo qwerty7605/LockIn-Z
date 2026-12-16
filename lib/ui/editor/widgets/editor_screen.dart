@@ -72,6 +72,38 @@ class _EditorScreenState extends State<EditorScreen> {
     if (picked != null) viewModel.setPaper(picked);
   }
 
+  void _addPage(EditorViewModel viewModel) {
+    final index = viewModel.addPage();
+    // Scroll once the new page is laid out.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scroller.currentState?.showPage(index),
+    );
+  }
+
+  Future<void> _deletePage(EditorViewModel viewModel) async {
+    final page = viewModel.pages[viewModel.currentPage];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete page ${viewModel.currentPage + 1}?'),
+        content: const Text(
+          "Everything on it will be deleted. This can't be undone.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) viewModel.deletePage(page);
+  }
+
   void _explainPenMode() {
     final viewModel = context.read<EditorViewModel>();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -212,6 +244,8 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
+              _MenuItem.addPage => _addPage(viewModel),
+              _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
             },
             itemBuilder: (context) => [
@@ -219,6 +253,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.drawWithFinger,
                 checked: viewModel.drawWithFinger,
                 child: const Text('Draw with finger'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.addPage,
+                enabled: canEdit,
+                child: const Text('Add page'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.deletePage,
+                enabled: canEdit && viewModel.pages.length > 1,
+                child: const Text('Delete page'),
               ),
               PopupMenuItem(
                 value: _MenuItem.paper,
@@ -240,7 +284,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 
-enum _MenuItem { drawWithFinger, paper }
+enum _MenuItem { drawWithFinger, addPage, deletePage, paper }
 
 /// Which page is being viewed, such as "2 / 5".
 class _PageNumber extends StatelessWidget {

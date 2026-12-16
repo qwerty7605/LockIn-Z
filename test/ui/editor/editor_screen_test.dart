@@ -309,4 +309,32 @@ void main() {
     expect(shownPaper(), PaperStyle.lined);
     expect((await db.select(db.pages).getSingle()).paper, PaperStyle.lined);
   });
+
+  testWidgetsWithDatabase('the menu adds and deletes pages', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    expect(find.text('1 / 1'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add page'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(await db.select(db.pages).get(), hasLength(2));
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete page'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete page 2?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(await db.select(db.pages).get(), hasLength(1));
+  });
 }
