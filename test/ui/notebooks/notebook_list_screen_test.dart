@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,14 +22,27 @@ Future<void> _pumpScreen(
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      home: ChangeNotifierProvider(
-        create: (_) => NotebookListViewModel(repository),
-        child: const NotebookListScreen(),
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: Routes.notebooks,
+        builder: (context, state) => ChangeNotifierProvider(
+          create: (_) => NotebookListViewModel(repository),
+          child: const NotebookListScreen(),
+        ),
+        routes: [
+          // Stands in for the editor, which has its own tests.
+          GoRoute(
+            path: Routes.editor,
+            builder: (context, state) =>
+                Text('Editor for ${state.pathParameters['id']}'),
+          ),
+        ],
       ),
-    ),
+    ],
   );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
   await tester.pumpAndSettle();
 }
 
@@ -48,8 +63,12 @@ void main() {
     expect(find.text('No notebooks yet'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('creates a notebook', (tester, db) async {
-    await _pumpScreen(tester, NotebookRepository(db));
+  testWidgetsWithDatabase('creates a notebook and opens it', (
+    tester,
+    db,
+  ) async {
+    final repository = NotebookRepository(db);
+    await _pumpScreen(tester, repository);
 
     await tester.tap(find.byTooltip('New notebook'));
     await tester.pumpAndSettle();
@@ -57,8 +76,22 @@ void main() {
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Biology'), findsOneWidget);
-    expect(find.text('No notebooks yet'), findsNothing);
+    // A one-off query: listening to a stream here would wait on a timer
+    // that the test's fake clock never runs.
+    final notebook = (await db.select(db.notebooks).get()).single;
+    expect(notebook.title, 'Biology');
+    expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('opens a notebook when tapped', (tester, db) async {
+    final repository = NotebookRepository(db);
+    final notebook = await repository.createNotebook('Biology');
+    await _pumpScreen(tester, repository);
+
+    await tester.tap(find.text('Biology'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('renames a notebook', (tester, db) async {
@@ -110,12 +143,12 @@ void main() {
     tester,
     db,
   ) async {
-    final repository = NotebookRepository(db);
-    await _pumpScreen(tester, repository);
+    await _pumpScreen(tester, NotebookRepository(db));
     expect(find.byTooltip('New notebook'), findsOneWidget);
     expect(find.text('New notebook'), findsNothing);
 
-    await _pumpScreen(tester, repository, size: _tablet);
+    tester.view.physicalSize = _tablet;
+    await tester.pumpAndSettle();
     expect(find.text('New notebook'), findsOneWidget);
   });
 }

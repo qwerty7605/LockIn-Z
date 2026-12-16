@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/editor/view_models/editor_view_model.dart';
+import '../ui/editor/widgets/editor_screen.dart';
 import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
 import 'routes.dart';
@@ -15,6 +17,16 @@ GoRouter createRouter() => GoRouter(
         create: (context) => NotebookListViewModel(context.read()),
         child: const NotebookListScreen(),
       ),
+      routes: [
+        GoRoute(
+          path: Routes.editor,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                EditorViewModel(context.read(), state.pathParameters['id']!),
+            child: const EditorScreen(),
+          ),
+        ),
+      ],
     ),
   ],
 );

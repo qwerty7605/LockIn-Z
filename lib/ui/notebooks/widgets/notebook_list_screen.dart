@@ -1,7 +1,9 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/notebook.dart';
+import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'notebook_card.dart';
@@ -85,6 +87,7 @@ class _NotebookGrid extends StatelessWidget {
         return NotebookCard(
           key: ValueKey(notebook.id),
           notebook: notebook,
+          onOpen: () => context.go(Routes.notebook(notebook.id)),
           onRename: () => _renameNotebook(context, notebook),
           onDelete: () => _deleteNotebook(context, notebook),
         );
@@ -131,11 +134,14 @@ Future<void> _createNotebook(BuildContext context) async {
     confirmLabel: 'Create',
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  final notebook = await _tryOrTell(
     context,
     () => viewModel.createNotebook(name),
     "Couldn't create the notebook.",
   );
+  if (notebook != null && context.mounted) {
+    context.go(Routes.notebook(notebook.id));
+  }
 }
 
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
