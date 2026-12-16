@@ -6,4 +6,9 @@ abstract final class Routes {
   static const editor = 'notebooks/:id';
 
   static String notebook(String id) => '/notebooks/$id';
+
+  /// Google Drive backup, nested under [notebooks] like [editor].
+  static const driveBackup = 'backup';
+
+  static const driveBackupPath = '/backup';
 }
