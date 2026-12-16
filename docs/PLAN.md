@@ -7,7 +7,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
-| 3 | Voice recording with tap-to-replay | In progress |
+| 3 | Voice recording with tap-to-replay | In progress: step 1 of 3 done |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
@@ -46,7 +46,7 @@ Notes:
 
 ## 3. Voice
 Three steps, each pushed as its own branches, stacked on Part 2's. The owner tests them together later.
-1. Record: a microphone button records audio into the open notebook, and keeps recording with the screen off. Branch `feature/voice-recording`.
+1. Record: a microphone button records audio into the open notebook, and keeps recording with the screen off. Branch `feature/voice-recording`. Done (2026-12-16)
 2. Listen: the notebook's recordings in a list, and a player to play, pause, skip, seek and change speed. Recordings can be deleted.
 3. Tap to replay: while a recording plays, ink written later is faded until the recording reaches it, and tapping ink plays from the moment it was written.
 
