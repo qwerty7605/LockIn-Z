@@ -1,3 +1,4 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -30,14 +31,43 @@ class NotebookListScreen extends StatelessWidget {
       body = const _Message(
         icon: Icons.menu_book_outlined,
         title: 'No notebooks yet',
-        subtitle: 'Tap New notebook to start writing.',
+        subtitle:
+            'Tap New notebook to start writing, or import a PDF to write '
+            'on it.',
       );
     } else {
       body = _NotebookGrid(notebooks: viewModel.notebooks, isPhone: isPhone);
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lock In Z')),
+      appBar: AppBar(
+        title: const Text('Lock In Z'),
+        actions: [
+          if (isPhone)
+            IconButton(
+              tooltip: 'Import PDF',
+              onPressed: viewModel.isImporting
+                  ? null
+                  : () => _importPdf(context),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+            )
+          else
+            TextButton.icon(
+              onPressed: viewModel.isImporting
+                  ? null
+                  : () => _importPdf(context),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Import PDF'),
+            ),
+          const SizedBox(width: 8),
+        ],
+        bottom: viewModel.isImporting
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(4),
+                child: LinearProgressIndicator(),
+              )
+            : null,
+      ),
       body: body,
       // Phones get the compact button; tablets have room for a label.
       floatingActionButton: isPhone
@@ -144,6 +174,44 @@ Future<void> _createNotebook(BuildContext context) async {
   }
 }
 
+const _pdfFiles = XTypeGroup(
+  label: 'PDF',
+  extensions: ['pdf'],
+  mimeTypes: ['application/pdf'],
+  uniformTypeIdentifiers: ['com.adobe.pdf'],
+);
+
+Future<void> _importPdf(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final file = await _tryOrTell(
+    context,
+    () => openFile(acceptedTypeGroups: const [_pdfFiles]),
+    "Couldn't open the file picker.",
+  );
+  if (file == null || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  var failed = false;
+  final notebook = await _tryOrTell(
+    context,
+    () => viewModel.importPdf(file.path, fileName: file.name),
+    "Couldn't import the PDF.",
+    onError: () => failed = true,
+  );
+  if (failed) return;
+  if (notebook == null) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          "${file.name} couldn't be opened. It may be damaged or locked "
+          'with a password.',
+        ),
+      ),
+    );
+  } else if (context.mounted) {
+    context.go(Routes.notebook(notebook.id));
+  }
+}
+
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
   final name = await showNotebookNameDialog(
@@ -171,12 +239,14 @@ Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   );
 }
 
-/// Runs [action]. If it fails, reports the error and shows [failureMessage].
+/// Runs [action]. If it fails, reports the error, shows [failureMessage],
+/// calls [onError] and returns null.
 Future<T?> _tryOrTell<T>(
   BuildContext context,
   Future<T> Function() action,
-  String failureMessage,
-) async {
+  String failureMessage, {
+  VoidCallback? onError,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     return await action();
@@ -185,6 +255,7 @@ Future<T?> _tryOrTell<T>(
       FlutterErrorDetails(exception: error, stack: stackTrace),
     );
     messenger.showSnackBar(SnackBar(content: Text(failureMessage)));
+    onError?.call();
     return null;
   }
 }

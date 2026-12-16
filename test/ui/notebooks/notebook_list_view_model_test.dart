@@ -5,15 +5,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
+
+import '../../helpers/pdf.dart';
 
 void main() {
   late AppDatabase db;
+  late MemoryPdfStore pdfStore;
   late NotebookListViewModel viewModel;
+
+  NotebookListViewModel open({PdfRepository? pdfRepository}) =>
+      NotebookListViewModel(
+        notebookRepository: NotebookRepository(db),
+        pdfRepository:
+            pdfRepository ??
+            PdfRepository(db, pdfStore, reader: const FakePdfReader()),
+      );
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    viewModel = NotebookListViewModel(NotebookRepository(db));
+    pdfStore = MemoryPdfStore();
+    viewModel = open();
   });
 
   tearDown(() async {
@@ -48,6 +62,51 @@ void main() {
     await viewModel.deleteNotebook(notebook.id);
     await changed;
     expect(viewModel.notebooks, isEmpty);
+  });
+
+  test('imports a PDF as a notebook named after the file', () async {
+    await _nextChange(viewModel);
+    final states = <bool>[];
+    viewModel.addListener(() => states.add(viewModel.isImporting));
+
+    final notebook = await viewModel.importPdf(
+      '/Download/Week 1.pdf',
+      fileName: 'Week 1.pdf',
+    );
+
+    expect(notebook!.title, 'Week 1');
+    expect(states.first, isTrue);
+    expect(viewModel.isImporting, isFalse);
+    final pages = await PageRepository(db).getPages(notebook.id);
+    expect(pages.single.pdf, isNotNull);
+    expect(pdfStore.files.values, ['/Download/Week 1.pdf']);
+  });
+
+  test('returns nothing for files that are not PDFs', () async {
+    viewModel.dispose();
+    viewModel = open(
+      pdfRepository: PdfRepository(
+        db,
+        pdfStore,
+        reader: const FakePdfReader(null),
+      ),
+    );
+
+    final notebook = await viewModel.importPdf('/a.pdf', fileName: 'a.pdf');
+
+    expect(notebook, isNull);
+    expect(viewModel.isImporting, isFalse);
+    expect(pdfStore.files, isEmpty);
+  });
+
+  test('deleting a notebook deletes its PDF', () async {
+    final kept = await viewModel.importPdf('/a.pdf', fileName: 'a.pdf');
+    final deleted = await viewModel.importPdf('/b.pdf', fileName: 'b.pdf');
+
+    await viewModel.deleteNotebook(deleted!.id);
+
+    final keptPage = (await PageRepository(db).getPages(kept!.id)).single;
+    expect(pdfStore.files.keys, [keptPage.pdf!.fileId]);
   });
 }
 
