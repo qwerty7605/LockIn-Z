@@ -7,7 +7,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
-| 3 | Voice recording with tap-to-replay | In progress: steps 1 and 2 of 3 done |
+| 3 | Voice recording with tap-to-replay | Done (2026-12-16); waiting for the owner's tests |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
@@ -48,7 +48,7 @@ Notes:
 Three steps, each pushed as its own branches, stacked on Part 2's. The owner tests them together later.
 1. Record: a microphone button records audio into the open notebook, and keeps recording with the screen off. Branch `feature/voice-recording`. Done (2026-12-16)
 2. Listen: the notebook's recordings in a list, and a player to play, pause, skip, seek and change speed. Recordings can be deleted. Branch `feature/voice-playback`. Done (2026-12-16)
-3. Tap to replay: while a recording plays, ink written later is faded until the recording reaches it, and tapping ink plays from the moment it was written.
+3. Tap to replay: while a recording plays, ink written later is faded until the recording reaches it, and tapping ink plays from the moment it was written. Branch `feature/ink-replay`. Done (2026-12-16)
 
 Notes:
 - `record` streams AAC frames into a `.aac` file, which stays playable if the app is killed mid-recording. When recording stops, or the next time the notebook opens after a crash, the app repacks the frames as `.m4a`, which players seek exactly. A cut-off `.aac` can only be seeked approximately.
@@ -56,6 +56,7 @@ Notes:
 - Android silences the microphone of apps in the background, so recording runs a foreground service, which shows a notification. iOS needs the `audio` background mode.
 - Playback with `just_audio` (MIT). While the player is open, pens and fingers don't write and the player bar takes the tools' place; recording closes the player.
 - A recording closed partway goes on from there when played again, until the notebook closes.
+- Only ink written during the playing recording fades; ink from before or after it stays as it is. Tapping ink plays from 2 seconds before it was written, opening the recording it belongs to; ink written outside recordings does nothing. A pen taps even with a palm on the page, and a finger that moves pans instead.
 
 ## 4. Moving notebooks
 Export and import:
