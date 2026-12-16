@@ -42,6 +42,10 @@ dependencies:
   provider: ^6.1.6
   perfect_freehand: ^2.5.2+1
   material_symbols_icons: ^4.2960.0
+  pdfrx: ^3.7.0
+  path_provider: ^2.1.6
+  file_selector: ^1.1.0
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:
