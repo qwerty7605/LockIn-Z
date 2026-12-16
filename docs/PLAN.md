@@ -5,7 +5,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | # | Part | Status |
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
-| 1 | Canvas, drawing tools, colors; notes saved in SQLite | In progress: steps 1–5 of 6 done |
+| 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Not started |
 | 3 | Voice recording with tap-to-replay | Not started |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
@@ -20,7 +20,7 @@ Six steps, each pushed as its own branches. The owner tests them together later,
 3. Tools: pencil, brush, highlighter, stroke and partial erasers, sizes. Done (2026-12-16)
 4. Shapes and lasso: draw shapes; select, move, resize and recolor ink. Done (2026-12-16)
 5. Paper and pages: blank, lined, grid and dotted paper, multiple pages, zoom and scroll. Done (2026-12-16)
-6. Colors: palettes, color wheel, hex input, eyedropper, recents, favorites.
+6. Colors: palettes, color wheel, hex input, eyedropper, recents, favorites. Done (2026-12-16)
 
 Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
@@ -28,6 +28,7 @@ Notes:
 - Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
 - Separate phone and tablet layouts.
 - Pressure, tilt and palm rejection need a real stylus device; the emulator can't test them.
+- The colorblind-safe palette is Okabe and Ito's. The eyedropper picks the color of the ink under the touch, not of screen pixels.
 - Data rules, needed for Part 4 and any later sync: every notebook, page and stroke gets a UUID and an updated-at time, and ink is stored as vector points (position, pressure, tilt, time), never as images.
 
 ## 2. PDF
