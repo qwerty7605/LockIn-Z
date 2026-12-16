@@ -14,7 +14,10 @@ GoRouter createRouter() => GoRouter(
     GoRoute(
       path: Routes.notebooks,
       builder: (context, state) => ChangeNotifierProvider(
-        create: (context) => NotebookListViewModel(context.read()),
+        create: (context) => NotebookListViewModel(
+          notebookRepository: context.read(),
+          pdfRepository: context.read(),
+        ),
         child: const NotebookListScreen(),
       ),
       routes: [

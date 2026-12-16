@@ -7,10 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers/database.dart';
+import 'helpers/pdf.dart';
 
 Future<void> _pumpApp(WidgetTester tester, AppDatabase db) async {
   await tester.pumpWidget(
-    MultiProvider(providers: appProviders(db), child: const LockInZApp()),
+    MultiProvider(
+      providers: appProviders(db, pdfStore: MemoryPdfStore()),
+      child: const LockInZApp(),
+    ),
   );
   await tester.pumpAndSettle();
 }
