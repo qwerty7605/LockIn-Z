@@ -16,7 +16,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 |---|---|
 | Framework | Flutter 3.50.3 stable, Dart 3.14.3 (update this row when upgrading) |
 | Backend | None. Everything runs on the device; optional sync goes to the user's own Google Drive |
-| Canvas | Custom painter with stylus pressure and tilt, palm rejection |
+| Canvas | Custom painter with stylus pressure and tilt, palm rejection; `perfect_freehand` for stroke outlines |
 | Storage | SQLite via `drift`; PDFs and audio stay as files, the database stores their paths |
 | PDF view | `pdfrx` |
 | PDF export | Our own code on PDFium via `pdfium_dart` (`pdfium_flutter` on iOS) |
