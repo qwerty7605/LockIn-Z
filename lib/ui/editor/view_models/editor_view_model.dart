@@ -56,6 +56,7 @@ class EditorViewModel extends ChangeNotifier {
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
     ready = _loadPages();
+    _playbackPosition.addListener(_fadeUnplayedInk);
     _recordingsSubscription = _recordingRepository
         .watchRecordings(notebookId)
         .listen((recordings) {
@@ -574,6 +575,7 @@ class EditorViewModel extends ChangeNotifier {
     for (final page in _pages) {
       page.apply(change);
     }
+    if (isListening) _fadeUnplayedInk();
   }
 
   void _save(StrokeChange change) =>
@@ -922,6 +924,7 @@ class EditorViewModel extends ChangeNotifier {
     _playback = playback;
     _listeningTo = recording;
     _playbackPosition.value = Duration.zero;
+    _fadeUnplayedInk();
     _positionSubscription = playback.positions.listen(
       (position) => _playbackPosition.value = position,
       onError: _report,
@@ -937,6 +940,24 @@ class EditorViewModel extends ChangeNotifier {
       await playback.seek(position);
     }
     await playback.play();
+  }
+
+  /// Fades the ink the recording in the player hasn't reached yet, on
+  /// every page. With the player closed, nothing is faded.
+  void _fadeUnplayedInk() {
+    final recording = _listeningTo;
+    final playback = _playback;
+    if (recording == null || playback == null) {
+      for (final page in _pages) {
+        page.fade.value = null;
+      }
+      return;
+    }
+    final playedTo = recording.startedAt.add(_playbackPosition.value);
+    final end = recording.startedAt.add(playback.duration);
+    for (final page in _pages) {
+      page.fadeUnplayed(playedTo, end);
+    }
   }
 
   /// Plays the recording in the player if it's paused, or pauses it.
@@ -985,6 +1006,7 @@ class EditorViewModel extends ChangeNotifier {
     if (!isListening) return;
     final closing = _releasePlayback();
     _playbackPosition.value = Duration.zero;
+    _fadeUnplayedInk();
     notifyListeners();
     await closing;
   }

@@ -49,4 +49,19 @@ void main() {
     expect(pen.paint.style, PaintingStyle.fill);
     expect(pen.bounds.height, closeTo(4, 0.5));
   });
+
+  test('faded ink keeps its look, much lighter', () {
+    final highlight = RenderedStroke(
+      _stroke(StrokeTool.highlighter, const [
+        StrokePoint(x: 10, y: 10),
+        StrokePoint(x: 100, y: 10),
+      ]),
+    );
+
+    expect(highlight.fadedPaint.blendMode, BlendMode.multiply);
+    expect(
+      highlight.fadedPaint.color.a,
+      closeTo(highlight.paint.color.a * fadedOpacity, 0.01),
+    );
+  });
 }
