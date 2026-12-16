@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -54,5 +56,41 @@ void main() {
     final colors = await settings.colorPreferences();
     expect(colors.recents, [0xFF112233]);
     expect(colors.favorites, [0xFF445566]);
+  });
+
+  test('backs up the tools and colors, but not finger drawing', () async {
+    await settings.setToolPreferences(
+      const ToolPreferences(tool: EditorTool.pencil),
+    );
+    await settings.setColorPreferences(
+      const ColorPreferences().withFavorite(0xFF445566),
+    );
+    await settings.setDrawWithFinger(false);
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings()),
+    ) as Map<String, Object?>;
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = SettingsRepository(otherDb);
+
+    await other.restoreUserSettings(backup);
+
+    expect((await other.toolPreferences()).tool, EditorTool.pencil);
+    expect((await other.colorPreferences()).favorites, [0xFF445566]);
+    expect(await other.drawWithFinger(), isTrue);
+  });
+
+  test('restores what it can of damaged settings', () async {
+    await settings.setColorPreferences(
+      const ColorPreferences().withFavorite(0xFF445566),
+    );
+    await settings.setToolPreferences(
+      const ToolPreferences(tool: EditorTool.pencil),
+    );
+
+    await settings.restoreUserSettings({'tools': 'pencil', 'unknown': 1});
+
+    expect((await settings.toolPreferences()).tool, EditorTool.pen);
+    expect((await settings.colorPreferences()).favorites, [0xFF445566]);
   });
 }
