@@ -146,7 +146,9 @@ class _EditorScreenState extends State<EditorScreen> {
             Positioned.fill(
               child: PageScroller(
                 key: _scroller,
-                pageCount: pages.length,
+                pageAspectRatios: [
+                  for (final page in pages) page.width / page.height,
+                ],
                 pageKey: (index) => ValueKey(pages[index].pageId),
                 margin: isPhone ? 12 : 32,
                 panWithOneFinger: !viewModel.drawWithFinger,

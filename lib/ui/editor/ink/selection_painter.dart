@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
-import '../../../domain/models/notebook_page.dart';
 import 'rendered_stroke.dart';
 import 'selection_transform.dart';
 
@@ -41,10 +40,16 @@ class InkSelection {
 
 /// Paints the selected strokes and a dashed frame with a resize handle.
 class SelectionPainter extends CustomPainter {
-  SelectionPainter(this.selection, {required this.color})
-    : super(repaint: selection);
+  SelectionPainter(
+    this.selection, {
+    required this.color,
+    required this.pageWidth,
+  }) : super(repaint: selection);
 
   final ValueListenable<InkSelection?> selection;
+
+  /// The page's width in page coordinates.
+  final double pageWidth;
 
   /// The frame's color.
   final Color color;
@@ -56,7 +61,7 @@ class SelectionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final current = selection.value;
     if (current == null) return;
-    final scale = size.width / NotebookPage.width;
+    final scale = size.width / pageWidth;
     canvas
       ..save()
       ..scale(scale);
@@ -99,22 +104,28 @@ class SelectionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(SelectionPainter oldDelegate) =>
-      oldDelegate.selection != selection || oldDelegate.color != color;
+      oldDelegate.selection != selection ||
+      oldDelegate.color != color ||
+      oldDelegate.pageWidth != pageWidth;
 }
 
 /// Paints the lasso while it's being drawn.
 class LassoPainter extends CustomPainter {
-  LassoPainter(this.lasso, {required this.color}) : super(repaint: lasso);
+  LassoPainter(this.lasso, {required this.color, required this.pageWidth})
+    : super(repaint: lasso);
 
   /// The lasso's points, in page coordinates.
   final ValueListenable<List<Offset>> lasso;
   final Color color;
 
+  /// The page's width in page coordinates.
+  final double pageWidth;
+
   @override
   void paint(Canvas canvas, Size size) {
     final points = lasso.value;
     if (points.length < 2) return;
-    final scale = size.width / NotebookPage.width;
+    final scale = size.width / pageWidth;
     final path = Path()
       ..addPolygon([for (final point in points) point * scale], false);
     canvas
@@ -131,7 +142,9 @@ class LassoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(LassoPainter oldDelegate) =>
-      oldDelegate.lasso != lasso || oldDelegate.color != color;
+      oldDelegate.lasso != lasso ||
+      oldDelegate.color != color ||
+      oldDelegate.pageWidth != pageWidth;
 }
 
 void _drawDashedRect(Canvas canvas, Rect rect, Paint paint) {

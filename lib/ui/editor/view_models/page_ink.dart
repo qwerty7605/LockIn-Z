@@ -14,15 +14,24 @@ import '../ink/selection_transform.dart';
 /// the eraser.
 /// The page paints straight from these, so drawing rebuilds no widgets.
 class PageInk {
-  PageInk(this.pageId, List<Stroke> strokes, {this.paper = PaperStyle.blank})
-    : strokes = ValueNotifier([
-        for (final stroke in strokes) RenderedStroke(stroke),
-      ]);
+  PageInk(
+    this.pageId,
+    List<Stroke> strokes, {
+    this.paper = PaperStyle.blank,
+    this.width = NotebookPage.width,
+    this.height = NotebookPage.height,
+  }) : strokes = ValueNotifier([
+         for (final stroke in strokes) RenderedStroke(stroke),
+       ]);
 
   final String pageId;
 
   /// The page's ruling.
   PaperStyle paper;
+
+  /// The page's size in PDF points, the unit of its ink's coordinates.
+  final double width;
+  final double height;
 
   /// Finished strokes, in drawing order.
   final ValueNotifier<List<RenderedStroke>> strokes;

@@ -1,15 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
-import '../../../domain/models/notebook_page.dart';
 import 'rendered_stroke.dart';
 
 /// Paints a layer of strokes, scaled from page coordinates to the widget.
 /// Repaints whenever [strokes] changes, without rebuilding any widgets.
 class InkLayerPainter extends CustomPainter {
-  InkLayerPainter(this.strokes) : super(repaint: strokes);
+  InkLayerPainter(this.strokes, {required this.pageWidth})
+    : super(repaint: strokes);
 
   final ValueListenable<List<RenderedStroke>> strokes;
+
+  /// The page's width in page coordinates.
+  final double pageWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -17,7 +20,7 @@ class InkLayerPainter extends CustomPainter {
     if (layer.isEmpty) return;
     canvas
       ..save()
-      ..scale(size.width / NotebookPage.width);
+      ..scale(size.width / pageWidth);
     for (final stroke in layer) {
       canvas.drawPath(stroke.path, stroke.paint);
     }
@@ -26,5 +29,5 @@ class InkLayerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(InkLayerPainter oldDelegate) =>
-      oldDelegate.strokes != strokes;
+      oldDelegate.strokes != strokes || oldDelegate.pageWidth != pageWidth;
 }
