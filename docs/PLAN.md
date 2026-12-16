@@ -6,7 +6,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
-| 2 | PDF: import, annotate, export | In progress: steps 1–2 of 4 done, step 3 under way |
+| 2 | PDF: import, annotate, export | In progress: steps 1–3 of 4 done |
 | 3 | Voice recording with tap-to-replay | Not started |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
@@ -35,7 +35,7 @@ Notes:
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
 2. Import: pick a PDF, keep a copy in the app, and open it as a notebook with one page per PDF page. Branch `feature/pdf-import`. Done (2026-12-16)
-3. View and annotate: show each PDF page under its ink, sharp at any zoom. Branch `feature/pdf-view`. In progress: PDF pages show under the ink (`PdfPageLayer`), pushed. Still to do: widget tests for `PdfPageLayer` (fakes are in `test/helpers/pdf.dart`), view model tests for opening and closing PDFs, then mark done.
+3. View and annotate: show each PDF page under its ink, sharp at any zoom. Branch `feature/pdf-view`. Done (2026-12-16)
 4. Export: save or share any notebook as a PDF with its ink and paper. Text in imported PDFs stays selectable.
 
 Notes:
