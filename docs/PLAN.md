@@ -110,7 +110,7 @@ Google Drive sync and backup (optional for users):
 Images on pages, the way study apps such as GoodNotes and Samsung Notes do it: an image is an object on the page that can be selected, moved, resized and written on. The owner's case: on a tablet with two apps side by side (split screen or a pop-up window), circle part of the screen with the S Pen's Smart Select and drag the capture onto a page, on a PDF being annotated or a blank page.
 
 Steps, each pushed as its own branch, stacked from `main`:
-1. Images on pages: insert images from files; select them with the lasso, move, resize and delete them, with undo. Branch `feature/page-images`.
+1. Images on pages: insert images from files; select them with the lasso, move, resize and delete them, with undo. Branch `feature/page-images`. Done (2026-12-17)
 2. Drop images from other apps onto a page. Branch `feature/image-drop`.
 3. Images in exported PDFs and page images. Branch `feature/image-export`.
 4. Images in notebook files and Google Drive backups. Branch `feature/image-backup`.
