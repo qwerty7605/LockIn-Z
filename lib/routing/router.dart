@@ -18,6 +18,7 @@ GoRouter createRouter() => GoRouter(
           notebookRepository: context.read(),
           pdfRepository: context.read(),
           recordingRepository: context.read(),
+          notebookFileRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),
