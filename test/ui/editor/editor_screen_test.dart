@@ -14,6 +14,8 @@ import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
+import 'package:lockin_z/ui/editor/widgets/player_bar.dart';
+import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
@@ -156,6 +158,77 @@ void main() {
     expect(find.byTooltip('Record'), findsOneWidget);
     final recordings = await db.select(db.recordings).get();
     expect(recordings.single.durationMs, 90000);
+  });
+
+  testWidgetsWithDatabase('offers to play a recording once saved', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PlayerBar), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('plays recordings in place of the tools', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    final recording = await parts.repository(db).startRecording(notebook.id);
+    await recording.stop();
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recordings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1:30'));
+    await tester.pumpAndSettle();
+
+    expect(
+      parts.player.opened.single.path,
+      '/recordings/${recording.recording.id}.m4a',
+    );
+    expect(find.byType(PlayerBar), findsOneWidget);
+    expect(find.byType(PhoneToolBar), findsNothing);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close player'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PlayerBar), findsNothing);
+    expect(find.byType(PhoneToolBar), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('deletes recordings from the list', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    await (await parts.repository(db).startRecording(notebook.id)).stop();
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recordings'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete recording'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No recordings left.'), findsOneWidget);
+    expect(await db.select(db.recordings).get(), isEmpty);
   });
 
   testWidgetsWithDatabase('asks to allow the microphone', (tester, db) async {

@@ -7,12 +7,15 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../domain/models/notebook_page.dart';
+import '../../../domain/models/recording.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'page_canvas.dart';
 import 'page_scroller.dart';
+import 'player_bar.dart';
+import 'recordings_sheet.dart';
 import 'selection_bar.dart';
 import 'tool_bar.dart';
 
@@ -135,7 +138,17 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _stopRecording(EditorViewModel viewModel) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await viewModel.stopRecording();
+      final recording = await viewModel.stopRecording();
+      if (recording == null) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Recording saved.'),
+          action: SnackBarAction(
+            label: 'Play',
+            onPressed: () => _listen(viewModel, recording),
+          ),
+        ),
+      );
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
       messenger.showSnackBar(
@@ -145,6 +158,72 @@ class _EditorScreenState extends State<EditorScreen> {
             'time you open this notebook.',
           ),
         ),
+      );
+    }
+  }
+
+  Future<void> _listen(EditorViewModel viewModel, Recording recording) async {
+    // A "Play" snack bar can outlast the editor.
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await viewModel.listen(recording);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't play the recording.")),
+      );
+    }
+  }
+
+  void _showRecordings(EditorViewModel viewModel) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => RecordingsSheet(
+        viewModel: viewModel,
+        onPlay: (recording) {
+          Navigator.pop(sheetContext);
+          _listen(viewModel, recording);
+        },
+        onDelete: (recording) =>
+            _deleteRecording(sheetContext, viewModel, recording),
+      ),
+    );
+  }
+
+  Future<void> _deleteRecording(
+    BuildContext sheetContext,
+    EditorViewModel viewModel,
+    Recording recording,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: sheetContext,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this recording?'),
+        content: const Text(
+          "The ink written during it stays. This can't be undone.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (!(confirmed ?? false)) return;
+    try {
+      await viewModel.deleteRecording(recording);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't delete the recording.")),
       );
     }
   }
@@ -237,7 +316,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 ],
                 pageKey: (index) => ValueKey(pages[index].pageId),
                 margin: isPhone ? 12 : 32,
-                panWithOneFinger: !viewModel.drawWithFinger,
+                panWithOneFinger:
+                    !viewModel.drawWithFinger || viewModel.isListening,
                 onCurrentPageChanged: viewModel.setCurrentPage,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
@@ -294,10 +374,15 @@ class _EditorScreenState extends State<EditorScreen> {
     // selected ink.
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            viewModel.pickingColor
-            ? viewModel.cancelPickingColor()
-            : viewModel.clearSelection(),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (viewModel.pickingColor) {
+            viewModel.cancelPickingColor();
+          } else if (viewModel.isListening) {
+            viewModel.closePlayer();
+          } else {
+            viewModel.clearSelection();
+          }
+        },
         const SingleActivator(LogicalKeyboardKey.delete):
             viewModel.deleteSelection,
         const SingleActivator(LogicalKeyboardKey.backspace):
@@ -379,6 +464,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.recordings => _showRecordings(viewModel),
               _MenuItem.exportPdf => _exportPdf(viewModel),
             },
             itemBuilder: (context) => [
@@ -403,6 +489,14 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: const Text('Paper'),
               ),
               PopupMenuItem(
+                value: _MenuItem.recordings,
+                enabled:
+                    canEdit &&
+                    viewModel.recordings.isNotEmpty &&
+                    !viewModel.isRecording,
+                child: const Text('Recordings'),
+              ),
+              PopupMenuItem(
                 value: _MenuItem.exportPdf,
                 enabled: canEdit && !viewModel.isExporting,
                 child: const Text('Export PDF'),
@@ -410,19 +504,30 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
         ],
-        bottom: canEdit && !isPhone
+        bottom: canEdit && !isPhone && !viewModel.isListening
             ? TabletToolBar(viewModel: viewModel)
             : null,
       ),
       body: body,
-      bottomNavigationBar: canEdit && isPhone
+      bottomNavigationBar: !canEdit
+          ? null
+          : viewModel.isListening
+          ? PlayerBar(viewModel: viewModel)
+          : isPhone
           ? PhoneToolBar(viewModel: viewModel)
           : null,
     );
   }
 }
 
-enum _MenuItem { drawWithFinger, addPage, deletePage, paper, exportPdf }
+enum _MenuItem {
+  drawWithFinger,
+  addPage,
+  deletePage,
+  paper,
+  recordings,
+  exportPdf,
+}
 
 /// Tells the user to tap ink to pick its color, with a way out.
 class _PickColorHint extends StatelessWidget {
