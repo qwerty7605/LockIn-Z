@@ -5,7 +5,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | # | Part | Status |
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
-| 1 | Canvas, drawing tools, colors; notes saved in SQLite | Not started |
+| 1 | Canvas, drawing tools, colors; notes saved in SQLite | In progress: step 1 of 6 done |
 | 2 | PDF: import, annotate, export | Not started |
 | 3 | Voice recording with tap-to-replay | Not started |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
@@ -14,7 +14,15 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 7 | Web search (in-app browser) | Optional |
 
 ## 1. Canvas, drawing tools, colors
-- The Flutter project doesn't exist yet; `flutter create` runs at the start of this part.
+Six steps. Each one is pushed as its own branches, and the owner tries it before the next starts.
+1. Setup: Flutter project, MVVM folders, SQLite database, notebook list and a blank page, for phone and tablet. Done (2026-12-16)
+2. Pen: smooth pressure-sensitive writing, palm rejection, undo/redo, autosave.
+3. Tools: pencil, brush, highlighter, stroke and partial erasers, sizes.
+4. Shapes and lasso: draw shapes; select, move, resize and recolor ink.
+5. Paper and pages: blank, lined, grid and dotted paper, multiple pages, zoom and scroll.
+6. Colors: palettes, color wheel, hex input, eyedropper, recents, favorites.
+
+Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
 - Paper: blank, lined, grid, dotted.
 - Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
