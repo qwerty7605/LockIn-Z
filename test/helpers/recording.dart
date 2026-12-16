@@ -5,6 +5,7 @@ import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/services/background_recording.dart';
 import 'package:lockin_z/data/services/m4a_packer.dart';
 import 'package:lockin_z/data/services/recording_store.dart';
+import 'package:lockin_z/data/services/voice_player.dart';
 import 'package:lockin_z/data/services/voice_recorder.dart';
 import 'package:path/path.dart' as p;
 
@@ -101,6 +102,69 @@ class FakeM4aPacker implements M4aPacker {
   }
 }
 
+/// Opens recordings that play only when told to.
+class FakeVoicePlayer implements VoicePlayer {
+  /// How long the opened recordings are.
+  var duration = const Duration(seconds: 90);
+
+  /// What opening throws, if anything.
+  Object? openError;
+
+  final opened = <FakeAudioPlayback>[];
+
+  @override
+  Future<AudioPlayback> open(String path) async {
+    if (openError case final error?) throw error;
+    final playback = FakeAudioPlayback(path, duration);
+    opened.add(playback);
+    return playback;
+  }
+}
+
+class FakeAudioPlayback implements AudioPlayback {
+  FakeAudioPlayback(this.path, this.duration);
+
+  final String path;
+
+  @override
+  final Duration duration;
+
+  final _positions = StreamController<Duration>.broadcast();
+  final _playing = StreamController<bool>.broadcast();
+  var position = Duration.zero;
+  var isPlaying = false;
+  var speed = 1.0;
+  var closed = false;
+
+  @override
+  Stream<Duration> get positions => _positions.stream;
+
+  @override
+  Stream<bool> get playing => _playing.stream;
+
+  @override
+  Future<void> play() async => _playing.add(isPlaying = true);
+
+  @override
+  Future<void> pause() async => _playing.add(isPlaying = false);
+
+  @override
+  Future<void> seek(Duration position) async => playTo(position);
+
+  @override
+  Future<void> setSpeed(double speed) async => this.speed = speed;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    await _positions.close();
+    await _playing.close();
+  }
+
+  /// Moves to [position], as playing does.
+  void playTo(Duration position) => _positions.add(this.position = position);
+}
+
 class FakeBackgroundRecording implements BackgroundRecording {
   var running = false;
 
@@ -116,6 +180,7 @@ class FakeRecordingParts {
   final store = MemoryRecordingStore();
   late final recorder = FakeVoiceRecorder(store);
   late final packer = FakeM4aPacker(store);
+  final player = FakeVoicePlayer();
   final background = FakeBackgroundRecording();
 
   RecordingRepository repository(
@@ -125,6 +190,7 @@ class FakeRecordingParts {
     db,
     store,
     recorder: recorder,
+    player: player,
     packer: packer,
     background: background,
     clock: clock,

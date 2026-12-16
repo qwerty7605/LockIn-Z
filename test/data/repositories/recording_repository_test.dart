@@ -145,4 +145,39 @@ void main() {
       '/recordings/${started.recording.id}.aac',
     });
   });
+
+  test('opens finished recordings to play', () async {
+    final active = await recordings.startRecording(notebook);
+    await active.stop();
+
+    final playback = await recordings.open(active.recording.id);
+
+    expect(playback.duration, const Duration(seconds: 90));
+    expect(
+      parts.player.opened.single.path,
+      '/recordings/${active.recording.id}.m4a',
+    );
+  });
+
+  test('deletes a recording and its audio', () async {
+    final deleted = await recordings.startRecording(notebook);
+    await deleted.stop();
+    final kept = await recordings.startRecording(notebook);
+    await kept.stop();
+
+    await recordings.deleteRecording(deleted.recording.id);
+
+    expect((await saved()).single.id, kept.recording.id);
+    expect(parts.store.files, {'/recordings/${kept.recording.id}.m4a'});
+  });
+
+  test('doesn\'t delete a recording still recording', () async {
+    final active = await recordings.startRecording(notebook);
+
+    await expectLater(
+      recordings.deleteRecording(active.recording.id),
+      throwsStateError,
+    );
+    expect(await saved(), hasLength(1));
+  });
 }

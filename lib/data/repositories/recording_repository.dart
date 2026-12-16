@@ -6,9 +6,10 @@ import '../database/app_database.dart';
 import '../services/background_recording.dart';
 import '../services/m4a_packer.dart';
 import '../services/recording_store.dart';
+import '../services/voice_player.dart';
 import '../services/voice_recorder.dart';
 
-/// Records audio into notebooks and keeps the recordings.
+/// Records audio into notebooks, keeps the recordings and plays them.
 ///
 /// Audio is written to a file as it's recorded, and the file is finished
 /// when recording stops. A recording cut off by the app being killed keeps
@@ -18,6 +19,7 @@ class RecordingRepository {
     this._db,
     this._store, {
     this._recorder = const VoiceRecorder(),
+    this._player = const VoicePlayer(),
     this._packer = const M4aPacker(),
     this._background = const BackgroundRecording(),
     this._uuid = const Uuid(),
@@ -27,6 +29,7 @@ class RecordingRepository {
   final AppDatabase _db;
   final RecordingStore _store;
   final VoiceRecorder _recorder;
+  final VoicePlayer _player;
   final M4aPacker _packer;
   final BackgroundRecording _background;
   final Uuid _uuid;
@@ -89,6 +92,17 @@ class RecordingRepository {
       rethrow;
     }
   }
+
+  /// Opens finished recording [id] to play. Close it when done.
+  Future<AudioPlayback> open(String id) async =>
+      _player.open(await _store.pathOf(id));
+
+  /// Deletes recording [id] and its audio. Ink written during it stays.
+  Future<void> deleteRecording(String id) => _oneAtATime(() async {
+    if (_recording.contains(id)) throw StateError('Still recording');
+    await (_db.delete(_db.recordings)..where((row) => row.id.equals(id))).go();
+    await _store.delete(id);
+  });
 
   /// Finishes the recordings of notebook [notebookId] that were cut off,
   /// and deletes those that hold no audio.
