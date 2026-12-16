@@ -1,0 +1,85 @@
+import 'dart:typed_data';
+
+import 'notebook_page.dart';
+
+/// A notebook page as it goes into an exported PDF. Sizes and positions are
+/// in points, with y going down from the top of the page as it shows.
+class PageExport {
+  const PageExport({
+    required this.width,
+    required this.height,
+    this.pdf,
+    this.shapes = const [],
+  });
+
+  final double width;
+  final double height;
+
+  /// The PDF page under the ink, copied as it is so its text stays
+  /// selectable.
+  final PdfPageRef? pdf;
+
+  /// What's drawn on the page, bottom first: paper ruling, then ink.
+  final List<PdfShape> shapes;
+}
+
+/// A shape drawn on an exported page.
+class PdfShape {
+  /// A shape filled with [color], like a stroke's outline.
+  const PdfShape.fill(this.path, {required this.color, this.multiply = false})
+    : lineWidth = null,
+      roundEnds = false;
+
+  /// The lines of [path], [lineWidth] thick.
+  const PdfShape.lines(
+    this.path, {
+    required this.color,
+    required double this.lineWidth,
+    this.roundEnds = false,
+  }) : multiply = false;
+
+  /// Built with [PdfPathBuilder].
+  final Float64List path;
+
+  /// 32-bit ARGB; the alpha makes it see-through.
+  final int color;
+
+  /// How thick the lines are; null for filled shapes.
+  final double? lineWidth;
+
+  /// Whether lines have round ends and corners.
+  final bool roundEnds;
+
+  /// Whether the color multiplies with what's under it, like a highlighter's.
+  final bool multiply;
+}
+
+/// Builds a [PdfShape]'s path: each step's code, then its points' x and y.
+class PdfPathBuilder {
+  static const move = 0.0;
+  static const line = 1.0;
+  static const curve = 2.0;
+  static const close = 3.0;
+
+  final _values = <double>[];
+
+  bool get isEmpty => _values.isEmpty;
+
+  void moveTo(double x, double y) => _values.addAll([move, x, y]);
+
+  void lineTo(double x, double y) => _values.addAll([line, x, y]);
+
+  /// A cubic Bézier curve to ([x], [y]).
+  void curveTo(
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+    double x,
+    double y,
+  ) => _values.addAll([curve, x1, y1, x2, y2, x, y]);
+
+  void closePath() => _values.add(close);
+
+  Float64List build() => Float64List.fromList(_values);
+}

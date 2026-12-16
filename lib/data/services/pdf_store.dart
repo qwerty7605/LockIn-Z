@@ -9,16 +9,24 @@ import 'package:path_provider/path_provider.dart';
 class PdfStore {
   /// Keeps the files in [directory], or by default in the app's support
   /// folder.
-  PdfStore({Future<Directory> Function()? directory})
-    : _findDirectory = directory ?? _appDirectory;
+  PdfStore({
+    Future<Directory> Function()? directory,
+    Future<Directory> Function()? exportDirectory,
+  }) : _findDirectory = directory ?? _appDirectory,
+       _findExportDirectory = exportDirectory ?? _temporaryDirectory;
 
   static Future<Directory> _appDirectory() async =>
       Directory(p.join((await getApplicationSupportDirectory()).path, 'pdfs'));
 
+  static Future<Directory> _temporaryDirectory() async =>
+      Directory(p.join((await getTemporaryDirectory()).path, 'exports'));
+
   final Future<Directory> Function() _findDirectory;
+  final Future<Directory> Function() _findExportDirectory;
 
   // Found on first use, so creating the store touches no files.
   late final Future<Directory> _directory = _findDirectory();
+  late final Future<Directory> _exportDirectory = _findExportDirectory();
 
   Future<String> pathOf(String fileId) async =>
       p.join((await _directory).path, '$fileId.pdf');
@@ -35,6 +43,16 @@ class PdfStore {
   Future<void> delete(String fileId) async {
     final file = File(await pathOf(fileId));
     if (await file.exists()) await file.delete();
+  }
+
+  /// Where to write an exported PDF called [fileName]. Earlier exports are
+  /// deleted: they have been shared already, and the system may clear
+  /// this folder anyway.
+  Future<String> newExportPath(String fileName) async {
+    final directory = await _exportDirectory;
+    if (await directory.exists()) await directory.delete(recursive: true);
+    await directory.create(recursive: true);
+    return p.join(directory.path, fileName);
   }
 
   /// The IDs of all the PDFs kept.
