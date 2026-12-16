@@ -680,14 +680,584 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
   }
 }
 
+class $StrokesTable extends Strokes with TableInfo<$StrokesTable, StrokeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StrokesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageIdMeta = const VerificationMeta('pageId');
+  @override
+  late final GeneratedColumn<String> pageId = GeneratedColumn<String>(
+    'page_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES pages (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<StrokeTool, String> tool =
+      GeneratedColumn<String>(
+        'tool',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<StrokeTool>($StrokesTable.$convertertool);
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<int> color = GeneratedColumn<int>(
+    'color',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _widthMeta = const VerificationMeta('width');
+  @override
+  late final GeneratedColumn<double> width = GeneratedColumn<double>(
+    'width',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<StrokePoint>, Uint8List>
+  points = GeneratedColumn<Uint8List>(
+    'points',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  ).withConverter<List<StrokePoint>>($StrokesTable.$converterpoints);
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    pageId,
+    tool,
+    color,
+    width,
+    points,
+    startedAt,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'strokes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StrokeRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('page_id')) {
+      context.handle(
+        _pageIdMeta,
+        pageId.isAcceptableOrUnknown(data['page_id']!, _pageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIdMeta);
+    }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_colorMeta);
+    }
+    if (data.containsKey('width')) {
+      context.handle(
+        _widthMeta,
+        width.isAcceptableOrUnknown(data['width']!, _widthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_widthMeta);
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startedAtMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StrokeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StrokeRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      pageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}page_id'],
+      )!,
+      tool: $StrokesTable.$convertertool.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}tool'],
+        )!,
+      ),
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color'],
+      )!,
+      width: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width'],
+      )!,
+      points: $StrokesTable.$converterpoints.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.blob,
+          data['${effectivePrefix}points'],
+        )!,
+      ),
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $StrokesTable createAlias(String alias) {
+    return $StrokesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<StrokeTool, String, String> $convertertool =
+      const EnumNameConverter<StrokeTool>(StrokeTool.values);
+  static TypeConverter<List<StrokePoint>, Uint8List> $converterpoints =
+      const StrokePointsConverter();
+}
+
+class StrokeRow extends DataClass implements Insertable<StrokeRow> {
+  final String id;
+  final String pageId;
+  final StrokeTool tool;
+
+  /// 32-bit ARGB.
+  final int color;
+
+  /// Base width in page points.
+  final double width;
+  final List<StrokePoint> points;
+
+  /// When drawing began. Orders the strokes on a page.
+  final DateTime startedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const StrokeRow({
+    required this.id,
+    required this.pageId,
+    required this.tool,
+    required this.color,
+    required this.width,
+    required this.points,
+    required this.startedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['page_id'] = Variable<String>(pageId);
+    {
+      map['tool'] = Variable<String>($StrokesTable.$convertertool.toSql(tool));
+    }
+    map['color'] = Variable<int>(color);
+    map['width'] = Variable<double>(width);
+    {
+      map['points'] = Variable<Uint8List>(
+        $StrokesTable.$converterpoints.toSql(points),
+      );
+    }
+    map['started_at'] = Variable<DateTime>(startedAt);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  StrokesCompanion toCompanion(bool nullToAbsent) {
+    return StrokesCompanion(
+      id: Value(id),
+      pageId: Value(pageId),
+      tool: Value(tool),
+      color: Value(color),
+      width: Value(width),
+      points: Value(points),
+      startedAt: Value(startedAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory StrokeRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StrokeRow(
+      id: serializer.fromJson<String>(json['id']),
+      pageId: serializer.fromJson<String>(json['pageId']),
+      tool: $StrokesTable.$convertertool.fromJson(
+        serializer.fromJson<String>(json['tool']),
+      ),
+      color: serializer.fromJson<int>(json['color']),
+      width: serializer.fromJson<double>(json['width']),
+      points: serializer.fromJson<List<StrokePoint>>(json['points']),
+      startedAt: serializer.fromJson<DateTime>(json['startedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'pageId': serializer.toJson<String>(pageId),
+      'tool': serializer.toJson<String>(
+        $StrokesTable.$convertertool.toJson(tool),
+      ),
+      'color': serializer.toJson<int>(color),
+      'width': serializer.toJson<double>(width),
+      'points': serializer.toJson<List<StrokePoint>>(points),
+      'startedAt': serializer.toJson<DateTime>(startedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  StrokeRow copyWith({
+    String? id,
+    String? pageId,
+    StrokeTool? tool,
+    int? color,
+    double? width,
+    List<StrokePoint>? points,
+    DateTime? startedAt,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => StrokeRow(
+    id: id ?? this.id,
+    pageId: pageId ?? this.pageId,
+    tool: tool ?? this.tool,
+    color: color ?? this.color,
+    width: width ?? this.width,
+    points: points ?? this.points,
+    startedAt: startedAt ?? this.startedAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  StrokeRow copyWithCompanion(StrokesCompanion data) {
+    return StrokeRow(
+      id: data.id.present ? data.id.value : this.id,
+      pageId: data.pageId.present ? data.pageId.value : this.pageId,
+      tool: data.tool.present ? data.tool.value : this.tool,
+      color: data.color.present ? data.color.value : this.color,
+      width: data.width.present ? data.width.value : this.width,
+      points: data.points.present ? data.points.value : this.points,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StrokeRow(')
+          ..write('id: $id, ')
+          ..write('pageId: $pageId, ')
+          ..write('tool: $tool, ')
+          ..write('color: $color, ')
+          ..write('width: $width, ')
+          ..write('points: $points, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    pageId,
+    tool,
+    color,
+    width,
+    points,
+    startedAt,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StrokeRow &&
+          other.id == this.id &&
+          other.pageId == this.pageId &&
+          other.tool == this.tool &&
+          other.color == this.color &&
+          other.width == this.width &&
+          other.points == this.points &&
+          other.startedAt == this.startedAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class StrokesCompanion extends UpdateCompanion<StrokeRow> {
+  final Value<String> id;
+  final Value<String> pageId;
+  final Value<StrokeTool> tool;
+  final Value<int> color;
+  final Value<double> width;
+  final Value<List<StrokePoint>> points;
+  final Value<DateTime> startedAt;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const StrokesCompanion({
+    this.id = const Value.absent(),
+    this.pageId = const Value.absent(),
+    this.tool = const Value.absent(),
+    this.color = const Value.absent(),
+    this.width = const Value.absent(),
+    this.points = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StrokesCompanion.insert({
+    required String id,
+    required String pageId,
+    required StrokeTool tool,
+    required int color,
+    required double width,
+    required List<StrokePoint> points,
+    required DateTime startedAt,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       pageId = Value(pageId),
+       tool = Value(tool),
+       color = Value(color),
+       width = Value(width),
+       points = Value(points),
+       startedAt = Value(startedAt),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<StrokeRow> custom({
+    Expression<String>? id,
+    Expression<String>? pageId,
+    Expression<String>? tool,
+    Expression<int>? color,
+    Expression<double>? width,
+    Expression<Uint8List>? points,
+    Expression<DateTime>? startedAt,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (pageId != null) 'page_id': pageId,
+      if (tool != null) 'tool': tool,
+      if (color != null) 'color': color,
+      if (width != null) 'width': width,
+      if (points != null) 'points': points,
+      if (startedAt != null) 'started_at': startedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StrokesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? pageId,
+    Value<StrokeTool>? tool,
+    Value<int>? color,
+    Value<double>? width,
+    Value<List<StrokePoint>>? points,
+    Value<DateTime>? startedAt,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return StrokesCompanion(
+      id: id ?? this.id,
+      pageId: pageId ?? this.pageId,
+      tool: tool ?? this.tool,
+      color: color ?? this.color,
+      width: width ?? this.width,
+      points: points ?? this.points,
+      startedAt: startedAt ?? this.startedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (pageId.present) {
+      map['page_id'] = Variable<String>(pageId.value);
+    }
+    if (tool.present) {
+      map['tool'] = Variable<String>(
+        $StrokesTable.$convertertool.toSql(tool.value),
+      );
+    }
+    if (color.present) {
+      map['color'] = Variable<int>(color.value);
+    }
+    if (width.present) {
+      map['width'] = Variable<double>(width.value);
+    }
+    if (points.present) {
+      map['points'] = Variable<Uint8List>(
+        $StrokesTable.$converterpoints.toSql(points.value),
+      );
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StrokesCompanion(')
+          ..write('id: $id, ')
+          ..write('pageId: $pageId, ')
+          ..write('tool: $tool, ')
+          ..write('color: $color, ')
+          ..write('width: $width, ')
+          ..write('points: $points, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $NotebooksTable notebooks = $NotebooksTable(this);
   late final $PagesTable pages = $PagesTable(this);
+  late final $StrokesTable strokes = $StrokesTable(this);
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
+  );
+  late final Index strokesByPage = Index(
+    'strokes_by_page',
+    'CREATE INDEX strokes_by_page ON strokes (page_id, started_at)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -696,7 +1266,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     notebooks,
     pages,
+    strokes,
     pagesByNotebook,
+    strokesByPage,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -706,6 +1278,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('pages', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'pages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('strokes', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -1028,6 +1607,25 @@ final class $$PagesTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<$StrokesTable, List<StrokeRow>> _strokesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.strokes,
+    aliasName: 'pages__id__strokes__page_id',
+  );
+
+  $$StrokesTableProcessedTableManager get strokesRefs {
+    final manager = $$StrokesTableTableManager(
+      $_db,
+      $_db.strokes,
+    ).filter((f) => f.pageId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_strokesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
@@ -1079,6 +1677,31 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
           ),
     );
     return composer;
+  }
+
+  Expression<bool> strokesRefs(
+    Expression<bool> Function($$StrokesTableFilterComposer f) f,
+  ) {
+    final $$StrokesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.strokes,
+      getReferencedColumn: (t) => t.pageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StrokesTableFilterComposer(
+            $db: $db,
+            $table: $db.strokes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -1178,6 +1801,31 @@ class $$PagesTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> strokesRefs<T extends Object>(
+    Expression<T> Function($$StrokesTableAnnotationComposer a) f,
+  ) {
+    final $$StrokesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.strokes,
+      getReferencedColumn: (t) => t.pageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StrokesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.strokes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PagesTableTableManager
@@ -1193,7 +1841,7 @@ class $$PagesTableTableManager
           $$PagesTableUpdateCompanionBuilder,
           (PageRow, $$PagesTableReferences),
           PageRow,
-          PrefetchHooks Function({bool notebookId})
+          PrefetchHooks Function({bool notebookId, bool strokesRefs})
         > {
   $$PagesTableTableManager(_$AppDatabase db, $PagesTable table)
     : super(
@@ -1246,10 +1894,10 @@ class $$PagesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({notebookId = false}) {
+          prefetchHooksCallback: ({notebookId = false, strokesRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [],
+              explicitlyWatchedTables: [if (strokesRefs) db.strokes],
               addJoins:
                   <
                     T extends TableManagerState<
@@ -1281,7 +1929,25 @@ class $$PagesTableTableManager
                     return state;
                   },
               getPrefetchedDataCallback: (items) async {
-                return [];
+                return [
+                  if (strokesRefs)
+                    await $_getPrefetchedDataByColumns<
+                      PageRow,
+                      $PagesTable,
+                      StrokeRow,
+                      $StrokesTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$PagesTableReferences._strokesRefsTable(
+                        db,
+                      ),
+                      managerFromTypedResult: (p0) =>
+                          $$PagesTableReferences(db, table, p0).strokesRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'page_id',
+                      typedResults: items,
+                    ),
+                ];
               },
             );
           },
@@ -1301,7 +1967,403 @@ typedef $$PagesTableProcessedTableManager =
       $$PagesTableUpdateCompanionBuilder,
       (PageRow, $$PagesTableReferences),
       PageRow,
-      PrefetchHooks Function({bool notebookId})
+      PrefetchHooks Function({bool notebookId, bool strokesRefs})
+    >;
+typedef $$StrokesTableCreateCompanionBuilder = StrokesCompanion Function({
+  required String id,
+  required String pageId,
+  required StrokeTool tool,
+  required int color,
+  required double width,
+  required List<StrokePoint> points,
+  required DateTime startedAt,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$StrokesTableUpdateCompanionBuilder = StrokesCompanion Function({
+  Value<String> id,
+  Value<String> pageId,
+  Value<StrokeTool> tool,
+  Value<int> color,
+  Value<double> width,
+  Value<List<StrokePoint>> points,
+  Value<DateTime> startedAt,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$StrokesTableReferences
+    extends BaseReferences<_$AppDatabase, $StrokesTable, StrokeRow> {
+  $$StrokesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PagesTable _pageIdTable(_$AppDatabase db) =>
+      db.pages.createAlias('strokes__page_id__pages__id');
+
+  $$PagesTableProcessedTableManager get pageId {
+    final $_column = $_itemColumn<String>('page_id')!;
+
+    final manager = $$PagesTableTableManager(
+      $_db,
+      $_db.pages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_pageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StrokesTableFilterComposer
+    extends Composer<_$AppDatabase, $StrokesTable> {
+  $$StrokesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<StrokeTool, StrokeTool, String> get tool =>
+      $composableBuilder(
+        column: $table.tool,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<
+    List<StrokePoint>,
+    List<StrokePoint>,
+    Uint8List
+  >
+  get points => $composableBuilder(
+    column: $table.points,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PagesTableFilterComposer get pageId {
+    final $$PagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableFilterComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StrokesTableOrderingComposer
+    extends Composer<_$AppDatabase, $StrokesTable> {
+  $$StrokesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tool => $composableBuilder(
+    column: $table.tool,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get points => $composableBuilder(
+    column: $table.points,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PagesTableOrderingComposer get pageId {
+    final $$PagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StrokesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StrokesTable> {
+  $$StrokesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<StrokeTool, String> get tool =>
+      $composableBuilder(column: $table.tool, builder: (column) => column);
+
+  GeneratedColumn<int> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<double> get width =>
+      $composableBuilder(column: $table.width, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<StrokePoint>, Uint8List> get points =>
+      $composableBuilder(column: $table.points, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$PagesTableAnnotationComposer get pageId {
+    final $$PagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StrokesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StrokesTable,
+          StrokeRow,
+          $$StrokesTableFilterComposer,
+          $$StrokesTableOrderingComposer,
+          $$StrokesTableAnnotationComposer,
+          $$StrokesTableCreateCompanionBuilder,
+          $$StrokesTableUpdateCompanionBuilder,
+          (StrokeRow, $$StrokesTableReferences),
+          StrokeRow,
+          PrefetchHooks Function({bool pageId})
+        > {
+  $$StrokesTableTableManager(_$AppDatabase db, $StrokesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StrokesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StrokesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StrokesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> pageId = const Value.absent(),
+                Value<StrokeTool> tool = const Value.absent(),
+                Value<int> color = const Value.absent(),
+                Value<double> width = const Value.absent(),
+                Value<List<StrokePoint>> points = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StrokesCompanion(
+                id: id,
+                pageId: pageId,
+                tool: tool,
+                color: color,
+                width: width,
+                points: points,
+                startedAt: startedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String pageId,
+                required StrokeTool tool,
+                required int color,
+                required double width,
+                required List<StrokePoint> points,
+                required DateTime startedAt,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => StrokesCompanion.insert(
+                id: id,
+                pageId: pageId,
+                tool: tool,
+                color: color,
+                width: width,
+                points: points,
+                startedAt: startedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StrokesTable, StrokeRow>(table),
+                  $$StrokesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({pageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (pageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.pageId,
+                        referencedTable: $$StrokesTableReferences._pageIdTable(
+                          db,
+                        ),
+                        referencedColumn: $$StrokesTableReferences
+                            ._pageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StrokesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StrokesTable,
+      StrokeRow,
+      $$StrokesTableFilterComposer,
+      $$StrokesTableOrderingComposer,
+      $$StrokesTableAnnotationComposer,
+      $$StrokesTableCreateCompanionBuilder,
+      $$StrokesTableUpdateCompanionBuilder,
+      (StrokeRow, $$StrokesTableReferences),
+      StrokeRow,
+      PrefetchHooks Function({bool pageId})
     >;
 
 class $AppDatabaseManager {
@@ -1311,4 +2373,6 @@ class $AppDatabaseManager {
       $$NotebooksTableTableManager(_db, _db.notebooks);
   $$PagesTableTableManager get pages =>
       $$PagesTableTableManager(_db, _db.pages);
+  $$StrokesTableTableManager get strokes =>
+      $$StrokesTableTableManager(_db, _db.strokes);
 }
