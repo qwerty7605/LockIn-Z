@@ -1,0 +1,322 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/database/stroke_points_converter.dart';
+import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
+import 'package:lockin_z/data/services/notebook_archive.dart';
+import 'package:lockin_z/data/services/pdf_store.dart';
+import 'package:lockin_z/data/services/recording_store.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:path/path.dart' as p;
+
+import '../../helpers/pdf.dart';
+
+/// IDs as the app makes them: UUIDs.
+String _id(int n) => '01936f1e-0000-7000-8000-${'$n'.padLeft(12, '0')}';
+
+final _created = DateTime.utc(2026, 12, 1, 8);
+final _edited = DateTime.utc(2026, 12, 15, 17, 45, 12, 345, 678);
+
+const _points = [
+  StrokePoint(x: 10.5, y: 20.25, pressure: 0.4, tilt: 0.3, orientation: 1.2),
+  StrokePoint(x: 11, y: 22.125, pressure: 0.6, time: 16),
+];
+
+void main() {
+  late Directory temp;
+  late AppDatabase db;
+  late PdfStore pdfStore;
+  late RecordingStore recordingStore;
+  late NotebookFileRepository notebookFiles;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('notebook_files');
+    db = AppDatabase(NativeDatabase.memory());
+    pdfStore = PdfStore(
+      directory: () async => Directory(p.join(temp.path, 'pdfs')),
+    );
+    recordingStore = RecordingStore(
+      directory: () async => Directory(p.join(temp.path, 'recordings')),
+    );
+    notebookFiles = NotebookFileRepository(
+      db,
+      pdfStore,
+      recordingStore,
+      archive: NotebookArchive(
+        exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
+      ),
+      clock: () => DateTime.utc(2026, 12, 16, 9, 30),
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+    await temp.delete(recursive: true);
+  });
+
+  Future<void> writeFile(String path, List<int> bytes) async {
+    await File(path).parent.create(recursive: true);
+    await File(path).writeAsBytes(bytes);
+  }
+
+  /// Notebook 1, "Biology": a lined page with a highlighter stroke, a page
+  /// of PDF 2, a finished recording and a cut-off one. Notebook 9 has ink
+  /// of its own.
+  Future<void> addBiology() async {
+    await db.batch((batch) {
+      batch
+        ..insert(
+          db.notebooks,
+          NotebookRow(
+            id: _id(1),
+            title: 'Biology',
+            createdAt: _created,
+            updatedAt: _edited,
+          ),
+        )
+        ..insert(
+          db.pdfFiles,
+          PdfFileRow(
+            id: _id(2),
+            notebookId: _id(1),
+            name: 'Lecture 3.pdf',
+            pageCount: 1,
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        )
+        ..insertAll(db.pages, [
+          PageRow(
+            id: _id(3),
+            notebookId: _id(1),
+            position: 0,
+            paper: PaperStyle.lined,
+            width: 595.28,
+            height: 841.89,
+            createdAt: _created,
+            updatedAt: _edited,
+          ),
+          PageRow(
+            id: _id(4),
+            notebookId: _id(1),
+            position: 1,
+            paper: PaperStyle.blank,
+            width: 612,
+            height: 792,
+            pdfFileId: _id(2),
+            pdfPageIndex: 0,
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        ])
+        ..insert(
+          db.strokes,
+          StrokeRow(
+            id: _id(5),
+            pageId: _id(3),
+            tool: StrokeTool.highlighter,
+            color: 0x80FFEB3B,
+            width: 12.5,
+            points: _points,
+            startedAt: _edited,
+            createdAt: _edited,
+            updatedAt: _edited,
+          ),
+        )
+        ..insertAll(db.recordings, [
+          RecordingRow(
+            id: _id(6),
+            notebookId: _id(1),
+            startedAt: _created,
+            durationMs: 90000,
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+          RecordingRow(
+            id: _id(7),
+            notebookId: _id(1),
+            startedAt: _edited,
+            createdAt: _edited,
+            updatedAt: _edited,
+          ),
+        ])
+        ..insert(
+          db.notebooks,
+          NotebookRow(
+            id: _id(9),
+            title: 'Chemistry',
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        )
+        ..insert(
+          db.pages,
+          PageRow(
+            id: _id(10),
+            notebookId: _id(9),
+            position: 0,
+            paper: PaperStyle.grid,
+            width: 595.28,
+            height: 841.89,
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        )
+        ..insert(
+          db.strokes,
+          StrokeRow(
+            id: _id(11),
+            pageId: _id(10),
+            tool: StrokeTool.pen,
+            color: 0xFF000000,
+            width: 2,
+            points: _points,
+            startedAt: _created,
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        );
+    });
+    await writeFile(await pdfStore.pathOf(_id(2)), minimalPdf());
+    await writeFile(await recordingStore.pathOf(_id(6)), [1, 2, 3, 4]);
+    await writeFile(await recordingStore.capturePath(_id(7)), [5, 6]);
+  }
+
+  Archive readZip(String path) =>
+      ZipDecoder().decodeBytes(File(path).readAsBytesSync());
+
+  Map<String, Object?> readJson(Archive zip, String name) =>
+      jsonDecode(utf8.decode(zip.findFile(name)!.content))
+          as Map<String, Object?>;
+
+  test('writes a notebook with its ink, PDFs and recordings', () async {
+    await addBiology();
+
+    final path = await notebookFiles.exportNotebook(_id(1));
+
+    expect(p.basename(path), 'Biology.lockinz');
+    final zip = readZip(path);
+    expect(zip.files.map((file) => file.name), [
+      'manifest.json',
+      'notebooks/${_id(1)}.json',
+      'pdfs/${_id(2)}.pdf',
+      'recordings/${_id(6)}.m4a',
+    ]);
+    expect(readJson(zip, 'manifest.json'), {
+      'type': 'lockinz',
+      'version': 1,
+      'minReaderVersion': 1,
+      'createdAt': '2026-12-16T09:30:00.000Z',
+      'notebooks': [
+        {
+          'id': _id(1),
+          'title': 'Biology',
+          'updatedAt': '2026-12-15T17:45:12.345678Z',
+        },
+      ],
+    });
+    expect(zip.findFile('pdfs/${_id(2)}.pdf')!.content, minimalPdf());
+    expect(zip.findFile('recordings/${_id(6)}.m4a')!.content, [1, 2, 3, 4]);
+
+    final notebook = readJson(zip, 'notebooks/${_id(1)}.json');
+    expect(notebook['title'], 'Biology');
+    expect(notebook['createdAt'], '2026-12-01T08:00:00.000Z');
+    expect(notebook['pdfFiles'], [
+      {
+        'id': _id(2),
+        'name': 'Lecture 3.pdf',
+        'pageCount': 1,
+        'createdAt': '2026-12-01T08:00:00.000Z',
+        'updatedAt': '2026-12-01T08:00:00.000Z',
+      },
+    ]);
+    final pages = notebook['pages']! as List<Object?>;
+    final [lined as Map<String, Object?>, pdfPage as Map<String, Object?>] =
+        pages;
+    expect(
+      {
+        for (final key in ['id', 'position', 'paper', 'width', 'height'])
+          key: lined[key],
+      },
+      {
+        'id': _id(3),
+        'position': 0,
+        'paper': 'lined',
+        'width': 595.28,
+        'height': 841.89,
+      },
+    );
+    expect((pdfPage['pdfFileId'], pdfPage['pdfPageIndex']), (_id(2), 0));
+    expect(pdfPage['strokes'], isEmpty);
+    final [stroke as Map<String, Object?>] = lined['strokes']! as List<Object?>;
+    expect(
+      {
+        for (final key in ['id', 'tool', 'color', 'width', 'startedAt'])
+          key: stroke[key],
+      },
+      {
+        'id': _id(5),
+        'tool': 'highlighter',
+        'color': 0x80FFEB3B,
+        'width': 12.5,
+        'startedAt': '2026-12-15T17:45:12.345678Z',
+      },
+    );
+    expect(
+      base64Decode(stroke['points']! as String),
+      const StrokePointsConverter().toSql(_points),
+    );
+    expect(notebook['recordings'], [
+      {
+        'id': _id(6),
+        'startedAt': '2026-12-01T08:00:00.000Z',
+        'durationMs': 90000,
+        'createdAt': '2026-12-01T08:00:00.000Z',
+        'updatedAt': '2026-12-01T08:00:00.000Z',
+      },
+    ]);
+  });
+
+  test('leaves out PDFs and recordings whose files are gone', () async {
+    await addBiology();
+    await pdfStore.delete(_id(2));
+    await recordingStore.delete(_id(6));
+
+    final zip = readZip(await notebookFiles.exportNotebook(_id(1)));
+
+    expect(zip.files.map((file) => file.name), [
+      'manifest.json',
+      'notebooks/${_id(1)}.json',
+    ]);
+    final notebook = readJson(zip, 'notebooks/${_id(1)}.json');
+    // Its pages still point at the PDF.
+    expect(notebook['pdfFiles'], hasLength(1));
+    expect(notebook['recordings'], isEmpty);
+  });
+
+  test('names the file after the notebook', () async {
+    await db
+        .into(db.notebooks)
+        .insert(
+          NotebookRow(
+            id: _id(1),
+            title: 'Bio/Chem: week 1',
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        );
+
+    final path = await notebookFiles.exportNotebook(_id(1));
+
+    expect(p.basename(path), 'Bio-Chem- week 1.lockinz');
+    expect(
+      readJson(readZip(path), 'notebooks/${_id(1)}.json')['pages'],
+      isEmpty,
+    );
+  });
+}
