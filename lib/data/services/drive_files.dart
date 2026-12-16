@@ -64,6 +64,23 @@ class DriveFiles {
     return bytes.takeBytes();
   });
 
+  /// Downloads file [id] to a new file at [path]. Returns false if it's not
+  /// in Drive any more.
+  Future<bool> download(String id, String path) => _call(() async {
+    final drive.Media media;
+    try {
+      media = await _api.files.get(
+        id,
+        downloadOptions: drive.DownloadOptions.fullMedia,
+      ) as drive.Media;
+    } on drive.DetailedApiRequestError catch (error) {
+      if (error.status == 404) return false;
+      rethrow;
+    }
+    await media.stream.pipe(File(path).openWrite());
+    return true;
+  });
+
   /// Makes a folder called [name] in folder [parent], or else at the top of
   /// My Drive, and returns its ID.
   Future<String> createFolder(String name, {String? parent}) => _call(() async {
