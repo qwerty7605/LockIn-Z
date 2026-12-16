@@ -1,6 +1,6 @@
 # AGENTS.md: Lock In Z
 
-Study app: a stylus note-taking canvas, PDF annotation, voice notes synced to ink, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
+Study app: a stylus note-taking canvas, PDF annotation, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
 ## Rules
 - **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study-tools part may use an AI API later; the owner decides.
@@ -21,7 +21,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | PDF view | `pdfrx` |
 | PDF export | Our own code on PDFium via `pdfium_dart` (`pdfium_flutter` on iOS) |
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
-| Audio | `record`; each stroke keeps a timestamp for tap-to-replay |
+| Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
 | Sync and backup | Optional, user's own Google Drive: visible `Lock In Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 

@@ -5,8 +5,8 @@ import '../../core/clock_text.dart';
 import '../view_models/editor_view_model.dart';
 
 /// Plays the recording being listened to: where it is, play and pause,
-/// skipping, speed and closing. Takes the tools' place while listening,
-/// when tapping ink plays from when it was written.
+/// skipping, speed and closing. Shows under the page, and writing goes on
+/// while it plays.
 class PlayerBar extends StatelessWidget {
   const PlayerBar({super.key, required this.viewModel});
 
@@ -26,15 +26,6 @@ class PlayerBar extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Tap ink to play from when it was written.',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
               _PlaybackSlider(viewModel: viewModel),
               Row(
                 children: [

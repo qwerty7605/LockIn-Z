@@ -7,7 +7,6 @@ import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
 import '../ink/eraser_cursor.dart';
-import '../ink/ink_layer_painter.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_painter.dart';
 import '../ink/selection_transform.dart';
@@ -57,9 +56,6 @@ class PageInk {
   /// Selected strokes. While selected they're out of [strokes], so they can
   /// be dragged as one layer.
   final ValueNotifier<InkSelection?> selection = ValueNotifier(null);
-
-  /// Ink drawn faded while a recording plays: what it hasn't reached yet.
-  final ValueNotifier<InkFade?> fade = ValueNotifier(null);
 
   /// Applies the part of [change] that is on this page.
   void apply(StrokeChange change) {
@@ -113,37 +109,12 @@ class PageInk {
     selection.value = selection.value?.withTransform(transform);
   }
 
-  /// Fades the strokes started after [playedTo] and before [end], as a
-  /// recording ending at [end] plays at [playedTo]. Changes [fade] only
-  /// when a stroke is reached or goes back to being ahead, so the page
-  /// doesn't repaint as playback moves between strokes.
-  void fadeUnplayed(DateTime playedTo, DateTime end) {
-    final ink = strokes.value;
-    // Strokes are in drawing order, by when they started: find the first
-    // one after playedTo.
-    var low = 0;
-    var high = ink.length;
-    while (low < high) {
-      final middle = (low + high) ~/ 2;
-      if (ink[middle].stroke.startedAt.isAfter(playedTo)) {
-        high = middle;
-      } else {
-        low = middle + 1;
-      }
-    }
-    final next = low < ink.length ? ink[low].stroke.startedAt : null;
-    fade.value = next != null && next.isBefore(end)
-        ? (from: next, to: end)
-        : null;
-  }
-
   void dispose() {
     strokes.dispose();
     active.dispose();
     eraser.dispose();
     lasso.dispose();
     selection.dispose();
-    fade.dispose();
   }
 }
 
