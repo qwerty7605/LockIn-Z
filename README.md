@@ -1,17 +1,32 @@
-# lockin_z
+# Lock In Z
 
-Lock In Z: a study app for handwritten notes, PDFs and voice recordings.
+A study app for Android phones and tablets: write notes with a stylus, annotate PDFs, record lectures synced to your ink, and turn handwriting into text. Built with Flutter.
 
-## Getting Started
+> **Status:** early development. Part 1 (canvas, drawing tools and colors) is in progress. See [docs/PLAN.md](docs/PLAN.md).
 
-This project is a starting point for a Flutter application.
+## Planned features
 
-A few resources to get you started if this is your first Flutter project:
+- Pressure-sensitive drawing: pens, pencils, brushes, highlighters, erasers, shapes, lasso, undo/redo, and blank, lined, grid or dotted paper
+- PDF import, annotation and export
+- Voice recording synced to your handwriting: tap the ink to hear that moment
+- Handwriting to text, on the device, in the font you choose
+- Moving notebooks between devices with export/import files, plus optional backup to your own Google Drive
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Everything runs on the device and works offline. There is no server.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Tech stack
+
+Flutter and Dart · SQLite through drift · pdfrx and PDFium · ML Kit digital ink · MVVM with Provider. The full list and the reasons behind each choice are in [AGENTS.md](AGENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Running it
+
+Requires Flutter 3.50 (stable channel) and the Android SDK.
+
+```sh
+flutter pub get
+flutter run
+```
+
+## License
+
+All rights reserved. The code is public for viewing only; see [LICENSE](LICENSE).
