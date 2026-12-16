@@ -11,6 +11,7 @@ class InkPointer {
     this.pressure,
     this.tilt = 0,
     this.orientation = 0,
+    this.wantsEraser = false,
   });
 
   /// Converts [event], whose position is in widget pixels, using [scale]
@@ -31,6 +32,11 @@ class InkPointer {
           : null,
       tilt: event.tilt,
       orientation: event.orientation,
+      wantsEraser:
+          event.kind == PointerDeviceKind.invertedStylus ||
+          (event.kind == PointerDeviceKind.stylus &&
+              event.buttons & (kPrimaryStylusButton | kSecondaryStylusButton) !=
+                  0),
     );
   }
 
@@ -45,6 +51,10 @@ class InkPointer {
   final double? pressure;
   final double tilt;
   final double orientation;
+
+  /// Whether the pen is erasing: turned over to its eraser end, or
+  /// touching down with a side button held.
+  final bool wantsEraser;
 
   bool get isPen =>
       kind == PointerDeviceKind.stylus ||

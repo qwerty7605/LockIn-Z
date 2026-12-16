@@ -250,7 +250,8 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _startGesture(PageInk page, InkPointer pointer) {
-    if (tool == EditorTool.eraser) {
+    // The pen's eraser end or side button erases whatever tool is picked.
+    if (tool == EditorTool.eraser || pointer.wantsEraser) {
       _startErase(page, pointer);
     } else {
       _startDraft(page, pointer);

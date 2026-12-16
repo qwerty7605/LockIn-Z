@@ -25,6 +25,7 @@ InkPointer _pen(
   int pointer = 9,
   int ms = 0,
   double pressure = 0.8,
+  bool wantsEraser = false,
 }) => InkPointer(
   pointer: pointer,
   kind: PointerDeviceKind.stylus,
@@ -32,6 +33,7 @@ InkPointer _pen(
   y: y,
   pressure: pressure,
   timeStamp: Duration(milliseconds: ms),
+  wantsEraser: wantsEraser,
 );
 
 void main() {
@@ -361,6 +363,20 @@ void main() {
       expect(page.strokes.value, hasLength(1));
       expect(page.eraser.value, isNull);
       expect(await savedStrokeCount(viewModel), 1);
+    });
+
+    test("the pen's eraser end or side button erases", () async {
+      final viewModel = await openEditor();
+      drawLongLine(viewModel);
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _pen(110, 0, wantsEraser: true))
+        ..pointerMove(_pen(110, 150, ms: 8, wantsEraser: true))
+        ..pointerUp(_pen(110, 300, ms: 16, wantsEraser: true));
+
+      expect(await savedStrokeCount(viewModel), 2);
+      expect(viewModel.tool, EditorTool.pen);
     });
 
     test('erasing nothing adds no undo step', () async {
