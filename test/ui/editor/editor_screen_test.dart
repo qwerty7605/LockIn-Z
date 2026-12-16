@@ -4,10 +4,12 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -293,5 +295,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(await _strokeCount(db), 0);
     expect(find.byTooltip('Delete'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('the menu changes the paper', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    PaperStyle shownPaper() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<PaperPainter>()
+        .single
+        .style;
+    expect(shownPaper(), PaperStyle.blank);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paper'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lined'));
+    await tester.pumpAndSettle();
+
+    expect(shownPaper(), PaperStyle.lined);
+    expect((await db.select(db.pages).getSingle()).paper, PaperStyle.lined);
   });
 }

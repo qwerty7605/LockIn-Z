@@ -2,6 +2,7 @@ import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 
+import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
 import '../ink/eraser_cursor.dart';
@@ -13,12 +14,15 @@ import '../ink/selection_transform.dart';
 /// the eraser.
 /// The page paints straight from these, so drawing rebuilds no widgets.
 class PageInk {
-  PageInk(this.pageId, List<Stroke> strokes)
+  PageInk(this.pageId, List<Stroke> strokes, {this.paper = PaperStyle.blank})
     : strokes = ValueNotifier([
         for (final stroke in strokes) RenderedStroke(stroke),
       ]);
 
   final String pageId;
+
+  /// The page's ruling.
+  PaperStyle paper;
 
   /// Finished strokes, in drawing order.
   final ValueNotifier<List<RenderedStroke>> strokes;
