@@ -33,11 +33,10 @@ class PictureDecoder {
 
   /// The image file at [path], to draw, made smaller if needed to have at
   /// most [maxPixels] pixels.
-  Future<ui.Image> decode(String path, {required int maxPixels}) async =>
-      _read(
-        await ui.ImmutableBuffer.fromFilePath(path),
-        (descriptor) => _decode(descriptor, maxPixels: maxPixels),
-      );
+  Future<ui.Image> decode(String path, {required int maxPixels}) async => _read(
+    await ui.ImmutableBuffer.fromFilePath(path),
+    (descriptor) => _decode(descriptor, maxPixels: maxPixels),
+  );
 
   static Future<T> _read<T>(
     ui.ImmutableBuffer buffer,

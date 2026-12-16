@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/picture_decoder.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 
 const _signatures = {
   'png': [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
@@ -57,4 +59,45 @@ class FakePictureDecoder implements PictureDecoder {
     if (match == null) throw Exception('Invalid image data');
     return (width: int.parse(match[1]!), height: int.parse(match[2]!));
   }
+}
+
+/// Keeps image files in memory, so widget tests touch no files.
+class MemoryImageStore implements ImageStore {
+  /// The kept files' bytes, by file name.
+  final files = <String, Uint8List>{};
+
+  /// The files moved in, with the paths they came from, by file name.
+  final moved = <String, String>{};
+
+  @override
+  Future<String> pathOf(String fileId, ImageFormat format) async =>
+      '/images/${ImageStore.fileName(fileId, format)}';
+
+  @override
+  Future<void> write(
+    String fileId,
+    ImageFormat format,
+    Uint8List bytes,
+  ) async => files[ImageStore.fileName(fileId, format)] = bytes;
+
+  @override
+  Future<void> moveIn(
+    String fileId,
+    ImageFormat format,
+    String sourcePath,
+  ) async {
+    final name = ImageStore.fileName(fileId, format);
+    if (files.containsKey(name)) return;
+    files[name] = Uint8List(0);
+    moved[name] = sourcePath;
+  }
+
+  @override
+  Future<void> delete(String fileId) async =>
+      files.removeWhere((name, _) => name.startsWith('$fileId.'));
+
+  @override
+  Future<Set<String>> fileIds() async => {
+    for (final name in files.keys) name.substring(0, name.indexOf('.')),
+  };
 }

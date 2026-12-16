@@ -1,0 +1,65 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+import 'dart:ui' show Offset, Rect, Size;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/ui/editor/ink/image_layer_painter.dart';
+import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
+import 'package:lockin_z/ui/editor/ink/selection_painter.dart';
+import 'package:lockin_z/ui/editor/ink/selection_transform.dart';
+import 'package:lockin_z/ui/editor/view_models/page_pictures.dart';
+
+PageImage _image(String id, String fileId, double x) => PageImage(
+  id: id,
+  pageId: 'page',
+  fileId: fileId,
+  x: x,
+  y: 20,
+  width: 30,
+  height: 40,
+  addedAt: DateTime.utc(2026, 12, 17),
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('draws images, moved ones where the drag puts them, and boxes for '
+      'those still loading', () async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xFF000000), ui.BlendMode.src);
+    final picture = recorder.endRecording().toImageSync(4, 4);
+    addTearDown(picture.dispose);
+    final pictures = PagePictures(
+      (fileId) => fileId == 'loaded'
+          ? Future.value(picture.clone())
+          : Completer<ui.Image>().future,
+    );
+    addTearDown(pictures.dispose);
+    pictures['loaded'];
+    await Future<void>.delayed(Duration.zero);
+
+    final still = _image('still', 'loaded', 10);
+    final moved = _image('moved', 'loaded', 50);
+    final loading = _image('loading', 'slow', 90);
+    final painter = ImageLayerPainter(
+      images: ValueNotifier([still, moved, loading]),
+      selection: ValueNotifier(
+        InkSelection(const [], images: [moved]).withTransform(
+          SelectionTransform.move(moved.frame, const Offset(5, 5)),
+        ),
+      ),
+      pictures: pictures,
+      pageWidth: 100,
+    );
+
+    expect(
+      (ui.Canvas canvas) => painter.paint(canvas, const Size(200, 300)),
+      paints
+        ..drawImageRect(destination: const Rect.fromLTWH(10, 20, 30, 40))
+        ..drawImageRect(destination: const Rect.fromLTWH(55, 25, 30, 40))
+        ..rect(rect: const Rect.fromLTWH(90, 20, 30, 40)),
+    );
+  });
+}

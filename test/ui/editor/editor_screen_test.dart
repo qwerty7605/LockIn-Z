@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
@@ -21,6 +22,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -50,6 +52,11 @@ Future<void> _pumpEditor(
           ),
           recordingRepository: (recordingParts ?? FakeRecordingParts())
               .repository(db),
+          imageRepository: ImageRepository(
+            db,
+            MemoryImageStore(),
+            decoder: FakePictureDecoder(),
+          ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
         ),

@@ -445,6 +445,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
     ink: page,
+    pictures: viewModel.pictures,
     onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
     onPointerMove: viewModel.pointerMove,
     onPointerUp: viewModel.pointerUp,

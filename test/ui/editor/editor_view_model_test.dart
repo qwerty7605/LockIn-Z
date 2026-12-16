@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Size;
 
 import 'package:drift/native.dart';
@@ -6,11 +7,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -18,6 +22,7 @@ import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -50,6 +55,9 @@ InkPointer _pen(
 void main() {
   late AppDatabase db;
   late PageRepository pages;
+  late ImageRepository images;
+  late MemoryImageStore imageStore;
+  late FakePictureDecoder pictureDecoder;
   late SettingsRepository settings;
   late String notebookId;
   late FakeRecordingParts recordingParts;
@@ -58,6 +66,9 @@ void main() {
     recordingParts = FakeRecordingParts();
     db = AppDatabase(NativeDatabase.memory());
     pages = PageRepository(db);
+    imageStore = MemoryImageStore();
+    pictureDecoder = FakePictureDecoder();
+    images = ImageRepository(db, imageStore, decoder: pictureDecoder);
     settings = SettingsRepository(db);
     notebookId = (await NotebookRepository(db).createNotebook('Biology')).id;
   });
@@ -79,6 +90,7 @@ void main() {
       writer: pdfWriter ?? FakePdfWriter(),
     ),
     recordingRepository: recordingParts.repository(db),
+    imageRepository: images,
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
     clock: clock,
@@ -1320,6 +1332,84 @@ void main() {
       expect(added.pdfPage, isNull);
       final saved = await pages.getPages(slides);
       expect(saved.map((page) => page.pdf != null), [true, false, true]);
+    });
+  });
+
+  group('images', () {
+    late Directory temp;
+
+    setUp(() async {
+      temp = await Directory.systemTemp.createTemp('editor_images_test');
+    });
+
+    tearDown(() => temp.delete(recursive: true));
+
+    /// Keeps an image file [width] by [height] pixels for the notebook.
+    Future<ImageFile> keepImage(
+      String name, {
+      int width = 400,
+      int height = 300,
+    }) async {
+      final file = File('${temp.path}/$name')
+        ..writeAsBytesSync(fakeImage(width, height));
+      return images.importImage(notebookId, file.path, name: name);
+    }
+
+    Future<PageImage> placeImage(
+      ImageFile file, {
+      required String id,
+      DateTime? addedAt,
+    }) async {
+      final pageId = (await pages.getPages(notebookId)).single.id;
+      final image = PageImage(
+        id: id,
+        pageId: pageId,
+        fileId: file.id,
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 150,
+        addedAt: addedAt ?? DateTime.utc(2026, 12, 17),
+      );
+      await pages.applyChange(PageChange(addedImages: [image]));
+      return image;
+    }
+
+    test('shows the images on each page, bottom first', () async {
+      final file = await keepImage('a.png');
+      await placeImage(
+        file,
+        id: 'top',
+        addedAt: DateTime.utc(2026, 12, 17, 10),
+      );
+      await placeImage(
+        file,
+        id: 'bottom',
+        addedAt: DateTime.utc(2026, 12, 17, 9),
+      );
+
+      final viewModel = await openEditor();
+
+      expect(viewModel.pages.single.images.value.map((image) => image.id), [
+        'bottom',
+        'top',
+      ]);
+      expect(viewModel.pictures[file.id], isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(viewModel.pictures[file.id], isNotNull);
+      expect(pictureDecoder.decoded, ['/images/${file.id}.png']);
+    });
+
+    test('opening a notebook deletes images deleted before', () async {
+      final shown = await keepImage('shown.png');
+      final deleted = await keepImage('deleted.png');
+      await placeImage(shown, id: 'shown');
+      final gone = await placeImage(deleted, id: 'gone');
+      await pages.applyChange(PageChange(removedImages: [gone]));
+
+      await openEditor();
+
+      expect(await imageStore.fileIds(), {shown.id});
     });
   });
 }

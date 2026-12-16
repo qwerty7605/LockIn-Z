@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
@@ -29,6 +30,7 @@ import '../ink/rendered_stroke.dart';
 import '../ink/selection_transform.dart';
 import '../ink/shapes.dart';
 import 'page_ink.dart';
+import 'page_pictures.dart';
 import 'undo_history.dart';
 
 /// State and actions for the editor: the open notebook, its pages and ink,
@@ -46,12 +48,14 @@ class EditorViewModel extends ChangeNotifier {
     required this._pageRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._imageRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _settings = settingsRepository,
        _clock = clock ?? (() => DateTime.now().toUtc()) {
+    pictures = PagePictures(_imageRepository.load, onError: _report);
     _notebookSubscription = notebookRepository
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
@@ -73,6 +77,7 @@ class EditorViewModel extends ChangeNotifier {
   final PageRepository _pageRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final ImageRepository _imageRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -82,6 +87,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Completes once the pages, their ink and the settings are loaded.
   late final Future<void> ready;
+
+  /// The images' pictures, decoded as pages show them.
+  late final PagePictures pictures;
 
   Notebook? _notebook;
   bool _notebookLoaded = false;
@@ -847,6 +855,13 @@ class EditorViewModel extends ChangeNotifier {
     final pages = <PageInk>[];
     final pdfs = <String, OpenPdf?>{};
     try {
+      // Images deleted in an earlier session can't come back now.
+      await _imageRepository.deleteUnused(notebookId);
+    } catch (error, stackTrace) {
+      // They're deleted next time.
+      _report(error, stackTrace);
+    }
+    try {
       _drawWithFinger = await _settings.drawWithFinger();
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
@@ -856,6 +871,7 @@ class EditorViewModel extends ChangeNotifier {
           PageInk(
             page.id,
             await _pageRepository.getStrokes(page.id),
+            images: await _pageRepository.getImages(page.id),
             paper: page.paper,
             width: page.width,
             height: page.height,
@@ -1193,6 +1209,7 @@ class EditorViewModel extends ChangeNotifier {
       page.dispose();
     }
     _closePdfs();
+    pictures.dispose();
     super.dispose();
   }
 }
