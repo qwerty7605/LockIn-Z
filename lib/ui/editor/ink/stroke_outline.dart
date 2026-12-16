@@ -14,11 +14,30 @@ Path strokeOutline(
   required double width,
   bool isComplete = true,
 }) {
-  final outline = getStroke([
-    for (final point in points) PointVector(point.x, point.y, point.pressure),
-  ], options: _optionsFor(tool, width, isComplete));
-  return _closedCurve(outline);
+  final path = Path();
+  traceClosedCurve(
+    strokeOutlinePoints(
+      points,
+      tool: tool,
+      width: width,
+      isComplete: isComplete,
+    ),
+    moveTo: (point) => path.moveTo(point.dx, point.dy),
+    quadraticTo: (control, end) =>
+        path.quadraticBezierTo(control.dx, control.dy, end.dx, end.dy),
+  );
+  return path..close();
 }
+
+/// The points around a stroke's outline, which [traceClosedCurve] joins.
+List<Offset> strokeOutlinePoints(
+  List<StrokePoint> points, {
+  required StrokeTool tool,
+  required double width,
+  bool isComplete = true,
+}) => getStroke([
+  for (final point in points) PointVector(point.x, point.y, point.pressure),
+], options: _optionsFor(tool, width, isComplete));
 
 /// How much pressure changes each tool's width: at 0.6 a hard press draws
 /// 1.6 times the base width and a light one 0.4 times.
@@ -87,19 +106,19 @@ StrokeOptions _optionsFor(StrokeTool tool, double width, bool isComplete) =>
       ),
     };
 
-/// Joins the outline with curves through the midpoints between its points,
-/// which looks smoother than straight segments.
-Path _closedCurve(List<Offset> points) {
-  final path = Path();
+/// Joins an outline's [points] with curves through the midpoints between
+/// them, which looks smoother than straight segments, ending where it
+/// started. Draws nothing for fewer than three points.
+void traceClosedCurve(
+  List<Offset> points, {
+  required void Function(Offset point) moveTo,
+  required void Function(Offset control, Offset end) quadraticTo,
+}) {
   final count = points.length;
-  if (count < 3) return path;
+  if (count < 3) return;
   Offset midpoint(int i) => (points[i % count] + points[(i + 1) % count]) / 2;
-  final start = midpoint(0);
-  path.moveTo(start.dx, start.dy);
+  moveTo(midpoint(0));
   for (var i = 1; i <= count; i++) {
-    final control = points[i % count];
-    final end = midpoint(i);
-    path.quadraticBezierTo(control.dx, control.dy, end.dx, end.dy);
+    quadraticTo(points[i % count], midpoint(i));
   }
-  return path..close();
 }

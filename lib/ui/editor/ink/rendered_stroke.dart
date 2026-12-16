@@ -16,19 +16,33 @@ class RenderedStroke {
   final Paint paint;
 
   /// The area the stroke covers, in page coordinates.
-  late final Rect bounds = _isPolyline(stroke)
+  late final Rect bounds = isPolyline(stroke)
       ? path.getBounds().inflate(stroke.width / 2)
       : path.getBounds();
 }
 
-/// Lines are drawn as an even polyline, so shapes keep sharp corners.
-/// Everything else is a filled outline whose width follows the pressure.
-bool _isPolyline(Stroke stroke) =>
+/// How see-through each tool's ink is, and whether it multiplies with what's
+/// under it.
+({double opacity, bool multiply}) inkLook(StrokeTool tool) => switch (tool) {
+  StrokeTool.pen ||
+  StrokeTool.brush ||
+  StrokeTool.line => (opacity: 1, multiply: false),
+  // Graphite: slightly see-through, so crossing lines look darker.
+  StrokeTool.pencil => (opacity: 0.8, multiply: false),
+  // See-through, and multiplied so ink underneath stays dark, as with a
+  // real highlighter.
+  StrokeTool.highlighter => (opacity: 0.4, multiply: true),
+};
+
+/// Whether [stroke] is drawn as an even polyline, so shapes keep sharp
+/// corners. Everything else is a filled outline whose width follows the
+/// pressure.
+bool isPolyline(Stroke stroke) =>
     stroke.tool == StrokeTool.line && stroke.points.length > 1;
 
 Path _pathFor(Stroke stroke, bool isComplete) {
   final points = stroke.points;
-  if (_isPolyline(stroke)) {
+  if (isPolyline(stroke)) {
     final path = Path()..moveTo(points.first.x, points.first.y);
     for (final point in points.skip(1)) {
       path.lineTo(point.x, point.y);
@@ -45,7 +59,7 @@ Path _pathFor(Stroke stroke, bool isComplete) {
 
 Paint _paintFor(Stroke stroke) {
   final color = Color(stroke.color);
-  if (_isPolyline(stroke)) {
+  if (isPolyline(stroke)) {
     return Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -53,18 +67,9 @@ Paint _paintFor(Stroke stroke) {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
   }
-  return switch (stroke.tool) {
-    StrokeTool.pen ||
-    StrokeTool.brush ||
-    StrokeTool.line => Paint()..color = color,
-    // Graphite: slightly see-through, so crossing lines look darker.
-    StrokeTool.pencil =>
-      Paint()..color = color.withValues(alpha: color.a * 0.8),
-    // See-through, and multiplied so ink underneath stays dark, as with a
-    // real highlighter.
-    StrokeTool.highlighter =>
-      Paint()
-        ..color = color.withValues(alpha: color.a * 0.4)
-        ..blendMode = BlendMode.multiply,
-  };
+  final look = inkLook(stroke.tool);
+  final paint = Paint()
+    ..color = color.withValues(alpha: color.a * look.opacity);
+  if (look.multiply) paint.blendMode = BlendMode.multiply;
+  return paint;
 }
