@@ -135,4 +135,28 @@ void main() {
     expect(find.textContaining('Pen detected'), findsOneWidget);
     expect(await _strokeCount(db), 1);
   });
+
+  testWidgetsWithDatabase('undo and redo buttons', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    IconButton button(IconData icon) =>
+        tester.widget(find.widgetWithIcon(IconButton, icon));
+    expect(button(Icons.undo).onPressed, isNull);
+
+    await tester.dragFrom(
+      tester.getCenter(find.byType(PageCanvas)),
+      const Offset(80, 40),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 0);
+    expect(button(Icons.redo).onPressed, isNotNull);
+
+    await tester.tap(find.byTooltip('Redo'));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 1);
+  });
 }

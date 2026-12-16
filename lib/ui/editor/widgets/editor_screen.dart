@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -79,11 +80,49 @@ class _EditorScreenState extends State<EditorScreen> {
       );
     }
 
+    // Keyboard shortcuts for tablets with keyboards: Ctrl+Z, Ctrl+Y and
+    // Ctrl+Shift+Z, or Cmd on Apple devices.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            viewModel.undo,
+        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
+            viewModel.undo,
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            viewModel.redo,
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          control: true,
+          shift: true,
+        ): viewModel.redo,
+        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
+            viewModel.redo,
+      },
+      child: Focus(autofocus: true, child: _scaffold(context, viewModel, body)),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    EditorViewModel viewModel,
+    Widget body,
+  ) {
+    final notebook = viewModel.notebook;
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
+          IconButton(
+            tooltip: 'Undo',
+            icon: const Icon(Icons.undo),
+            onPressed: viewModel.canUndo ? viewModel.undo : null,
+          ),
+          IconButton(
+            tooltip: 'Redo',
+            icon: const Icon(Icons.redo),
+            onPressed: viewModel.canRedo ? viewModel.redo : null,
+          ),
           PopupMenuButton<_MenuItem>(
             tooltip: 'More options',
             onSelected: (item) => switch (item) {
