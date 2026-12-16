@@ -17,6 +17,7 @@ GoRouter createRouter() => GoRouter(
         create: (context) => NotebookListViewModel(
           notebookRepository: context.read(),
           pdfRepository: context.read(),
+          recordingRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),

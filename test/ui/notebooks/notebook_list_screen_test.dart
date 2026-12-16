@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/recording.dart';
 
 /// Pixel 9 and Pixel Tablet (landscape) screen sizes, in logical pixels.
 const _phone = Size(412, 915);
@@ -39,6 +40,7 @@ Future<void> _pumpScreen(
               MemoryPdfStore(),
               reader: pdfReader ?? FakePdfReader(),
             ),
+            recordingRepository: FakeRecordingParts().repository(db),
           ),
           child: const NotebookListScreen(),
         ),

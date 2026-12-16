@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/recording_repository.dart';
 import '../../../domain/models/notebook.dart';
 
 /// State and actions for the notebook list. Follows the database, so the list
@@ -12,6 +13,7 @@ class NotebookListViewModel extends ChangeNotifier {
   NotebookListViewModel({
     required this._notebookRepository,
     required this._pdfRepository,
+    required this._recordingRepository,
   }) {
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
@@ -37,6 +39,7 @@ class NotebookListViewModel extends ChangeNotifier {
 
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
+  final RecordingRepository _recordingRepository;
   late final StreamSubscription<List<Notebook>> _subscription;
 
   List<Notebook> _notebooks = const [];
@@ -75,20 +78,26 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Deletes the notebook, then the PDFs no notebook uses any more.
+  /// Deletes the notebook, then the PDFs and recordings no notebook uses
+  /// any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
-    try {
-      await _pdfRepository.deleteUnusedFiles();
-    } catch (error, stackTrace) {
-      // The notebook is gone; the next delete will try the files again.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'notebooks',
-        ),
-      );
+    for (final deleteUnusedFiles in [
+      _pdfRepository.deleteUnusedFiles,
+      _recordingRepository.deleteUnusedFiles,
+    ]) {
+      try {
+        await deleteUnusedFiles();
+      } catch (error, stackTrace) {
+        // The notebook is gone; the next delete will try the files again.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'notebooks',
+          ),
+        );
+      }
     }
   }
 
