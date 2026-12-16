@@ -8,6 +8,7 @@ import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
 import '../../helpers/notebook_file.dart';
@@ -19,6 +20,7 @@ void main() {
   late MemoryPdfStore pdfStore;
   late FakeRecordingParts recordingParts;
   late FakeNotebookArchive archive;
+  late FakeOpenedFiles openedFiles;
   late NotebookListViewModel viewModel;
 
   NotebookListViewModel open({PdfRepository? pdfRepository}) =>
@@ -33,6 +35,7 @@ void main() {
           pdfStore,
           recordingParts.store,
           archive: archive,
+          openedFiles: openedFiles,
         ),
       );
 
@@ -41,6 +44,7 @@ void main() {
     pdfStore = MemoryPdfStore();
     recordingParts = FakeRecordingParts();
     archive = FakeNotebookArchive();
+    openedFiles = FakeOpenedFiles();
     viewModel = open();
   });
 
@@ -137,6 +141,47 @@ void main() {
     expect(second, isNull);
     expect(await first, '/exports/Biology.lockinz');
     expect(archive.written, hasLength(1));
+  });
+
+  test(
+    'imports a notebook file, then deletes files no notebook uses',
+    () async {
+      final notebook = await viewModel.createNotebook('Biology');
+      final path = (await viewModel.exportNotebook(notebook.id))!;
+      pdfStore.files['left-behind'] = '/Download/old.pdf';
+      final states = <bool>[];
+      viewModel.addListener(() {
+        if (states.lastOrNull != viewModel.isImporting) {
+          states.add(viewModel.isImporting);
+        }
+      });
+
+      final summary = await viewModel.readNotebookFile(path);
+      final imported = await viewModel.importNotebookFile(
+        path,
+        existing: ExistingNotebooks.keepBoth,
+      );
+
+      expect(summary.existing.single.title, 'Biology');
+      expect(imported.single.title, 'Biology (2)');
+      expect(states, [true, false]);
+      expect(pdfStore.files, isEmpty);
+    },
+  );
+
+  test('takes files other apps open with it', () async {
+    expect(viewModel.hasOpenedFile, isTrue);
+    expect(await viewModel.takeOpenedFile(), isNull);
+    expect(viewModel.hasOpenedFile, isFalse);
+
+    final changed = _nextChange(viewModel);
+    openedFiles.open(
+      const OpenedFile(path: '/cache/Biology.lockinz', name: 'Biology.lockinz'),
+    );
+    await changed;
+
+    expect(viewModel.hasOpenedFile, isTrue);
+    expect((await viewModel.takeOpenedFile())?.name, 'Biology.lockinz');
   });
 
   test('returns nothing for files that are not PDFs', () async {

@@ -1,3 +1,5 @@
+import 'notebook.dart';
+
 /// Notebook files: `.lockinz` files holding whole notebooks, with their
 /// ink, PDFs and recordings, to move them to another phone or person.
 abstract final class NotebookFile {
@@ -5,4 +7,81 @@ abstract final class NotebookFile {
 
   /// What notebook files are shared as. They're ZIP archives.
   static const mimeType = 'application/zip';
+
+  /// What notebook files may arrive as. Systems call files they don't know
+  /// `application/octet-stream`.
+  static const mimeTypes = [
+    mimeType,
+    'application/x-zip-compressed',
+    'application/octet-stream',
+  ];
+}
+
+/// A notebook in a notebook file, read before importing it.
+class NotebookFileEntry {
+  const NotebookFileEntry({
+    required this.id,
+    required this.title,
+    required this.updatedAt,
+    this.existing,
+  });
+
+  final String id;
+  final String title;
+  final DateTime updatedAt;
+
+  /// The same notebook here, if it's here already.
+  final Notebook? existing;
+}
+
+/// What a notebook file holds, read before importing it.
+class NotebookFileSummary {
+  const NotebookFileSummary(this.notebooks);
+
+  final List<NotebookFileEntry> notebooks;
+
+  /// The notebooks in the file that are here already.
+  List<NotebookFileEntry> get existing => [
+    for (final notebook in notebooks)
+      if (notebook.existing != null) notebook,
+  ];
+}
+
+/// What to do with notebooks from a file that are here already.
+enum ExistingNotebooks {
+  /// Replace them with the file's copies.
+  replace,
+
+  /// Keep them, and import the file's copies as new notebooks.
+  keepBoth,
+}
+
+/// Why a notebook file can't be imported.
+enum NotebookFileProblem {
+  /// It isn't a notebook file, or it's damaged.
+  unreadable,
+
+  /// It needs a newer version of the app.
+  tooNew,
+}
+
+/// Thrown when a notebook file can't be imported.
+class NotebookFileException implements Exception {
+  const NotebookFileException(this.problem, [this.cause]);
+
+  final NotebookFileProblem problem;
+  final Object? cause;
+
+  @override
+  String toString() => 'NotebookFileException(${problem.name}): $cause';
+}
+
+/// A file another app opened with this one, copied into the app.
+class OpenedFile {
+  const OpenedFile({required this.path, required this.name});
+
+  final String path;
+
+  /// The file's name in the other app, such as `Biology.lockinz`.
+  final String name;
 }

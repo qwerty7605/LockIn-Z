@@ -75,6 +75,10 @@ class MemoryPdfStore implements PdfStore {
   }
 
   @override
+  Future<void> moveIn(String fileId, String sourcePath) async =>
+      files.putIfAbsent(fileId, () => sourcePath);
+
+  @override
   Future<void> delete(String fileId) async => files.remove(fileId);
 
   @override

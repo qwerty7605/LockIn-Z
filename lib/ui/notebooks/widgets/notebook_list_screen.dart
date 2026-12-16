@@ -13,8 +13,52 @@ import 'notebook_card.dart';
 import 'notebook_dialogs.dart';
 
 /// Home screen: the user's notebooks in a grid sized for phone or tablet.
-class NotebookListScreen extends StatelessWidget {
+/// Also imports the files other apps open with this one.
+class NotebookListScreen extends StatefulWidget {
   const NotebookListScreen({super.key});
+
+  @override
+  State<NotebookListScreen> createState() => _NotebookListScreenState();
+}
+
+class _NotebookListScreenState extends State<NotebookListScreen> {
+  late final NotebookListViewModel _viewModel = context.read();
+  bool _openingFile = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel.addListener(_openWaitingFile);
+    // The app may have been opened with a file.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openWaitingFile());
+  }
+
+  @override
+  void dispose() {
+    _viewModel.removeListener(_openWaitingFile);
+    super.dispose();
+  }
+
+  /// Imports the file another app opened with this one, if there's one.
+  Future<void> _openWaitingFile() async {
+    if (_openingFile || !mounted || !_viewModel.hasOpenedFile) return;
+    _openingFile = true;
+    try {
+      final file = await _tryOrTell(
+        context,
+        _viewModel.takeOpenedFile,
+        "Couldn't open the file.",
+      );
+      if (file == null || !mounted) return;
+      // A notebook may be open over the list.
+      context.go(Routes.notebooks);
+      await _openNotebookFile(context, file.path, file.name);
+    } finally {
+      _openingFile = false;
+    }
+    // Another may have come meanwhile.
+    await _openWaitingFile();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +105,19 @@ class NotebookListScreen extends StatelessWidget {
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Import PDF'),
             ),
+          PopupMenuButton<_ListAction>(
+            tooltip: 'Menu',
+            enabled: !viewModel.isImporting,
+            onSelected: (action) => switch (action) {
+              _ListAction.openNotebookFile => _pickNotebookFile(context),
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _ListAction.openNotebookFile,
+                child: Text('Open notebook file'),
+              ),
+            ],
+          ),
           const SizedBox(width: 8),
         ],
         bottom: viewModel.isImporting || viewModel.isExporting
@@ -86,6 +143,8 @@ class NotebookListScreen extends StatelessWidget {
     );
   }
 }
+
+enum _ListAction { openNotebookFile }
 
 class _NotebookGrid extends StatelessWidget {
   const _NotebookGrid({required this.notebooks, required this.isPhone});
@@ -215,6 +274,84 @@ Future<void> _importPdf(BuildContext context) async {
   }
 }
 
+const _notebookFiles = XTypeGroup(
+  label: 'Lock In Z notebooks',
+  extensions: [NotebookFile.extension],
+  mimeTypes: NotebookFile.mimeTypes,
+  // iOS has no type for notebook files until the app declares one.
+  uniformTypeIdentifiers: ['public.data'],
+);
+
+Future<void> _pickNotebookFile(BuildContext context) async {
+  final file = await _tryOrTell(
+    context,
+    () => openFile(acceptedTypeGroups: const [_notebookFiles]),
+    "Couldn't open the file picker.",
+  );
+  if (file == null || !context.mounted) return;
+  await _openNotebookFile(context, file.path, file.name);
+}
+
+/// Imports the notebook file at [path], called [name], asking first what to
+/// do with notebooks that are here already. Opens the notebook if it's one.
+Future<void> _openNotebookFile(
+  BuildContext context,
+  String path,
+  String name,
+) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final messenger = ScaffoldMessenger.of(context);
+  void tell(String message) =>
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+  void explain(NotebookFileException error) => tell(switch (error.problem) {
+    NotebookFileProblem.tooNew =>
+      '$name was made with a newer version of Lock In Z. Update the app '
+          'to open it.',
+    NotebookFileProblem.unreadable =>
+      "$name couldn't be opened. It may be damaged, or not a Lock In Z "
+          'notebook file.',
+  });
+
+  final NotebookFileSummary summary;
+  try {
+    summary = await viewModel.readNotebookFile(path);
+  } on NotebookFileException catch (error) {
+    explain(error);
+    return;
+  } catch (error, stackTrace) {
+    _report(error, stackTrace);
+    tell("Couldn't open $name.");
+    return;
+  }
+  if (summary.notebooks.isEmpty) {
+    tell('$name has no notebooks in it.');
+    return;
+  }
+  var existing = ExistingNotebooks.keepBoth;
+  if (summary.existing.isNotEmpty) {
+    if (!context.mounted) return;
+    final choice = await askAboutExistingNotebooks(context, summary.existing);
+    if (choice == null) return;
+    existing = choice;
+  }
+  final List<Notebook> notebooks;
+  try {
+    notebooks = await viewModel.importNotebookFile(path, existing: existing);
+  } on NotebookFileException catch (error) {
+    explain(error);
+    return;
+  } catch (error, stackTrace) {
+    _report(error, stackTrace);
+    tell("Couldn't import $name.");
+    return;
+  }
+  if (notebooks case [final notebook] when context.mounted) {
+    context.go(Routes.notebook(notebook.id));
+  } else if (notebooks.length > 1) {
+    tell('Imported ${notebooks.length} notebooks.');
+  }
+}
+
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
   final name = await showNotebookNameDialog(
@@ -279,11 +416,13 @@ Future<T?> _tryOrTell<T>(
   try {
     return await action();
   } catch (error, stackTrace) {
-    FlutterError.reportError(
-      FlutterErrorDetails(exception: error, stack: stackTrace),
-    );
+    _report(error, stackTrace);
     messenger.showSnackBar(SnackBar(content: Text(failureMessage)));
     onError?.call();
     return null;
   }
 }
+
+void _report(Object error, StackTrace stackTrace) => FlutterError.reportError(
+  FlutterErrorDetails(exception: error, stack: stackTrace),
+);

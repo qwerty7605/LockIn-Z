@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'move_file.dart';
+
 /// The app's own copies of imported PDFs, each named by its ID, in storage
 /// only the app can change. The user's originals can then be moved or
 /// deleted, and are never modified.
@@ -39,6 +41,10 @@ class PdfStore {
     final copy = await File(sourcePath).copy(await pathOf(fileId));
     return copy.path;
   }
+
+  /// Keeps the file at [sourcePath] as [fileId], moving it here.
+  Future<void> moveIn(String fileId, String sourcePath) async =>
+      moveFileIn(sourcePath, await pathOf(fileId));
 
   Future<void> delete(String fileId) async {
     final file = File(await pathOf(fileId));

@@ -6,21 +6,27 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Writes notebook files, which are ZIP archives. What they hold is up to
-/// NotebookFileRepository.
+/// Writes and reads notebook files, which are ZIP archives. What they hold
+/// is up to NotebookFileRepository.
 class NotebookArchive {
-  /// Writes files to share in [exportDirectory], or by default in a folder
-  /// the system may clear.
-  NotebookArchive({Future<Directory> Function()? exportDirectory})
-    : _findExportDirectory = exportDirectory ?? _temporaryDirectory;
+  /// Writes files to share in [exportDirectory], and copies files out of
+  /// notebook files to [importDirectory] before they're kept. Both are by
+  /// default in folders the system may clear.
+  NotebookArchive({
+    Future<Directory> Function()? exportDirectory,
+    Future<Directory> Function()? importDirectory,
+  }) : _findExportDirectory = exportDirectory ?? _temporary('notebook-files'),
+       _findImportDirectory = importDirectory ?? _temporary('notebook-import');
 
-  static Future<Directory> _temporaryDirectory() async =>
-      Directory(p.join((await getTemporaryDirectory()).path, 'notebook-files'));
+  static Future<Directory> Function() _temporary(String name) =>
+      () async => Directory(p.join((await getTemporaryDirectory()).path, name));
 
   final Future<Directory> Function() _findExportDirectory;
+  final Future<Directory> Function() _findImportDirectory;
 
   // Found on first use, so creating the archive touches no files.
   late final Future<Directory> _exportDirectory = _findExportDirectory();
+  late final Future<Directory> _importDirectory = _findImportDirectory();
 
   /// Where to write a notebook file called [fileName] to share. Earlier
   /// ones are deleted: they have been shared already, and the system may
@@ -30,6 +36,19 @@ class NotebookArchive {
     if (await directory.exists()) await directory.delete(recursive: true);
     await directory.create(recursive: true);
     return p.join(directory.path, fileName);
+  }
+
+  /// The path of an empty folder to copy files out of a notebook file to,
+  /// before they're kept. Deletes what an earlier import left there.
+  Future<String> newImportDirectory() async {
+    await deleteImportDirectory();
+    return (await (await _importDirectory).create(recursive: true)).path;
+  }
+
+  /// Deletes the folder [newImportDirectory] made, and what's left in it.
+  Future<void> deleteImportDirectory() async {
+    final directory = await _importDirectory;
+    if (await directory.exists()) await directory.delete(recursive: true);
   }
 
   /// Writes a ZIP archive at [path] holding [entries], compressed, then
@@ -43,12 +62,40 @@ class NotebookArchive {
     Map<String, String> files = const {},
   }) => _writeOnIsolate(path, entries, files);
 
-  // Static, so the isolate is sent only the arguments.
+  /// Reads the entries of the ZIP archive at [path] whose names are in
+  /// [names], leaving out those it doesn't hold. Throws [FormatException]
+  /// if [path] isn't a ZIP archive, or an entry is bigger than [maxSize]
+  /// bytes.
+  Future<Map<String, Uint8List>> read(
+    String path,
+    Set<String> names, {
+    required int maxSize,
+  }) => _readOnIsolate(path, names, maxSize);
+
+  /// Copies entries of the ZIP archive at [path] out to files: each key of
+  /// [files] is a path to write, and its value the entry to copy there.
+  /// Entries the archive doesn't hold are skipped. Returns the paths
+  /// written. Throws [FormatException] if [path] isn't a ZIP archive.
+  Future<Set<String>> extract(String path, Map<String, String> files) =>
+      _extractOnIsolate(path, files);
+
+  // Static, so each isolate is sent only the arguments.
   static Future<void> _writeOnIsolate(
     String path,
     Map<String, Uint8List> entries,
     Map<String, String> files,
   ) => Isolate.run(() => _write(path, entries, files));
+
+  static Future<Map<String, Uint8List>> _readOnIsolate(
+    String path,
+    Set<String> names,
+    int maxSize,
+  ) => Isolate.run(() => _read(path, names, maxSize));
+
+  static Future<Set<String>> _extractOnIsolate(
+    String path,
+    Map<String, String> files,
+  ) => Isolate.run(() => _extract(path, files));
 }
 
 void _write(
@@ -78,5 +125,57 @@ void _write(
     final file = File(path);
     if (file.existsSync()) file.deleteSync();
     rethrow;
+  }
+}
+
+Map<String, Uint8List> _read(String path, Set<String> names, int maxSize) =>
+    _withZip(path, (zip) {
+      final entries = <String, Uint8List>{};
+      for (final file in zip.files) {
+        if (!file.isFile || !names.contains(file.name)) continue;
+        if (file.size > maxSize) {
+          throw FormatException('${file.name} is too big: ${file.size} bytes');
+        }
+        entries[file.name] = file.content;
+      }
+      return entries;
+    });
+
+Set<String> _extract(String path, Map<String, String> files) =>
+    _withZip(path, (zip) {
+      final written = <String>{};
+      for (final MapEntry(key: target, value: name) in files.entries) {
+        final file = zip.findFile(name);
+        if (file == null || !file.isFile) continue;
+        final output = OutputFileStream(target);
+        try {
+          file.writeContent(output);
+        } finally {
+          output.closeSync();
+        }
+        written.add(target);
+      }
+      return written;
+    });
+
+/// Runs [read] on the ZIP archive at [path], then closes the file. Throws
+/// [FormatException] if it isn't one, which the decoder would read as
+/// empty.
+T _withZip<T>(String path, T Function(Archive zip) read) {
+  final file = File(path).openSync();
+  try {
+    final start = file.readSync(2);
+    // Every ZIP archive starts with "PK".
+    if (start.length < 2 || start[0] != 0x50 || start[1] != 0x4B) {
+      throw const FormatException('Not a ZIP archive');
+    }
+  } finally {
+    file.closeSync();
+  }
+  final input = InputFileStream(path);
+  try {
+    return read(ZipDecoder().decodeStream(input));
+  } finally {
+    input.closeSync();
   }
 }

@@ -50,4 +50,16 @@ void main() {
     expect(File(await store.pathOf('a')).existsSync(), isTrue);
     expect(await store.fileIds(), {'a'});
   });
+
+  test('moves finished recordings in, and tells them apart', () async {
+    final source = File('${temp.path}/a.m4a')..writeAsStringSync('audio');
+    await File(await store.newCapturePath('cut-off')).writeAsString('frames');
+
+    await store.moveIn('done', source.path);
+
+    expect(File(await store.pathOf('done')).readAsStringSync(), 'audio');
+    expect(source.existsSync(), isFalse);
+    expect(await store.fileIds(), {'done', 'cut-off'});
+    expect(await store.finishedIds(), {'done'});
+  });
 }
