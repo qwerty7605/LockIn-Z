@@ -112,7 +112,7 @@ Images on pages, the way study apps such as GoodNotes and Samsung Notes do it: a
 Steps, each pushed as its own branch, stacked from `main`:
 1. Images on pages: insert images from files; select them with the lasso, move, resize and delete them, with undo. Branch `feature/page-images`. Done (2026-12-17)
 2. Drop images from other apps onto a page. Branch `feature/image-drop`. Done (2026-12-17)
-3. Images in exported PDFs and page images. Branch `feature/image-export`.
+3. Images in exported PDFs and page images. Branch `feature/image-export`. Done (2026-12-17)
 4. Images in notebook files and Google Drive backups. Branch `feature/image-backup`.
 
 Notes:
