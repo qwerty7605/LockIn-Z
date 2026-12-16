@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Size;
 
 import 'package:drift/native.dart';
@@ -17,6 +18,7 @@ import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
 import '../../helpers/pdf.dart';
+import '../../helpers/recording.dart';
 
 InkPointer _finger(double x, double y, {int pointer = 1, int ms = 0}) =>
     InkPointer(
@@ -49,8 +51,10 @@ void main() {
   late PageRepository pages;
   late SettingsRepository settings;
   late String notebookId;
+  late FakeRecordingParts recordingParts;
 
   setUp(() async {
+    recordingParts = FakeRecordingParts();
     db = AppDatabase(NativeDatabase.memory());
     pages = PageRepository(db);
     settings = SettingsRepository(db);
@@ -72,6 +76,7 @@ void main() {
       reader: pdfReader ?? FakePdfReader(),
       writer: pdfWriter ?? FakePdfWriter(),
     ),
+    recordingRepository: recordingParts.repository(db),
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
   );
@@ -895,6 +900,92 @@ void main() {
         expect(viewModel.pickingColor, isFalse);
       },
     );
+  });
+
+  group('recording', () {
+    /// How long each recording of the notebook is, as that changes.
+    Stream<List<Duration?>> durations() => recordingParts
+        .repository(db)
+        .watchRecordings(notebookId)
+        .map(
+          (recordings) => [
+            for (final recording in recordings) recording.duration,
+          ],
+        );
+
+    test('records into the notebook until stopped', () async {
+      final viewModel = await openEditor();
+      var changes = 0;
+      viewModel.addListener(() => changes++);
+
+      expect(await viewModel.startRecording(), isTrue);
+
+      expect(viewModel.isRecording, isTrue);
+      expect(viewModel.recordingStartedAt, isNotNull);
+      expect(recordingParts.background.running, isTrue);
+      expect(await durations().first, [null]);
+
+      await viewModel.stopRecording();
+
+      expect(viewModel.isRecording, isFalse);
+      expect(viewModel.recordingStartedAt, isNull);
+      expect(changes, 2);
+      expect(await durations().first, [const Duration(seconds: 90)]);
+    });
+
+    test('records only if the microphone is allowed', () async {
+      recordingParts.recorder.allowed = false;
+      final viewModel = await openEditor();
+
+      expect(await viewModel.startRecording(), isFalse);
+
+      expect(viewModel.isRecording, isFalse);
+      expect(await durations().first, isEmpty);
+    });
+
+    test('closing the notebook ends its recording', () async {
+      final viewModel = newEditor();
+      await viewModel.ready;
+      await viewModel.startRecording();
+
+      viewModel.dispose();
+
+      await expectLater(
+        durations(),
+        emitsThrough([const Duration(seconds: 90)]),
+      );
+      expect(recordingParts.recorder.captures.single.stopped, isTrue);
+    });
+
+    test('a recording that starts after closing ends at once', () async {
+      final viewModel = newEditor();
+      await viewModel.ready;
+      final hold = recordingParts.recorder.holdStart = Completer();
+      final starting = viewModel.startRecording();
+      await pumpEventQueue();
+
+      viewModel.dispose();
+      hold.complete();
+      await starting;
+
+      await expectLater(
+        durations(),
+        emitsThrough([const Duration(seconds: 90)]),
+      );
+      expect(recordingParts.background.running, isFalse);
+    });
+
+    test('finishes recordings cut off by the app closing', () async {
+      // As left by an app killed while recording.
+      await recordingParts.repository(db).startRecording(notebookId);
+
+      await openEditor();
+
+      await expectLater(
+        durations(),
+        emitsThrough([const Duration(seconds: 90)]),
+      );
+    });
   });
 
   group('PDF pages', () {

@@ -20,6 +20,7 @@ import 'package:share_plus_platform_interface/share_plus_platform_interface.dart
 
 import '../../helpers/database.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/recording.dart';
 
 Future<void> _pumpEditor(
   WidgetTester tester,
@@ -27,6 +28,7 @@ Future<void> _pumpEditor(
   String notebookId, {
   Size size = const Size(412, 915),
   FakePdfReader? pdfReader,
+  FakeRecordingParts? recordingParts,
 }) async {
   tester.view
     ..physicalSize = size
@@ -44,6 +46,8 @@ Future<void> _pumpEditor(
             reader: pdfReader ?? FakePdfReader(),
             writer: FakePdfWriter(),
           ),
+          recordingRepository: (recordingParts ?? FakeRecordingParts())
+              .repository(db),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
         ),
@@ -132,6 +136,42 @@ void main() {
     expect(file.path, '/exports/Biology.pdf');
     expect(file.mimeType, 'application/pdf');
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgetsWithDatabase('records audio from the app bar', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel(RegExp('^Recording, ')), findsOneWidget);
+    expect(parts.recorder.captures, hasLength(1));
+
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel(RegExp('^Recording, ')), findsNothing);
+    expect(find.byTooltip('Record'), findsOneWidget);
+    final recordings = await db.select(db.recordings).get();
+    expect(recordings.single.durationMs, 90000);
+  });
+
+  testWidgetsWithDatabase('asks to allow the microphone', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    parts.recorder.allowed = false;
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pump();
+
+    expect(
+      find.textContaining('allow Lock In Z to use the microphone'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Stop recording'), findsNothing);
   });
 
   testWidgetsWithDatabase('says so when the notebook no longer exists', (

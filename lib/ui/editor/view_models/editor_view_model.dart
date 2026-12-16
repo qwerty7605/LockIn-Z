@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../domain/models/color_preferences.dart';
@@ -42,6 +43,7 @@ class EditorViewModel extends ChangeNotifier {
     required NotebookRepository notebookRepository,
     required this._pageRepository,
     required this._pdfRepository,
+    required this._recordingRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
@@ -52,11 +54,17 @@ class EditorViewModel extends ChangeNotifier {
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
     ready = _loadPages();
+    // Recordings cut off when the app was killed, finished while the
+    // notebook opens.
+    unawaited(
+      _recordingRepository.finishCutOff(notebookId).catchError(_report),
+    );
   }
 
   final String notebookId;
   final PageRepository _pageRepository;
   final PdfRepository _pdfRepository;
+  final RecordingRepository _recordingRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -77,6 +85,15 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Whether a PDF of the notebook is being made.
   bool get isExporting => _isExporting;
+
+  ActiveRecording? _recording;
+  bool _startingRecording = false;
+
+  /// Whether audio is being recorded into the notebook.
+  bool get isRecording => _recording != null;
+
+  /// When the recording in progress started.
+  DateTime? get recordingStartedAt => _recording?.recording.startedAt;
 
   /// The PDFs the pages show, open while the editor is.
   final _pdfs = <OpenPdf>[];
@@ -803,6 +820,42 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Starts recording audio into the notebook, if the user lets the app
+  /// use the microphone. Returns whether they do. Recording goes on in
+  /// the background, until it's stopped or the notebook closes.
+  Future<bool> startRecording() async {
+    if (_recording != null || _startingRecording) return true;
+    _startingRecording = true;
+    try {
+      if (!await _recordingRepository.requestMicrophone() || _disposed) {
+        return false;
+      }
+      final recording = await _recordingRepository.startRecording(notebookId);
+      if (_disposed) {
+        _stopWithoutWaiting(recording);
+      } else {
+        _recording = recording;
+        notifyListeners();
+      }
+      return true;
+    } finally {
+      _startingRecording = false;
+    }
+  }
+
+  /// Stops recording, and saves the recording.
+  Future<void> stopRecording() async {
+    final recording = _recording;
+    if (recording == null) return;
+    _recording = null;
+    notifyListeners();
+    await recording.stop();
+  }
+
+  /// Stops [recording] without waiting, reporting any error.
+  void _stopWithoutWaiting(ActiveRecording recording) =>
+      unawaited(recording.stop().then<void>((_) {}, onError: _report));
+
   /// Writes the notebook as a PDF, as it looks now, and returns the file's
   /// path. Pages from PDFs are copied as they are, so their text stays
   /// selectable.
@@ -890,6 +943,8 @@ class EditorViewModel extends ChangeNotifier {
     _disposed = true;
     _notebookSubscription.cancel();
     _penFirstUsed.close();
+    // Closing the notebook ends its recording.
+    if (_recording case final recording?) _stopWithoutWaiting(recording);
     for (final page in _pages) {
       page.dispose();
     }

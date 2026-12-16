@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../domain/models/notebook_page.dart';
+import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
@@ -106,6 +107,44 @@ class _EditorScreenState extends State<EditorScreen> {
       _reportError(error, stackTrace);
       messenger.showSnackBar(
         const SnackBar(content: Text("Couldn't share the PDF.")),
+      );
+    }
+  }
+
+  Future<void> _startRecording(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (!await viewModel.startRecording()) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'To record, allow Lock In Z to use the microphone in '
+              'Settings.',
+            ),
+          ),
+        );
+      }
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't start recording.")),
+      );
+    }
+  }
+
+  Future<void> _stopRecording(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await viewModel.stopRecording();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Couldn't finish the recording. It will be finished the next "
+            'time you open this notebook.',
+          ),
+        ),
       );
     }
   }
@@ -211,6 +250,14 @@ class _EditorScreenState extends State<EditorScreen> {
                 right: 0,
                 child: LinearProgressIndicator(),
               ),
+            if (viewModel.recordingStartedAt case final startedAt?)
+              Positioned(
+                top: 8,
+                left: 12,
+                child: IgnorePointer(
+                  child: _RecordingTime(startedAt: startedAt),
+                ),
+              ),
             Positioned(
               top: 8,
               right: 12,
@@ -297,6 +344,22 @@ class _EditorScreenState extends State<EditorScreen> {
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
+          if (canEdit)
+            viewModel.isRecording
+                ? IconButton(
+                    tooltip: 'Stop recording',
+                    icon: Icon(
+                      Symbols.stop_circle,
+                      fill: 1,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: () => _stopRecording(viewModel),
+                  )
+                : IconButton(
+                    tooltip: 'Record',
+                    icon: const Icon(Symbols.mic),
+                    onPressed: () => _startRecording(viewModel),
+                  ),
           IconButton(
             tooltip: 'Undo',
             icon: const Icon(Icons.undo),
@@ -395,6 +458,64 @@ class _PickColorHint extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How long the recording in progress has run, such as "● 4:05".
+class _RecordingTime extends StatefulWidget {
+  const _RecordingTime({required this.startedAt});
+
+  final DateTime startedAt;
+
+  @override
+  State<_RecordingTime> createState() => _RecordingTimeState();
+}
+
+class _RecordingTimeState extends State<_RecordingTime> {
+  late final Timer _ticks;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticks = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _ticks.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final time = clockText(DateTime.now().toUtc().difference(widget.startedAt));
+    return Semantics(
+      label: 'Recording, $time',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.9),
+          shape: const StadiumBorder(),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.circle, size: 10, color: theme.colorScheme.error),
+              const SizedBox(width: 6),
+              Text(
+                time,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
