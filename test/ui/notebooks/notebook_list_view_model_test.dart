@@ -21,7 +21,7 @@ void main() {
         notebookRepository: NotebookRepository(db),
         pdfRepository:
             pdfRepository ??
-            PdfRepository(db, pdfStore, reader: const FakePdfReader()),
+            PdfRepository(db, pdfStore, reader: FakePdfReader()),
       );
 
   setUp(() {
@@ -85,11 +85,7 @@ void main() {
   test('returns nothing for files that are not PDFs', () async {
     viewModel.dispose();
     viewModel = open(
-      pdfRepository: PdfRepository(
-        db,
-        pdfStore,
-        reader: const FakePdfReader(null),
-      ),
+      pdfRepository: PdfRepository(db, pdfStore, reader: FakePdfReader(null)),
     );
 
     final notebook = await viewModel.importPdf('/a.pdf', fileName: 'a.pdf');

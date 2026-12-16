@@ -27,6 +27,7 @@ GoRouter createRouter() => GoRouter(
             create: (context) => EditorViewModel(
               notebookRepository: context.read(),
               pageRepository: context.read(),
+              pdfRepository: context.read(),
               settingsRepository: context.read(),
               notebookId: state.pathParameters['id']!,
             ),

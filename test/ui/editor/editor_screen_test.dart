@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -12,16 +13,19 @@ import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
+import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/pdf.dart';
 
 Future<void> _pumpEditor(
   WidgetTester tester,
   AppDatabase db,
   String notebookId, {
   Size size = const Size(412, 915),
+  FakePdfReader? pdfReader,
 }) async {
   tester.view
     ..physicalSize = size
@@ -33,6 +37,11 @@ Future<void> _pumpEditor(
         create: (_) => EditorViewModel(
           notebookRepository: NotebookRepository(db),
           pageRepository: PageRepository(db),
+          pdfRepository: PdfRepository(
+            db,
+            MemoryPdfStore(),
+            reader: pdfReader ?? FakePdfReader(),
+          ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
         ),
@@ -63,6 +72,29 @@ void main() {
 
     expect(find.text('Biology'), findsOneWidget);
     expect(find.byType(PageCanvas), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('shows PDF pages under their ink', (
+    tester,
+    db,
+  ) async {
+    final reader = FakePdfReader([const Size(720, 540)]);
+    final notebook = await PdfRepository(
+      db,
+      MemoryPdfStore(),
+      reader: reader,
+    ).importPdf('/Slides.pdf', fileName: 'Slides.pdf');
+
+    await _pumpEditor(tester, db, notebook.id, pdfReader: reader);
+
+    expect(
+      find.descendant(
+        of: find.byType(PageCanvas),
+        matching: find.byType(PdfPageLayer),
+      ),
+      findsOneWidget,
+    );
+    expect(reader.opened.single.pages.single.drawings, isNotEmpty);
   });
 
   testWidgetsWithDatabase('says so when the notebook no longer exists', (

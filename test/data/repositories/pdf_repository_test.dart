@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
@@ -110,12 +111,37 @@ void main() {
     expect(File(await pdfs.pathOf(deletedFile.fileId)).existsSync(), isFalse);
   });
 
-  test('names notebooks after the file without its extension', () async {
-    final pdfs = PdfRepository(
-      db,
-      MemoryPdfStore(),
-      reader: const FakePdfReader(),
+  test('opens kept PDFs to draw any part of a page', () async {
+    final notebook = await pdfs.importPdf(
+      writePdf('Slides.pdf', [(720, 540)]).path,
+      fileName: 'Slides.pdf',
     );
+    final fileId = (await PageRepository(db).getPages(notebook.id))
+        .single
+        .pdf!
+        .fileId;
+
+    final pdf = await pdfs.open(fileId);
+    addTearDown(pdf.close);
+    final page = pdf.pages.single;
+    expect(page.size, const Size(720, 540));
+
+    final whole = page.draw(Offset.zero & page.size, 0.5);
+    final part = page.draw(const Rect.fromLTWH(10.2, 20.7, 100, 50), 2);
+
+    final wholeImage = (await whole.image)!;
+    expect((wholeImage.width, wholeImage.height), (360, 270));
+    wholeImage.dispose();
+    // Rounded out to whole pixels: 20.4 to 220.4 pixels across becomes 20
+    // to 221.
+    expect(part.area, const Rect.fromLTRB(10, 20.5, 110.5, 71));
+    final partImage = (await part.image)!;
+    expect((partImage.width, partImage.height), (201, 101));
+    partImage.dispose();
+  });
+
+  test('names notebooks after the file without its extension', () async {
+    final pdfs = PdfRepository(db, MemoryPdfStore(), reader: FakePdfReader());
 
     final notebook = await pdfs.importPdf('/a', fileName: '  Week 1 .PDF');
     final unnamed = await pdfs.importPdf('/b', fileName: '.pdf');

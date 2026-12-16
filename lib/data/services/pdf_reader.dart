@@ -1,4 +1,5 @@
-import 'dart:ui' show Size;
+import 'dart:ui' as ui;
+import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:pdfrx/pdfrx.dart';
 
@@ -10,13 +11,128 @@ class PdfReader {
   /// rotated pages come back rotated. Throws if the file isn't a PDF that can
   /// be read, or needs a password.
   Future<List<Size>> pageSizes(String path) async {
-    // Sets pdfrx up the first time; does nothing after that.
-    await pdfrxFlutterInitialize();
-    final document = await PdfDocument.openFile(path);
+    final document = await _openDocument(path);
     try {
       return [for (final page in document.pages) Size(page.width, page.height)];
     } finally {
       await document.dispose();
     }
+  }
+
+  /// Opens the PDF at [path] to draw its pages. Close it when done. Throws
+  /// like [pageSizes].
+  Future<OpenPdf> open(String path) async =>
+      _PdfrxDocument(await _openDocument(path));
+
+  static Future<PdfDocument> _openDocument(String path) async {
+    // Sets pdfrx up the first time; does nothing after that.
+    await pdfrxFlutterInitialize();
+    return PdfDocument.openFile(path);
+  }
+}
+
+/// A PDF open for drawing its pages.
+abstract interface class OpenPdf {
+  /// Its pages, in order.
+  List<OpenPdfPage> get pages;
+
+  /// Frees the file and the memory it holds. Its pages can't draw after this.
+  Future<void> close();
+}
+
+/// A page of an open PDF.
+abstract interface class OpenPdfPage {
+  /// Size in points, as the page shows.
+  Size get size;
+
+  /// Starts drawing the part [area] of the page, in points, at [scale] pixels
+  /// per point.
+  PdfDrawing draw(Rect area, double scale);
+}
+
+/// A drawing of part of a PDF page, finished or not.
+class PdfDrawing {
+  PdfDrawing({
+    required this.area,
+    required this.scale,
+    required this.image,
+    required this._onCancel,
+  });
+
+  /// The part of the page drawn, in points: the part asked for, rounded out
+  /// to whole pixels.
+  final Rect area;
+
+  /// Pixels per point.
+  final double scale;
+
+  /// The drawing; null if it was cancelled or the page couldn't be drawn.
+  /// Whoever awaits it owns the image and must dispose it.
+  final Future<ui.Image?> image;
+
+  final void Function() _onCancel;
+
+  /// Stops the drawing if it hasn't finished; [image] then gives null.
+  void cancel() => _onCancel();
+}
+
+class _PdfrxDocument implements OpenPdf {
+  _PdfrxDocument(this._document)
+    : pages = [for (final page in _document.pages) _PdfrxPage(page)];
+
+  final PdfDocument _document;
+
+  @override
+  final List<OpenPdfPage> pages;
+
+  @override
+  Future<void> close() => _document.dispose();
+}
+
+class _PdfrxPage implements OpenPdfPage {
+  _PdfrxPage(this._page);
+
+  final PdfPage _page;
+
+  @override
+  Size get size => Size(_page.width, _page.height);
+
+  @override
+  PdfDrawing draw(Rect area, double scale) {
+    final fullWidth = _page.width * scale;
+    final fullHeight = _page.height * scale;
+    final maxX = fullWidth.round();
+    final maxY = fullHeight.round();
+    final left = (area.left * scale).floor().clamp(0, maxX);
+    final top = (area.top * scale).floor().clamp(0, maxY);
+    final right = (area.right * scale).ceil().clamp(left, maxX);
+    final bottom = (area.bottom * scale).ceil().clamp(top, maxY);
+    final drawn = Rect.fromPoints(
+      Offset(left / scale, top / scale),
+      Offset(right / scale, bottom / scale),
+    );
+    if (right == left || bottom == top) {
+      return PdfDrawing(
+        area: drawn,
+        scale: scale,
+        image: Future.value(),
+        onCancel: () {},
+      );
+    }
+    final cancellation = _page.createCancellationToken();
+    return PdfDrawing(
+      area: drawn,
+      scale: scale,
+      image: _page.renderForDisplay(
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+        fullWidth: fullWidth,
+        fullHeight: fullHeight,
+        cancellationToken: cancellation,
+      ),
+      onCancel: cancellation.cancel,
+    );
   }
 }
