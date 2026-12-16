@@ -4,6 +4,7 @@ import '../../../domain/models/notebook_page.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
+import '../ink/selection_painter.dart';
 import '../view_models/page_ink.dart';
 
 /// One page as large as fits in the space given, showing its ink and passing
@@ -34,6 +35,7 @@ class PageCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsets.all(margin),
       child: Center(
@@ -64,6 +66,18 @@ class PageCanvas extends StatelessWidget {
                       RepaintBoundary(
                         child: CustomPaint(
                           painter: InkLayerPainter(ink.strokes),
+                        ),
+                      ),
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          painter: SelectionPainter(
+                            ink.selection,
+                            color: colors.primary,
+                          ),
+                          foregroundPainter: LassoPainter(
+                            ink.lasso,
+                            color: colors.primary,
+                          ),
                         ),
                       ),
                       RepaintBoundary(

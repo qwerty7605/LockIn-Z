@@ -247,4 +247,17 @@ void main() {
     expect(stroke.tool, StrokeTool.line);
     expect(stroke.points, hasLength(5));
   });
+
+  testWidgetsWithDatabase('the lasso has no size to pick', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('Lasso'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Lasso'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(Slider), findsNothing);
+  });
 }

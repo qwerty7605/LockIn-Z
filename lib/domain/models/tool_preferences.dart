@@ -42,13 +42,16 @@ enum EditorTool {
     minSize: 0.5,
     maxSize: 10,
     defaultColor: 0xFF1B1B1F,
-  );
+  ),
+
+  /// Selects ink to move, resize, recolor or delete.
+  lasso(null);
 
   const EditorTool(
     this.strokeTool, {
-    required this.defaultSize,
-    required this.minSize,
-    required this.maxSize,
+    this.defaultSize = 0,
+    this.minSize = 0,
+    this.maxSize = 0,
     this.defaultColor,
   });
 
@@ -60,6 +63,9 @@ enum EditorTool {
 
   /// 32-bit ARGB, or null if the tool has no color.
   final int? defaultColor;
+
+  /// Whether the tool has a size to pick.
+  bool get hasSize => maxSize > 0;
 }
 
 /// The shapes the shapes tool draws. Stored by name, so values can be added
