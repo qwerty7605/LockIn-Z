@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/backup/view_models/drive_backup_view_model.dart';
 import 'package:lockin_z/ui/backup/widgets/drive_backup_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,22 +30,44 @@ Future<void> _pumpScreen(
   AppDatabase db,
   FakeGoogleAccount account,
 ) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      home: ChangeNotifierProvider(
-        create: (_) => DriveBackupViewModel(
-          driveBackupRepository: _backups(db, account),
-          settingsRepository: SettingsRepository(db),
-        ),
-        child: const DriveBackupScreen(),
+  final router = GoRouter(
+    initialLocation: Routes.driveBackupPath,
+    routes: [
+      GoRoute(
+        path: Routes.notebooks,
+        builder: (context, state) => const Text('Notebook list'),
+        routes: [
+          GoRoute(
+            path: Routes.driveBackup,
+            builder: (context, state) => ChangeNotifierProvider(
+              create: (_) => DriveBackupViewModel(
+                driveBackupRepository: _backups(db, account),
+                settingsRepository: SettingsRepository(db),
+              ),
+              child: const DriveBackupScreen(),
+            ),
+            routes: [
+              GoRoute(
+                path: Routes.driveRestore,
+                builder: (context, state) => const Text('Restore screen'),
+              ),
+            ],
+          ),
+        ],
       ),
-    ),
+    ],
   );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
   await tester.pumpAndSettle();
 }
 
 /// Scrolls to the widget with [text], then taps it.
 Future<void> _tap(WidgetTester tester, String text) async {
+  if (find.text(text).evaluate().isEmpty) {
+    // Further down the list, so not built yet.
+    await tester.scrollUntilVisible(find.text(text), 200);
+  }
   final finder = find.text(text).last;
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -76,6 +101,44 @@ void main() {
     expect(find.textContaining('Last backup: '), findsOneWidget);
     expect(await _backups(db, account).mode(), DriveBackupMode.automatic);
     expect(account.drive.appJson('backup.json')['type'], 'lockinz-drive');
+  });
+
+  testWidgetsWithDatabase('offers to restore what the backup holds', (
+    tester,
+    db,
+  ) async {
+    // Backed up, then gone from this phone, as on a new one.
+    final account = FakeGoogleAccount();
+    final backups = _backups(db, account);
+    final notebooks = NotebookRepository(db);
+    final notebook = await notebooks.createNotebook('Biology');
+    await backups.connect();
+    await backups.backUp(settings: {});
+    await notebooks.deleteNotebook(notebook.id);
+    await backups.disconnect();
+    await _pumpScreen(tester, db, account);
+
+    await _tap(tester, 'Connect Google account');
+    expect(
+      find.text(
+        "Your Google Drive backup has a notebook that isn't on this phone. "
+        'Bring it here now?',
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, 'Restore');
+
+    expect(find.text('Restore screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('opens restoring', (tester, db) async {
+    final account = FakeGoogleAccount();
+    await _backups(db, account).connect();
+    await _pumpScreen(tester, db, account);
+
+    await _tap(tester, 'Restore from Google Drive');
+
+    expect(find.text('Restore screen'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('disconnects after asking', (tester, db) async {

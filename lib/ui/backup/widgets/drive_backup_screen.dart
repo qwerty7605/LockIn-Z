@@ -1,8 +1,10 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/drive_backup.dart';
+import '../../../routing/routes.dart';
 import '../view_models/drive_backup_view_model.dart';
 import 'drive_backup_problem.dart';
 
@@ -46,13 +48,31 @@ class DriveBackupScreen extends StatelessWidget {
                     ),
                     ...switch (viewModel.account) {
                       _ when !viewModel.isAvailable => const [_Unavailable()],
-                      null => [_ConnectButton(viewModel: viewModel)],
+                      null => [
+                        _ConnectButton(
+                          viewModel: viewModel,
+                          onConnect: () => _connect(context, viewModel),
+                        ),
+                      ],
                       final account => [
                         _AccountTile(account: account),
                         const Divider(),
                         _ModeChoice(viewModel: viewModel),
                         const Divider(),
-                        _LastBackup(viewModel: viewModel),
+                        _LastBackup(
+                          viewModel: viewModel,
+                          onConnect: () => _connect(context, viewModel),
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(Symbols.cloud_download),
+                          title: const Text('Restore from Google Drive'),
+                          subtitle: const Text(
+                            'Bring notebooks from your backup onto this '
+                            'phone.',
+                          ),
+                          onTap: () => context.go(Routes.driveRestorePath),
+                        ),
                       ],
                     },
                   ],
@@ -75,13 +95,17 @@ class _Unavailable extends StatelessWidget {
   }
 }
 
-/// Asks the user to pick a Google account, and says if that fails.
+/// Asks the user to pick a Google account, and says if that fails. Then
+/// offers to restore the notebooks in its backup that aren't on this phone,
+/// as on a new phone. [context] is the screen's.
 Future<void> _connect(
-  ScaffoldMessengerState messenger,
+  BuildContext context,
   DriveBackupViewModel viewModel,
 ) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final bool connected;
   try {
-    await viewModel.connect();
+    connected = await viewModel.connect();
   } on DriveBackupException catch (error) {
     messenger.showSnackBar(
       SnackBar(
@@ -92,13 +116,44 @@ Future<void> _connect(
         ),
       ),
     );
+    return;
+  }
+  if (!connected) return;
+  final missing = await viewModel.notebooksNotHere();
+  if (missing == 0 || !context.mounted) return;
+  final restore = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Restore your notebooks?'),
+      content: Text(
+        missing == 1
+            ? "Your Google Drive backup has a notebook that isn't on this "
+                  'phone. Bring it here now?'
+            : 'Your Google Drive backup has $missing notebooks that aren\'t '
+                  'on this phone. Bring them here now?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Not now'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Restore'),
+        ),
+      ],
+    ),
+  );
+  if ((restore ?? false) && context.mounted) {
+    context.go(Routes.driveRestorePath);
   }
 }
 
 class _ConnectButton extends StatelessWidget {
-  const _ConnectButton({required this.viewModel});
+  const _ConnectButton({required this.viewModel, required this.onConnect});
 
   final DriveBackupViewModel viewModel;
+  final VoidCallback onConnect;
 
   @override
   Widget build(BuildContext context) {
@@ -107,9 +162,7 @@ class _ConnectButton extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
-          onPressed: viewModel.isConnecting
-              ? null
-              : () => _connect(ScaffoldMessenger.of(context), viewModel),
+          onPressed: viewModel.isConnecting ? null : onConnect,
           icon: const Icon(Symbols.account_circle),
           label: const Text('Connect Google account'),
         ),
@@ -210,9 +263,12 @@ class _ModeChoice extends StatelessWidget {
 }
 
 class _LastBackup extends StatelessWidget {
-  const _LastBackup({required this.viewModel});
+  const _LastBackup({required this.viewModel, required this.onConnect});
 
   final DriveBackupViewModel viewModel;
+
+  /// Connects the account again.
+  final VoidCallback onConnect;
 
   Future<void> _backUpNow(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -226,10 +282,7 @@ class _LastBackup extends StatelessWidget {
         SnackBar(
           content: Text(driveBackupProblemText(error.problem)),
           action: error.problem == DriveBackupProblem.notConnected
-              ? SnackBarAction(
-                  label: 'Connect',
-                  onPressed: () => _connect(messenger, viewModel),
-                )
+              ? SnackBarAction(label: 'Connect', onPressed: onConnect)
               : null,
         ),
       );
