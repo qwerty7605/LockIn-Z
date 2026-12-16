@@ -44,4 +44,12 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 - Merge pull requests with "Create a merge commit" so the small commits stay in history.
 
 ## Code layout and state management
-Not set yet. Decide both in Part 1 and record them here.
+MVVM, from Flutter's architecture guide. Each layer talks only to the one below it.
+- `lib/ui/<feature>/widgets/`: screens and widgets. Layout only; logic goes in the view model.
+- `lib/ui/<feature>/view_models/`: one `ChangeNotifier` per screen, created by a `ChangeNotifierProvider` in its route so it's disposed with the screen.
+- `lib/ui/core/`: theme, shared widgets, and `WindowSize`, which picks the phone or tablet layout.
+- `lib/data/repositories/`: the only code that touches the database or files. Returns models from `lib/domain/models/`.
+- `lib/data/database/`: drift tables and the database. A schema change needs a `schemaVersion` bump and a migration.
+- `lib/config/dependencies.dart`: providers for the database and repositories. `lib/routing/`: `go_router` routes.
+- Import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart` (deprecated since Flutter 3.47).
+- Tests mirror `lib/` under `test/`. Repositories and view models run against an in-memory drift database.
