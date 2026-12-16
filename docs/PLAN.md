@@ -8,7 +8,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
 | 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
-| 4 | Moving notebooks: export/import files, Google Drive backup | In progress |
+| 4 | Moving notebooks: export/import files, Google Drive backup | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
@@ -67,7 +67,7 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 3. Back up everything: one file with every notebook and the settings, for a new phone. Branch `feature/backup-file`. Done (2026-12-16)
 4. Share a page as an image, for people without the app. Branch `feature/page-image`. Done (2026-12-16)
 5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`. Done (2026-12-16)
-6. Restore from Google Drive: bring backed-up notebooks onto this or a new phone. Branch `feature/drive-restore`.
+6. Restore from Google Drive: bring backed-up notebooks onto this or a new phone. Branch `feature/drive-restore`. Done (2026-12-17)
 
 Notes:
 - A notebook file is a ZIP made with `archive` (MIT): `manifest.json` (format `version`, `minReaderVersion`, and each notebook's ID, title and last change), `notebooks/<id>.json` (pages, ink, and the PDFs' and recordings' records; stroke points in the database's own format, as base64), and the PDFs and `.m4a` recordings, stored byte for byte. `notebook_file_repository.dart` documents the format. Files are written on another isolate.
@@ -84,6 +84,10 @@ Notes:
 - In Drive: `Lock In Z/<notebook>/` holds the notebook's PDFs under their names and `Recordings/` with date-time names. The hidden app folder holds `backup.json` (every notebook backed up, with its Drive file IDs), `notebook-<id>.json` (the same JSON as in notebook files) and `settings.json`.
 - Only what changed uploads: PDFs and recordings once, a notebook's data after it changes, and a renamed notebook renames its folder. A file deleted in Drive is uploaded again. A notebook deleted on the phone goes to Drive's trash; notebooks other phones backed up stay, and a notebook changed on another phone since isn't overwritten.
 - Not built: the readable PDF of the handwritten notes in Drive. It can come later.
+- Restore: "Restore from Google Drive" on the backup screen lists the backup's notebooks, newest first, each marked as not on this phone, or newer, older or the same as the copy here. Those not here or newer are picked to start with, and the pen and color settings too when none of the notebooks are here, as on a new phone. Notebooks already here ask, as for notebook files, whether to replace them or keep both.
+- Connecting an account whose backup has notebooks this phone doesn't offers to restore them.
+- Notebooks come one at a time: their files download to a temporary folder, then the notebook is saved and the files moved in. If the connection drops, those restored so far stay. A PDF or recording deleted from Drive is skipped; the notebook comes without it.
+- Restored notebooks count as backed up, so the next backup sends nothing for them.
 
 Export and import:
 - Move a whole notebook as one file (for example `Biology.lockinz`, a ZIP holding the notebook data plus the original PDFs and audio). Share it through Android's share sheet (Quick Share, Google Drive, Bluetooth, email); opening the file imports it.
