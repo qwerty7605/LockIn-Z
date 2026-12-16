@@ -503,6 +503,25 @@ void main() {
       return strokes.singleWhere((s) => s.points.first.y < y);
     }
 
+    test('the eyedropper recolors the selected ink', () async {
+      final viewModel = await openEditor();
+      drawDash(viewModel, 20, 20);
+      viewModel.setToolColor(0xFFD55E00);
+      drawDash(viewModel, 200, 200);
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, const Offset(10, 10), const Offset(60, 40));
+
+      viewModel
+        ..startPickingColor()
+        ..pointerDown(viewModel.pages.single, _finger(210, 200, pointer: 3))
+        ..pointerUp(_finger(210, 200, pointer: 3));
+
+      final recolored = await savedStrokeStartingNear(viewModel, 150);
+      expect(recolored.color, 0xFFD55E00);
+      expect(viewModel.pickingColor, isFalse);
+      expect(viewModel.hasSelection, isTrue);
+    });
+
     test('selects the ink it circles', () async {
       final viewModel = await selectDash();
       final page = viewModel.pages.single;
@@ -766,5 +785,43 @@ void main() {
       expect(viewModel.favoriteColors, [0xFFE69F00]);
       expect((await openEditor()).favoriteColors, [0xFFE69F00]);
     });
+  });
+
+  group('eyedropper', () {
+    test('gives the tool the color of the ink touched', () async {
+      final viewModel = await openEditor();
+      viewModel.setToolColor(0xFF0072B2);
+      drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+      viewModel
+        ..setToolColor(0xFF1B1B1F)
+        ..startPickingColor();
+      expect(viewModel.pickingColor, isTrue);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(20, 20, pointer: 3))
+        ..pointerUp(_finger(20, 20, pointer: 3));
+
+      expect(viewModel.toolColor, 0xFF0072B2);
+      expect(viewModel.pickingColor, isFalse);
+      expect(await savedStrokeCount(viewModel), 1);
+    });
+
+    test(
+      'bare paper picks nothing, and picking goes on until cancelled',
+      () async {
+        final viewModel = await openEditor();
+        viewModel.startPickingColor();
+
+        viewModel
+          ..pointerDown(viewModel.pages.single, _finger(300, 300))
+          ..pointerMove(_finger(320, 320, ms: 8))
+          ..pointerUp(_finger(340, 340, ms: 16));
+
+        expect(viewModel.pickingColor, isTrue);
+        expect(await savedStrokeCount(viewModel), 0);
+        viewModel.cancelPickingColor();
+        expect(viewModel.pickingColor, isFalse);
+      },
+    );
   });
 }

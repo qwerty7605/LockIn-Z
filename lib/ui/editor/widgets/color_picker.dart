@@ -10,7 +10,8 @@ import 'color_wheel.dart';
 
 /// Opens the color picker, as a bottom sheet on phones and a dialog on
 /// tablets, starting from [initial]. Returns the color picked as 32-bit
-/// ARGB, or null if none was.
+/// ARGB, or null if none was. Its eyedropper closes it and leaves the next
+/// touch on a page to pick the color of the ink there.
 Future<int?> showColorPicker(
   BuildContext context, {
   required EditorViewModel viewModel,
@@ -24,6 +25,10 @@ Future<int?> showColorPicker(
       viewModel: viewModel,
       initial: initial,
       onPicked: (color) => Navigator.pop(context, color),
+      onPickFromPage: () {
+        Navigator.pop(context);
+        viewModel.startPickingColor();
+      },
     ),
   );
   if (WindowSize.of(context) == WindowSize.compact) {
@@ -61,11 +66,13 @@ class ColorPicker extends StatefulWidget {
     required this.viewModel,
     required this.initial,
     required this.onPicked,
+    required this.onPickFromPage,
   });
 
   final EditorViewModel viewModel;
   final int initial;
   final ValueChanged<int> onPicked;
+  final VoidCallback onPickFromPage;
 
   @override
   State<ColorPicker> createState() => _ColorPickerState();
@@ -137,6 +144,11 @@ class _ColorPickerState extends State<ColorPicker> {
                 colorName(_color),
                 style: theme.textTheme.titleMedium,
               ),
+            ),
+            IconButton(
+              tooltip: 'Pick a color from the page',
+              icon: const Icon(Symbols.colorize),
+              onPressed: widget.onPickFromPage,
             ),
             IconButton(
               tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',

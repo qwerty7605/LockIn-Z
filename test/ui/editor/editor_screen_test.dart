@@ -413,5 +413,29 @@ void main() {
       expect(favorite, findsNothing);
       expect(find.byTooltip('Add to favorites'), findsOneWidget);
     });
+
+    testWidgetsWithDatabase('the eyedropper picks a color from the page', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      final start = _onPage(tester);
+      await tester.dragFrom(start, const Offset(80, 40));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Color'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Pick a color from the page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap ink to pick its color'), findsOneWidget);
+
+      await tester.tapAt(start + const Offset(40, 20));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tap ink to pick its color'), findsNothing);
+      final colors = await SettingsRepository(db).colorPreferences();
+      expect(colors.recents, [EditorTool.pen.defaultColor]);
+    });
   });
 }

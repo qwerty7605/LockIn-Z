@@ -165,6 +165,15 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
+            if (viewModel.pickingColor)
+              Positioned(
+                top: 8,
+                left: 12,
+                right: 12,
+                child: Center(
+                  child: _PickColorHint(onCancel: viewModel.cancelPickingColor),
+                ),
+              ),
             if (viewModel.hasSelection)
               Positioned(
                 left: 12,
@@ -182,6 +191,10 @@ class _EditorScreenState extends State<EditorScreen> {
     // selected ink.
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            viewModel.pickingColor
+            ? viewModel.cancelPickingColor()
+            : viewModel.clearSelection(),
         const SingleActivator(LogicalKeyboardKey.delete):
             viewModel.deleteSelection,
         const SingleActivator(LogicalKeyboardKey.backspace):
@@ -285,6 +298,46 @@ class _EditorScreenState extends State<EditorScreen> {
 }
 
 enum _MenuItem { drawWithFinger, addPage, deletePage, paper }
+
+/// Tells the user to tap ink to pick its color, with a way out.
+class _PickColorHint extends StatelessWidget {
+  const _PickColorHint({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      elevation: 3,
+      color: colors.inverseSurface,
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Symbols.colorize, color: colors.onInverseSurface),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Tap ink to pick its color',
+                style: TextStyle(color: colors.onInverseSurface),
+              ),
+            ),
+            TextButton(
+              onPressed: onCancel,
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: colors.inversePrimary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Which page is being viewed, such as "2 / 5".
 class _PageNumber extends StatelessWidget {
