@@ -16,9 +16,6 @@ class NotebookRepository {
   final Uuid _uuid;
   final DateTime Function() _clock;
 
-  /// The name used when the user leaves it empty.
-  static const defaultTitle = 'Untitled notebook';
-
   /// All notebooks, most recently edited first. Emits again after each change.
   Stream<List<Notebook>> watchNotebooks() {
     final query = _db.select(_db.notebooks)
@@ -76,7 +73,7 @@ class NotebookRepository {
 
   String _cleanTitle(String title) {
     final trimmed = title.trim();
-    return trimmed.isEmpty ? defaultTitle : trimmed;
+    return trimmed.isEmpty ? Notebook.defaultTitle : trimmed;
   }
 
   Notebook _toModel(NotebookRow row) => Notebook(
