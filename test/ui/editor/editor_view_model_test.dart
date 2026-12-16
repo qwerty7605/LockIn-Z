@@ -11,6 +11,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
@@ -915,8 +916,13 @@ void main() {
 
     test('records into the notebook until stopped', () async {
       final viewModel = await openEditor();
-      var changes = 0;
-      viewModel.addListener(() => changes++);
+      // Whether listeners saw it recording, each time that changed.
+      final seen = <bool>[];
+      viewModel.addListener(() {
+        if (seen.lastOrNull != viewModel.isRecording) {
+          seen.add(viewModel.isRecording);
+        }
+      });
 
       expect(await viewModel.startRecording(), isTrue);
 
@@ -929,7 +935,7 @@ void main() {
 
       expect(viewModel.isRecording, isFalse);
       expect(viewModel.recordingStartedAt, isNull);
-      expect(changes, 2);
+      expect(seen, [true, false]);
       expect(await durations().first, [const Duration(seconds: 90)]);
     });
 
@@ -985,6 +991,172 @@ void main() {
         durations(),
         emitsThrough([const Duration(seconds: 90)]),
       );
+    });
+  });
+
+  group('listening', () {
+    /// A finished recording of the notebook.
+    Future<Recording> recorded() async {
+      final active = await recordingParts
+          .repository(db)
+          .startRecording(notebookId);
+      return (await active.stop())!;
+    }
+
+    test('lists the notebook’s recordings, oldest first', () async {
+      final first = await recorded();
+      final viewModel = await openEditor();
+      await pumpEventQueue();
+      expect(viewModel.recordings.map((recording) => recording.id), [first.id]);
+
+      final second = await recorded();
+      await pumpEventQueue();
+
+      expect(viewModel.recordings.map((recording) => recording.id), [
+        first.id,
+        second.id,
+      ]);
+    });
+
+    test('plays a recording', () async {
+      final recording = await recorded();
+      final viewModel = await openEditor();
+
+      await viewModel.listen(recording);
+      await pumpEventQueue();
+
+      final playback = recordingParts.player.opened.single;
+      expect(playback.path, '/recordings/${recording.id}.m4a');
+      expect(playback.isPlaying, isTrue);
+      expect(viewModel.isListening, isTrue);
+      expect(viewModel.listeningTo?.id, recording.id);
+      expect(viewModel.isPlaying, isTrue);
+      expect(viewModel.playbackDuration, const Duration(seconds: 90));
+
+      playback.playTo(const Duration(seconds: 12));
+      await pumpEventQueue();
+
+      expect(viewModel.playbackPosition.value, const Duration(seconds: 12));
+    });
+
+    test('pauses and plays', () async {
+      final viewModel = await openEditor();
+      await viewModel.listen(await recorded());
+      final playback = recordingParts.player.opened.single;
+
+      viewModel.togglePlaying();
+      await pumpEventQueue();
+      expect((viewModel.isPlaying, playback.isPlaying), (false, false));
+
+      viewModel.togglePlaying();
+      await pumpEventQueue();
+      expect((viewModel.isPlaying, playback.isPlaying), (true, true));
+
+      // As at the end of the recording.
+      await playback.pause();
+      await pumpEventQueue();
+      expect(viewModel.isPlaying, isFalse);
+    });
+
+    test('seeks and skips within the recording', () async {
+      final viewModel = await openEditor();
+      await viewModel.listen(await recorded());
+      final playback = recordingParts.player.opened.single;
+
+      viewModel.seekPlayback(const Duration(seconds: 30));
+      expect(viewModel.playbackPosition.value, const Duration(seconds: 30));
+      viewModel.skipPlayback(const Duration(seconds: -40));
+      expect(viewModel.playbackPosition.value, Duration.zero);
+      viewModel.skipPlayback(const Duration(minutes: 5));
+      await pumpEventQueue();
+
+      expect(playback.position, const Duration(seconds: 90));
+    });
+
+    test('plays at the chosen speed, the next recording too', () async {
+      final first = await recorded();
+      final second = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(first);
+
+      viewModel.setPlaybackSpeed(1.5);
+      await viewModel.listen(second);
+
+      final [firstPlayback, secondPlayback] = recordingParts.player.opened;
+      expect(firstPlayback.speed, 1.5);
+      expect(firstPlayback.closed, isTrue);
+      expect(secondPlayback.speed, 1.5);
+      expect(viewModel.listeningTo?.id, second.id);
+    });
+
+    test('goes on where a recording was left', () async {
+      final recording = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(recording);
+      recordingParts.player.opened.single.playTo(const Duration(seconds: 42));
+      await pumpEventQueue();
+
+      await viewModel.closePlayer();
+      expect(viewModel.isListening, isFalse);
+      expect(recordingParts.player.opened.single.closed, isTrue);
+      await viewModel.listen(recording);
+
+      expect(
+        recordingParts.player.opened.last.position,
+        const Duration(seconds: 42),
+      );
+    });
+
+    test('starts over a recording played to the end', () async {
+      final recording = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(recording);
+      recordingParts.player.opened.single.playTo(const Duration(seconds: 90));
+      await pumpEventQueue();
+
+      await viewModel.closePlayer();
+      await viewModel.listen(recording);
+
+      expect(recordingParts.player.opened.last.position, Duration.zero);
+    });
+
+    test('pens don’t write while listening', () async {
+      final viewModel = await openEditor();
+      await viewModel.listen(await recorded());
+
+      drawLine(viewModel, (x, y, ms) => _pen(x, y, ms: ms));
+      expect(viewModel.pages.single.strokes.value, isEmpty);
+
+      await viewModel.closePlayer();
+      drawLine(viewModel, (x, y, ms) => _pen(x, y, ms: ms));
+      expect(viewModel.pages.single.strokes.value, hasLength(1));
+    });
+
+    test('recording closes the player and nothing plays meanwhile', () async {
+      final recording = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(recording);
+
+      await viewModel.startRecording();
+      expect(viewModel.isListening, isFalse);
+      expect(recordingParts.player.opened.single.closed, isTrue);
+      await viewModel.listen(recording);
+
+      expect(viewModel.isListening, isFalse);
+      expect(recordingParts.player.opened, hasLength(1));
+    });
+
+    test('deletes a recording, closing the player if it plays it', () async {
+      final recording = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(recording);
+
+      await viewModel.deleteRecording(recording);
+      await pumpEventQueue();
+
+      expect(viewModel.isListening, isFalse);
+      expect(viewModel.recordings, isEmpty);
+      expect(recordingParts.store.files, isEmpty);
     });
   });
 

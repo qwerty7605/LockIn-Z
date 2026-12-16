@@ -11,10 +11,12 @@ import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/services/pdf_reader.dart';
+import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
+import '../../../domain/models/recording.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
 import '../../../domain/models/tool_preferences.dart';
@@ -54,6 +56,12 @@ class EditorViewModel extends ChangeNotifier {
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
     ready = _loadPages();
+    _recordingsSubscription = _recordingRepository
+        .watchRecordings(notebookId)
+        .listen((recordings) {
+          _recordings = recordings;
+          notifyListeners();
+        }, onError: _report);
     // Recordings cut off when the app was killed, finished while the
     // notebook opens.
     unawaited(
@@ -88,6 +96,42 @@ class EditorViewModel extends ChangeNotifier {
 
   ActiveRecording? _recording;
   bool _startingRecording = false;
+  List<Recording> _recordings = const [];
+  late final StreamSubscription<List<Recording>> _recordingsSubscription;
+  AudioPlayback? _playback;
+  Recording? _listeningTo;
+  bool _isPlaying = false;
+  double _playbackSpeed = 1;
+  final _playbackPosition = ValueNotifier(Duration.zero);
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<bool>? _playingSubscription;
+
+  /// Counts the player's openings and closings, so a recording that
+  /// finishes opening after another was chosen, or after the player
+  /// closed, is closed again.
+  int _playerChanges = 0;
+
+  /// Where each recording played before was left, to go on from there.
+  final _resumeAt = <String, Duration>{};
+
+  /// The notebook's recordings, oldest first.
+  List<Recording> get recordings => _recordings;
+
+  /// The recording open in the player, if any. While one is, pens and
+  /// fingers don't write, and the player replaces the tools.
+  Recording? get listeningTo => _listeningTo;
+  bool get isListening => _listeningTo != null;
+  bool get isPlaying => _isPlaying;
+
+  /// How fast recordings play: 1 is normal speed.
+  double get playbackSpeed => _playbackSpeed;
+
+  /// How long the recording in the player is.
+  Duration get playbackDuration => _playback?.duration ?? Duration.zero;
+
+  /// Where the recording in the player is. Changes many times a second
+  /// while it plays, without notifying this view model's listeners.
+  ValueListenable<Duration> get playbackPosition => _playbackPosition;
 
   /// Whether audio is being recorded into the notebook.
   bool get isRecording => _recording != null;
@@ -415,6 +459,7 @@ class EditorViewModel extends ChangeNotifier {
 
   /// A pointer touched [page].
   void pointerDown(PageInk page, InkPointer pointer) {
+    if (isListening) return;
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
@@ -827,6 +872,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_recording != null || _startingRecording) return true;
     _startingRecording = true;
     try {
+      await closePlayer();
       if (!await _recordingRepository.requestMicrophone() || _disposed) {
         return false;
       }
@@ -843,13 +889,124 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  /// Stops recording, and saves the recording.
-  Future<void> stopRecording() async {
+  /// Stops recording, and returns the saved recording, or null if nothing
+  /// was recorded.
+  Future<Recording?> stopRecording() async {
     final recording = _recording;
-    if (recording == null) return;
+    if (recording == null) return null;
     _recording = null;
     notifyListeners();
-    await recording.stop();
+    return recording.stop();
+  }
+
+  /// Opens [recording] in the player and plays it, from where it was left
+  /// if it played before. Not while recording.
+  Future<void> listen(Recording recording) async {
+    if (_disposed || _recording != null || _startingRecording) return;
+    await closePlayer();
+    final change = ++_playerChanges;
+    final playback = await _recordingRepository.open(recording.id);
+    if (_disposed || change != _playerChanges) {
+      await playback.close();
+      return;
+    }
+    // Writing stops while listening.
+    _cancelGesture();
+    _deselect();
+    _pickingColor = false;
+    _playback = playback;
+    _listeningTo = recording;
+    _playbackPosition.value = Duration.zero;
+    _positionSubscription = playback.positions.listen(
+      (position) => _playbackPosition.value = position,
+      onError: _report,
+    );
+    _playingSubscription = playback.playing.listen((playing) {
+      if (playing == _isPlaying) return;
+      _isPlaying = playing;
+      notifyListeners();
+    }, onError: _report);
+    notifyListeners();
+    if (_playbackSpeed != 1) await playback.setSpeed(_playbackSpeed);
+    if (_resumeAt[recording.id] case final position?) {
+      await playback.seek(position);
+    }
+    await playback.play();
+  }
+
+  /// Plays the recording in the player if it's paused, or pauses it.
+  void togglePlaying() {
+    final playback = _playback;
+    if (playback == null) return;
+    // Shown at once; the player confirms it.
+    _isPlaying = !_isPlaying;
+    notifyListeners();
+    unawaited(
+      (_isPlaying ? playback.play() : playback.pause()).catchError(_report),
+    );
+  }
+
+  /// Moves the recording in the player to [position].
+  void seekPlayback(Duration position) {
+    final playback = _playback;
+    if (playback == null) return;
+    final clamped = position < Duration.zero
+        ? Duration.zero
+        : position > playback.duration
+        ? playback.duration
+        : position;
+    _playbackPosition.value = clamped;
+    unawaited(playback.seek(clamped).catchError(_report));
+  }
+
+  /// Moves the recording in the player [by] forward, or back if it's
+  /// negative.
+  void skipPlayback(Duration by) => seekPlayback(_playbackPosition.value + by);
+
+  /// Plays recordings at [speed], from now on.
+  void setPlaybackSpeed(double speed) {
+    _playbackSpeed = speed;
+    notifyListeners();
+    if (_playback case final playback?) {
+      unawaited(playback.setSpeed(speed).catchError(_report));
+    }
+  }
+
+  /// Closes the player, remembering where the recording was, and goes
+  /// back to writing.
+  Future<void> closePlayer() async {
+    _playerChanges++;
+    final playback = _playback;
+    final recording = _listeningTo;
+    if (playback == null || recording == null) return;
+    // Played to the end, it starts over next time.
+    final position = _playbackPosition.value;
+    if (position < playback.duration - const Duration(seconds: 1)) {
+      _resumeAt[recording.id] = position;
+    } else {
+      _resumeAt.remove(recording.id);
+    }
+    _playback = null;
+    _listeningTo = null;
+    _isPlaying = false;
+    _stopFollowingPlayback();
+    _playbackPosition.value = Duration.zero;
+    notifyListeners();
+    await playback.close().catchError(_report);
+  }
+
+  void _stopFollowingPlayback() {
+    _positionSubscription?.cancel();
+    _positionSubscription = null;
+    _playingSubscription?.cancel();
+    _playingSubscription = null;
+  }
+
+  /// Deletes [recording] and its audio. Ink written during it stays.
+  Future<void> deleteRecording(Recording recording) async {
+    if (_listeningTo?.id == recording.id) await closePlayer();
+    _resumeAt.remove(recording.id);
+    await _recordingRepository.deleteRecording(recording.id);
   }
 
   /// Stops [recording] without waiting, reporting any error.
@@ -945,6 +1102,14 @@ class EditorViewModel extends ChangeNotifier {
     _penFirstUsed.close();
     // Closing the notebook ends its recording.
     if (_recording case final recording?) _stopWithoutWaiting(recording);
+    _recordingsSubscription.cancel();
+    _stopFollowingPlayback();
+    if (_playback case final playback?) {
+      _playback = null;
+      _listeningTo = null;
+      unawaited(playback.close().catchError(_report));
+    }
+    _playbackPosition.dispose();
     for (final page in _pages) {
       page.dispose();
     }
