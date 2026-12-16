@@ -157,4 +157,23 @@ void main() {
       expect(await order(), [(pageId, 0)]);
     });
   });
+
+  test('pages keep their size', () async {
+    await pages.insertPage(
+      NotebookPage(
+        id: 'slide',
+        notebookId: notebook.id,
+        position: 1,
+        width: 720,
+        height: 540,
+      ),
+    );
+
+    final saved = await pages.getPages(notebook.id);
+    expect(
+      (saved.first.width, saved.first.height),
+      (NotebookPage.a4Width, NotebookPage.a4Height),
+    );
+    expect((saved.last.width, saved.last.height), (720, 540));
+  });
 }

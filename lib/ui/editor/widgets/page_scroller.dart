@@ -1,26 +1,25 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'page_canvas.dart';
-
-/// The notebook's pages in a column that scrolls and zooms. Only pages in
-/// view are built.
+/// The notebook's pages in a column that scrolls and zooms. At normal zoom
+/// every page is as wide as the view, so pages of other shapes are just
+/// taller or shorter. Only pages in view are built.
 ///
 /// Pens never move the view, so writing can't scroll the page. Two fingers
 /// always pan and pinch to zoom, and so does a trackpad; one finger pans too
 /// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
-/// pen touches the screen,
-/// fingers stop panning until they lift, so a palm resting on the screen
-/// while writing can't drag the page. A mouse wheel scrolls, and zooms with
-/// Ctrl held.
+/// pen touches the screen, fingers stop panning until they lift, so a palm
+/// resting on the screen while writing can't drag the page. A mouse wheel
+/// scrolls, and zooms with Ctrl held.
 class PageScroller extends StatefulWidget {
   const PageScroller({
     super.key,
-    required this.pageCount,
+    required this.pageAspectRatios,
     required this.pageKey,
     required this.pageBuilder,
     required this.panWithOneFinger,
@@ -28,7 +27,8 @@ class PageScroller extends StatefulWidget {
     this.onCurrentPageChanged,
   });
 
-  final int pageCount;
+  /// Each page's width over its height.
+  final List<double> pageAspectRatios;
 
   /// Identifies the page at an index, so a page keeps its widgets when pages
   /// before it are added or removed.
@@ -61,8 +61,12 @@ class PageScrollerState extends State<PageScroller>
   /// The view's top-left corner, in pixels of the zoomed column of pages.
   Offset _offset = Offset.zero;
   Size _viewport = Size.zero;
-  int _pageCount = 0;
   int _currentPage = 0;
+
+  // The column at zoom 1, worked out by _layOut.
+  List<double> _aspects = const [];
+  List<double> _tops = const [];
+  double _columnHeight = 0;
 
   // The touch gesture in progress.
   double _zoomAtStart = 1;
@@ -83,6 +87,7 @@ class PageScrollerState extends State<PageScroller>
   /// Scrolls the top of the page at [index] to the top of the view, and makes
   /// it the page being viewed.
   void showPage(int index) {
+    if (index < 0 || index >= _tops.length) return;
     _fling.stop();
     setState(() {
       _offset = _clamp(
@@ -92,13 +97,24 @@ class PageScrollerState extends State<PageScroller>
     _setCurrentPage(index);
   }
 
-  // Layout at zoom 1.
   double get _pageWidth => math.max(0, _viewport.width - 2 * widget.margin);
-  double get _pageHeight => _pageWidth / PageCanvas.aspectRatio;
-  double _pageTop(int index) => widget.margin + index * (_pageHeight + gap);
-  double get _columnHeight => widget.pageCount == 0
-      ? 0
-      : _pageTop(widget.pageCount - 1) + _pageHeight + widget.margin;
+  double _pageHeight(int index) => _pageWidth / _aspects[index];
+  double _pageTop(int index) => _tops[index];
+
+  /// The last page that starts at or above [y], in the column at zoom 1.
+  int _pageAt(double y) {
+    var low = 0;
+    var high = _tops.length - 1;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      if (_tops[middle] <= y) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low;
+  }
 
   /// Keeps the pages in view, and centers them when they're smaller than it.
   Offset _clamp(Offset offset) {
@@ -123,26 +139,21 @@ class PageScrollerState extends State<PageScroller>
 
   /// How much of the page at [index] is in view, in pixels of height.
   double _visibleHeight(int index) {
-    if (index < 0 || index >= widget.pageCount) return 0;
+    if (index < 0 || index >= _tops.length) return 0;
     final top = _pageTop(index) * _zoom - _offset.dy;
-    final bottom = top + _pageHeight * _zoom;
+    final bottom = top + _pageHeight(index) * _zoom;
     return math.max(0, math.min(bottom, _viewport.height) - math.max(top, 0));
   }
 
   /// Switches the page being viewed when another page fills more of the
   /// view, so pages that fit side by side in the view don't flicker.
   void _updateCurrentPage() {
-    if (widget.pageCount == 0 || _viewport.isEmpty || _pageHeight == 0) {
-      return;
-    }
-    final stride = (_pageHeight + gap) * _zoom;
-    final first = ((_offset.dy - widget.margin * _zoom) / stride).floor();
+    if (_tops.isEmpty || _viewport.isEmpty || _pageWidth == 0) return;
     var best = _currentPage;
     var bestHeight = _visibleHeight(best);
     for (
-      var i = math.max(0, first);
-      i < widget.pageCount &&
-          _pageTop(i) * _zoom - _offset.dy < _viewport.height;
+      var i = _pageAt(_offset.dy / _zoom);
+      i < _tops.length && _pageTop(i) * _zoom - _offset.dy < _viewport.height;
       i++
     ) {
       final height = _visibleHeight(i);
@@ -151,7 +162,7 @@ class PageScrollerState extends State<PageScroller>
         bestHeight = height;
       }
     }
-    _setCurrentPage(best.clamp(0, widget.pageCount - 1));
+    _setCurrentPage(best.clamp(0, _tops.length - 1));
   }
 
   void _setCurrentPage(int index) {
@@ -160,12 +171,21 @@ class PageScrollerState extends State<PageScroller>
     widget.onCurrentPageChanged?.call(index);
   }
 
-  /// Fits the view to a new size or page count, during build.
+  /// Fits the column to a new view size or new pages, during build.
   void _layOut(Size viewport) {
-    if (viewport == _viewport && widget.pageCount == _pageCount) return;
+    final aspects = widget.pageAspectRatios;
+    if (viewport == _viewport && listEquals(aspects, _aspects)) return;
     final oldWidth = _viewport.width;
     _viewport = viewport;
-    _pageCount = widget.pageCount;
+    _aspects = List.of(aspects);
+    final tops = <double>[];
+    var top = widget.margin;
+    for (var i = 0; i < _aspects.length; i++) {
+      tops.add(top);
+      top += _pageHeight(i) + gap;
+    }
+    _tops = tops;
+    _columnHeight = tops.isEmpty ? 0 : top - gap + widget.margin;
     // The column scales with the view's width, so keep the same spot in it.
     if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
     _offset = _clamp(_offset);
@@ -265,8 +285,28 @@ class PageScrollerState extends State<PageScroller>
       builder: (context, constraints) {
         _layOut(constraints.biggest);
         final width = _pageWidth * _zoom;
-        final height = _pageHeight * _zoom;
         final left = widget.margin * _zoom - _offset.dx;
+        final pages = <Widget>[];
+        for (
+          var i = _tops.isEmpty ? 0 : _pageAt(_offset.dy / _zoom);
+          i < _tops.length;
+          i++
+        ) {
+          final top = _pageTop(i) * _zoom - _offset.dy;
+          if (top >= _viewport.height) break;
+          final height = _pageHeight(i) * _zoom;
+          if (top + height <= 0) continue;
+          pages.add(
+            Positioned(
+              key: widget.pageKey(i),
+              left: left,
+              top: top,
+              width: width,
+              height: height,
+              child: widget.pageBuilder(context, i),
+            ),
+          );
+        }
         return Listener(
           onPointerDown: _onPointerDown,
           onPointerUp: _onPointerGone,
@@ -281,23 +321,7 @@ class PageScrollerState extends State<PageScroller>
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
             onScaleEnd: _onScaleEnd,
-            child: ClipRect(
-              child: Stack(
-                children: [
-                  for (var i = 0; i < widget.pageCount; i++)
-                    if (_pageTop(i) * _zoom - _offset.dy case final top
-                        when top < _viewport.height && top + height > 0)
-                      Positioned(
-                        key: widget.pageKey(i),
-                        left: left,
-                        top: top,
-                        width: width,
-                        height: height,
-                        child: widget.pageBuilder(context, i),
-                      ),
-                ],
-              ),
-            ),
+            child: ClipRect(child: Stack(children: pages)),
           ),
         );
       },

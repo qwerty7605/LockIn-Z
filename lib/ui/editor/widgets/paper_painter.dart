@@ -4,12 +4,13 @@ import 'package:flutter/rendering.dart';
 
 import '../../../domain/models/notebook_page.dart';
 
-/// Rules a page with [style]. Sizes are in page points and scale with the
-/// page, like real paper.
+/// Rules a page of [pageSize], in PDF points, with [style]. Spacing is in
+/// points too, so it scales with the page like real paper.
 class PaperPainter extends CustomPainter {
-  const PaperPainter(this.style);
+  const PaperPainter(this.style, {required this.pageSize});
 
   final PaperStyle style;
+  final Size pageSize;
 
   /// Distance between ruled lines: about 7.8 mm, between college and wide
   /// rule.
@@ -32,7 +33,7 @@ class PaperPainter extends CustomPainter {
     if (style == PaperStyle.blank) return;
     canvas
       ..save()
-      ..scale(size.width / NotebookPage.width);
+      ..scale(size.width / pageSize.width);
     switch (style) {
       case PaperStyle.blank:
         break;
@@ -47,19 +48,17 @@ class PaperPainter extends CustomPainter {
   }
 
   void _paintLines(Canvas canvas) {
+    final width = pageSize.width;
+    final height = pageSize.height;
     final line = Paint()
       ..color = _lineColor
       ..strokeWidth = 0.6;
-    for (
-      var y = topSpace;
-      y < NotebookPage.height - lineSpacing;
-      y += lineSpacing
-    ) {
-      canvas.drawLine(Offset(0, y), Offset(NotebookPage.width, y), line);
+    for (var y = topSpace; y < height - lineSpacing; y += lineSpacing) {
+      canvas.drawLine(Offset(0, y), Offset(width, y), line);
     }
     canvas.drawLine(
       const Offset(marginLine, 0),
-      const Offset(marginLine, NotebookPage.height),
+      Offset(marginLine, height),
       Paint()
         ..color = _marginColor
         ..strokeWidth = 0.8,
@@ -67,24 +66,27 @@ class PaperPainter extends CustomPainter {
   }
 
   void _paintGrid(Canvas canvas) {
+    final width = pageSize.width;
+    final height = pageSize.height;
     final line = Paint()
       ..color = _lineColor
       ..strokeWidth = 0.4;
-    for (var x = gridSpacing; x < NotebookPage.width; x += gridSpacing) {
-      canvas.drawLine(Offset(x, 0), Offset(x, NotebookPage.height), line);
+    for (var x = gridSpacing; x < width; x += gridSpacing) {
+      canvas.drawLine(Offset(x, 0), Offset(x, height), line);
     }
-    for (var y = gridSpacing; y < NotebookPage.height; y += gridSpacing) {
-      canvas.drawLine(Offset(0, y), Offset(NotebookPage.width, y), line);
+    for (var y = gridSpacing; y < height; y += gridSpacing) {
+      canvas.drawLine(Offset(0, y), Offset(width, y), line);
     }
   }
 
   void _paintDots(Canvas canvas) {
+    final width = pageSize.width;
+    final height = pageSize.height;
     canvas.drawPoints(
       PointMode.points,
       [
-        for (var x = gridSpacing; x < NotebookPage.width; x += gridSpacing)
-          for (var y = gridSpacing; y < NotebookPage.height; y += gridSpacing)
-            Offset(x, y),
+        for (var x = gridSpacing; x < width; x += gridSpacing)
+          for (var y = gridSpacing; y < height; y += gridSpacing) Offset(x, y),
       ],
       Paint()
         ..color = _dotColor
@@ -94,5 +96,6 @@ class PaperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PaperPainter oldDelegate) => oldDelegate.style != style;
+  bool shouldRepaint(PaperPainter oldDelegate) =>
+      oldDelegate.style != style || oldDelegate.pageSize != pageSize;
 }

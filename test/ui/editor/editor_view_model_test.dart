@@ -683,6 +683,28 @@ void main() {
       );
     });
 
+    test('new pages take the size of the page being viewed', () async {
+      await pages.insertPage(
+        NotebookPage(
+          id: 'slide',
+          notebookId: notebookId,
+          position: 1,
+          width: 720,
+          height: 540,
+        ),
+      );
+      final viewModel = await openEditor();
+
+      viewModel.setCurrentPage(1);
+      final index = viewModel.addPage();
+      await viewModel.saved;
+
+      final added = viewModel.pages[index];
+      expect((added.width, added.height), (720, 540));
+      final saved = (await pages.getPages(notebookId))[index];
+      expect((saved.width, saved.height), (720, 540));
+    });
+
     test('changes the paper of the page being viewed', () async {
       final viewModel = await openEditor();
       viewModel

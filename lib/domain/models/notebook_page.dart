@@ -9,12 +9,13 @@ class NotebookPage {
     required this.notebookId,
     required this.position,
     this.paper = PaperStyle.blank,
+    this.width = a4Width,
+    this.height = a4Height,
   });
 
-  /// A4 in PDF points (1/72 inch), the unit of all page coordinates. Pages
-  /// imported from PDFs will bring their own sizes.
-  static const width = 595.28;
-  static const height = 841.89;
+  /// A4 in PDF points (1/72 inch), the size of new notebooks' pages.
+  static const a4Width = 595.28;
+  static const a4Height = 841.89;
 
   final String id;
   final String notebookId;
@@ -23,4 +24,9 @@ class NotebookPage {
   final int position;
 
   final PaperStyle paper;
+
+  /// The page's size in PDF points, the unit of its coordinates. Pages from
+  /// PDFs keep the size they have there.
+  final double width;
+  final double height;
 }

@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
-import '../../../domain/models/notebook_page.dart';
-
 /// Where the eraser is while erasing, in page coordinates.
 @immutable
 class EraserCursor {
@@ -14,15 +12,19 @@ class EraserCursor {
 
 /// Outlines the eraser, so the user sees what it covers.
 class EraserCursorPainter extends CustomPainter {
-  EraserCursorPainter(this.cursor) : super(repaint: cursor);
+  EraserCursorPainter(this.cursor, {required this.pageWidth})
+    : super(repaint: cursor);
 
   final ValueListenable<EraserCursor?> cursor;
+
+  /// The page's width in page coordinates.
+  final double pageWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     final eraser = cursor.value;
     if (eraser == null) return;
-    final scale = size.width / NotebookPage.width;
+    final scale = size.width / pageWidth;
     final center = eraser.center * scale;
     final radius = eraser.radius * scale;
     canvas
@@ -39,5 +41,5 @@ class EraserCursorPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(EraserCursorPainter oldDelegate) =>
-      oldDelegate.cursor != cursor;
+      oldDelegate.cursor != cursor || oldDelegate.pageWidth != pageWidth;
 }

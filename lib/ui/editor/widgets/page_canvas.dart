@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../domain/models/notebook_page.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
@@ -29,8 +28,6 @@ class PageCanvas extends StatelessWidget {
   /// Called with the pointer's ID when the system takes the pointer away.
   final ValueChanged<int> onPointerCancel;
 
-  static const aspectRatio = NotebookPage.width / NotebookPage.height;
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -41,7 +38,7 @@ class PageCanvas extends StatelessWidget {
       clipBehavior: Clip.hardEdge,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final scale = constraints.maxWidth / NotebookPage.width;
+          final scale = constraints.maxWidth / ink.width;
           return Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (event) =>
@@ -55,29 +52,41 @@ class PageCanvas extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 RepaintBoundary(
-                  child: CustomPaint(painter: PaperPainter(ink.paper)),
+                  child: CustomPaint(
+                    painter: PaperPainter(
+                      ink.paper,
+                      pageSize: Size(ink.width, ink.height),
+                    ),
+                  ),
                 ),
                 // Separate layers: drawing repaints only the stroke in
                 // progress, not every finished stroke.
                 RepaintBoundary(
-                  child: CustomPaint(painter: InkLayerPainter(ink.strokes)),
+                  child: CustomPaint(
+                    painter: InkLayerPainter(ink.strokes, pageWidth: ink.width),
+                  ),
                 ),
                 RepaintBoundary(
                   child: CustomPaint(
                     painter: SelectionPainter(
                       ink.selection,
                       color: colors.primary,
+                      pageWidth: ink.width,
                     ),
                     foregroundPainter: LassoPainter(
                       ink.lasso,
                       color: colors.primary,
+                      pageWidth: ink.width,
                     ),
                   ),
                 ),
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: InkLayerPainter(ink.active),
-                    foregroundPainter: EraserCursorPainter(ink.eraser),
+                    painter: InkLayerPainter(ink.active, pageWidth: ink.width),
+                    foregroundPainter: EraserCursorPainter(
+                      ink.eraser,
+                      pageWidth: ink.width,
+                    ),
                   ),
                 ),
               ],

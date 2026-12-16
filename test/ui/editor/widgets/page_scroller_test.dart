@@ -1,14 +1,28 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pages are 368 wide in a 400 x 800 view, with 16 of margin, so each is
-/// about 520 tall, 536 with the gap.
+const _a4 = NotebookPage.a4Width / NotebookPage.a4Height;
+
+/// Pages are 368 wide in a 400 x 800 view, with 16 of margin, so A4 pages
+/// are about 520 tall, 536 with the gap.
 Future<GlobalKey<PageScrollerState>> _pumpScroller(
   WidgetTester tester, {
+  List<double> aspectRatios = const [
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+    _a4,
+  ],
   bool panWithOneFinger = true,
   ValueChanged<int>? onCurrentPageChanged,
 }) async {
@@ -22,7 +36,7 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
       textDirection: TextDirection.ltr,
       child: PageScroller(
         key: key,
-        pageCount: 10,
+        pageAspectRatios: aspectRatios,
         pageKey: ValueKey<int>.new,
         panWithOneFinger: panWithOneFinger,
         onCurrentPageChanged: onCurrentPageChanged,
@@ -40,8 +54,16 @@ Rect _page(WidgetTester tester, int index) =>
     tester.getRect(find.byKey(ValueKey(index)));
 
 void main() {
-  test('pages keep A4 proportions', () {
-    expect(PageCanvas.aspectRatio, closeTo(210 / 297, 0.001));
+  testWidgets('pages of other shapes keep their proportions', (tester) async {
+    await _pumpScroller(tester, aspectRatios: const [4 / 3, _a4, 1]);
+
+    final slide = _page(tester, 0);
+    final paper = _page(tester, 1);
+    expect(slide.width, 368);
+    expect(slide.height, closeTo(368 * 3 / 4, 1e-6));
+    expect(paper.width, 368);
+    expect(paper.top, closeTo(slide.bottom + 16, 1e-6));
+    expect(paper.width / paper.height, closeTo(_a4, 1e-6));
   });
 
   testWidgets('pages fill the width, and only those in view are built', (
@@ -52,7 +74,7 @@ void main() {
     final first = _page(tester, 0);
     expect(first.topLeft, const Offset(16, 16));
     expect(first.width, 368);
-    expect(first.width / first.height, closeTo(PageCanvas.aspectRatio, 1e-6));
+    expect(first.width / first.height, closeTo(_a4, 1e-6));
     expect(_page(tester, 1).top, closeTo(first.bottom + 16, 1e-6));
     expect(find.text('Page 2'), findsNothing);
   });

@@ -6,7 +6,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
-| 2 | PDF: import, annotate, export | Not started |
+| 2 | PDF: import, annotate, export | In progress: step 1 of 4 done |
 | 3 | Voice recording with tap-to-replay | Not started |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
@@ -32,6 +32,13 @@ Notes:
 - Data rules, needed for Part 4 and any later sync: every notebook, page and stroke gets a UUID and an updated-at time, and ink is stored as vector points (position, pressure, tilt, time), never as images.
 
 ## 2. PDF
+Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
+1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
+2. Import: pick a PDF, keep a copy in the app, and open it as a notebook with one page per PDF page.
+3. View and annotate: show each PDF page under its ink, sharp at any zoom.
+4. Export: save or share any notebook as a PDF with its ink and paper. Text in imported PDFs stays selectable.
+
+Notes:
 - View with `pdfrx`; draw on an overlay using the Part 1 canvas. The original PDF file is never modified; annotations live in the database.
 - Export: write strokes into a copy of the PDF with `pdfium_dart`, either as ink annotations (`FPDFPage_CreateAnnot`, `FPDFAnnot_AddInkStroke`) or as page paths (`FPDFPageObj_CreateNewPath`, `FPDFPage_InsertObject`, `FPDFPage_GenerateContent`), then save with `FPDF_SaveAsCopy`. The original text stays selectable.
 - Fallback: render pages to images and rebuild the PDF with the `pdf` package (text is no longer selectable).

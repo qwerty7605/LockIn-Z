@@ -25,6 +25,8 @@ class PageRepository {
           notebookId: row.notebookId,
           position: row.position,
           paper: row.paper,
+          width: row.width,
+          height: row.height,
         ),
     ];
   }
@@ -51,6 +53,8 @@ class PageRepository {
               notebookId: page.notebookId,
               position: page.position,
               paper: page.paper,
+              width: page.width,
+              height: page.height,
               createdAt: now,
               updatedAt: now,
             ),
