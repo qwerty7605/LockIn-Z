@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'move_file.dart';
+
 /// The app's recordings, each named by its ID, in storage only the app can
 /// change. A recording is written as AAC frames to `<id>.aac`, which stays
 /// playable if recording is cut off, and repacked as `<id>.m4a` once it's
@@ -38,6 +40,11 @@ class RecordingStore {
     return capturePath(id);
   }
 
+  /// Keeps the finished recording at [sourcePath] as [id], moving it
+  /// here.
+  Future<void> moveIn(String id, String sourcePath) async =>
+      moveFileIn(sourcePath, await pathOf(id));
+
   /// Deletes what was recorded of [id] before it was finished.
   Future<void> deleteCapture(String id) async => _delete(await capturePath(id));
 
@@ -48,12 +55,17 @@ class RecordingStore {
   }
 
   /// The IDs of all the recordings kept, finished or not.
-  Future<Set<String>> fileIds() async {
+  Future<Set<String>> fileIds() => _ids(_extensions);
+
+  /// The IDs of the finished recordings kept.
+  Future<Set<String>> finishedIds() => _ids(const {'.m4a'});
+
+  Future<Set<String>> _ids(Set<String> extensions) async {
     final directory = await _directory;
     if (!await directory.exists()) return {};
     return {
       await for (final entity in directory.list())
-        if (entity is File && _extensions.contains(p.extension(entity.path)))
+        if (entity is File && extensions.contains(p.extension(entity.path)))
           p.basenameWithoutExtension(entity.path),
     };
   }

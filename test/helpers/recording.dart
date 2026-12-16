@@ -23,6 +23,10 @@ class MemoryRecordingStore implements RecordingStore {
   Future<String> newCapturePath(String id) => capturePath(id);
 
   @override
+  Future<void> moveIn(String id, String sourcePath) async =>
+      files.add(await pathOf(id));
+
+  @override
   Future<void> deleteCapture(String id) async =>
       files.remove(await capturePath(id));
 
@@ -36,6 +40,12 @@ class MemoryRecordingStore implements RecordingStore {
   @override
   Future<Set<String>> fileIds() async => {
     for (final path in files) p.basenameWithoutExtension(path),
+  };
+
+  @override
+  Future<Set<String>> finishedIds() async => {
+    for (final path in files)
+      if (p.extension(path) == '.m4a') p.basenameWithoutExtension(path),
   };
 }
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -10,6 +11,7 @@ import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/services/notebook_archive.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
 import 'package:lockin_z/data/services/recording_store.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:path/path.dart' as p;
@@ -49,6 +51,7 @@ void main() {
       recordingStore,
       archive: NotebookArchive(
         exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
+        importDirectory: () async => Directory(p.join(temp.path, 'import')),
       ),
       clock: () => DateTime.utc(2026, 12, 16, 9, 30),
     );
@@ -318,5 +321,255 @@ void main() {
       readJson(readZip(path), 'notebooks/${_id(1)}.json')['pages'],
       isEmpty,
     );
+  });
+
+  /// Everything in notebook [id], to compare. Strokes' points are compared
+  /// as stored, since lists are only equal to themselves.
+  Future<List<Object>> contents(String id) async {
+    final pages =
+        await (db.select(db.pages)
+              ..where((row) => row.notebookId.equals(id))
+              ..orderBy([(row) => OrderingTerm(expression: row.position)]))
+            .get();
+    final strokes =
+        await (db.select(db.strokes)
+              ..where(
+                (row) => row.pageId.isIn([for (final page in pages) page.id]),
+              )
+              ..orderBy([(row) => OrderingTerm(expression: row.id)]))
+            .get();
+    return [
+      await (db.select(db.notebooks)..where((row) => row.id.equals(id))).get(),
+      await (db.select(db.pdfFiles)
+            ..where((row) => row.notebookId.equals(id))
+            ..orderBy([(row) => OrderingTerm(expression: row.id)]))
+          .get(),
+      pages,
+      [
+        for (final stroke in strokes)
+          (
+            stroke.copyWith(points: const []),
+            base64Encode(const StrokePointsConverter().toSql(stroke.points)),
+          ),
+      ],
+      await (db.select(db.recordings)
+            ..where((row) => row.notebookId.equals(id))
+            ..orderBy([(row) => OrderingTerm(expression: row.id)]))
+          .get(),
+    ];
+  }
+
+  Future<void> deleteNotebook(String id) =>
+      (db.delete(db.notebooks)..where((row) => row.id.equals(id))).go();
+
+  Future<String> writeZip(Map<String, Object> json, {String? name}) async {
+    final path = p.join(temp.path, name ?? 'made.lockinz');
+    await NotebookArchive().write(
+      path,
+      entries: {
+        for (final MapEntry(:key, :value) in json.entries)
+          key: utf8.encode(jsonEncode(value)),
+      },
+    );
+    return path;
+  }
+
+  Map<String, Object> manifest({int version = 1, int? minReaderVersion}) => {
+    'type': 'lockinz',
+    'version': version,
+    'minReaderVersion': ?minReaderVersion,
+    'createdAt': '2026-12-16T09:30:00.000Z',
+    'notebooks': [
+      {'id': _id(1), 'title': 'Biology', 'updatedAt': '2026-12-15T17:45:12Z'},
+    ],
+  };
+
+  Matcher throwsProblem(NotebookFileProblem problem) => throwsA(
+    isA<NotebookFileException>().having((e) => e.problem, 'problem', problem),
+  );
+
+  group('import', () {
+    test('brings a notebook back exactly as it was', () async {
+      await addBiology();
+      // Cut off recordings stay behind.
+      await (db.delete(
+        db.recordings,
+      )..where((row) => row.id.equals(_id(7)))).go();
+      final before = await contents(_id(1));
+      final path = await notebookFiles.exportNotebook(_id(1));
+      await deleteNotebook(_id(1));
+      await pdfStore.delete(_id(2));
+      await recordingStore.delete(_id(6));
+
+      final summary = await notebookFiles.readSummary(path);
+      final imported = await notebookFiles.importFile(
+        path,
+        existing: ExistingNotebooks.replace,
+      );
+
+      final entry = summary.notebooks.single;
+      expect(
+        (entry.id, entry.title, entry.existing),
+        (_id(1), 'Biology', null),
+      );
+      expect(entry.updatedAt, _edited);
+      expect(imported.single.id, _id(1));
+      expect(await contents(_id(1)), before);
+      expect(
+        File(await pdfStore.pathOf(_id(2))).readAsBytesSync(),
+        minimalPdf(),
+      );
+      expect(File(await recordingStore.pathOf(_id(6))).readAsBytesSync(), [
+        1,
+        2,
+        3,
+        4,
+      ]);
+      expect(Directory(p.join(temp.path, 'import')).existsSync(), isFalse);
+    });
+
+    test('says which notebooks are here already', () async {
+      await addBiology();
+      final path = await notebookFiles.exportNotebook(_id(1));
+
+      final entry = (await notebookFiles.readSummary(path)).notebooks.single;
+
+      expect(entry.existing?.title, 'Biology');
+    });
+
+    test('replaces a notebook with the file\'s copy', () async {
+      await addBiology();
+      final path = await notebookFiles.exportNotebook(_id(1));
+      final before = await contents(_id(1));
+      await (db.update(db.notebooks)..where((row) => row.id.equals(_id(1))))
+          .write(const NotebooksCompanion(title: Value('Bio')));
+      await (db.delete(db.strokes)..where((row) => row.id.equals(_id(5)))).go();
+
+      await notebookFiles.importFile(path, existing: ExistingNotebooks.replace);
+
+      final after = await contents(_id(1));
+      expect(after[0], before[0]);
+      expect(after[3], before[3]);
+      // The file had no cut-off recording, so neither does the copy.
+      expect(
+        [for (final row in after[4] as List<RecordingRow>) row.id],
+        [_id(6)],
+      );
+      expect(await db.select(db.notebooks).get(), hasLength(2));
+    });
+
+    test('keeps both: the copy gets new IDs and a number', () async {
+      await addBiology();
+      final path = await notebookFiles.exportNotebook(_id(1));
+      final original = await contents(_id(1));
+
+      final [copy] = await notebookFiles.importFile(
+        path,
+        existing: ExistingNotebooks.keepBoth,
+      );
+      final [again] = await notebookFiles.importFile(
+        path,
+        existing: ExistingNotebooks.keepBoth,
+      );
+
+      expect((copy.title, again.title), ('Biology (2)', 'Biology (3)'));
+      expect(copy.id, isNot(_id(1)));
+      expect(await contents(_id(1)), original);
+      final copied = await contents(copy.id);
+      final [pdf] = copied[1] as List<PdfFileRow>;
+      expect(pdf.id, isNot(_id(2)));
+      expect(
+        File(await pdfStore.pathOf(pdf.id)).readAsBytesSync(),
+        minimalPdf(),
+      );
+      final [lined, pdfPage] = copied[2] as List<PageRow>;
+      expect(pdfPage.pdfFileId, pdf.id);
+      final [(stroke, points)] = copied[3] as List<(StrokeRow, String)>;
+      expect(stroke.pageId, lined.id);
+      expect(
+        points,
+        base64Encode(const StrokePointsConverter().toSql(_points)),
+      );
+      final [recording] = copied[4] as List<RecordingRow>;
+      expect(recording.id, isNot(_id(6)));
+      expect(
+        File(await recordingStore.pathOf(recording.id)).readAsBytesSync(),
+        [1, 2, 3, 4],
+      );
+    });
+
+    test('asks for a newer app only when the file needs one', () async {
+      final tooNew = await writeZip({
+        'manifest.json': manifest(version: 2, minReaderVersion: 2),
+      }, name: 'new.lockinz');
+      final readable = await writeZip({
+        'manifest.json': manifest(version: 2, minReaderVersion: 1),
+      }, name: 'newer.lockinz');
+
+      await expectLater(
+        notebookFiles.readSummary(tooNew),
+        throwsProblem(NotebookFileProblem.tooNew),
+      );
+      expect(
+        (await notebookFiles.readSummary(readable)).notebooks.single.title,
+        'Biology',
+      );
+    });
+
+    test('refuses files that aren\'t notebook files', () async {
+      final pdf = File(p.join(temp.path, 'Lecture.pdf'))
+        ..writeAsBytesSync(minimalPdf());
+      final noManifest = await writeZip({'notes.json': {}}, name: 'a.lockinz');
+      final otherApp = await writeZip({
+        'manifest.json': {...manifest(), 'type': 'other'},
+      }, name: 'b.lockinz');
+
+      for (final path in [pdf.path, noManifest, otherApp]) {
+        await expectLater(
+          notebookFiles.readSummary(path),
+          throwsProblem(NotebookFileProblem.unreadable),
+          reason: path,
+        );
+      }
+    });
+
+    test('imports nothing from a damaged notebook', () async {
+      await addBiology();
+      final path = await notebookFiles.exportNotebook(_id(1));
+      await deleteNotebook(_id(1));
+      final good = jsonDecode(
+        utf8.decode(
+          ZipDecoder()
+              .decodeBytes(File(path).readAsBytesSync())
+              .findFile('notebooks/${_id(1)}.json')!
+              .content,
+        ),
+      ) as Map<String, Object?>;
+      Future<String> damaged(String name, Object pages) => writeZip({
+        'manifest.json': manifest(),
+        'notebooks/${_id(1)}.json': {...good, 'pages': pages},
+      }, name: name);
+
+      final paths = [
+        // IDs name files, so they must be IDs.
+        await damaged('a.lockinz', [
+          {...(good['pages']! as List)[0] as Map, 'id': '../../x'},
+        ]),
+        await damaged('b.lockinz', [
+          {...(good['pages']! as List)[0] as Map, 'paper': 'wavy'},
+        ]),
+        await damaged('c.lockinz', 'none'),
+        await writeZip({'manifest.json': manifest()}, name: 'd.lockinz'),
+      ];
+
+      for (final path in paths) {
+        await expectLater(
+          notebookFiles.importFile(path, existing: ExistingNotebooks.replace),
+          throwsProblem(NotebookFileProblem.unreadable),
+          reason: path,
+        );
+      }
+      expect(await db.select(db.notebooks).get(), hasLength(1));
+    });
   });
 }

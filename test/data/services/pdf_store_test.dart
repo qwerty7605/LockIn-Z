@@ -57,4 +57,16 @@ void main() {
     expect(File(first).existsSync(), isFalse);
     expect(Directory('${temp.path}/exports').existsSync(), isTrue);
   });
+
+  test('moves files in, keeping one it has already', () async {
+    final source = File('${temp.path}/a.pdf')..writeAsStringSync('new');
+    final again = File('${temp.path}/b.pdf')..writeAsStringSync('other');
+
+    await store.moveIn('id-1', source.path);
+    await store.moveIn('id-1', again.path);
+
+    expect(File(await store.pathOf('id-1')).readAsStringSync(), 'new');
+    expect((source.existsSync(), again.existsSync()), (false, false));
+    expect(await store.fileIds(), {'id-1'});
+  });
 }

@@ -14,6 +14,7 @@ void main() {
     temp = await Directory.systemTemp.createTemp('notebook_archive');
     archive = NotebookArchive(
       exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
+      importDirectory: () async => Directory(p.join(temp.path, 'import')),
     );
   });
 
@@ -66,5 +67,66 @@ void main() {
 
     expect(File(first).existsSync(), isFalse);
     expect(p.dirname(second), p.dirname(first));
+  });
+
+  test('reads entries and copies files out by name', () async {
+    final audio = File(p.join(temp.path, 'audio.m4a'))
+      ..writeAsBytesSync([1, 2, 3]);
+    final path = await archive.newExportPath('Biology.lockinz');
+    await archive.write(
+      path,
+      entries: {'manifest.json': utf8.encode('{}')},
+      files: {'recordings/a.m4a': audio.path},
+    );
+    final folder = await archive.newImportDirectory();
+    final copy = p.join(folder, 'a.m4a');
+
+    final entries = await archive.read(path, {
+      'manifest.json',
+      'notes.json',
+    }, maxSize: 100);
+    final written = await archive.extract(path, {
+      copy: 'recordings/a.m4a',
+      p.join(folder, 'b.m4a'): 'recordings/b.m4a',
+    });
+
+    expect(entries.keys, ['manifest.json']);
+    expect(utf8.decode(entries['manifest.json']!), '{}');
+    expect(written, {copy});
+    expect(File(copy).readAsBytesSync(), [1, 2, 3]);
+  });
+
+  test(
+    'refuses entries that are too big, and files that aren\'t ZIPs',
+    () async {
+      final path = await archive.newExportPath('Biology.lockinz');
+      await archive.write(
+        path,
+        entries: {'manifest.json': utf8.encode('{}' * 50)},
+      );
+      final pdf = File(p.join(temp.path, 'a.pdf'))
+        ..writeAsStringSync('%PDF-1.4');
+
+      await expectLater(
+        archive.read(path, {'manifest.json'}, maxSize: 99),
+        throwsFormatException,
+      );
+      await expectLater(
+        archive.read(pdf.path, {'manifest.json'}, maxSize: 99),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test('clears what an earlier import left', () async {
+    final first = await archive.newImportDirectory();
+    File(p.join(first, 'left.pdf')).writeAsStringSync('left');
+
+    final second = await archive.newImportDirectory();
+    final empty = Directory(second).listSync().isEmpty;
+    await archive.deleteImportDirectory();
+
+    expect((second, empty), (first, true));
+    expect(Directory(second).existsSync(), isFalse);
   });
 }
