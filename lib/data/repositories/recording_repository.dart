@@ -106,13 +106,14 @@ class RecordingRepository {
     await _store.delete(id);
   });
 
-  /// Finishes the recordings of notebook [notebookId] that were cut off,
-  /// and deletes those that hold no audio.
-  Future<void> finishCutOff(String notebookId) => _oneAtATime(() async {
+  /// Finishes the recordings that were cut off, of notebook [notebookId]
+  /// or else of every notebook, and deletes those that hold no audio.
+  Future<void> finishCutOff([String? notebookId]) => _oneAtATime(() async {
     final unfinished =
         await (_db.select(_db.recordings)..where(
-              (row) =>
-                  row.notebookId.equals(notebookId) & row.durationMs.isNull(),
+              (row) => notebookId == null
+                  ? row.durationMs.isNull()
+                  : row.notebookId.equals(notebookId) & row.durationMs.isNull(),
             ))
             .get();
     for (final row in unfinished) {
