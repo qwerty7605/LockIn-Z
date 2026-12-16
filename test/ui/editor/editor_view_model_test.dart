@@ -388,4 +388,57 @@ void main() {
       expect(viewModel.canUndo, isFalse);
     });
   });
+
+  group('shapes', () {
+    test('draws the picked shape with even lines', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.shapes)
+        ..setShape(ShapeKind.rectangle);
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _finger(10, 10))
+        ..pointerMove(_finger(40, 30, ms: 8))
+        ..pointerUp(_finger(60, 40, ms: 16));
+      await viewModel.saved;
+
+      final stroke = (await pages.getStrokes(page.pageId)).single;
+      expect(stroke.tool, StrokeTool.line);
+      expect(stroke.width, EditorTool.shapes.defaultSize);
+      expect(stroke.points.map((p) => (p.x, p.y)), [
+        (10, 10),
+        (60, 10),
+        (60, 40),
+        (10, 40),
+        (10, 10),
+      ]);
+    });
+
+    test('shows the shape while it is dragged', () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.shapes);
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _finger(10, 10))
+        ..pointerMove(_finger(40, 30, ms: 8));
+
+      expect(page.active.value.single.stroke.points.last.x, 40);
+    });
+
+    test('a tap draws nothing', () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.shapes);
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _finger(10, 10))
+        ..pointerUp(_finger(10.5, 10, ms: 50));
+
+      expect(await savedStrokeCount(viewModel), 0);
+      expect(page.active.value, isEmpty);
+      expect(viewModel.canUndo, isFalse);
+    });
+  });
 }

@@ -26,7 +26,7 @@ double _thinning(StrokeTool tool) => switch (tool) {
   StrokeTool.pen => 0.6,
   StrokeTool.pencil => 0.3,
   StrokeTool.brush => 0.8,
-  StrokeTool.highlighter => 0,
+  StrokeTool.highlighter || StrokeTool.line => 0,
 };
 
 /// Half the drawn width of a stroke where the pressure is [pressure].
@@ -65,6 +65,15 @@ StrokeOptions _optionsFor(StrokeTool tool, double width, bool isComplete) =>
           customTaper: width * 4,
         ),
         end: StrokeEndOptions.end(taperEnabled: true, customTaper: width * 4),
+        isComplete: isComplete,
+      ),
+      // Lines are drawn as polylines; this outline is only a fallback.
+      StrokeTool.line => StrokeOptions(
+        size: width,
+        thinning: _thinning(tool),
+        smoothing: 0,
+        streamline: 0,
+        simulatePressure: false,
         isComplete: isComplete,
       ),
       // Even width whatever the pressure, like a marker.

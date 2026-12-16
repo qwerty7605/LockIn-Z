@@ -15,6 +15,7 @@ import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/rendered_stroke.dart';
+import '../ink/shapes.dart';
 import 'page_ink.dart';
 import 'undo_history.dart';
 
@@ -86,6 +87,9 @@ class EditorViewModel extends ChangeNotifier {
   /// The picked tool's color as 32-bit ARGB, or null if it has none.
   int? get toolColor => _tools.colorOf(tool);
 
+  /// The shape the shapes tool draws.
+  ShapeKind get shape => _tools.shape;
+
   /// Whether the eraser removes whole strokes rather than parts of them.
   bool get eraseWholeStrokes => _tools.eraseWholeStrokes;
 
@@ -115,6 +119,12 @@ class EditorViewModel extends ChangeNotifier {
   /// Sets the picked tool's size, kept within the tool's range.
   void setToolSize(double size) {
     _tools = _tools.withSize(tool, size);
+    notifyListeners();
+    _saveTools();
+  }
+
+  void setShape(ShapeKind shape) {
+    _tools = _tools.withShape(shape);
     notifyListeners();
     _saveTools();
   }
@@ -180,6 +190,9 @@ class EditorViewModel extends ChangeNotifier {
     switch (gesture) {
       case _StrokeDraft():
         if (_addPoint(gesture, pointer)) _showDraft(gesture);
+      case _ShapeDraft():
+        gesture.to = Offset(pointer.x, pointer.y);
+        _showShape(gesture);
       case _Erase():
         _eraseTo(gesture, pointer);
     }
@@ -195,6 +208,14 @@ class EditorViewModel extends ChangeNotifier {
         _addPoint(gesture, pointer, keepPressure: true);
         gesture.page.active.value = const [];
         final change = StrokeChange(added: [_strokeFrom(gesture)]);
+        _show(change);
+        _commit(change);
+      case _ShapeDraft():
+        gesture.to = Offset(pointer.x, pointer.y);
+        gesture.page.active.value = const [];
+        // A tap isn't a shape.
+        if ((gesture.to - gesture.from).distance < _minShapeSize) return;
+        final change = StrokeChange(added: [_shapeFrom(gesture)]);
         _show(change);
         _commit(change);
       case _Erase():
@@ -253,6 +274,8 @@ class EditorViewModel extends ChangeNotifier {
     // The pen's eraser end or side button erases whatever tool is picked.
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
       _startErase(page, pointer);
+    } else if (tool == EditorTool.shapes) {
+      _startShape(page, pointer);
     } else {
       _startDraft(page, pointer);
     }
@@ -264,7 +287,7 @@ class EditorViewModel extends ChangeNotifier {
     switch (gesture) {
       case null:
         return;
-      case _StrokeDraft():
+      case _StrokeDraft() || _ShapeDraft():
         gesture.page.active.value = const [];
       case _Erase():
         gesture.page.eraser.value = null;
@@ -335,6 +358,42 @@ class EditorViewModel extends ChangeNotifier {
     color: draft.color,
     width: draft.width,
     points: List.unmodifiable(draft.points),
+    startedAt: draft.startedAt,
+  );
+
+  void _startShape(PageInk page, InkPointer pointer) {
+    final at = Offset(pointer.x, pointer.y);
+    final draft = _ShapeDraft(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
+      kind: _tools.shape,
+      color: toolColor!,
+      width: toolSize,
+      id: _uuid.v7(),
+      startedAt: _clock(),
+      from: at,
+    );
+    _gesture = draft;
+    _showShape(draft);
+  }
+
+  /// Shapes smaller than this, in page points, are taps.
+  static const _minShapeSize = 1.0;
+
+  void _showShape(_ShapeDraft draft) {
+    draft.page.active.value = [RenderedStroke(_shapeFrom(draft))];
+  }
+
+  Stroke _shapeFrom(_ShapeDraft draft) => Stroke(
+    id: draft.id,
+    pageId: draft.page.pageId,
+    tool: StrokeTool.line,
+    color: draft.color,
+    width: draft.width,
+    points: List.unmodifiable(
+      shapePoints(draft.kind, draft.from, draft.to, width: draft.width),
+    ),
     startedAt: draft.startedAt,
   );
 
@@ -486,6 +545,29 @@ class _StrokeDraft extends _Gesture {
   /// The first event's timestamp; point times count from here.
   final Duration startTime;
   final points = <StrokePoint>[];
+}
+
+/// A shape being dragged out from where the pointer went down.
+class _ShapeDraft extends _Gesture {
+  _ShapeDraft({
+    required super.page,
+    required super.pointer,
+    required super.isPen,
+    required this.kind,
+    required this.color,
+    required this.width,
+    required this.id,
+    required this.startedAt,
+    required this.from,
+  }) : to = from;
+
+  final ShapeKind kind;
+  final int color;
+  final double width;
+  final String id;
+  final DateTime startedAt;
+  final Offset from;
+  Offset to;
 }
 
 /// An eraser moving over the page.

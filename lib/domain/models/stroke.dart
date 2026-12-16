@@ -1,6 +1,14 @@
 /// The drawing tools that leave ink. Stored by name, so values can be added
 /// but never renamed.
-enum StrokeTool { pen, pencil, brush, highlighter }
+enum StrokeTool {
+  pen,
+  pencil,
+  brush,
+  highlighter,
+
+  /// An even line through the points, with sharp corners, for shapes.
+  line,
+}
 
 /// One sampled point of a stroke, in page coordinates (PDF points).
 class StrokePoint {
