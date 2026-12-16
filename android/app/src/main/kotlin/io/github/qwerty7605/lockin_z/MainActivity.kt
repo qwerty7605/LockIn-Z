@@ -14,14 +14,8 @@ class MainActivity : FlutterActivity() {
             "lockin_z/background_recording",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "start" ->
-                    try {
-                        startService(recordingService())
-                        result.success(null)
-                    } catch (e: RuntimeException) {
-                        // Android refuses to start services from the background.
-                        result.error("not_started", e.message, null)
-                    }
+                "start", "resume" -> startRecordingService(paused = false, result)
+                "pause" -> startRecordingService(paused = true, result)
                 "stop" -> {
                     stopService(recordingService())
                     result.success(null)
@@ -35,6 +29,17 @@ class MainActivity : FlutterActivity() {
         // Recording happens in Flutter, which ends with this screen.
         stopService(recordingService())
         super.onDestroy()
+    }
+
+    /** Starts the service, or tells it whether recording is paused. */
+    private fun startRecordingService(paused: Boolean, result: MethodChannel.Result) {
+        try {
+            startService(recordingService().putExtra(RecordingService.EXTRA_PAUSED, paused))
+            result.success(null)
+        } catch (e: RuntimeException) {
+            // Android refuses to start services from the background.
+            result.error("not_started", e.message, null)
+        }
     }
 
     private fun recordingService() = Intent(this, RecordingService::class.java)
