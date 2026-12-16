@@ -1,0 +1,148 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
+import 'package:lockin_z/domain/models/recording.dart';
+
+import '../../helpers/recording.dart';
+
+void main() {
+  late AppDatabase db;
+  late FakeRecordingParts parts;
+  late RecordingRepository recordings;
+  late String notebook;
+  late DateTime now;
+
+  setUp(() async {
+    now = DateTime.utc(2026, 12, 16, 9);
+    db = AppDatabase(NativeDatabase.memory());
+    parts = FakeRecordingParts();
+    recordings = parts.repository(db, clock: () => now);
+    notebook = (await NotebookRepository(db).createNotebook('Biology')).id;
+  });
+
+  tearDown(() => db.close());
+
+  Future<List<Recording>> saved([String? notebookId]) =>
+      recordings.watchRecordings(notebookId ?? notebook).first;
+
+  test('records into a notebook in the background until stopped', () async {
+    final active = await recordings.startRecording(notebook);
+
+    expect(active.recording.startedAt, now);
+    expect(active.recording.duration, isNull);
+    expect(parts.background.running, isTrue);
+    final capture = parts.recorder.captures.single;
+    expect(capture.path, '/recordings/${active.recording.id}.aac');
+    expect((await saved()).single.duration, isNull);
+
+    now = now.add(const Duration(minutes: 2));
+    final finished = await active.stop();
+
+    expect(capture.stopped, isTrue);
+    expect(parts.background.running, isFalse);
+    expect(finished!.duration, const Duration(seconds: 90));
+    expect((await saved()).single.duration, const Duration(seconds: 90));
+    expect(parts.store.files, {'/recordings/${active.recording.id}.m4a'});
+  });
+
+  test('lists a notebook’s recordings, oldest first', () async {
+    final other = (await NotebookRepository(db).createNotebook('Math')).id;
+    final first = await recordings.startRecording(notebook);
+    await first.stop();
+    now = now.add(const Duration(hours: 1));
+    final second = await recordings.startRecording(notebook);
+    await (await recordings.startRecording(other)).stop();
+
+    expect((await saved()).map((recording) => recording.id), [
+      first.recording.id,
+      second.recording.id,
+    ]);
+  });
+
+  test('stopping twice stops once', () async {
+    final active = await recordings.startRecording(notebook);
+
+    final results = await Future.wait([active.stop(), active.stop()]);
+
+    expect(results[0], same(results[1]));
+  });
+
+  test('drops recordings without audio', () async {
+    parts.packer.duration = null;
+    final active = await recordings.startRecording(notebook);
+
+    expect(await active.stop(), isNull);
+    expect(await saved(), isEmpty);
+    expect(parts.store.files, isEmpty);
+  });
+
+  test('leaves nothing behind when recording can’t start', () async {
+    parts.recorder.startError = Exception('Microphone busy');
+
+    await expectLater(recordings.startRecording(notebook), throwsException);
+
+    expect(await saved(), isEmpty);
+    expect(parts.store.files, isEmpty);
+    expect(parts.background.running, isFalse);
+  });
+
+  test('finishes recordings that were cut off', () async {
+    // As left by an app killed while recording.
+    await recordings.startRecording(notebook);
+    final cutOff = parts.recorder.captures.single.path;
+    final restarted = parts.repository(db, clock: () => now);
+    now = now.add(const Duration(minutes: 1));
+    final stillRecording = await restarted.startRecording(notebook);
+
+    await restarted.finishCutOff(notebook);
+
+    final [finished, recording] = await saved();
+    expect(finished.duration, const Duration(seconds: 90));
+    expect(recording.id, stillRecording.recording.id);
+    expect(recording.duration, isNull);
+    expect(parts.store.files, contains(parts.recorder.captures.last.path));
+    expect(parts.store.files, isNot(contains(cutOff)));
+  });
+
+  test('finishes a recording later if stopping fails', () async {
+    final active = await recordings.startRecording(notebook);
+    parts.recorder.captures.single.stopError = Exception('Recorder failed');
+
+    await expectLater(active.stop(), throwsException);
+    expect(parts.background.running, isFalse);
+    expect((await saved()).single.duration, isNull);
+
+    await recordings.finishCutOff(notebook);
+
+    expect((await saved()).single.duration, const Duration(seconds: 90));
+  });
+
+  test('deletes files whose recordings are gone', () async {
+    final notebooks = NotebookRepository(db);
+    final other = (await notebooks.createNotebook('Math')).id;
+    await (await recordings.startRecording(notebook)).stop();
+    final kept = await recordings.startRecording(other);
+    await kept.stop();
+    // Left by an app killed before it saved the recording's record.
+    parts.store.files.add('/recordings/lost.aac');
+    // A recording starting: its file is in use before its record is
+    // saved.
+    final hold = parts.recorder.holdStart = Completer();
+    final starting = recordings.startRecording(other);
+    await pumpEventQueue();
+
+    await notebooks.deleteNotebook(notebook);
+    await recordings.deleteUnusedFiles();
+    hold.complete();
+    final started = await starting;
+
+    expect(parts.store.files, {
+      '/recordings/${kept.recording.id}.m4a',
+      '/recordings/${started.recording.id}.aac',
+    });
+  });
+}

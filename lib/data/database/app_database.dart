@@ -98,6 +98,30 @@ class Strokes extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Audio recorded in a notebook. The app keeps the file, named by the ID.
+/// Deleting the notebook deletes this record; the repository deletes the
+/// file.
+@DataClassName('RecordingRow')
+@TableIndex(name: 'recordings_by_notebook', columns: {#notebookId, #startedAt})
+class Recordings extends Table {
+  TextColumn get id => text()();
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// When recording began. Ink started t later was written t into the
+  /// recording.
+  DateTimeColumn get startedAt => dateTime()();
+
+  /// Length in milliseconds. Null while recording, and after a recording
+  /// was cut off until the app finishes it.
+  IntColumn get durationMs => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// App settings as key and JSON value pairs.
 @DataClassName('SettingRow')
 class Settings extends Table {
@@ -108,7 +132,9 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Notebooks, PdfFiles, Pages, Strokes, Settings])
+@DriftDatabase(
+  tables: [Notebooks, PdfFiles, Pages, Strokes, Recordings, Settings],
+)
 class AppDatabase extends _$AppDatabase {
   /// Opens the app's database file. Tests pass an in-memory [executor].
   AppDatabase([QueryExecutor? executor])

@@ -1,0 +1,132 @@
+import 'dart:async';
+
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
+import 'package:lockin_z/data/services/background_recording.dart';
+import 'package:lockin_z/data/services/m4a_packer.dart';
+import 'package:lockin_z/data/services/recording_store.dart';
+import 'package:lockin_z/data/services/voice_recorder.dart';
+import 'package:path/path.dart' as p;
+
+/// Keeps the recordings' files as paths only.
+class MemoryRecordingStore implements RecordingStore {
+  final files = <String>{};
+
+  @override
+  Future<String> capturePath(String id) async => '/recordings/$id.aac';
+
+  @override
+  Future<String> pathOf(String id) async => '/recordings/$id.m4a';
+
+  @override
+  Future<String> newCapturePath(String id) => capturePath(id);
+
+  @override
+  Future<void> deleteCapture(String id) async =>
+      files.remove(await capturePath(id));
+
+  @override
+  Future<void> delete(String id) async {
+    files
+      ..remove(await capturePath(id))
+      ..remove(await pathOf(id));
+  }
+
+  @override
+  Future<Set<String>> fileIds() async => {
+    for (final path in files) p.basenameWithoutExtension(path),
+  };
+}
+
+/// Records nothing, but makes each capture's file in [store].
+class FakeVoiceRecorder implements VoiceRecorder {
+  FakeVoiceRecorder(this.store);
+
+  final MemoryRecordingStore store;
+
+  /// Whether the user lets the app use the microphone.
+  var allowed = true;
+
+  /// What starting throws, if anything.
+  Object? startError;
+
+  /// Holds each start, once its file is made, until it completes.
+  Completer<void>? holdStart;
+
+  final captures = <FakeVoiceCapture>[];
+
+  @override
+  Future<bool> requestPermission() async => allowed;
+
+  @override
+  Future<VoiceCapture> start(String path) async {
+    if (startError case final error?) throw error;
+    store.files.add(path);
+    await holdStart?.future;
+    final capture = FakeVoiceCapture(path);
+    captures.add(capture);
+    return capture;
+  }
+}
+
+class FakeVoiceCapture implements VoiceCapture {
+  FakeVoiceCapture(this.path);
+
+  final String path;
+  var stopped = false;
+
+  /// What stopping throws, if anything.
+  Object? stopError;
+
+  @override
+  Future<void> stop() async {
+    stopped = true;
+    if (stopError case final error?) throw error;
+  }
+}
+
+/// Makes the M4A file in [store] if the recorded file is there, and says
+/// it's [duration] long. A null [duration] means nothing was recorded.
+class FakeM4aPacker implements M4aPacker {
+  FakeM4aPacker(this.store);
+
+  final MemoryRecordingStore store;
+  Duration? duration = const Duration(seconds: 90);
+
+  @override
+  Future<Duration?> pack(String aacPath, String m4aPath) async {
+    if (duration == null || !store.files.contains(aacPath)) return null;
+    store.files.add(m4aPath);
+    return duration;
+  }
+}
+
+class FakeBackgroundRecording implements BackgroundRecording {
+  var running = false;
+
+  @override
+  Future<void> start() async => running = true;
+
+  @override
+  Future<void> stop() async => running = false;
+}
+
+/// Fakes of everything [RecordingRepository] uses outside the database.
+class FakeRecordingParts {
+  final store = MemoryRecordingStore();
+  late final recorder = FakeVoiceRecorder(store);
+  late final packer = FakeM4aPacker(store);
+  final background = FakeBackgroundRecording();
+
+  RecordingRepository repository(
+    AppDatabase db, {
+    DateTime Function()? clock,
+  }) => RecordingRepository(
+    db,
+    store,
+    recorder: recorder,
+    packer: packer,
+    background: background,
+    clock: clock,
+  );
+}

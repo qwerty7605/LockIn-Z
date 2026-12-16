@@ -1,0 +1,196 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../domain/models/recording.dart';
+import '../database/app_database.dart';
+import '../services/background_recording.dart';
+import '../services/m4a_packer.dart';
+import '../services/recording_store.dart';
+import '../services/voice_recorder.dart';
+
+/// Records audio into notebooks and keeps the recordings.
+///
+/// Audio is written to a file as it's recorded, and the file is finished
+/// when recording stops. A recording cut off by the app being killed keeps
+/// what was written, and is finished the next time its notebook opens.
+class RecordingRepository {
+  RecordingRepository(
+    this._db,
+    this._store, {
+    this._recorder = const VoiceRecorder(),
+    this._packer = const M4aPacker(),
+    this._background = const BackgroundRecording(),
+    this._uuid = const Uuid(),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().toUtc());
+
+  final AppDatabase _db;
+  final RecordingStore _store;
+  final VoiceRecorder _recorder;
+  final M4aPacker _packer;
+  final BackgroundRecording _background;
+  final Uuid _uuid;
+  final DateTime Function() _clock;
+
+  /// The recordings still recording, whose files cleanups leave alone.
+  final _recording = <String>{};
+
+  /// Finishing recordings and cleanups run one at a time, so no two of
+  /// them work on the same files.
+  Future<void> _busy = Future.value();
+
+  /// Whether the app may use the microphone. Asks the user if it hasn't
+  /// yet.
+  Future<bool> requestMicrophone() => _recorder.requestPermission();
+
+  /// The recordings of notebook [notebookId], oldest first, as they change.
+  Stream<List<Recording>> watchRecordings(String notebookId) =>
+      (_db.select(_db.recordings)
+            ..where((row) => row.notebookId.equals(notebookId))
+            ..orderBy([(row) => OrderingTerm(expression: row.startedAt)]))
+          .watch()
+          .map((rows) => [for (final row in rows) _toRecording(row)]);
+
+  /// Starts recording into notebook [notebookId]. Recording goes on in the
+  /// background until it's stopped.
+  Future<ActiveRecording> startRecording(String notebookId) async {
+    final id = _uuid.v7();
+    _recording.add(id);
+    VoiceCapture? capture;
+    try {
+      final path = await _store.newCapturePath(id);
+      await _background.start();
+      capture = await _recorder.start(path);
+      final startedAt = _clock();
+      await _db
+          .into(_db.recordings)
+          .insert(
+            RecordingsCompanion.insert(
+              id: id,
+              notebookId: notebookId,
+              startedAt: startedAt,
+              createdAt: startedAt,
+              updatedAt: startedAt,
+            ),
+          );
+      final started = capture;
+      return ActiveRecording._(
+        Recording(id: id, notebookId: notebookId, startedAt: startedAt),
+        () => _stop(id, started),
+      );
+    } catch (_) {
+      try {
+        await capture?.stop();
+        await _background.stop();
+        await _store.delete(id);
+      } finally {
+        _recording.remove(id);
+      }
+      rethrow;
+    }
+  }
+
+  /// Finishes the recordings of notebook [notebookId] that were cut off,
+  /// and deletes those that hold no audio.
+  Future<void> finishCutOff(String notebookId) => _oneAtATime(() async {
+    final unfinished =
+        await (_db.select(_db.recordings)..where(
+              (row) =>
+                  row.notebookId.equals(notebookId) & row.durationMs.isNull(),
+            ))
+            .get();
+    for (final row in unfinished) {
+      if (!_recording.contains(row.id)) await _finish(row.id);
+    }
+  });
+
+  /// Deletes the files of recordings that no longer exist, such as those
+  /// of deleted notebooks.
+  Future<void> deleteUnusedFiles() => _oneAtATime(() async {
+    final kept = {
+      for (final row in await _db.select(_db.recordings).get()) row.id,
+    };
+    for (final id in await _store.fileIds()) {
+      if (!kept.contains(id) && !_recording.contains(id)) {
+        await _store.delete(id);
+      }
+    }
+  });
+
+  Future<Recording?> _stop(String id, VoiceCapture capture) async {
+    try {
+      await capture.stop();
+    } finally {
+      // If stopping failed, the recording is finished like a cut-off one,
+      // the next time its notebook opens.
+      _recording.remove(id);
+      await _background.stop();
+    }
+    return _oneAtATime(() => _finish(id));
+  }
+
+  /// Repacks recording [id] as M4A and saves how long it is, or deletes it
+  /// if it holds no audio. Returns it, or null if it's gone.
+  Future<Recording?> _finish(String id) async {
+    final row = await (_db.select(
+      _db.recordings,
+    )..where((row) => row.id.equals(id))).getSingleOrNull();
+    if (row == null) {
+      await _store.delete(id);
+      return null;
+    }
+    if (row.durationMs != null) {
+      await _store.deleteCapture(id);
+      return _toRecording(row);
+    }
+    final duration = await _packer.pack(
+      await _store.capturePath(id),
+      await _store.pathOf(id),
+    );
+    if (duration == null) {
+      await (_db.delete(
+        _db.recordings,
+      )..where((row) => row.id.equals(id))).go();
+      await _store.delete(id);
+      return null;
+    }
+    final finished = row.copyWith(
+      durationMs: Value(duration.inMilliseconds),
+      updatedAt: _clock(),
+    );
+    await _db.update(_db.recordings).replace(finished);
+    // Only now: until the duration is saved, the frames are what counts.
+    await _store.deleteCapture(id);
+    return _toRecording(finished);
+  }
+
+  Future<T> _oneAtATime<T>(Future<T> Function() task) {
+    final result = _busy.then((_) => task());
+    _busy = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  static Recording _toRecording(RecordingRow row) => Recording(
+    id: row.id,
+    notebookId: row.notebookId,
+    startedAt: row.startedAt,
+    duration: switch (row.durationMs) {
+      final ms? => Duration(milliseconds: ms),
+      null => null,
+    },
+  );
+}
+
+/// A recording in progress.
+class ActiveRecording {
+  ActiveRecording._(this.recording, this._stop);
+
+  /// The recording so far, which has no duration yet.
+  final Recording recording;
+  final Future<Recording?> Function() _stop;
+  late final Future<Recording?> _stopped = _stop();
+
+  /// Stops recording and finishes the file. Returns the finished
+  /// recording, or null if nothing was recorded.
+  Future<Recording?> stop() => _stopped;
+}
