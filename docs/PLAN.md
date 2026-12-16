@@ -56,6 +56,7 @@ Notes:
 - Android silences the microphone of apps in the background, so recording runs a foreground service, which shows a notification. iOS needs the `audio` background mode.
 - Playback with `just_audio` (MIT). While the player is open, pens and fingers don't write and the player bar takes the tools' place; recording closes the player.
 - A recording closed partway goes on from there when played again, until the notebook closes.
+- Recording doesn't stop for calls, notification sounds, other apps' audio or a headset being unplugged, so the audio has no gaps and ink stays matched to it (Android records silence during a call). iOS stops the microphone during calls; check that once iOS work starts.
 - Only ink written during the playing recording fades; ink from before or after it stays as it is. Tapping ink plays from 2 seconds before it was written, opening the recording it belongs to; ink written outside recordings does nothing. A pen taps even with a palm on the page, and a finger that moves pans instead.
 
 ## 4. Moving notebooks
