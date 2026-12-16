@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import 'page_canvas.dart';
+import 'selection_bar.dart';
 import 'tool_bar.dart';
 
 /// Where the user writes: a page of the open notebook on a desk background.
@@ -73,21 +74,40 @@ class _EditorScreenState extends State<EditorScreen> {
       final page = viewModel.pages.first;
       body = SafeArea(
         top: false,
-        child: PageCanvas(
-          ink: page,
-          margin: isPhone ? 12 : 32,
-          onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
-          onPointerMove: viewModel.pointerMove,
-          onPointerUp: viewModel.pointerUp,
-          onPointerCancel: viewModel.pointerCancel,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: PageCanvas(
+                ink: page,
+                margin: isPhone ? 12 : 32,
+                onPointerDown: (pointer) =>
+                    viewModel.pointerDown(page, pointer),
+                onPointerMove: viewModel.pointerMove,
+                onPointerUp: viewModel.pointerUp,
+                onPointerCancel: viewModel.pointerCancel,
+              ),
+            ),
+            if (viewModel.hasSelection)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 16,
+                child: Center(child: SelectionBar(viewModel: viewModel)),
+              ),
+          ],
         ),
       );
     }
 
     // Keyboard shortcuts for tablets with keyboards: Ctrl+Z, Ctrl+Y and
-    // Ctrl+Shift+Z, or Cmd on Apple devices.
+    // Ctrl+Shift+Z, or Cmd on Apple devices, and Delete or Backspace for
+    // selected ink.
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.delete):
+            viewModel.deleteSelection,
+        const SingleActivator(LogicalKeyboardKey.backspace):
+            viewModel.deleteSelection,
         const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
             viewModel.undo,
         const SingleActivator(LogicalKeyboardKey.keyZ, meta: true):

@@ -260,4 +260,38 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.byType(Slider), findsNothing);
   });
+
+  testWidgetsWithDatabase('selected ink can be recolored and deleted', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    final center = tester.getCenter(find.byType(PageCanvas));
+    await tester.dragFrom(center - const Offset(40, 0), const Offset(80, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Lasso'));
+    await tester.pumpAndSettle();
+
+    final lasso = await tester.startGesture(center + const Offset(-60, -30));
+    for (final corner in const [
+      Offset(60, -30),
+      Offset(60, 30),
+      Offset(-60, 30),
+      Offset(-60, -29),
+    ]) {
+      await lasso.moveTo(center + corner);
+    }
+    await lasso.up();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Red'));
+    await tester.pumpAndSettle();
+    expect((await db.select(db.strokes).get()).single.color, 0xFFD32F2F);
+
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(await _strokeCount(db), 0);
+    expect(find.byTooltip('Delete'), findsNothing);
+  });
 }

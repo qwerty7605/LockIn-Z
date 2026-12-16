@@ -590,5 +590,32 @@ void main() {
         ..undo();
       expect(await savedStrokeCount(viewModel), 0);
     });
+
+    test('deletes the selected ink, and undo brings it back', () async {
+      final viewModel = await selectDash();
+
+      viewModel.deleteSelection();
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(await savedStrokeCount(viewModel), 1);
+      expect(viewModel.pages.single.selection.value, isNull);
+
+      viewModel.undo();
+      expect(await savedStrokeCount(viewModel), 2);
+      expect(viewModel.pages.single.strokes.value, hasLength(2));
+    });
+
+    test('recolors the selected ink', () async {
+      final viewModel = await selectDash();
+
+      viewModel.recolorSelection(0xFFD32F2F);
+
+      final recolored = await savedStrokeStartingNear(viewModel, 150);
+      expect(recolored.color, 0xFFD32F2F);
+      expect(viewModel.hasSelection, isTrue);
+      final other = (await pages.getStrokes(viewModel.pages.single.pageId))
+          .singleWhere((s) => s.id != recolored.id);
+      expect(other.color, EditorTool.pen.defaultColor);
+    });
   });
 }

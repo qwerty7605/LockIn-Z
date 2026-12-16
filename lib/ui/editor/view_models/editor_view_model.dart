@@ -156,6 +156,37 @@ class EditorViewModel extends ChangeNotifier {
     });
   }
 
+  /// Deletes the selected ink.
+  void deleteSelection() {
+    _cancelGesture();
+    final page = _selectionPage;
+    final selected = page?.selection.value;
+    if (page == null || selected == null) return;
+    _selectionPage = null;
+    page.selection.value = null;
+    _commit(
+      StrokeChange(
+        removed: [for (final rendered in selected.strokes) rendered.stroke],
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Changes the selected ink to [color], as 32-bit ARGB.
+  void recolorSelection(int color) {
+    _cancelGesture();
+    final page = _selectionPage;
+    final selected = page?.selection.value;
+    if (page == null || selected == null) return;
+    final before = [for (final rendered in selected.strokes) rendered.stroke];
+    final after = [for (final stroke in before) stroke.copyWith(color: color)];
+    page.replaceSelection(after);
+    _commit(StrokeChange(added: after, removed: before));
+  }
+
+  /// Lets go of the selected ink.
+  void clearSelection() => _deselect();
+
   void undo() {
     _cancelGesture();
     _deselect();
