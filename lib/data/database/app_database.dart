@@ -23,6 +23,25 @@ class Notebooks extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// A PDF imported into a notebook. The app keeps its own copy of the file,
+/// named by the ID, and never changes it. Deleting the notebook deletes
+/// this record; the repository deletes the copy.
+@DataClassName('PdfFileRow')
+class PdfFiles extends Table {
+  TextColumn get id => text()();
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// The file's name when it was imported, like `Lecture 3.pdf`.
+  TextColumn get name => text()();
+  IntColumn get pageCount => integer()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// One page of a notebook. Deleting the notebook deletes its pages.
 @DataClassName('PageRow')
 @TableIndex(name: 'pages_by_notebook', columns: {#notebookId, #position})
@@ -41,6 +60,12 @@ class Pages extends Table {
       real().withDefault(const Constant(NotebookPage.a4Width))();
   RealColumn get height =>
       real().withDefault(const Constant(NotebookPage.a4Height))();
+
+  /// The PDF page shown under the ink, for pages imported from a PDF.
+  TextColumn get pdfFileId => text().nullable().references(PdfFiles, #id)();
+
+  /// Zero-based page number in that PDF.
+  IntColumn get pdfPageIndex => integer().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -83,7 +108,7 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Notebooks, Pages, Strokes, Settings])
+@DriftDatabase(tables: [Notebooks, PdfFiles, Pages, Strokes, Settings])
 class AppDatabase extends _$AppDatabase {
   /// Opens the app's database file. Tests pass an in-memory [executor].
   AppDatabase([QueryExecutor? executor])

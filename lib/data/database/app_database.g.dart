@@ -311,6 +311,421 @@ class NotebooksCompanion extends UpdateCompanion<NotebookRow> {
   }
 }
 
+class $PdfFilesTable extends PdfFiles
+    with TableInfo<$PdfFilesTable, PdfFileRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PdfFilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES notebooks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageCountMeta = const VerificationMeta(
+    'pageCount',
+  );
+  @override
+  late final GeneratedColumn<int> pageCount = GeneratedColumn<int>(
+    'page_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    notebookId,
+    name,
+    pageCount,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pdf_files';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PdfFileRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('page_count')) {
+      context.handle(
+        _pageCountMeta,
+        pageCount.isAcceptableOrUnknown(data['page_count']!, _pageCountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageCountMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PdfFileRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PdfFileRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      pageCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_count'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PdfFilesTable createAlias(String alias) {
+    return $PdfFilesTable(attachedDatabase, alias);
+  }
+}
+
+class PdfFileRow extends DataClass implements Insertable<PdfFileRow> {
+  final String id;
+  final String notebookId;
+
+  /// The file's name when it was imported, like `Lecture 3.pdf`.
+  final String name;
+  final int pageCount;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const PdfFileRow({
+    required this.id,
+    required this.notebookId,
+    required this.name,
+    required this.pageCount,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['name'] = Variable<String>(name);
+    map['page_count'] = Variable<int>(pageCount);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PdfFilesCompanion toCompanion(bool nullToAbsent) {
+    return PdfFilesCompanion(
+      id: Value(id),
+      notebookId: Value(notebookId),
+      name: Value(name),
+      pageCount: Value(pageCount),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PdfFileRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PdfFileRow(
+      id: serializer.fromJson<String>(json['id']),
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      name: serializer.fromJson<String>(json['name']),
+      pageCount: serializer.fromJson<int>(json['pageCount']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'notebookId': serializer.toJson<String>(notebookId),
+      'name': serializer.toJson<String>(name),
+      'pageCount': serializer.toJson<int>(pageCount),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PdfFileRow copyWith({
+    String? id,
+    String? notebookId,
+    String? name,
+    int? pageCount,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => PdfFileRow(
+    id: id ?? this.id,
+    notebookId: notebookId ?? this.notebookId,
+    name: name ?? this.name,
+    pageCount: pageCount ?? this.pageCount,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PdfFileRow copyWithCompanion(PdfFilesCompanion data) {
+    return PdfFileRow(
+      id: data.id.present ? data.id.value : this.id,
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      name: data.name.present ? data.name.value : this.name,
+      pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PdfFileRow(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('name: $name, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, notebookId, name, pageCount, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PdfFileRow &&
+          other.id == this.id &&
+          other.notebookId == this.notebookId &&
+          other.name == this.name &&
+          other.pageCount == this.pageCount &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PdfFilesCompanion extends UpdateCompanion<PdfFileRow> {
+  final Value<String> id;
+  final Value<String> notebookId;
+  final Value<String> name;
+  final Value<int> pageCount;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const PdfFilesCompanion({
+    this.id = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.pageCount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PdfFilesCompanion.insert({
+    required String id,
+    required String notebookId,
+    required String name,
+    required int pageCount,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       notebookId = Value(notebookId),
+       name = Value(name),
+       pageCount = Value(pageCount),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<PdfFileRow> custom({
+    Expression<String>? id,
+    Expression<String>? notebookId,
+    Expression<String>? name,
+    Expression<int>? pageCount,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (name != null) 'name': name,
+      if (pageCount != null) 'page_count': pageCount,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PdfFilesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? notebookId,
+    Value<String>? name,
+    Value<int>? pageCount,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PdfFilesCompanion(
+      id: id ?? this.id,
+      notebookId: notebookId ?? this.notebookId,
+      name: name ?? this.name,
+      pageCount: pageCount ?? this.pageCount,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (pageCount.present) {
+      map['page_count'] = Variable<int>(pageCount.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PdfFilesCompanion(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('name: $name, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -380,6 +795,31 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(NotebookPage.a4Height),
   );
+  static const VerificationMeta _pdfFileIdMeta = const VerificationMeta(
+    'pdfFileId',
+  );
+  @override
+  late final GeneratedColumn<String> pdfFileId = GeneratedColumn<String>(
+    'pdf_file_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES pdf_files (id)',
+    ),
+  );
+  static const VerificationMeta _pdfPageIndexMeta = const VerificationMeta(
+    'pdfPageIndex',
+  );
+  @override
+  late final GeneratedColumn<int> pdfPageIndex = GeneratedColumn<int>(
+    'pdf_page_index',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -410,6 +850,8 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     paper,
     width,
     height,
+    pdfFileId,
+    pdfPageIndex,
     createdAt,
     updatedAt,
   ];
@@ -456,6 +898,21 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
       context.handle(
         _heightMeta,
         height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    }
+    if (data.containsKey('pdf_file_id')) {
+      context.handle(
+        _pdfFileIdMeta,
+        pdfFileId.isAcceptableOrUnknown(data['pdf_file_id']!, _pdfFileIdMeta),
+      );
+    }
+    if (data.containsKey('pdf_page_index')) {
+      context.handle(
+        _pdfPageIndexMeta,
+        pdfPageIndex.isAcceptableOrUnknown(
+          data['pdf_page_index']!,
+          _pdfPageIndexMeta,
+        ),
       );
     }
     if (data.containsKey('created_at')) {
@@ -509,6 +966,14 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
         DriftSqlType.double,
         data['${effectivePrefix}height'],
       )!,
+      pdfFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pdf_file_id'],
+      ),
+      pdfPageIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pdf_page_index'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -540,6 +1005,12 @@ class PageRow extends DataClass implements Insertable<PageRow> {
   /// Size in PDF points.
   final double width;
   final double height;
+
+  /// The PDF page shown under the ink, for pages imported from a PDF.
+  final String? pdfFileId;
+
+  /// Zero-based page number in that PDF.
+  final int? pdfPageIndex;
   final DateTime createdAt;
   final DateTime updatedAt;
   const PageRow({
@@ -549,6 +1020,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     required this.paper,
     required this.width,
     required this.height,
+    this.pdfFileId,
+    this.pdfPageIndex,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -563,6 +1036,12 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     }
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
+    if (!nullToAbsent || pdfFileId != null) {
+      map['pdf_file_id'] = Variable<String>(pdfFileId);
+    }
+    if (!nullToAbsent || pdfPageIndex != null) {
+      map['pdf_page_index'] = Variable<int>(pdfPageIndex);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -576,6 +1055,12 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paper: Value(paper),
       width: Value(width),
       height: Value(height),
+      pdfFileId: pdfFileId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pdfFileId),
+      pdfPageIndex: pdfPageIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pdfPageIndex),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -595,6 +1080,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       ),
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
+      pdfFileId: serializer.fromJson<String?>(json['pdfFileId']),
+      pdfPageIndex: serializer.fromJson<int?>(json['pdfPageIndex']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -611,6 +1098,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       ),
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
+      'pdfFileId': serializer.toJson<String?>(pdfFileId),
+      'pdfPageIndex': serializer.toJson<int?>(pdfPageIndex),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -623,6 +1112,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     PaperStyle? paper,
     double? width,
     double? height,
+    Value<String?> pdfFileId = const Value.absent(),
+    Value<int?> pdfPageIndex = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => PageRow(
@@ -632,6 +1123,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     paper: paper ?? this.paper,
     width: width ?? this.width,
     height: height ?? this.height,
+    pdfFileId: pdfFileId.present ? pdfFileId.value : this.pdfFileId,
+    pdfPageIndex: pdfPageIndex.present ? pdfPageIndex.value : this.pdfPageIndex,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -645,6 +1138,10 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paper: data.paper.present ? data.paper.value : this.paper,
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
+      pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
+      pdfPageIndex: data.pdfPageIndex.present
+          ? data.pdfPageIndex.value
+          : this.pdfPageIndex,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -659,6 +1156,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           ..write('paper: $paper, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
+          ..write('pdfFileId: $pdfFileId, ')
+          ..write('pdfPageIndex: $pdfPageIndex, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -673,6 +1172,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     paper,
     width,
     height,
+    pdfFileId,
+    pdfPageIndex,
     createdAt,
     updatedAt,
   );
@@ -686,6 +1187,8 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           other.paper == this.paper &&
           other.width == this.width &&
           other.height == this.height &&
+          other.pdfFileId == this.pdfFileId &&
+          other.pdfPageIndex == this.pdfPageIndex &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -697,6 +1200,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
   final Value<PaperStyle> paper;
   final Value<double> width;
   final Value<double> height;
+  final Value<String?> pdfFileId;
+  final Value<int?> pdfPageIndex;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -707,6 +1212,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.paper = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
+    this.pdfFileId = const Value.absent(),
+    this.pdfPageIndex = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -718,6 +1225,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.paper = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
+    this.pdfFileId = const Value.absent(),
+    this.pdfPageIndex = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -733,6 +1242,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Expression<String>? paper,
     Expression<double>? width,
     Expression<double>? height,
+    Expression<String>? pdfFileId,
+    Expression<int>? pdfPageIndex,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -744,6 +1255,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       if (paper != null) 'paper': paper,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
+      if (pdfFileId != null) 'pdf_file_id': pdfFileId,
+      if (pdfPageIndex != null) 'pdf_page_index': pdfPageIndex,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -757,6 +1270,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Value<PaperStyle>? paper,
     Value<double>? width,
     Value<double>? height,
+    Value<String?>? pdfFileId,
+    Value<int?>? pdfPageIndex,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -768,6 +1283,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       paper: paper ?? this.paper,
       width: width ?? this.width,
       height: height ?? this.height,
+      pdfFileId: pdfFileId ?? this.pdfFileId,
+      pdfPageIndex: pdfPageIndex ?? this.pdfPageIndex,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -797,6 +1314,12 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     if (height.present) {
       map['height'] = Variable<double>(height.value);
     }
+    if (pdfFileId.present) {
+      map['pdf_file_id'] = Variable<String>(pdfFileId.value);
+    }
+    if (pdfPageIndex.present) {
+      map['pdf_page_index'] = Variable<int>(pdfPageIndex.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -818,6 +1341,8 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
           ..write('paper: $paper, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
+          ..write('pdfFileId: $pdfFileId, ')
+          ..write('pdfPageIndex: $pdfPageIndex, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -1603,6 +2128,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $NotebooksTable notebooks = $NotebooksTable(this);
+  late final $PdfFilesTable pdfFiles = $PdfFilesTable(this);
   late final $PagesTable pages = $PagesTable(this);
   late final $StrokesTable strokes = $StrokesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
@@ -1620,6 +2146,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     notebooks,
+    pdfFiles,
     pages,
     strokes,
     settings,
@@ -1628,6 +2155,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'notebooks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('pdf_files', kind: UpdateKind.delete)],
+    ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'notebooks',
@@ -1666,6 +2200,24 @@ typedef $$NotebooksTableUpdateCompanionBuilder = NotebooksCompanion Function({
 final class $$NotebooksTableReferences
     extends BaseReferences<_$AppDatabase, $NotebooksTable, NotebookRow> {
   $$NotebooksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$PdfFilesTable, List<PdfFileRow>>
+  _pdfFilesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.pdfFiles,
+    aliasName: 'notebooks__id__pdf_files__notebook_id',
+  );
+
+  $$PdfFilesTableProcessedTableManager get pdfFilesRefs {
+    final manager = $$PdfFilesTableTableManager(
+      $_db,
+      $_db.pdfFiles,
+    ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pdfFilesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 
   static MultiTypedResultKey<$PagesTable, List<PageRow>> _pagesRefsTable(
     _$AppDatabase db,
@@ -1715,6 +2267,31 @@ class $$NotebooksTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> pdfFilesRefs(
+    Expression<bool> Function($$PdfFilesTableFilterComposer f) f,
+  ) {
+    final $$PdfFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> pagesRefs(
     Expression<bool> Function($$PagesTableFilterComposer f) f,
@@ -1793,6 +2370,31 @@ class $$NotebooksTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  Expression<T> pdfFilesRefs<T extends Object>(
+    Expression<T> Function($$PdfFilesTableAnnotationComposer a) f,
+  ) {
+    final $$PdfFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> pagesRefs<T extends Object>(
     Expression<T> Function($$PagesTableAnnotationComposer a) f,
   ) {
@@ -1832,7 +2434,7 @@ class $$NotebooksTableTableManager
           $$NotebooksTableUpdateCompanionBuilder,
           (NotebookRow, $$NotebooksTableReferences),
           NotebookRow,
-          PrefetchHooks Function({bool pagesRefs})
+          PrefetchHooks Function({bool pdfFilesRefs, bool pagesRefs})
         > {
   $$NotebooksTableTableManager(_$AppDatabase db, $NotebooksTable table)
     : super(
@@ -1881,13 +2483,36 @@ class $$NotebooksTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({pagesRefs = false}) {
+          prefetchHooksCallback: ({pdfFilesRefs = false, pagesRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [if (pagesRefs) db.pages],
+              explicitlyWatchedTables: [
+                if (pdfFilesRefs) db.pdfFiles,
+                if (pagesRefs) db.pages,
+              ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
                 return [
+                  if (pdfFilesRefs)
+                    await $_getPrefetchedDataByColumns<
+                      NotebookRow,
+                      $NotebooksTable,
+                      PdfFileRow,
+                      $PdfFilesTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$NotebooksTableReferences
+                          ._pdfFilesRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$NotebooksTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).pdfFilesRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'notebook_id',
+                      typedResults: items,
+                    ),
                   if (pagesRefs)
                     await $_getPrefetchedDataByColumns<
                       NotebookRow,
@@ -1924,7 +2549,425 @@ typedef $$NotebooksTableProcessedTableManager =
       $$NotebooksTableUpdateCompanionBuilder,
       (NotebookRow, $$NotebooksTableReferences),
       NotebookRow,
-      PrefetchHooks Function({bool pagesRefs})
+      PrefetchHooks Function({bool pdfFilesRefs, bool pagesRefs})
+    >;
+typedef $$PdfFilesTableCreateCompanionBuilder = PdfFilesCompanion Function({
+  required String id,
+  required String notebookId,
+  required String name,
+  required int pageCount,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$PdfFilesTableUpdateCompanionBuilder = PdfFilesCompanion Function({
+  Value<String> id,
+  Value<String> notebookId,
+  Value<String> name,
+  Value<int> pageCount,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$PdfFilesTableReferences
+    extends BaseReferences<_$AppDatabase, $PdfFilesTable, PdfFileRow> {
+  $$PdfFilesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $NotebooksTable _notebookIdTable(_$AppDatabase db) =>
+      db.notebooks.createAlias('pdf_files__notebook_id__notebooks__id');
+
+  $$NotebooksTableProcessedTableManager get notebookId {
+    final $_column = $_itemColumn<String>('notebook_id')!;
+
+    final manager = $$NotebooksTableTableManager(
+      $_db,
+      $_db.notebooks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_notebookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$PagesTable, List<PageRow>> _pagesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.pages,
+    aliasName: 'pdf_files__id__pages__pdf_file_id',
+  );
+
+  $$PagesTableProcessedTableManager get pagesRefs {
+    final manager = $$PagesTableTableManager(
+      $_db,
+      $_db.pages,
+    ).filter((f) => f.pdfFileId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$PdfFilesTableFilterComposer
+    extends Composer<_$AppDatabase, $PdfFilesTable> {
+  $$PdfFilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pageCount => $composableBuilder(
+    column: $table.pageCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$NotebooksTableFilterComposer get notebookId {
+    final $$NotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> pagesRefs(
+    Expression<bool> Function($$PagesTableFilterComposer f) f,
+  ) {
+    final $$PagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.pdfFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableFilterComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PdfFilesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PdfFilesTable> {
+  $$PdfFilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pageCount => $composableBuilder(
+    column: $table.pageCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$NotebooksTableOrderingComposer get notebookId {
+    final $$NotebooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfFilesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PdfFilesTable> {
+  $$PdfFilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get pageCount =>
+      $composableBuilder(column: $table.pageCount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$NotebooksTableAnnotationComposer get notebookId {
+    final $$NotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> pagesRefs<T extends Object>(
+    Expression<T> Function($$PagesTableAnnotationComposer a) f,
+  ) {
+    final $$PagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.pdfFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PdfFilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PdfFilesTable,
+          PdfFileRow,
+          $$PdfFilesTableFilterComposer,
+          $$PdfFilesTableOrderingComposer,
+          $$PdfFilesTableAnnotationComposer,
+          $$PdfFilesTableCreateCompanionBuilder,
+          $$PdfFilesTableUpdateCompanionBuilder,
+          (PdfFileRow, $$PdfFilesTableReferences),
+          PdfFileRow,
+          PrefetchHooks Function({bool notebookId, bool pagesRefs})
+        > {
+  $$PdfFilesTableTableManager(_$AppDatabase db, $PdfFilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PdfFilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PdfFilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PdfFilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> notebookId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> pageCount = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PdfFilesCompanion(
+                id: id,
+                notebookId: notebookId,
+                name: name,
+                pageCount: pageCount,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String notebookId,
+                required String name,
+                required int pageCount,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PdfFilesCompanion.insert(
+                id: id,
+                notebookId: notebookId,
+                name: name,
+                pageCount: pageCount,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PdfFilesTable, PdfFileRow>(table),
+                  $$PdfFilesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({notebookId = false, pagesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (pagesRefs) db.pages],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (notebookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.notebookId,
+                        referencedTable: $$PdfFilesTableReferences
+                            ._notebookIdTable(db),
+                        referencedColumn: $$PdfFilesTableReferences
+                            ._notebookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (pagesRefs)
+                    await $_getPrefetchedDataByColumns<
+                      PdfFileRow,
+                      $PdfFilesTable,
+                      PageRow,
+                      $PagesTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$PdfFilesTableReferences
+                          ._pagesRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$PdfFilesTableReferences(db, table, p0).pagesRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'pdf_file_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PdfFilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PdfFilesTable,
+      PdfFileRow,
+      $$PdfFilesTableFilterComposer,
+      $$PdfFilesTableOrderingComposer,
+      $$PdfFilesTableAnnotationComposer,
+      $$PdfFilesTableCreateCompanionBuilder,
+      $$PdfFilesTableUpdateCompanionBuilder,
+      (PdfFileRow, $$PdfFilesTableReferences),
+      PdfFileRow,
+      PrefetchHooks Function({bool notebookId, bool pagesRefs})
     >;
 typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   required String id,
@@ -1933,6 +2976,8 @@ typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   Value<PaperStyle> paper,
   Value<double> width,
   Value<double> height,
+  Value<String?> pdfFileId,
+  Value<int?> pdfPageIndex,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -1944,6 +2989,8 @@ typedef $$PagesTableUpdateCompanionBuilder = PagesCompanion Function({
   Value<PaperStyle> paper,
   Value<double> width,
   Value<double> height,
+  Value<String?> pdfFileId,
+  Value<int?> pdfPageIndex,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -1964,6 +3011,23 @@ final class $$PagesTableReferences
       $_db.notebooks,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_notebookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PdfFilesTable _pdfFileIdTable(_$AppDatabase db) =>
+      db.pdfFiles.createAlias('pages__pdf_file_id__pdf_files__id');
+
+  $$PdfFilesTableProcessedTableManager? get pdfFileId {
+    final $_column = $_itemColumn<String>('pdf_file_id');
+    if ($_column == null) return null;
+    final manager = $$PdfFilesTableTableManager(
+      $_db,
+      $_db.pdfFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_pdfFileIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -2024,6 +3088,11 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get pdfPageIndex => $composableBuilder(
+    column: $table.pdfPageIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
@@ -2048,6 +3117,29 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
           }) => $$NotebooksTableFilterComposer(
             $db: $db,
             $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PdfFilesTableFilterComposer get pdfFileId {
+    final $$PdfFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2117,6 +3209,11 @@ class $$PagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get pdfPageIndex => $composableBuilder(
+    column: $table.pdfPageIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2141,6 +3238,29 @@ class $$PagesTableOrderingComposer
           }) => $$NotebooksTableOrderingComposer(
             $db: $db,
             $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PdfFilesTableOrderingComposer get pdfFileId {
+    final $$PdfFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2175,6 +3295,11 @@ class $$PagesTableAnnotationComposer
   GeneratedColumn<double> get height =>
       $composableBuilder(column: $table.height, builder: (column) => column);
 
+  GeneratedColumn<int> get pdfPageIndex => $composableBuilder(
+    column: $table.pdfPageIndex,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -2195,6 +3320,29 @@ class $$PagesTableAnnotationComposer
           }) => $$NotebooksTableAnnotationComposer(
             $db: $db,
             $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PdfFilesTableAnnotationComposer get pdfFileId {
+    final $$PdfFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2243,7 +3391,11 @@ class $$PagesTableTableManager
           $$PagesTableUpdateCompanionBuilder,
           (PageRow, $$PagesTableReferences),
           PageRow,
-          PrefetchHooks Function({bool notebookId, bool strokesRefs})
+          PrefetchHooks Function({
+            bool notebookId,
+            bool pdfFileId,
+            bool strokesRefs,
+          })
         > {
   $$PagesTableTableManager(_$AppDatabase db, $PagesTable table)
     : super(
@@ -2264,6 +3416,8 @@ class $$PagesTableTableManager
                 Value<PaperStyle> paper = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
+                Value<String?> pdfFileId = const Value.absent(),
+                Value<int?> pdfPageIndex = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2274,6 +3428,8 @@ class $$PagesTableTableManager
                 paper: paper,
                 width: width,
                 height: height,
+                pdfFileId: pdfFileId,
+                pdfPageIndex: pdfPageIndex,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -2286,6 +3442,8 @@ class $$PagesTableTableManager
                 Value<PaperStyle> paper = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
+                Value<String?> pdfFileId = const Value.absent(),
+                Value<int?> pdfPageIndex = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -2296,6 +3454,8 @@ class $$PagesTableTableManager
                 paper: paper,
                 width: width,
                 height: height,
+                pdfFileId: pdfFileId,
+                pdfPageIndex: pdfPageIndex,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -2308,63 +3468,74 @@ class $$PagesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({notebookId = false, strokesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (strokesRefs) db.strokes],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (notebookId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.notebookId,
-                        referencedTable: $$PagesTableReferences
-                            ._notebookIdTable(db),
-                        referencedColumn: $$PagesTableReferences
-                            ._notebookIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({notebookId = false, pdfFileId = false, strokesRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [if (strokesRefs) db.strokes],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (notebookId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.notebookId,
+                            referencedTable: $$PagesTableReferences
+                                ._notebookIdTable(db),
+                            referencedColumn: $$PagesTableReferences
+                                ._notebookIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (pdfFileId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.pdfFileId,
+                            referencedTable: $$PagesTableReferences
+                                ._pdfFileIdTable(db),
+                            referencedColumn: $$PagesTableReferences
+                                ._pdfFileIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (strokesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PageRow,
+                          $PagesTable,
+                          StrokeRow,
+                          $StrokesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PagesTableReferences
+                              ._strokesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PagesTableReferences(db, table, p0).strokesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'page_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (strokesRefs)
-                    await $_getPrefetchedDataByColumns<
-                      PageRow,
-                      $PagesTable,
-                      StrokeRow,
-                      $StrokesTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PagesTableReferences._strokesRefsTable(
-                        db,
-                      ),
-                      managerFromTypedResult: (p0) =>
-                          $$PagesTableReferences(db, table, p0).strokesRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'page_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -2381,7 +3552,11 @@ typedef $$PagesTableProcessedTableManager =
       $$PagesTableUpdateCompanionBuilder,
       (PageRow, $$PagesTableReferences),
       PageRow,
-      PrefetchHooks Function({bool notebookId, bool strokesRefs})
+      PrefetchHooks Function({
+        bool notebookId,
+        bool pdfFileId,
+        bool strokesRefs,
+      })
     >;
 typedef $$StrokesTableCreateCompanionBuilder = StrokesCompanion Function({
   required String id,
@@ -2922,6 +4097,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$NotebooksTableTableManager get notebooks =>
       $$NotebooksTableTableManager(_db, _db.notebooks);
+  $$PdfFilesTableTableManager get pdfFiles =>
+      $$PdfFilesTableTableManager(_db, _db.pdfFiles);
   $$PagesTableTableManager get pages =>
       $$PagesTableTableManager(_db, _db.pages);
   $$StrokesTableTableManager get strokes =>

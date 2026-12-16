@@ -11,6 +11,7 @@ class NotebookPage {
     this.paper = PaperStyle.blank,
     this.width = a4Width,
     this.height = a4Height,
+    this.pdf,
   });
 
   /// A4 in PDF points (1/72 inch), the size of new notebooks' pages.
@@ -29,4 +30,25 @@ class NotebookPage {
   /// PDFs keep the size they have there.
   final double width;
   final double height;
+
+  /// The PDF page shown under the ink, for pages imported from a PDF.
+  final PdfPageRef? pdf;
+}
+
+/// A page of a PDF file the app keeps.
+class PdfPageRef {
+  const PdfPageRef({required this.fileId, required this.index});
+
+  /// The kept PDF file's ID.
+  final String fileId;
+
+  /// Zero-based page number in that file.
+  final int index;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PdfPageRef && other.fileId == fileId && other.index == index;
+
+  @override
+  int get hashCode => Object.hash(fileId, index);
 }

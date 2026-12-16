@@ -27,6 +27,13 @@ class PageRepository {
           paper: row.paper,
           width: row.width,
           height: row.height,
+          pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
+            (final fileId?, final index?) => PdfPageRef(
+              fileId: fileId,
+              index: index,
+            ),
+            _ => null,
+          },
         ),
     ];
   }
@@ -55,6 +62,8 @@ class PageRepository {
               paper: page.paper,
               width: page.width,
               height: page.height,
+              pdfFileId: page.pdf?.fileId,
+              pdfPageIndex: page.pdf?.index,
               createdAt: now,
               updatedAt: now,
             ),
