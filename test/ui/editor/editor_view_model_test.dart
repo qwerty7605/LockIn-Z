@@ -1212,15 +1212,6 @@ void main() {
       );
     }
 
-    /// Taps (x, x) with [pointer].
-    void tap(
-      EditorViewModel viewModel,
-      InkPointer Function(double x, double y, {int ms}) pointer,
-      double x,
-    ) => viewModel
-      ..pointerDown(viewModel.pages.single, pointer(x, x))
-      ..pointerUp(pointer(x, x, ms: 80));
-
     test('fades the ink the recording hasn’t reached', () async {
       await writeAt(10, -30);
       await writeAt(30, 10);
@@ -1243,88 +1234,6 @@ void main() {
       viewModel.seekPlayback(Duration.zero);
       await viewModel.closePlayer();
       expect(page.fade.value, isNull);
-    });
-
-    test('tapping ink plays from just before it was written', () async {
-      await writeAt(50, 60);
-      final recording = await recordingFrom(0);
-      final viewModel = await openEditor();
-      await viewModel.listen(recording);
-      final playback = recordingParts.player.opened.single;
-      viewModel.togglePlaying();
-
-      tap(viewModel, _pen, 55);
-      await pumpEventQueue();
-
-      expect(playback.position, const Duration(seconds: 58));
-      expect(playback.isPlaying, isTrue);
-      expect(viewModel.pages.single.strokes.value, hasLength(1));
-    });
-
-    test('tapping ink of another recording plays that one', () async {
-      await writeAt(50, 620);
-      final first = await recordingFrom(0);
-      final second = await recordingFrom(600);
-      final viewModel = await openEditor();
-      await pumpEventQueue();
-      await viewModel.listen(first);
-
-      tap(viewModel, _finger, 55);
-      await pumpEventQueue();
-
-      expect(viewModel.listeningTo?.id, second.id);
-      expect(
-        recordingParts.player.opened.last.position,
-        const Duration(seconds: 18),
-      );
-    });
-
-    test('a pen taps with a palm on the page', () async {
-      await writeAt(50, 60);
-      final viewModel = await openEditor();
-      await pumpEventQueue();
-      await viewModel.listen(await recordingFrom(0));
-      final page = viewModel.pages.single;
-
-      viewModel
-        ..pointerDown(page, _finger(300, 300))
-        ..pointerDown(page, _pen(55, 55))
-        ..pointerUp(_pen(55, 55, ms: 80))
-        ..pointerUp(_finger(300, 300, ms: 100));
-      await pumpEventQueue();
-
-      expect(
-        recordingParts.player.opened.single.position,
-        const Duration(seconds: 58),
-      );
-    });
-
-    test('panning, pinching and other taps don’t replay', () async {
-      await writeAt(10, -30);
-      await writeAt(50, 60);
-      final viewModel = await openEditor();
-      await pumpEventQueue();
-      await viewModel.listen(await recordingFrom(0));
-      final page = viewModel.pages.single;
-
-      // A pan from ink.
-      viewModel
-        ..pointerDown(page, _finger(55, 55))
-        ..pointerMove(_finger(55, 120, ms: 16))
-        ..pointerUp(_finger(55, 120, ms: 32));
-      // A pinch from ink.
-      viewModel
-        ..pointerDown(page, _finger(55, 55))
-        ..pointerDown(page, _finger(200, 200, pointer: 2))
-        ..pointerUp(_finger(55, 55, ms: 16))
-        ..pointerUp(_finger(200, 200, pointer: 2, ms: 16));
-      // Bare paper, and ink written before the recording.
-      tap(viewModel, _pen, 300);
-      tap(viewModel, _pen, 15);
-      await pumpEventQueue();
-
-      expect(recordingParts.player.opened.single.position, Duration.zero);
-      expect(page.strokes.value, hasLength(2));
     });
   });
 

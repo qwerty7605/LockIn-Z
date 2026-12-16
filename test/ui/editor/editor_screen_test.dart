@@ -200,10 +200,6 @@ void main() {
     );
     expect(find.byType(PlayerBar), findsOneWidget);
     expect(find.byType(PhoneToolBar), findsNothing);
-    expect(
-      find.text('Tap ink to play from when it was written.'),
-      findsOneWidget,
-    );
     expect(find.byTooltip('Pause'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close player'));

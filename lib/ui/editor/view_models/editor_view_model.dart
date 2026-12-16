@@ -115,15 +115,6 @@ class EditorViewModel extends ChangeNotifier {
   /// Where each recording played before was left, to go on from there.
   final _resumeAt = <String, Duration>{};
 
-  /// A pen or finger that touched a page while listening. Lifted near
-  /// where it touched, it's a tap, which plays from when the ink under
-  /// it was written.
-  ({PageInk page, InkPointer down})? _replayTap;
-
-  /// How much earlier than the tapped ink was written playback starts,
-  /// since what's written usually follows what's said.
-  static const replayLeadIn = Duration(seconds: 2);
-
   /// The notebook's recordings, oldest first.
   List<Recording> get recordings => _recordings;
 
@@ -301,7 +292,18 @@ class EditorViewModel extends ChangeNotifier {
   /// Picks the color of the topmost ink under [pointer]. Bare paper picks
   /// nothing, and picking goes on.
   void _pickColorAt(PageInk page, InkPointer pointer) {
-    final hit = _inkAt(page, pointer);
+    final at = Offset(pointer.x, pointer.y);
+    final sweep = EraserSweep(at, at, pointer.hitRadius);
+    final selected = page.selection.value?.strokes ?? const [];
+    // Selected ink shows above the rest, and later strokes above earlier.
+    final ink = [...page.strokes.value, ...selected].reversed;
+    final hit = ink
+        .where(
+          (rendered) =>
+              rendered.bounds.overlaps(sweep.bounds) &&
+              touchesStroke(rendered.stroke, sweep),
+        )
+        .firstOrNull;
     if (hit == null) return;
     _pickingColor = false;
     if (hasSelection) {
@@ -310,22 +312,6 @@ class EditorViewModel extends ChangeNotifier {
       setToolColor(hit.stroke.color);
     }
     notifyListeners();
-  }
-
-  /// The topmost ink on [page] under [pointer], if any.
-  RenderedStroke? _inkAt(PageInk page, InkPointer pointer) {
-    final at = Offset(pointer.x, pointer.y);
-    final sweep = EraserSweep(at, at, pointer.hitRadius);
-    final selected = page.selection.value?.strokes ?? const [];
-    // Selected ink shows above the rest, and later strokes above earlier.
-    final ink = [...page.strokes.value, ...selected].reversed;
-    return ink
-        .where(
-          (rendered) =>
-              rendered.bounds.overlaps(sweep.bounds) &&
-              touchesStroke(rendered.stroke, sweep),
-        )
-        .firstOrNull;
   }
 
   /// Puts [color] first among the recent colors.
@@ -474,17 +460,7 @@ class EditorViewModel extends ChangeNotifier {
 
   /// A pointer touched [page].
   void pointerDown(PageInk page, InkPointer pointer) {
-    if (isListening) {
-      final tap = _replayTap;
-      // A pen taps even with a palm on the page.
-      if (tap == null || (pointer.isPen && !tap.down.isPen)) {
-        _replayTap = (page: page, down: pointer);
-      } else if (!pointer.isPen && !tap.down.isPen) {
-        // Two fingers pan and zoom; they don't tap.
-        _replayTap = null;
-      }
-      return;
-    }
+    if (isListening) return;
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
@@ -509,13 +485,6 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerMove(InkPointer pointer) {
-    if (_replayTap case final tap? when tap.down.pointer == pointer.pointer) {
-      final moved =
-          Offset(pointer.x, pointer.y) - Offset(tap.down.x, tap.down.y);
-      // Too far for a tap: a finger panning, or a pen sliding.
-      if (moved.distance > tap.down.hitRadius) _replayTap = null;
-      return;
-    }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     switch (gesture) {
@@ -537,11 +506,6 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerUp(InkPointer pointer) {
-    if (_replayTap case final tap? when tap.down.pointer == pointer.pointer) {
-      _replayTap = null;
-      if (isListening) _replayInkAt(tap.page, tap.down);
-      return;
-    }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
@@ -595,7 +559,6 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerCancel(int pointer) {
-    if (_replayTap?.down.pointer == pointer) _replayTap = null;
     if (_gesture?.pointer == pointer) _cancelGesture();
   }
 
@@ -938,10 +901,9 @@ class EditorViewModel extends ChangeNotifier {
     return recording.stop();
   }
 
-  /// Opens [recording] in the player and plays it: from [from] if given,
-  /// or else from where it was left if it played before. Not while
-  /// recording.
-  Future<void> listen(Recording recording, {Duration? from}) async {
+  /// Opens [recording] in the player and plays it, from where it was left
+  /// if it played before. Not while recording.
+  Future<void> listen(Recording recording) async {
     if (_disposed || _recording != null || _startingRecording) return;
     final change = ++_playerChanges;
     // What's playing stops at once, but stays in the player until the
@@ -961,11 +923,7 @@ class EditorViewModel extends ChangeNotifier {
     _pickingColor = false;
     _playback = playback;
     _listeningTo = recording;
-    final start = switch (from ?? _resumeAt[recording.id]) {
-      final start? => _clampToPlayback(start, playback),
-      null => null,
-    };
-    _playbackPosition.value = start ?? Duration.zero;
+    _playbackPosition.value = Duration.zero;
     _fadeUnplayedInk();
     _positionSubscription = playback.positions.listen(
       (position) => _playbackPosition.value = position,
@@ -978,29 +936,10 @@ class EditorViewModel extends ChangeNotifier {
     }, onError: _report);
     notifyListeners();
     if (_playbackSpeed != 1) await playback.setSpeed(_playbackSpeed);
-    if (start != null) await playback.seek(start);
-    await playback.play();
-  }
-
-  /// Plays from a little before the ink under [pointer] was written, if
-  /// it was written during one of the notebook's recordings.
-  void _replayInkAt(PageInk page, InkPointer pointer) {
-    final writtenAt = _inkAt(page, pointer)?.stroke.startedAt;
-    if (writtenAt == null) return;
-    final recording = _recordings.reversed.where((recording) {
-      final duration = recording.duration;
-      return duration != null &&
-          !writtenAt.isBefore(recording.startedAt) &&
-          writtenAt.isBefore(recording.startedAt.add(duration));
-    }).firstOrNull;
-    if (recording == null) return;
-    final from = writtenAt.difference(recording.startedAt) - replayLeadIn;
-    if (recording.id != _listeningTo?.id) {
-      unawaited(listen(recording, from: from).catchError(_report));
-      return;
+    if (_resumeAt[recording.id] case final position?) {
+      await playback.seek(position);
     }
-    seekPlayback(from);
-    if (!_isPlaying) togglePlaying();
+    await playback.play();
   }
 
   /// Fades the ink the recording in the player hasn't reached yet, on
@@ -1021,13 +960,6 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  static Duration _clampToPlayback(Duration position, AudioPlayback playback) =>
-      position < Duration.zero
-      ? Duration.zero
-      : position > playback.duration
-      ? playback.duration
-      : position;
-
   /// Plays the recording in the player if it's paused, or pauses it.
   void togglePlaying() {
     final playback = _playback;
@@ -1044,7 +976,11 @@ class EditorViewModel extends ChangeNotifier {
   void seekPlayback(Duration position) {
     final playback = _playback;
     if (playback == null) return;
-    final clamped = _clampToPlayback(position, playback);
+    final clamped = position < Duration.zero
+        ? Duration.zero
+        : position > playback.duration
+        ? playback.duration
+        : position;
     _playbackPosition.value = clamped;
     unawaited(playback.seek(clamped).catchError(_report));
   }
@@ -1091,7 +1027,6 @@ class EditorViewModel extends ChangeNotifier {
     _playback = null;
     _listeningTo = null;
     _isPlaying = false;
-    _replayTap = null;
     _stopFollowingPlayback();
     return playback.close().catchError(_report);
   }
