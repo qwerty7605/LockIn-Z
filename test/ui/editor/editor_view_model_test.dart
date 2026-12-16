@@ -140,6 +140,26 @@ void main() {
     expect(page.shapes.last.lineWidth, isNull);
   });
 
+  test('exports the page being viewed as an image', () async {
+    final writer = FakePdfWriter();
+    final reader = FakePdfReader();
+    final viewModel = await openEditor(pdfWriter: writer, pdfReader: reader);
+    viewModel.addPage();
+
+    final exporting = viewModel.exportPageImage();
+    expect(viewModel.isExporting, isTrue);
+    final path = await exporting;
+
+    expect(path, '/exports/Biology page 2.png');
+    expect(viewModel.isExporting, isFalse);
+    final page = writer.writes.single.pages.single;
+    expect(
+      (page.width, page.height),
+      (NotebookPage.a4Width, NotebookPage.a4Height),
+    );
+    expect(reader.opened.single.pages.single.pngScales, hasLength(1));
+  });
+
   test('a finger stroke is shown and saved', () async {
     final viewModel = await openEditor();
 

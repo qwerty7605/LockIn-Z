@@ -84,6 +84,15 @@ class MemoryPdfStore implements PdfStore {
   @override
   Future<String> newExportPath(String fileName) async => '/exports/$fileName';
 
+  /// What [addExport] "wrote", by path.
+  final exports = <String, Uint8List>{};
+
+  @override
+  Future<String> addExport(String fileName, Uint8List bytes) async {
+    exports['/exports/$fileName'] = bytes;
+    return '/exports/$fileName';
+  }
+
   @override
   Future<Set<String>> fileIds() async => files.keys.toSet();
 }
@@ -137,6 +146,18 @@ class FakeOpenPdfPage implements OpenPdfPage {
   bool holdDrawings = false;
 
   final drawings = <FakePdfDrawing>[];
+
+  /// The scale of each PNG image drawn.
+  final pngScales = <double>[];
+
+  /// What [drawPng] gives: the start of a PNG file.
+  static final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]);
+
+  @override
+  Future<Uint8List> drawPng(double scale) async {
+    pngScales.add(scale);
+    return png;
+  }
 
   @override
   PdfDrawing draw(Rect area, double scale) {

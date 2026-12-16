@@ -78,7 +78,25 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Makes a PDF of the notebook and offers it to other apps, where it can
   /// also be saved to a folder.
-  Future<void> _exportPdf(EditorViewModel viewModel) async {
+  Future<void> _exportPdf(EditorViewModel viewModel) =>
+      _share(viewModel.exportPdf, mimeType: 'application/pdf', what: 'the PDF');
+
+  /// Makes an image of the page being viewed and offers it to other apps,
+  /// for people without this one.
+  Future<void> _sharePageImage(EditorViewModel viewModel) => _share(
+    viewModel.exportPageImage,
+    mimeType: 'image/png',
+    what: 'the image',
+  );
+
+  /// Makes a file with [make] and offers it to other apps. Says if making
+  /// or sharing [what] fails.
+  Future<void> _share(
+    Future<String> Function() make, {
+    required String mimeType,
+    required String what,
+  }) async {
+    final viewModel = context.read<EditorViewModel>();
     final messenger = ScaffoldMessenger.of(context);
     final screen = MediaQuery.sizeOf(context);
     // Tablets show the share sheet as a bubble pointing at the menu.
@@ -90,27 +108,23 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     final String path;
     try {
-      path = await viewModel.exportPdf();
+      path = await make();
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't make the PDF.")),
-      );
+      messenger.showSnackBar(SnackBar(content: Text("Couldn't make $what.")));
       return;
     }
     try {
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(path, mimeType: 'application/pdf')],
+          files: [XFile(path, mimeType: mimeType)],
           subject: viewModel.notebook?.title,
           sharePositionOrigin: menu,
         ),
       );
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't share the PDF.")),
-      );
+      messenger.showSnackBar(SnackBar(content: Text("Couldn't share $what.")));
     }
   }
 
@@ -498,6 +512,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.paper => _choosePaper(viewModel),
               _MenuItem.recordings => _showRecordings(viewModel),
               _MenuItem.exportPdf => _exportPdf(viewModel),
+              _MenuItem.sharePageImage => _sharePageImage(viewModel),
             },
             itemBuilder: (context) => [
               CheckedPopupMenuItem(
@@ -532,6 +547,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.exportPdf,
                 enabled: canEdit && !viewModel.isExporting,
                 child: const Text('Export PDF'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.sharePageImage,
+                enabled: canEdit && !viewModel.isExporting,
+                child: const Text('Share page as image'),
               ),
             ],
           ),
@@ -571,6 +591,7 @@ enum _MenuItem {
   paper,
   recordings,
   exportPdf,
+  sharePageImage,
 }
 
 /// Tells the user to tap ink to pick its color, with a way out.

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -59,6 +60,16 @@ class PdfStore {
     if (await directory.exists()) await directory.delete(recursive: true);
     await directory.create(recursive: true);
     return p.join(directory.path, fileName);
+  }
+
+  /// Writes [bytes] to a file called [fileName] beside the latest export,
+  /// and returns its path.
+  Future<String> addExport(String fileName, Uint8List bytes) async {
+    final directory = await _exportDirectory;
+    await directory.create(recursive: true);
+    final file = File(p.join(directory.path, fileName));
+    await file.writeAsBytes(bytes);
+    return file.path;
   }
 
   /// The IDs of all the PDFs kept.

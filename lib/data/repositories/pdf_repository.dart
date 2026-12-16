@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+import 'dart:typed_data';
 import 'dart:ui' show Size;
 
 import 'package:path/path.dart' as p;
@@ -78,17 +80,46 @@ class PdfRepository {
   /// Writes [pages] as a PDF named after [title], in a folder the system
   /// may clear, and returns its path. Pages from PDFs are copied as they
   /// are, so their text stays selectable.
-  Future<String> exportPdf(
-    List<PageExport> pages, {
+  Future<String> exportPdf(List<PageExport> pages, {required String title}) =>
+      _writePdf(pages, exportFileName(title));
+
+  /// Writes [page], page [pageNumber] of notebook [title], as a PNG image
+  /// named after them, such as `Biology page 3.png`, in a folder the
+  /// system may clear, and returns its path. The image is drawn from the
+  /// page as a PDF, so it looks just like the PDF export. Its longer side
+  /// is [imageSize] pixels.
+  Future<String> exportPageImage(
+    PageExport page, {
     required String title,
+    required int pageNumber,
   }) async {
+    final name =
+        '${p.withoutExtension(exportFileName(title))} page $pageNumber';
+    final pdf = await _reader.open(await _writePdf([page], '$name.pdf'));
+    final Uint8List png;
+    try {
+      final drawn = pdf.pages.single;
+      png = await drawn.drawPng(
+        imageSize / max(drawn.size.width, drawn.size.height),
+      );
+    } finally {
+      await pdf.close();
+    }
+    return _store.addExport('$name.png', png);
+  }
+
+  /// The longer side of page images, in pixels: sharp enough to zoom in on
+  /// handwriting, at a few megabytes at most.
+  static const imageSize = 2400;
+
+  Future<String> _writePdf(List<PageExport> pages, String fileName) async {
     final pdfPaths = <String, String>{};
     for (final page in pages) {
       if (page.pdf case final ref?) {
         pdfPaths[ref.fileId] ??= await _store.pathOf(ref.fileId);
       }
     }
-    final path = await _store.newExportPath(exportFileName(title));
+    final path = await _store.newExportPath(fileName);
     await _writer.write(pages, pdfPaths: pdfPaths, path: path);
     return path;
   }

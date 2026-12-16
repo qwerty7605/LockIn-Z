@@ -177,6 +177,34 @@ void main() {
     expect(written.path, path);
   });
 
+  test('exports a page as an image drawn from it as a PDF', () async {
+    final writer = FakePdfWriter();
+    final reader = FakePdfReader();
+    final store = MemoryPdfStore();
+    final pdfs = PdfRepository(db, store, reader: reader, writer: writer);
+    const page = PageExport(
+      width: 612,
+      height: 792,
+      pdf: PdfPageRef(fileId: 'a', index: 2),
+    );
+
+    final path = await pdfs.exportPageImage(
+      page,
+      title: 'Week 1: Cells',
+      pageNumber: 3,
+    );
+
+    expect(path, '/exports/Week 1- Cells page 3.png');
+    final written = writer.writes.single;
+    expect(written.pages, [page]);
+    expect(written.pdfPaths, {'a': '/pdfs/a.pdf'});
+    expect(written.path, '/exports/Week 1- Cells page 3.pdf');
+    final opened = reader.opened.single;
+    expect((opened.path, opened.closed), (written.path, true));
+    expect(opened.pages.single.pngScales, [PdfRepository.imageSize / 792]);
+    expect(store.exports[path], FakeOpenPdfPage.png);
+  });
+
   test('names exported files safely', () {
     expect(PdfRepository.exportFileName('  '), 'Untitled notebook.pdf');
     expect(PdfRepository.exportFileName('..hidden'), 'hidden.pdf');

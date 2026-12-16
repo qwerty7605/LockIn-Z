@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
@@ -68,5 +69,20 @@ void main() {
     expect(File(await store.pathOf('id-1')).readAsStringSync(), 'new');
     expect((source.existsSync(), again.existsSync()), (false, false));
     expect(await store.fileIds(), {'id-1'});
+  });
+
+  test('adds files beside the latest export', () async {
+    final store = PdfStore(
+      directory: () async => Directory('${temp.path}/pdfs'),
+      exportDirectory: () async => Directory('${temp.path}/exports'),
+    );
+    final pdf = await store.newExportPath('Biology page 1.pdf');
+    File(pdf).writeAsStringSync('%PDF');
+
+    final png = await store.addExport('Biology page 1.png', Uint8List(3));
+
+    expect(png, '${temp.path}/exports/Biology page 1.png');
+    expect(File(png).lengthSync(), 3);
+    expect(File(pdf).existsSync(), isTrue);
   });
 }
