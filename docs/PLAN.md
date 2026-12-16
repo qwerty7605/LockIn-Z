@@ -63,7 +63,7 @@ Notes:
 ## 4. Moving notebooks
 Steps, each pushed as its own branches, stacked on Part 3's. The owner tests them together later.
 1. Notebook file: share a notebook as one `.lockinz` file holding its pages, ink, PDFs and recordings. Branch `feature/notebook-export`. Done (2026-12-16)
-2. Open notebook files: import a `.lockinz` file picked in the app or opened from another app. A file from a newer app asks to update; a notebook that's already here asks to replace it or keep both. Branch `feature/notebook-import`.
+2. Open notebook files: import a `.lockinz` file picked in the app or opened from another app. A file from a newer app asks to update; a notebook that's already here asks to replace it or keep both. Branch `feature/notebook-import`. Done (2026-12-16)
 3. Back up everything: one file with every notebook and the settings, for a new phone. Branch `feature/backup-file`.
 4. Share a page as an image, for people without the app. Branch `feature/page-image`.
 5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`.
@@ -72,6 +72,9 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 Notes:
 - A notebook file is a ZIP made with `archive` (MIT): `manifest.json` (format `version`, `minReaderVersion`, and each notebook's ID, title and last change), `notebooks/<id>.json` (pages, ink, and the PDFs' and recordings' records; stroke points in the database's own format, as base64), and the PDFs and `.m4a` recordings, stored byte for byte. `notebook_file_repository.dart` documents the format. Files are written on another isolate.
 - Share is in each notebook's menu in the list. Recordings cut off by a crash are finished first and go with it.
+- Import: "Open notebook file" in the list's menu, or open a `.lockinz` file from another app (Files, Gmail, Drive, Quick Share), which `MainActivity.kt` copies into the app. Android doesn't know the extension, so the app offers to open ZIP and unknown files, and says so when one isn't a notebook file.
+- Every ID in a file is checked as a UUID before it names a file, and the whole notebook is checked before anything is saved; a damaged file imports nothing. Files are copied out to a temporary folder first and moved in only once the database has their records, so a cleanup can't take them for leftovers.
+- "Keep both" gives the copy new IDs throughout and a number after its title, like "Biology (2)". "Replace" deletes the notebook here and saves the file's copy with the same IDs.
 
 Export and import:
 - Move a whole notebook as one file (for example `Biology.lockinz`, a ZIP holding the notebook data plus the original PDFs and audio). Share it through Android's share sheet (Quick Share, Google Drive, Bluetooth, email); opening the file imports it.
