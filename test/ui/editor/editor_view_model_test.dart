@@ -13,6 +13,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/stroke_change.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
@@ -1089,6 +1090,20 @@ void main() {
       expect(viewModel.listeningTo?.id, second.id);
     });
 
+    test('switches recordings without closing the player', () async {
+      final first = await recorded();
+      final second = await recorded();
+      final viewModel = await openEditor();
+      await viewModel.listen(first);
+      final listening = <bool>[];
+      viewModel.addListener(() => listening.add(viewModel.isListening));
+
+      await viewModel.listen(second);
+
+      expect(listening, everyElement(isTrue));
+      expect(recordingParts.player.opened.first.closed, isTrue);
+    });
+
     test('goes on where a recording was left', () async {
       final recording = await recorded();
       final viewModel = await openEditor();
@@ -1157,6 +1172,159 @@ void main() {
       expect(viewModel.isListening, isFalse);
       expect(viewModel.recordings, isEmpty);
       expect(recordingParts.store.files, isEmpty);
+    });
+  });
+
+  group('replaying ink', () {
+    final recordedAt = DateTime.utc(2026, 12, 16, 9);
+
+    /// [seconds] after the first recording started.
+    DateTime at(int seconds) => recordedAt.add(Duration(seconds: seconds));
+
+    /// A 90-second recording of the notebook, started at [seconds].
+    Future<Recording> recordingFrom(int seconds) async {
+      final active = await recordingParts
+          .repository(db, clock: () => at(seconds))
+          .startRecording(notebookId);
+      return (await active.stop())!;
+    }
+
+    /// Saves a line from (x, x) to (x + 10, x + 10), written at [seconds].
+    Future<void> writeAt(double x, int seconds) async {
+      final page = (await pages.getPages(notebookId)).single;
+      await pages.applyStrokeChange(
+        StrokeChange(
+          added: [
+            Stroke(
+              id: 'at $seconds',
+              pageId: page.id,
+              tool: StrokeTool.pen,
+              color: 0xFF000000,
+              width: 2,
+              points: [
+                StrokePoint(x: x, y: x),
+                StrokePoint(x: x + 10, y: x + 10, time: 8),
+              ],
+              startedAt: at(seconds),
+            ),
+          ],
+        ),
+      );
+    }
+
+    /// Taps (x, x) with [pointer].
+    void tap(
+      EditorViewModel viewModel,
+      InkPointer Function(double x, double y, {int ms}) pointer,
+      double x,
+    ) => viewModel
+      ..pointerDown(viewModel.pages.single, pointer(x, x))
+      ..pointerUp(pointer(x, x, ms: 80));
+
+    test('fades the ink the recording hasn’t reached', () async {
+      await writeAt(10, -30);
+      await writeAt(30, 10);
+      await writeAt(50, 60);
+      await writeAt(70, 120);
+      final recording = await recordingFrom(0);
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+
+      await viewModel.listen(recording);
+      expect(page.fade.value, (from: at(10), to: at(90)));
+
+      recordingParts.player.opened.single.playTo(const Duration(seconds: 30));
+      await pumpEventQueue();
+      expect(page.fade.value, (from: at(60), to: at(90)));
+
+      viewModel.seekPlayback(const Duration(seconds: 70));
+      expect(page.fade.value, isNull);
+
+      viewModel.seekPlayback(Duration.zero);
+      await viewModel.closePlayer();
+      expect(page.fade.value, isNull);
+    });
+
+    test('tapping ink plays from just before it was written', () async {
+      await writeAt(50, 60);
+      final recording = await recordingFrom(0);
+      final viewModel = await openEditor();
+      await viewModel.listen(recording);
+      final playback = recordingParts.player.opened.single;
+      viewModel.togglePlaying();
+
+      tap(viewModel, _pen, 55);
+      await pumpEventQueue();
+
+      expect(playback.position, const Duration(seconds: 58));
+      expect(playback.isPlaying, isTrue);
+      expect(viewModel.pages.single.strokes.value, hasLength(1));
+    });
+
+    test('tapping ink of another recording plays that one', () async {
+      await writeAt(50, 620);
+      final first = await recordingFrom(0);
+      final second = await recordingFrom(600);
+      final viewModel = await openEditor();
+      await pumpEventQueue();
+      await viewModel.listen(first);
+
+      tap(viewModel, _finger, 55);
+      await pumpEventQueue();
+
+      expect(viewModel.listeningTo?.id, second.id);
+      expect(
+        recordingParts.player.opened.last.position,
+        const Duration(seconds: 18),
+      );
+    });
+
+    test('a pen taps with a palm on the page', () async {
+      await writeAt(50, 60);
+      final viewModel = await openEditor();
+      await pumpEventQueue();
+      await viewModel.listen(await recordingFrom(0));
+      final page = viewModel.pages.single;
+
+      viewModel
+        ..pointerDown(page, _finger(300, 300))
+        ..pointerDown(page, _pen(55, 55))
+        ..pointerUp(_pen(55, 55, ms: 80))
+        ..pointerUp(_finger(300, 300, ms: 100));
+      await pumpEventQueue();
+
+      expect(
+        recordingParts.player.opened.single.position,
+        const Duration(seconds: 58),
+      );
+    });
+
+    test('panning, pinching and other taps don’t replay', () async {
+      await writeAt(10, -30);
+      await writeAt(50, 60);
+      final viewModel = await openEditor();
+      await pumpEventQueue();
+      await viewModel.listen(await recordingFrom(0));
+      final page = viewModel.pages.single;
+
+      // A pan from ink.
+      viewModel
+        ..pointerDown(page, _finger(55, 55))
+        ..pointerMove(_finger(55, 120, ms: 16))
+        ..pointerUp(_finger(55, 120, ms: 32));
+      // A pinch from ink.
+      viewModel
+        ..pointerDown(page, _finger(55, 55))
+        ..pointerDown(page, _finger(200, 200, pointer: 2))
+        ..pointerUp(_finger(55, 55, ms: 16))
+        ..pointerUp(_finger(200, 200, pointer: 2, ms: 16));
+      // Bare paper, and ink written before the recording.
+      tap(viewModel, _pen, 300);
+      tap(viewModel, _pen, 15);
+      await pumpEventQueue();
+
+      expect(recordingParts.player.opened.single.position, Duration.zero);
+      expect(page.strokes.value, hasLength(2));
     });
   });
 
