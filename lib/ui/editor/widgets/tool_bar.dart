@@ -13,6 +13,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.highlighter => 'Highlighter',
     EditorTool.eraser => 'Eraser',
     EditorTool.shapes => 'Shapes',
+    EditorTool.lasso => 'Lasso',
   };
 
   IconData get icon => switch (this) {
@@ -22,6 +23,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.highlighter => Symbols.ink_highlighter,
     EditorTool.eraser => Symbols.ink_eraser,
     EditorTool.shapes => Symbols.shapes,
+    EditorTool.lasso => Symbols.lasso_select,
   };
 }
 
@@ -46,8 +48,13 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
           child: Row(
             children: [
               ToolPicker(viewModel: viewModel),
-              const SizedBox(width: 16),
-              SizedBox(width: 260, child: ToolSizeSlider(viewModel: viewModel)),
+              if (viewModel.tool.hasSize) ...[
+                const SizedBox(width: 16),
+                SizedBox(
+                  width: 260,
+                  child: ToolSizeSlider(viewModel: viewModel),
+                ),
+              ],
               for (final option in _extraOptions(viewModel)) ...[
                 const SizedBox(width: 8),
                 option,
@@ -84,8 +91,9 @@ class PhoneToolBar extends StatelessWidget {
     );
   }
 
-  Future<void> _showToolOptions(BuildContext context) {
-    return showModalBottomSheet<void>(
+  Future<void> _showToolOptions(BuildContext context) async {
+    if (!viewModel.tool.hasSize && _extraOptions(viewModel).isEmpty) return;
+    await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       // The sheet is outside the editor's provider, so it listens to the
@@ -103,8 +111,10 @@ class PhoneToolBar extends StatelessWidget {
                   viewModel.tool.label,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 8),
-                ToolSizeSlider(viewModel: viewModel),
+                if (viewModel.tool.hasSize) ...[
+                  const SizedBox(height: 8),
+                  ToolSizeSlider(viewModel: viewModel),
+                ],
                 for (final option in _extraOptions(viewModel)) ...[
                   const SizedBox(height: 8),
                   option,

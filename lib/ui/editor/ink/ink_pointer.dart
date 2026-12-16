@@ -12,6 +12,7 @@ class InkPointer {
     this.tilt = 0,
     this.orientation = 0,
     this.wantsEraser = false,
+    this.hitRadius = 12,
   });
 
   /// Converts [event], whose position is in widget pixels, using [scale]
@@ -37,8 +38,12 @@ class InkPointer {
           (event.kind == PointerDeviceKind.stylus &&
               event.buttons & (kPrimaryStylusButton | kSecondaryStylusButton) !=
                   0),
+      hitRadius: _touchRadius / scale,
     );
   }
+
+  /// How near a target, in logical pixels, a touch still counts as on it.
+  static const _touchRadius = 24.0;
 
   /// Identifies one touch or pen contact from down to up.
   final int pointer;
@@ -55,6 +60,10 @@ class InkPointer {
   /// Whether the pen is erasing: turned over to its eraser end, or
   /// touching down with a side button held.
   final bool wantsEraser;
+
+  /// How near a target, in page points, the pointer still counts as on
+  /// it. Fingers are imprecise, so this is wider than the eye might expect.
+  final double hitRadius;
 
   bool get isPen =>
       kind == PointerDeviceKind.stylus ||

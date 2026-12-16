@@ -70,4 +70,19 @@ class Stroke {
   /// When the first point was drawn, in UTC. Strokes are painted in this
   /// order, and recordings use it to find the moment a stroke was written.
   final DateTime startedAt;
+
+  Stroke copyWith({
+    String? id,
+    int? color,
+    double? width,
+    List<StrokePoint>? points,
+  }) => Stroke(
+    id: id ?? this.id,
+    pageId: pageId,
+    tool: tool,
+    color: color ?? this.color,
+    width: width ?? this.width,
+    points: points ?? this.points,
+    startedAt: startedAt,
+  );
 }

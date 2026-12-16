@@ -441,4 +441,181 @@ void main() {
       expect(viewModel.canUndo, isFalse);
     });
   });
+
+  group('lasso', () {
+    /// Draws a short dash from ([x], [y]) to ([x] + 20, [y]).
+    void drawDash(EditorViewModel viewModel, double x, double y) {
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(x, y))
+        ..pointerMove(_finger(x + 10, y, ms: 8))
+        ..pointerUp(_finger(x + 20, y, ms: 16));
+    }
+
+    /// Circles the box from [topLeft] to [bottomRight] with the lasso.
+    void lassoAround(
+      EditorViewModel viewModel,
+      Offset topLeft,
+      Offset bottomRight,
+    ) {
+      viewModel
+        ..pointerDown(
+          viewModel.pages.single,
+          _finger(topLeft.dx, topLeft.dy, pointer: 7),
+        )
+        ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
+        ..pointerMove(
+          _finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16),
+        )
+        ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
+        ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
+    }
+
+    /// Drags from [from] by [by].
+    void drag(EditorViewModel viewModel, Offset from, Offset by) {
+      final to = from + by;
+      final middle = from + by / 2;
+      viewModel
+        ..pointerDown(
+          viewModel.pages.single,
+          _finger(from.dx, from.dy, pointer: 8),
+        )
+        ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
+        ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
+    }
+
+    Future<EditorViewModel> selectDash() async {
+      final viewModel = await openEditor();
+      drawDash(viewModel, 20, 20);
+      drawDash(viewModel, 200, 200);
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, const Offset(10, 10), const Offset(60, 40));
+      return viewModel;
+    }
+
+    Future<Stroke> savedStrokeStartingNear(
+      EditorViewModel viewModel,
+      double y,
+    ) async {
+      await viewModel.saved;
+      final strokes = await pages.getStrokes(viewModel.pages.single.pageId);
+      return strokes.singleWhere((s) => s.points.first.y < y);
+    }
+
+    test('selects the ink it circles', () async {
+      final viewModel = await selectDash();
+      final page = viewModel.pages.single;
+
+      expect(viewModel.hasSelection, isTrue);
+      expect(page.selection.value!.strokes.single.stroke.points.first.x, 20);
+      expect(page.strokes.value.single.stroke.points.first.x, 200);
+      expect(page.lasso.value, isEmpty);
+    });
+
+    test('a lasso around nothing selects nothing', () async {
+      final viewModel = await openEditor();
+      drawDash(viewModel, 200, 200);
+      viewModel.setTool(EditorTool.lasso);
+
+      lassoAround(viewModel, const Offset(10, 10), const Offset(60, 40));
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(viewModel.pages.single.strokes.value, hasLength(1));
+    });
+
+    test('dragging the selection moves it, in one undo step', () async {
+      final viewModel = await selectDash();
+
+      drag(viewModel, const Offset(30, 20), const Offset(100, 50));
+
+      final moved = await savedStrokeStartingNear(viewModel, 150);
+      expect(moved.points.first.x, closeTo(120, 1e-6));
+      expect(moved.points.first.y, closeTo(70, 1e-6));
+      expect(viewModel.hasSelection, isTrue);
+
+      viewModel.undo();
+
+      final restored = await savedStrokeStartingNear(viewModel, 150);
+      expect(restored.points.first.x, 20);
+      expect(viewModel.hasSelection, isFalse);
+    });
+
+    test('dragging the corner handle resizes the selection', () async {
+      final viewModel = await selectDash();
+      final selected = viewModel.pages.single.selection.value!;
+      final origin = selected.bounds.topLeft;
+
+      drag(
+        viewModel,
+        selected.frame.bottomRight,
+        selected.bounds.bottomRight - origin,
+      );
+
+      final resized = await savedStrokeStartingNear(viewModel, 150);
+      expect(resized.width, closeTo(EditorTool.pen.defaultSize * 2, 1e-6));
+      expect(
+        resized.points.first.x,
+        closeTo(origin.dx + (20 - origin.dx) * 2, 1e-6),
+      );
+    });
+
+    test('switching tools puts the selection back', () async {
+      final viewModel = await selectDash();
+      final page = viewModel.pages.single;
+
+      viewModel.setTool(EditorTool.pen);
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(page.selection.value, isNull);
+      expect(page.strokes.value, hasLength(2));
+    });
+
+    test('tapping outside the selection lets it go', () async {
+      final viewModel = await selectDash();
+
+      drag(viewModel, const Offset(400, 400), Offset.zero);
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(viewModel.pages.single.strokes.value, hasLength(2));
+    });
+
+    test('tapping inside the selection changes nothing', () async {
+      final viewModel = await selectDash();
+
+      drag(viewModel, const Offset(30, 20), Offset.zero);
+
+      expect(viewModel.hasSelection, isTrue);
+      // The only undo steps left are the two dashes.
+      viewModel
+        ..undo()
+        ..undo();
+      expect(await savedStrokeCount(viewModel), 0);
+    });
+
+    test('deletes the selected ink, and undo brings it back', () async {
+      final viewModel = await selectDash();
+
+      viewModel.deleteSelection();
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(await savedStrokeCount(viewModel), 1);
+      expect(viewModel.pages.single.selection.value, isNull);
+
+      viewModel.undo();
+      expect(await savedStrokeCount(viewModel), 2);
+      expect(viewModel.pages.single.strokes.value, hasLength(2));
+    });
+
+    test('recolors the selected ink', () async {
+      final viewModel = await selectDash();
+
+      viewModel.recolorSelection(0xFFD32F2F);
+
+      final recolored = await savedStrokeStartingNear(viewModel, 150);
+      expect(recolored.color, 0xFFD32F2F);
+      expect(viewModel.hasSelection, isTrue);
+      final other = (await pages.getStrokes(viewModel.pages.single.pageId))
+          .singleWhere((s) => s.id != recolored.id);
+      expect(other.color, EditorTool.pen.defaultColor);
+    });
+  });
 }

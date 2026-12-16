@@ -58,4 +58,10 @@ void main() {
       EditorTool.highlighter.minSize,
     );
   });
+
+  test('only tools that draw or erase have a size', () {
+    expect(EditorTool.values.where((tool) => !tool.hasSize), [
+      EditorTool.lasso,
+    ]);
+  });
 }

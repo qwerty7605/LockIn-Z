@@ -3,13 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 
 void main() {
-  test('converts the position to page coordinates', () {
+  test('converts positions and distances to page coordinates', () {
     final pointer = InkPointer.fromEvent(
       const PointerDownEvent(position: Offset(100, 50)),
       2,
     );
 
     expect((pointer.x, pointer.y), (50, 25));
+    expect(pointer.hitRadius, 12);
   });
 
   test("scales a pen's pressure to between 0 and 1", () {
