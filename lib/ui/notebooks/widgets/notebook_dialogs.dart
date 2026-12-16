@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook.dart';
+import '../../../domain/models/notebook_file.dart';
 
 /// Asks for a notebook name. Returns null if the user cancels.
 Future<String?> showNotebookNameDialog(
@@ -15,6 +16,55 @@ Future<String?> showNotebookNameDialog(
       title: title,
       confirmLabel: confirmLabel,
       initialName: initialName,
+    ),
+  );
+}
+
+/// Asks what to do with the notebooks from a file that are here already,
+/// [existing]: replace them with the file's copies, or keep both. Returns
+/// null if the user cancels.
+Future<ExistingNotebooks?> askAboutExistingNotebooks(
+  BuildContext context,
+  List<NotebookFileEntry> existing,
+) {
+  final String title;
+  final String message;
+  if (existing case [final notebook]) {
+    final here = notebook.existing!;
+    title = 'Replace "${here.title}"?';
+    final newer = switch (notebook.updatedAt.compareTo(here.updatedAt)) {
+      > 0 => "The file's copy is newer.",
+      < 0 => 'The copy here is newer.',
+      _ => 'Both were last changed at the same time.',
+    };
+    message =
+        '"${here.title}" is already here. Replace it with the copy in the '
+        'file, or keep both? $newer';
+  } else {
+    title = 'Replace ${existing.length} notebooks?';
+    message =
+        '${existing.length} of these notebooks are already here. Replace '
+        'them with the copies in the file, or keep both?';
+  }
+  return showDialog<ExistingNotebooks>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, ExistingNotebooks.keepBoth),
+          child: const Text('Keep both'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, ExistingNotebooks.replace),
+          child: const Text('Replace'),
+        ),
+      ],
     ),
   );
 }

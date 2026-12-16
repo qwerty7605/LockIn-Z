@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +7,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
@@ -27,6 +30,7 @@ Future<void> _pumpScreen(
   Size size = _phone,
   FakePdfReader? pdfReader,
   FakeNotebookArchive? archive,
+  FakeOpenedFiles? openedFiles,
 }) async {
   tester.view
     ..physicalSize = size
@@ -52,6 +56,7 @@ Future<void> _pumpScreen(
               pdfStore,
               recordingParts.store,
               archive: archive ?? FakeNotebookArchive(),
+              openedFiles: openedFiles ?? FakeOpenedFiles(),
             ),
           ),
           child: const NotebookListScreen(),
@@ -112,8 +117,25 @@ class _FakeShare extends SharePlatform {
 // The share plugin takes its platform once, so every test shares one.
 final _share = _FakeShare();
 
-Future<void> _chooseFromMenu(WidgetTester tester, String item) async {
-  await tester.tap(find.byTooltip('More options'));
+/// Writes notebook [id] to a notebook file in [archive], and returns its
+/// path.
+Future<String> _notebookFile(
+  AppDatabase db,
+  FakeNotebookArchive archive,
+  String id,
+) => NotebookFileRepository(
+  db,
+  MemoryPdfStore(),
+  MemoryRecordingStore(),
+  archive: archive,
+).exportNotebook(id);
+
+Future<void> _chooseFromMenu(
+  WidgetTester tester,
+  String item, {
+  String menu = 'More options',
+}) async {
+  await tester.tap(find.byTooltip(menu));
   await tester.pumpAndSettle();
   await tester.tap(find.text(item));
   await tester.pumpAndSettle();
@@ -194,6 +216,119 @@ void main() {
     expect(_share.shared, isEmpty);
     // The app reports the error too.
     expect(tester.takeException(), isException);
+  });
+
+  testWidgetsWithDatabase('opens a notebook file, then its notebook', (
+    tester,
+    db,
+  ) async {
+    final notebooks = NotebookRepository(db);
+    final notebook = await notebooks.createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    final path = await _notebookFile(db, archive, notebook.id);
+    await notebooks.deleteNotebook(notebook.id);
+    final picker = _pickFile(XFile(path, name: 'Biology.lockinz'));
+    await _pumpScreen(tester, db, archive: archive);
+
+    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+
+    expect(picker.acceptedTypeGroups!.single.extensions, ['lockinz']);
+    expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks before replacing a notebook, or keeps both', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    final path = await _notebookFile(db, archive, notebook.id);
+    _pickFile(XFile(path, name: 'Biology.lockinz'));
+    await _pumpScreen(tester, db, archive: archive);
+
+    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+
+    expect(find.text('Replace "Biology"?'), findsOneWidget);
+    expect(
+      find.textContaining('Both were last changed at the same time.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Keep both'));
+    await tester.pumpAndSettle();
+
+    final copy = (await db.select(db.notebooks).get()).singleWhere(
+      (row) => row.title == 'Biology (2)',
+    );
+    expect(find.text('Editor for ${copy.id}'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says what\'s wrong with files it can\'t open', (
+    tester,
+    db,
+  ) async {
+    final archive = FakeNotebookArchive();
+    archive.written['/Download/new.lockinz'] = (
+      entries: {
+        'manifest.json': utf8.encode(
+          jsonEncode({
+            'type': 'lockinz',
+            'version': 2,
+            'minReaderVersion': 2,
+            'notebooks': <Object>[],
+          }),
+        ),
+      },
+      files: {},
+    );
+    _pickFile(XFile('/Download/new.lockinz', name: 'new.lockinz'));
+    await _pumpScreen(tester, db, archive: archive);
+
+    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    expect(
+      find.text(
+        'new.lockinz was made with a newer version of Lock In Z. Update the '
+        'app to open it.',
+      ),
+      findsOneWidget,
+    );
+
+    // Messages wait their turn.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    _pickFile(XFile('/Download/photo.jpg', name: 'photo.jpg'));
+    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    expect(
+      find.text(
+        "photo.jpg couldn't be opened. It may be damaged, or not a Lock In Z "
+        'notebook file.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgetsWithDatabase('imports files other apps open with it', (
+    tester,
+    db,
+  ) async {
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    final chemistry = await notebooks.createNotebook('Chemistry');
+    final archive = FakeNotebookArchive();
+    final biologyFile = await _notebookFile(db, archive, biology.id);
+    final chemistryFile = await _notebookFile(db, archive, chemistry.id);
+    await notebooks.deleteNotebook(biology.id);
+    await notebooks.deleteNotebook(chemistry.id);
+    final opened = FakeOpenedFiles()
+      ..waiting.add(OpenedFile(path: biologyFile, name: 'Biology.lockinz'));
+
+    // Opened with a file.
+    await _pumpScreen(tester, db, archive: archive, openedFiles: opened);
+    expect(find.text('Editor for ${biology.id}'), findsOneWidget);
+
+    // A file opened while a notebook is open.
+    opened.open(OpenedFile(path: chemistryFile, name: 'Chemistry.lockinz'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editor for ${chemistry.id}'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('renames a notebook', (tester, db) async {

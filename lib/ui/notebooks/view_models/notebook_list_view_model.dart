@@ -7,6 +7,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../domain/models/notebook.dart';
+import '../../../domain/models/notebook_file.dart';
 
 /// State and actions for the notebook list. Follows the database, so the list
 /// updates by itself after every change.
@@ -31,6 +32,10 @@ class NotebookListViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
+    _openedSubscription = _notebookFileRepository.filesOpened.listen((_) {
+      _fileWaiting = true;
+      notifyListeners();
+    });
   }
 
   final NotebookRepository _notebookRepository;
@@ -38,12 +43,16 @@ class NotebookListViewModel extends ChangeNotifier {
   final RecordingRepository _recordingRepository;
   final NotebookFileRepository _notebookFileRepository;
   late final StreamSubscription<List<Notebook>> _subscription;
+  late final StreamSubscription<void> _openedSubscription;
 
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
   bool _hasError = false;
   bool _isImporting = false;
   bool _isExporting = false;
+
+  // The app may have been opened with a file.
+  bool _fileWaiting = true;
   bool _isDisposed = false;
 
   /// Most recently edited first.
@@ -51,7 +60,7 @@ class NotebookListViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
 
-  /// Whether a PDF is being imported.
+  /// Whether a PDF or notebook file is being imported.
   bool get isImporting => _isImporting;
 
   /// Whether a notebook file is being made.
@@ -100,10 +109,55 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether another app opened a file with this one, to import. Take it
+  /// with [takeOpenedFile].
+  bool get hasOpenedFile => _fileWaiting;
+
+  /// Copies the file another app opened with this one into the app, and
+  /// returns it; null if there's none.
+  Future<OpenedFile?> takeOpenedFile() {
+    _fileWaiting = false;
+    return _notebookFileRepository.takeOpenedFile();
+  }
+
+  /// Reads which notebooks the notebook file at [path] holds, and which of
+  /// them are here already. Throws [NotebookFileException] if it can't be
+  /// imported.
+  Future<NotebookFileSummary> readNotebookFile(String path) =>
+      _notebookFileRepository.readSummary(path);
+
+  /// Imports the notebooks in the notebook file at [path], and returns
+  /// them. Those here already are replaced, or kept along with the copies,
+  /// as [existing] says. Throws [NotebookFileException] if the file can't be
+  /// imported.
+  Future<List<Notebook>> importNotebookFile(
+    String path, {
+    required ExistingNotebooks existing,
+  }) async {
+    _isImporting = true;
+    notifyListeners();
+    try {
+      final notebooks = await _notebookFileRepository.importFile(
+        path,
+        existing: existing,
+      );
+      // Replaced notebooks leave their PDFs and recordings behind.
+      await _deleteUnusedFiles();
+      return notebooks;
+    } finally {
+      _isImporting = false;
+      if (!_isDisposed) notifyListeners();
+    }
+  }
+
   /// Deletes the notebook, then the PDFs and recordings no notebook uses
   /// any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
+    await _deleteUnusedFiles();
+  }
+
+  Future<void> _deleteUnusedFiles() async {
     for (final deleteUnusedFiles in [
       _pdfRepository.deleteUnusedFiles,
       _recordingRepository.deleteUnusedFiles,
@@ -111,7 +165,7 @@ class NotebookListViewModel extends ChangeNotifier {
       try {
         await deleteUnusedFiles();
       } catch (error, stackTrace) {
-        // The notebook is gone; the next delete will try the files again.
+        // The next cleanup will try the files again.
         _report(error, stackTrace);
       }
     }
@@ -131,6 +185,7 @@ class NotebookListViewModel extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _subscription.cancel();
+    _openedSubscription.cancel();
     super.dispose();
   }
 }
