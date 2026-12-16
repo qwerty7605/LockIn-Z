@@ -1,6 +1,8 @@
 package io.github.qwerty7605.lockin_z
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -43,6 +45,13 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // For network_status.dart.
+        MethodChannel(messenger, "lockin_z/network").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isUnmetered" -> result.success(isUnmetered())
+                else -> result.notImplemented()
+            }
+        }
         openedFiles =
             MethodChannel(messenger, "lockin_z/opened_files").apply {
                 setMethodCallHandler { call, result ->
@@ -66,6 +75,15 @@ class MainActivity : FlutterActivity() {
         stopService(recordingService())
         copying.shutdown()
         super.onDestroy()
+    }
+
+    /** Whether the device is online on a network that doesn't charge by the megabyte. */
+    private fun isUnmetered(): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     /** The file [intent] opens or shares with this app, if any. */
