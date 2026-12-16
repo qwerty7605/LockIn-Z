@@ -65,7 +65,7 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 1. Notebook file: share a notebook as one `.lockinz` file holding its pages, ink, PDFs and recordings. Branch `feature/notebook-export`. Done (2026-12-16)
 2. Open notebook files: import a `.lockinz` file picked in the app or opened from another app. A file from a newer app asks to update; a notebook that's already here asks to replace it or keep both. Branch `feature/notebook-import`. Done (2026-12-16)
 3. Back up everything: one file with every notebook and the settings, for a new phone. Branch `feature/backup-file`. Done (2026-12-16)
-4. Share a page as an image, for people without the app. Branch `feature/page-image`.
+4. Share a page as an image, for people without the app. Branch `feature/page-image`. Done (2026-12-16)
 5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`.
 6. Restore from Google Drive: bring backed-up notebooks onto this or a new phone. Branch `feature/drive-restore`.
 
@@ -77,6 +77,7 @@ Notes:
 - "Keep both" gives the copy new IDs throughout and a number after its title, like "Biology (2)". "Replace" deletes the notebook here and saves the file's copy with the same IDs.
 - Backup: "Back up everything" in the list's menu shares `Lock In Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
 - Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
+- Page image: "Share page as image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
 
 Export and import:
 - Move a whole notebook as one file (for example `Biology.lockinz`, a ZIP holding the notebook data plus the original PDFs and audio). Share it through Android's share sheet (Quick Share, Google Drive, Bluetooth, email); opening the file imports it.
