@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
 
 /// Records the microphone.
@@ -7,11 +8,23 @@ class VoiceRecorder {
   const VoiceRecorder();
 
   /// AAC at 64 kbit/s, mono: clear speech at about 29 MB an hour.
-  static const _config = RecordConfig(
+  ///
+  /// Recording never pauses by itself. By default `record` pauses when
+  /// another sound takes the audio focus (a call, a notification sound,
+  /// a video in another app) or the microphone goes away (a headset
+  /// unplugged), and waits for the app to resume, so a lecture would stop
+  /// being recorded at the first ping. Ink is matched to the audio by
+  /// time, so the audio must not have gaps either: it keeps going through
+  /// interruptions (during a call Android records silence), and moves to
+  /// the phone's own microphone when a headset's goes away.
+  @visibleForTesting
+  static const config = RecordConfig(
     encoder: AudioEncoder.aacLc,
     bitRate: 64000,
     sampleRate: 44100,
     numChannels: 1,
+    audioInterruption: AudioInterruptionMode.none,
+    audioRouteChange: AudioRouteChangeMode.follow,
   );
 
   /// Whether the app may use the microphone. Asks the user if it hasn't
@@ -31,7 +44,7 @@ class VoiceRecorder {
   Future<VoiceCapture> start(String path) async {
     final recorder = AudioRecorder();
     try {
-      final stream = await recorder.startStream(_config);
+      final stream = await recorder.startStream(config);
       final file = File(path).openWrite();
       // Listening at once: the recorder drops audio no one listens to.
       final writing = file.addStream(stream).whenComplete(file.close)
