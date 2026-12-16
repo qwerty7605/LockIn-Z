@@ -2,7 +2,9 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../ui/backup/view_models/drive_backup_view_model.dart';
+import '../ui/backup/view_models/drive_restore_view_model.dart';
 import '../ui/backup/widgets/drive_backup_screen.dart';
+import '../ui/backup/widgets/drive_restore_screen.dart';
 import '../ui/editor/view_models/editor_view_model.dart';
 import '../ui/editor/widgets/editor_screen.dart';
 import '../ui/notebooks/view_models/notebook_list_view_model.dart';
@@ -50,6 +52,20 @@ GoRouter createRouter() => GoRouter(
             ),
             child: const DriveBackupScreen(),
           ),
+          routes: [
+            GoRoute(
+              path: Routes.driveRestore,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => DriveRestoreViewModel(
+                  driveBackupRepository: context.read(),
+                  settingsRepository: context.read(),
+                  pdfRepository: context.read(),
+                  recordingRepository: context.read(),
+                ),
+                child: const DriveRestoreScreen(),
+              ),
+            ),
+          ],
         ),
       ],
     ),
