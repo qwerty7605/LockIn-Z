@@ -3,24 +3,29 @@ import 'dart:typed_data';
 import 'notebook_page.dart';
 
 /// A notebook page as it goes into an exported PDF. Sizes and positions are
-/// in points, with y going down from the top of the page as it shows.
+/// in points, with y going down from the top of the page as it shows. It's
+/// drawn bottom first: the PDF page, [paper], then [ink].
 class PageExport {
   const PageExport({
     required this.width,
     required this.height,
     this.pdf,
-    this.shapes = const [],
+    this.paper = const [],
+    this.ink = const [],
   });
 
   final double width;
   final double height;
 
-  /// The PDF page under the ink, copied as it is so its text stays
+  /// The PDF page under everything, copied as it is so its text stays
   /// selectable.
   final PdfPageRef? pdf;
 
-  /// What's drawn on the page, bottom first: paper ruling, then ink.
-  final List<PdfShape> shapes;
+  /// The paper's ruling.
+  final List<PdfShape> paper;
+
+  /// The ink, in drawing order.
+  final List<PdfShape> ink;
 }
 
 /// A shape drawn on an exported page.

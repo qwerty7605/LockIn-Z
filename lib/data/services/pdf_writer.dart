@@ -74,7 +74,7 @@ void _writePdf(_Job job) {
         final handle = _addPage(lib, arena, document, index, page, source);
         try {
           final toPdf = _pageTransform(lib, arena, handle);
-          for (final shape in page.shapes) {
+          for (final shape in [...page.paper, ...page.ink]) {
             _addShape(lib, arena, handle, shape, toPdf);
           }
           if (lib.FPDFPage_GenerateContent(handle) == 0) {

@@ -185,9 +185,9 @@ void main() {
       (NotebookPage.a4Width, NotebookPage.a4Height),
     );
     expect(page.pdf, isNull);
-    // The ruled lines, the margin line, then the ink.
-    expect(page.shapes, hasLength(3));
-    expect(page.shapes.last.lineWidth, isNull);
+    // The ruled lines and the margin line.
+    expect(page.paper, hasLength(2));
+    expect(page.ink.single.lineWidth, isNull);
   });
 
   test('exports selected ink too', () async {
@@ -204,7 +204,7 @@ void main() {
 
     await viewModel.exportPdf();
 
-    expect(writer.writes.single.pages.single.shapes, hasLength(2));
+    expect(writer.writes.single.pages.single.ink, hasLength(2));
   });
 
   test('exports the page being viewed as an image', () async {
@@ -1341,7 +1341,8 @@ void main() {
         PdfPageRef(fileId: fileId, index: 1),
       ]);
       expect(written.pdfPaths, {fileId: '/pdfs/$fileId.pdf'});
-      expect(written.pages.first.shapes, isEmpty);
+      expect(written.pages.first.paper, isEmpty);
+      expect(written.pages.first.ink, isEmpty);
     });
 
     test('new pages take their size but not their PDF', () async {

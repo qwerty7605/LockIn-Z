@@ -1303,8 +1303,8 @@ class EditorViewModel extends ChangeNotifier {
     width: page.width,
     height: page.height,
     pdf: page.pdf,
-    shapes: [
-      ...paperShapes(page.paper, Size(page.width, page.height)),
+    paper: paperShapes(page.paper, Size(page.width, page.height)),
+    ink: [
       for (final rendered in page.allStrokes) ?strokeShape(rendered.stroke),
     ],
   );

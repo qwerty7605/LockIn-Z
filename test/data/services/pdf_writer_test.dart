@@ -80,9 +80,9 @@ void main() {
     return document;
   }
 
-  test('writes new pages of each size with their shapes', () async {
+  test('writes new pages of each size with their ink', () async {
     final document = await write([
-      PageExport(width: 200, height: 100, shapes: [_square(20, 20, 40, _red)]),
+      PageExport(width: 200, height: 100, ink: [_square(20, 20, 40, _red)]),
       const PageExport(width: 300, height: 400),
     ]);
 
@@ -101,7 +101,7 @@ void main() {
           width: 300,
           height: 200,
           pdf: _source,
-          shapes: [_square(10, 10, 20, 0xFF0000FF)],
+          ink: [_square(10, 10, 20, 0xFF0000FF)],
         ),
       ],
       pdfPaths: {
@@ -123,7 +123,7 @@ void main() {
           width: 100,
           height: 200,
           pdf: _source,
-          shapes: [_square(10, 150, 20, 0xFF00AA00)],
+          ink: [_square(10, 150, 20, 0xFF00AA00)],
         ),
       ],
       pdfPaths: {
@@ -142,7 +142,7 @@ void main() {
       PageExport(
         width: 100,
         height: 100,
-        shapes: [
+        ink: [
           _square(0, 0, 50, 0xFF000000),
           _square(25, 25, 50, 0x66FFFF00, multiply: true),
         ],
@@ -168,7 +168,7 @@ void main() {
       PageExport(
         width: 100,
         height: 100,
-        shapes: [
+        ink: [
           PdfShape.lines(line, color: _red, lineWidth: 10, roundEnds: true),
         ],
       ),
