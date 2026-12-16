@@ -9,6 +9,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/notebook.dart';
+import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/stroke_change.dart';
 import '../../../domain/models/tool_preferences.dart';
@@ -73,6 +74,9 @@ class EditorViewModel extends ChangeNotifier {
   /// The page with selected ink, if any.
   PageInk? _selectionPage;
 
+  /// Index of the page being viewed. Only the first page shows so far.
+  final int _currentPage = 0;
+
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
 
@@ -84,6 +88,10 @@ class EditorViewModel extends ChangeNotifier {
   bool get drawWithFinger => _drawWithFinger;
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
+
+  /// The ruling of the page being viewed.
+  PaperStyle get paper =>
+      _pages.isEmpty ? PaperStyle.blank : _pages[_currentPage].paper;
 
   /// Whether the lasso has selected some ink.
   bool get hasSelection => _selectionPage != null;
@@ -154,6 +162,16 @@ class EditorViewModel extends ChangeNotifier {
       _toolsSaveQueued = false;
       return _settings.setToolPreferences(_tools);
     });
+  }
+
+  /// Rules the page being viewed with [paper].
+  void setPaper(PaperStyle paper) {
+    if (_pages.isEmpty) return;
+    final page = _pages[_currentPage];
+    if (page.paper == paper) return;
+    page.paper = paper;
+    notifyListeners();
+    _enqueue(() => _pageRepository.setPaper(page.pageId, paper));
   }
 
   /// Deletes the selected ink.
@@ -578,7 +596,13 @@ class EditorViewModel extends ChangeNotifier {
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
       for (final page in await _pageRepository.getPages(notebookId)) {
-        pages.add(PageInk(page.id, await _pageRepository.getStrokes(page.id)));
+        pages.add(
+          PageInk(
+            page.id,
+            await _pageRepository.getStrokes(page.id),
+            paper: page.paper,
+          ),
+        );
       }
     } catch (error, stackTrace) {
       _report(error, stackTrace);

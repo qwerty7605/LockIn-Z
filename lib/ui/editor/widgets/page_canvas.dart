@@ -6,9 +6,10 @@ import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
 import '../view_models/page_ink.dart';
+import 'paper_painter.dart';
 
 /// One page as large as fits in the space given, showing its ink and passing
-/// pointer input on in page coordinates. Step 5 adds paper, zoom and scroll.
+/// pointer input on in page coordinates.
 class PageCanvas extends StatelessWidget {
   const PageCanvas({
     super.key,
@@ -61,6 +62,9 @@ class PageCanvas extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
+                      RepaintBoundary(
+                        child: CustomPaint(painter: PaperPainter(ink.paper)),
+                      ),
                       // Separate layers: drawing repaints only the stroke in
                       // progress, not every finished stroke.
                       RepaintBoundary(

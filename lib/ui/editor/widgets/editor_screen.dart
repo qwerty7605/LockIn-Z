@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
+
+import '../../../domain/models/notebook_page.dart';
 
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
@@ -35,6 +38,34 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     _penFirstUsed.cancel();
     super.dispose();
+  }
+
+  Future<void> _choosePaper(EditorViewModel viewModel) async {
+    final current = viewModel.paper;
+    final picked = await showDialog<PaperStyle>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Paper for this page'),
+        children: [
+          for (final style in PaperStyle.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, style),
+              child: Row(
+                children: [
+                  Icon(
+                    style == current
+                        ? Symbols.radio_button_checked
+                        : Symbols.radio_button_unchecked,
+                  ),
+                  const SizedBox(width: 16),
+                  Text(style.label),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) viewModel.setPaper(picked);
   }
 
   void _explainPenMode() {
@@ -158,12 +189,18 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
+              _MenuItem.paper => _choosePaper(viewModel),
             },
             itemBuilder: (context) => [
               CheckedPopupMenuItem(
                 value: _MenuItem.drawWithFinger,
                 checked: viewModel.drawWithFinger,
                 child: const Text('Draw with finger'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.paper,
+                enabled: canEdit,
+                child: const Text('Paper'),
               ),
             ],
           ),
@@ -180,4 +217,13 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 
-enum _MenuItem { drawWithFinger }
+enum _MenuItem { drawWithFinger, paper }
+
+extension on PaperStyle {
+  String get label => switch (this) {
+    PaperStyle.blank => 'Blank',
+    PaperStyle.lined => 'Lined',
+    PaperStyle.grid => 'Grid',
+    PaperStyle.dotted => 'Dotted',
+  };
+}

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../domain/models/notebook_page.dart';
 import '../../domain/models/stroke.dart';
 import 'stroke_points_converter.dart';
 
@@ -32,6 +33,8 @@ class Pages extends Table {
 
   /// Zero-based place of the page in its notebook.
   IntColumn get position => integer()();
+  TextColumn get paper =>
+      textEnum<PaperStyle>().withDefault(Constant(PaperStyle.blank.name))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

@@ -5,6 +5,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
@@ -617,5 +618,18 @@ void main() {
           .singleWhere((s) => s.id != recolored.id);
       expect(other.color, EditorTool.pen.defaultColor);
     });
+  });
+
+  test('rules the page with the chosen paper', () async {
+    final viewModel = await openEditor();
+
+    viewModel.setPaper(PaperStyle.dotted);
+    await viewModel.saved;
+
+    expect(viewModel.paper, PaperStyle.dotted);
+    expect(viewModel.pages.single.paper, PaperStyle.dotted);
+    expect((await pages.getPages(notebookId)).single.paper, PaperStyle.dotted);
+    final reopened = await openEditor();
+    expect(reopened.paper, PaperStyle.dotted);
   });
 }

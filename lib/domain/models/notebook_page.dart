@@ -1,9 +1,14 @@
+/// The ruling printed on a page. Stored by name, so values can be added but
+/// never renamed.
+enum PaperStyle { blank, lined, grid, dotted }
+
 /// One page of a notebook.
 class NotebookPage {
   const NotebookPage({
     required this.id,
     required this.notebookId,
     required this.position,
+    this.paper = PaperStyle.blank,
   });
 
   /// A4 in PDF points (1/72 inch), the unit of all page coordinates. Pages
@@ -16,4 +21,6 @@ class NotebookPage {
 
   /// Zero-based place in the notebook.
   final int position;
+
+  final PaperStyle paper;
 }
