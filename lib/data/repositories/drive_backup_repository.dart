@@ -581,6 +581,8 @@ class DriveBackupRepository {
           _recordingsFolderName,
           parent: notebookFolderId,
         );
+        // So the next recording goes into it too.
+        live.add(recordingsFolderId);
       }
       recordings[recording.id] = await drive.upload(
         await _recordingStore.pathOf(recording.id),

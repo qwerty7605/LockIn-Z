@@ -200,6 +200,36 @@ void main() {
     expect(drive.closed, 1);
   });
 
+  test("puts a notebook's recordings in one folder", () async {
+    await addBiology();
+    await db
+        .into(db.recordings)
+        .insert(
+          RecordingRow(
+            id: _id(5),
+            notebookId: _id(1),
+            startedAt: DateTime(2026, 12, 1, 9),
+            durationMs: 30000,
+            createdAt: DateTime.utc(2026, 12, 1, 9),
+            updatedAt: DateTime.utc(2026, 12, 1, 9),
+          ),
+        );
+    recordingStore.files.add('/recordings/${_id(5)}.m4a');
+    await backups.connect();
+
+    await backups.backUp(settings: _settings);
+
+    final recordings = drive.idOf('Recordings');
+    expect(
+      drive.files[drive.idOf('2026-12-01 08-05-30.m4a')]!.parent,
+      recordings,
+    );
+    expect(
+      drive.files[drive.idOf('2026-12-01 09-00-00.m4a')]!.parent,
+      recordings,
+    );
+  });
+
   test('uploads only what changed', () async {
     await addBiology();
     await backups.connect();
