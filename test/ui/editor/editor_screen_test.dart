@@ -16,6 +16,7 @@ import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
 import '../../helpers/pdf.dart';
@@ -41,6 +42,7 @@ Future<void> _pumpEditor(
             db,
             MemoryPdfStore(),
             reader: pdfReader ?? FakePdfReader(),
+            writer: FakePdfWriter(),
           ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
@@ -61,7 +63,24 @@ Offset _onPage(WidgetTester tester) =>
 Future<int> _strokeCount(AppDatabase db) async =>
     (await db.select(db.strokes).get()).length;
 
+/// Stands in for the system's share sheet.
+class _FakeShare extends SharePlatform {
+  final shared = <ShareParams>[];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    shared.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  }
+}
+
+// The share plugin takes its platform once, so every test shares one.
+final _share = _FakeShare();
+
 void main() {
+  setUpAll(() => SharePlatform.instance = _share);
+  setUp(_share.shared.clear);
+
   testWidgetsWithDatabase('shows the notebook name and a blank page', (
     tester,
     db,
@@ -95,6 +114,24 @@ void main() {
       findsOneWidget,
     );
     expect(reader.opened.single.pages.single.drawings, isNotEmpty);
+  });
+
+  testWidgetsWithDatabase('exports the notebook as a PDF to share', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export PDF'));
+    await tester.pumpAndSettle();
+
+    final file = _share.shared.single.files!.single;
+    expect(file.path, '/exports/Biology.pdf');
+    expect(file.mimeType, 'application/pdf');
+    expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
   testWidgetsWithDatabase('says so when the notebook no longer exists', (

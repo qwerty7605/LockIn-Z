@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_export.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../helpers/pdf.dart';
@@ -148,5 +149,38 @@ void main() {
 
     expect(notebook.title, 'Week 1');
     expect(unnamed.title, isNotEmpty);
+  });
+
+  test('exports pages with the PDFs they show', () async {
+    final writer = FakePdfWriter();
+    final pdfs = PdfRepository(
+      db,
+      MemoryPdfStore(),
+      reader: FakePdfReader(),
+      writer: writer,
+    );
+    final pages = [
+      const PageExport(
+        width: 10,
+        height: 10,
+        pdf: PdfPageRef(fileId: 'a', index: 2),
+      ),
+      const PageExport(width: 10, height: 10),
+    ];
+
+    final path = await pdfs.exportPdf(pages, title: 'Week 1: Cells/Tissues');
+
+    expect(path, '/exports/Week 1- Cells-Tissues.pdf');
+    final written = writer.writes.single;
+    expect(written.pages, pages);
+    expect(written.pdfPaths, {'a': '/pdfs/a.pdf'});
+    expect(written.path, path);
+  });
+
+  test('names exported files safely', () {
+    expect(PdfRepository.exportFileName('  '), 'Untitled notebook.pdf');
+    expect(PdfRepository.exportFileName('..hidden'), 'hidden.pdf');
+    expect(PdfRepository.exportFileName('a\\b*c?'), 'a-b-c-.pdf');
+    expect(PdfRepository.exportFileName('x' * 150), '${'x' * 100}.pdf');
   });
 }

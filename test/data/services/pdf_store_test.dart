@@ -42,4 +42,19 @@ void main() {
   test('has no files before the first copy', () async {
     expect(await store.fileIds(), isEmpty);
   });
+
+  test('gives each export a fresh folder', () async {
+    final store = PdfStore(
+      directory: () async => Directory('${temp.path}/pdfs'),
+      exportDirectory: () async => Directory('${temp.path}/exports'),
+    );
+    final first = await store.newExportPath('Biology.pdf');
+    File(first).writeAsStringSync('%PDF');
+
+    final second = await store.newExportPath('Physics.pdf');
+
+    expect(second, '${temp.path}/exports/Physics.pdf');
+    expect(File(first).existsSync(), isFalse);
+    expect(Directory('${temp.path}/exports').existsSync(), isTrue);
+  });
 }

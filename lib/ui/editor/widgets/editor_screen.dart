@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../domain/models/notebook_page.dart';
 import '../../core/layout/window_size.dart';
@@ -70,6 +71,53 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (picked != null) viewModel.setPaper(picked);
   }
+
+  /// Makes a PDF of the notebook and offers it to other apps, where it can
+  /// also be saved to a folder.
+  Future<void> _exportPdf(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final screen = MediaQuery.sizeOf(context);
+    // Tablets show the share sheet as a bubble pointing at the menu.
+    final menu = Rect.fromLTWH(
+      screen.width - 48,
+      MediaQuery.paddingOf(context).top,
+      48,
+      kToolbarHeight,
+    );
+    final String path;
+    try {
+      path = await viewModel.exportPdf();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't make the PDF.")),
+      );
+      return;
+    }
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path, mimeType: 'application/pdf')],
+          subject: viewModel.notebook?.title,
+          sharePositionOrigin: menu,
+        ),
+      );
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't share the PDF.")),
+      );
+    }
+  }
+
+  void _reportError(Object error, StackTrace stackTrace) =>
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'editor',
+        ),
+      );
 
   void _addPage(EditorViewModel viewModel) {
     final index = viewModel.addPage();
@@ -156,6 +204,13 @@ class _EditorScreenState extends State<EditorScreen> {
                     _pageCanvas(viewModel, pages[index]),
               ),
             ),
+            if (viewModel.isExporting)
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: LinearProgressIndicator(),
+              ),
             Positioned(
               top: 8,
               right: 12,
@@ -261,6 +316,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.exportPdf => _exportPdf(viewModel),
             },
             itemBuilder: (context) => [
               CheckedPopupMenuItem(
@@ -283,6 +339,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 enabled: canEdit,
                 child: const Text('Paper'),
               ),
+              PopupMenuItem(
+                value: _MenuItem.exportPdf,
+                enabled: canEdit && !viewModel.isExporting,
+                child: const Text('Export PDF'),
+              ),
             ],
           ),
         ],
@@ -298,7 +359,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 
-enum _MenuItem { drawWithFinger, addPage, deletePage, paper }
+enum _MenuItem { drawWithFinger, addPage, deletePage, paper, exportPdf }
 
 /// Tells the user to tap ink to pick its color, with a way out.
 class _PickColorHint extends StatelessWidget {

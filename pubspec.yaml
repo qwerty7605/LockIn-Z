@@ -46,6 +46,9 @@ dependencies:
   path_provider: ^2.1.6
   file_selector: ^1.1.0
   path: ^1.9.1
+  pdfium_dart: ^0.4.4
+  ffi: ^2.2.0
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +66,7 @@ dev_dependencies:
   # getter 'provider'"). Remove this cap once a build_runner release fixes it.
   analyzer: ">=14.3.0 <14.8.0"
   file_selector_platform_interface: ^2.7.0
+  share_plus_platform_interface: ^7.2.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

@@ -6,7 +6,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
-| 2 | PDF: import, annotate, export | In progress: steps 1–3 of 4 done |
+| 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
 | 3 | Voice recording with tap-to-replay | Not started |
 | 4 | Moving notebooks: export/import files, Google Drive backup | Not started |
 | 5 | Handwriting to text, with user fonts | Not started |
@@ -36,12 +36,13 @@ Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, t
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
 2. Import: pick a PDF, keep a copy in the app, and open it as a notebook with one page per PDF page. Branch `feature/pdf-import`. Done (2026-12-16)
 3. View and annotate: show each PDF page under its ink, sharp at any zoom. Branch `feature/pdf-view`. Done (2026-12-16)
-4. Export: save or share any notebook as a PDF with its ink and paper. Text in imported PDFs stays selectable.
+4. Export: save or share any notebook as a PDF with its ink and paper. Text in imported PDFs stays selectable. Branch `feature/pdf-export`. Done (2026-12-16)
 
 Notes:
-- View with `pdfrx`; draw on an overlay using the Part 1 canvas. The original PDF file is never modified; annotations live in the database.
-- Export: write strokes into a copy of the PDF with `pdfium_dart`, either as ink annotations (`FPDFPage_CreateAnnot`, `FPDFAnnot_AddInkStroke`) or as page paths (`FPDFPageObj_CreateNewPath`, `FPDFPage_InsertObject`, `FPDFPage_GenerateContent`), then save with `FPDF_SaveAsCopy`. The original text stays selectable.
-- Fallback: render pages to images and rebuild the PDF with the `pdf` package (text is no longer selectable).
+- Import picks files with `file_selector` and keeps a copy in the app's own folder; the original is never modified. Ink lives in the database, on pages that point at their PDF page.
+- View: `PdfPageLayer` draws each PDF page with `pdfrx` under the ink: the whole page at up to 4 million pixels, and the part in view at full resolution once scrolling and zooming pause.
+- Export makes a new PDF with PDFium through `pdfium_dart`, run on pdfrx's PDFium worker (`compute`) so the two never use PDFium at once. Pages from PDFs are copied whole (`FPDF_ImportPagesByIndex`), so their text stays selectable; paper and ink are added as vector paths (`FPDFPageObj_CreateNewPath`, `FPDFPage_InsertObject`, `FPDFPage_GenerateContent`), the highlighter multiplied. Saved with `FPDF_SaveAsCopy`.
+- "Export PDF" in the editor's menu opens the share sheet (`share_plus`), which also saves to Files or Drive.
 
 ## 3. Voice
 - Record with `record`. Each stroke stores its time offset in the recording; tapping ink seeks playback to that moment.

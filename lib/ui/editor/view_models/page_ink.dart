@@ -21,6 +21,7 @@ class PageInk {
     this.paper = PaperStyle.blank,
     this.width = NotebookPage.a4Width,
     this.height = NotebookPage.a4Height,
+    this.pdf,
     this.pdfPage,
   }) : strokes = ValueNotifier([
          for (final stroke in strokes) RenderedStroke(stroke),
@@ -35,7 +36,9 @@ class PageInk {
   final double width;
   final double height;
 
-  /// The PDF page shown under the ink, for pages imported from a PDF.
+  /// The PDF page under the ink, for pages imported from a PDF: where it
+  /// comes from, and the open page that draws it.
+  final PdfPageRef? pdf;
   final OpenPdfPage? pdfPage;
 
   /// Finished strokes, in drawing order.

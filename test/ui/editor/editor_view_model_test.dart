@@ -59,24 +59,33 @@ void main() {
 
   tearDown(() => db.close());
 
-  EditorViewModel newEditor({String? notebook, FakePdfReader? pdfReader}) =>
-      EditorViewModel(
-        notebookRepository: NotebookRepository(db),
-        pageRepository: pages,
-        pdfRepository: PdfRepository(
-          db,
-          MemoryPdfStore(),
-          reader: pdfReader ?? FakePdfReader(),
-        ),
-        settingsRepository: settings,
-        notebookId: notebook ?? notebookId,
-      );
+  EditorViewModel newEditor({
+    String? notebook,
+    FakePdfReader? pdfReader,
+    FakePdfWriter? pdfWriter,
+  }) => EditorViewModel(
+    notebookRepository: NotebookRepository(db),
+    pageRepository: pages,
+    pdfRepository: PdfRepository(
+      db,
+      MemoryPdfStore(),
+      reader: pdfReader ?? FakePdfReader(),
+      writer: pdfWriter ?? FakePdfWriter(),
+    ),
+    settingsRepository: settings,
+    notebookId: notebook ?? notebookId,
+  );
 
   Future<EditorViewModel> openEditor({
     String? notebook,
     FakePdfReader? pdfReader,
+    FakePdfWriter? pdfWriter,
   }) async {
-    final viewModel = newEditor(notebook: notebook, pdfReader: pdfReader);
+    final viewModel = newEditor(
+      notebook: notebook,
+      pdfReader: pdfReader,
+      pdfWriter: pdfWriter,
+    );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
     return viewModel;
@@ -97,6 +106,29 @@ void main() {
     await viewModel.saved;
     return (await pages.getStrokes(viewModel.pages.single.pageId)).length;
   }
+
+  test('exports pages as they look', () async {
+    final writer = FakePdfWriter();
+    final viewModel = await openEditor(pdfWriter: writer);
+    viewModel.setPaper(PaperStyle.lined);
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+
+    final exporting = viewModel.exportPdf();
+    expect(viewModel.isExporting, isTrue);
+    final path = await exporting;
+
+    expect(path, '/exports/Biology.pdf');
+    expect(viewModel.isExporting, isFalse);
+    final page = writer.writes.single.pages.single;
+    expect(
+      (page.width, page.height),
+      (NotebookPage.a4Width, NotebookPage.a4Height),
+    );
+    expect(page.pdf, isNull);
+    // The ruled lines, the margin line, then the ink.
+    expect(page.shapes, hasLength(3));
+    expect(page.shapes.last.lineWidth, isNull);
+  });
 
   test('a finger stroke is shown and saved', () async {
     final viewModel = await openEditor();
@@ -904,6 +936,26 @@ void main() {
       expect(viewModel.pages, hasLength(2));
       expect(viewModel.pages.map((page) => page.pdfPage), everyElement(isNull));
       expect(errors, hasLength(1));
+    });
+
+    test('are exported as the PDF pages they are', () async {
+      final writer = FakePdfWriter();
+      final viewModel = await openEditor(
+        notebook: slides,
+        pdfReader: reader,
+        pdfWriter: writer,
+      );
+
+      await viewModel.exportPdf();
+
+      final fileId = (await pages.getPages(slides)).first.pdf!.fileId;
+      final written = writer.writes.single;
+      expect(written.pages.map((page) => page.pdf), [
+        PdfPageRef(fileId: fileId, index: 0),
+        PdfPageRef(fileId: fileId, index: 1),
+      ]);
+      expect(written.pdfPaths, {fileId: '/pdfs/$fileId.pdf'});
+      expect(written.pages.first.shapes, isEmpty);
     });
 
     test('new pages take their size but not their PDF', () async {

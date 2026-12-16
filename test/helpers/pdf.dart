@@ -5,16 +5,38 @@ import 'dart:ui';
 
 import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
+import 'package:lockin_z/data/services/pdf_writer.dart';
+import 'package:lockin_z/domain/models/page_export.dart';
 
-/// A small valid PDF with one empty page per entry of [pageSizes], given as
-/// (width, height) in points.
-Uint8List minimalPdf([List<(double, double)> pageSizes = const [(612, 792)]]) {
+/// A small valid PDF with a page per entry of [pageSizes], given as (width,
+/// height) in points. A page's entry in [texts] puts that text on it, in
+/// Helvetica at 24 points, 100 points across and up; its entry in
+/// [rotations] turns it that many degrees clockwise to show.
+Uint8List minimalPdf([
+  List<(double, double)> pageSizes = const [(612, 792)],
+  List<String?> texts = const [],
+  List<int> rotations = const [],
+]) {
+  final count = pageSizes.length;
+  final contentsStart = 3 + count;
+  final fontObject = contentsStart + count;
   final objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Count ${pageSizes.length} /Kids '
-        '[${[for (var i = 0; i < pageSizes.length; i++) '${i + 3} 0 R'].join(' ')}] >>',
-    for (final (width, height) in pageSizes)
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $width $height] >>',
+    '<< /Type /Pages /Count $count /Kids '
+        '[${[for (var i = 0; i < count; i++) '${i + 3} 0 R'].join(' ')}] >>',
+    for (final (i, (width, height)) in pageSizes.indexed)
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $width $height] '
+          '/Rotate ${i < rotations.length ? rotations[i] : 0} '
+          '/Resources << /Font << /F1 $fontObject 0 R >> >> '
+          '/Contents ${contentsStart + i} 0 R >>',
+    for (var i = 0; i < count; i++)
+      _stream(switch (i < texts.length ? texts[i] : null) {
+        // Moves the origin without restoring it, as some PDFs do: ink added
+        // later must not move with it.
+        final text? => '1 0 0 1 100 100 cm BT /F1 24 Tf 0 0 Td ($text) Tj ET',
+        null => '',
+      }),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   ];
   final pdf = StringBuffer('%PDF-1.4\n');
   final offsets = <int>[];
@@ -35,6 +57,9 @@ Uint8List minimalPdf([List<(double, double)> pageSizes = const [(612, 792)]]) {
   return ascii.encode(pdf.toString());
 }
 
+String _stream(String content) =>
+    '<< /Length ${content.length} >>\nstream\n$content\nendstream';
+
 /// Keeps "copies" in memory, for tests that shouldn't touch files.
 class MemoryPdfStore implements PdfStore {
   /// The kept files' IDs, each with the path it was copied from.
@@ -51,6 +76,9 @@ class MemoryPdfStore implements PdfStore {
 
   @override
   Future<void> delete(String fileId) async => files.remove(fileId);
+
+  @override
+  Future<String> newExportPath(String fileName) async => '/exports/$fileName';
 
   @override
   Future<Set<String>> fileIds() async => files.keys.toSet();
@@ -142,4 +170,17 @@ class FakePdfDrawing {
     _image.complete(image = picture.toImageSync(1, 1));
     picture.dispose();
   }
+}
+
+/// Keeps what it's asked to write instead of writing it.
+class FakePdfWriter implements PdfWriter {
+  final writes =
+      <({List<PageExport> pages, Map<String, String> pdfPaths, String path})>[];
+
+  @override
+  Future<void> write(
+    List<PageExport> pages, {
+    required Map<String, String> pdfPaths,
+    required String path,
+  }) async => writes.add((pages: pages, pdfPaths: pdfPaths, path: path));
 }
