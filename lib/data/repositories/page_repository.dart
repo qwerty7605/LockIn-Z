@@ -1,11 +1,12 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
-import '../../domain/models/stroke.dart';
 import '../../domain/models/page_change.dart';
+import '../../domain/models/page_image.dart';
+import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
 
-/// Reads and writes pages and the ink on them.
+/// Reads and writes pages and the ink and images on them.
 class PageRepository {
   PageRepository(this._db, {DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
@@ -118,26 +119,48 @@ class PageRepository {
     return [for (final row in await query.get()) _toStroke(row)];
   }
 
+  /// The page's images, bottom first.
+  Future<List<PageImage>> getImages(String pageId) async {
+    final query = _db.select(_db.pageImages)
+      ..where((i) => i.pageId.equals(pageId))
+      ..orderBy([
+        (i) => OrderingTerm.asc(i.addedAt),
+        (i) => OrderingTerm.asc(i.id),
+      ]);
+    return [for (final row in await query.get()) _toImage(row)];
+  }
+
   /// Saves [change] in one transaction, and marks the pages and notebooks it
-  /// touches as edited.
+  /// touches as edited. The files of the images it adds must be kept
+  /// already; see ImageRepository.
   Future<void> applyChange(PageChange change) async {
     if (change.isEmpty) return;
     final now = _clock();
     final pageIds = {
       for (final stroke in [...change.removedStrokes, ...change.addedStrokes])
         stroke.pageId,
+      for (final image in [...change.removedImages, ...change.addedImages])
+        image.pageId,
     };
     await _db.transaction(() async {
       if (change.removedStrokes.isNotEmpty) {
         final ids = [for (final stroke in change.removedStrokes) stroke.id];
         await (_db.delete(_db.strokes)..where((s) => s.id.isIn(ids))).go();
       }
-      if (change.addedStrokes.isNotEmpty) {
-        await _db.batch(
-          (batch) => batch.insertAll(_db.strokes, [
-            for (final stroke in change.addedStrokes) _toRow(stroke, now),
-          ], mode: InsertMode.insertOrReplace),
-        );
+      if (change.removedImages.isNotEmpty) {
+        final ids = [for (final image in change.removedImages) image.id];
+        await (_db.delete(_db.pageImages)..where((i) => i.id.isIn(ids))).go();
+      }
+      if (change.addedStrokes.isNotEmpty || change.addedImages.isNotEmpty) {
+        await _db.batch((batch) {
+          batch
+            ..insertAll(_db.strokes, [
+              for (final stroke in change.addedStrokes) _toRow(stroke, now),
+            ], mode: InsertMode.insertOrReplace)
+            ..insertAll(_db.pageImages, [
+              for (final image in change.addedImages) _toImageRow(image, now),
+            ], mode: InsertMode.insertOrReplace);
+        });
       }
       await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
         PagesCompanion(updatedAt: Value(now)),
@@ -178,6 +201,30 @@ class PageRepository {
     width: stroke.width,
     points: stroke.points,
     startedAt: stroke.startedAt,
+    createdAt: now,
+    updatedAt: now,
+  );
+
+  PageImage _toImage(PageImageRow row) => PageImage(
+    id: row.id,
+    pageId: row.pageId,
+    fileId: row.imageFileId,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    addedAt: row.addedAt,
+  );
+
+  PageImageRow _toImageRow(PageImage image, DateTime now) => PageImageRow(
+    id: image.id,
+    pageId: image.pageId,
+    imageFileId: image.fileId,
+    x: image.x,
+    y: image.y,
+    width: image.width,
+    height: image.height,
+    addedAt: image.addedAt,
     createdAt: now,
     updatedAt: now,
   );

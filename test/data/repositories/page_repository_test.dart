@@ -5,8 +5,9 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
-import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
 
 void main() {
   late AppDatabase db;
@@ -99,6 +100,119 @@ void main() {
     expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.grid);
     final saved = await db.select(db.notebooks).getSingle();
     expect(saved.updatedAt, now);
+  });
+
+  group('images', () {
+    const fileId = 'file';
+
+    setUp(() async {
+      await db
+          .into(db.imageFiles)
+          .insert(
+            ImageFileRow(
+              id: fileId,
+              notebookId: notebook.id,
+              name: 'Capture.png',
+              format: ImageFormat.png,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+    });
+
+    PageImage image(String id, {required DateTime addedAt}) => PageImage(
+      id: id,
+      pageId: pageId,
+      fileId: fileId,
+      x: 10,
+      y: 20,
+      width: 300,
+      height: 200,
+      addedAt: addedAt,
+    );
+
+    test('saves images and returns them bottom first', () async {
+      final bottom = image('b', addedAt: now);
+      final top = image('a', addedAt: now.add(const Duration(seconds: 1)));
+
+      await pages.applyChange(PageChange(addedImages: [top, bottom]));
+      final saved = await pages.getImages(pageId);
+
+      expect(saved.map((i) => i.id), ['b', 'a']);
+      expect(saved.first.fileId, fileId);
+      expect(
+        (saved.first.x, saved.first.y, saved.first.width, saved.first.height),
+        (10, 20, 300, 200),
+      );
+      expect(saved.first.addedAt, now);
+    });
+
+    test('moving an image replaces it, keeping its place', () async {
+      final before = image('a', addedAt: now);
+      await pages.applyChange(PageChange(addedImages: [before]));
+      final after = before.copyWith(x: 50, width: 600, height: 400);
+
+      await pages.applyChange(
+        PageChange(addedImages: [after], removedImages: [before]),
+      );
+
+      final saved = (await pages.getImages(pageId)).single;
+      expect((saved.x, saved.width, saved.height), (50, 600, 400));
+      expect(saved.addedAt, now);
+    });
+
+    test('changing images marks the notebook as edited', () async {
+      now = now.add(const Duration(minutes: 5));
+
+      await pages.applyChange(
+        PageChange(addedImages: [image('a', addedAt: now)]),
+      );
+
+      final edited = await notebooks.watchNotebook(notebook.id).first;
+      expect(edited!.updatedAt, now);
+      final page = await db.select(db.pages).getSingle();
+      expect(page.updatedAt, now);
+    });
+
+    test('undoing removes an image', () async {
+      final change = PageChange(addedImages: [image('a', addedAt: now)]);
+
+      await pages.applyChange(change);
+      await pages.applyChange(change.inverse);
+
+      expect(await pages.getImages(pageId), isEmpty);
+    });
+
+    test('deleting a page or the notebook deletes its images', () async {
+      await pages.insertPage(
+        NotebookPage(id: 'b', notebookId: notebook.id, position: 1),
+      );
+      await pages.applyChange(
+        PageChange(
+          addedImages: [
+            image('on a', addedAt: now),
+            PageImage(
+              id: 'on b',
+              pageId: 'b',
+              fileId: fileId,
+              x: 0,
+              y: 0,
+              width: 1,
+              height: 1,
+              addedAt: now,
+            ),
+          ],
+        ),
+      );
+
+      await pages.deletePage('b');
+      expect(await pages.getImages('b'), isEmpty);
+      expect((await pages.getImages(pageId)).single.id, 'on a');
+
+      await notebooks.deleteNotebook(notebook.id);
+      expect(await db.select(db.pageImages).get(), isEmpty);
+      expect(await db.select(db.imageFiles).get(), isEmpty);
+    });
   });
 
   group('pages', () {
