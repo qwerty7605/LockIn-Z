@@ -1,0 +1,368 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/database/notebook_data.dart';
+import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/services/drive_files.dart';
+import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
+
+import '../../helpers/drive.dart';
+import '../../helpers/pdf.dart';
+import '../../helpers/recording.dart';
+
+/// IDs as the app makes them: UUIDs.
+String _id(int n) => '01936f1e-0000-7000-8000-${'$n'.padLeft(12, '0')}';
+
+const _settings = {
+  'tools': {'tool': 'pencil'},
+};
+
+Matcher _throwsProblem(DriveBackupProblem problem) => throwsA(
+  isA<DriveBackupException>().having((e) => e.problem, 'problem', problem),
+);
+
+void main() {
+  late AppDatabase db;
+  late MemoryPdfStore pdfStore;
+  late MemoryRecordingStore recordingStore;
+  late FakeDrive drive;
+  late FakeGoogleAccount account;
+  late DateTime now;
+  late DriveBackupRepository backups;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    pdfStore = MemoryPdfStore();
+    recordingStore = MemoryRecordingStore();
+    drive = FakeDrive();
+    account = FakeGoogleAccount(drive: drive);
+    now = DateTime.utc(2026, 12, 16, 9, 30);
+    backups = DriveBackupRepository(
+      db,
+      pdfStore,
+      recordingStore,
+      account: account,
+      clock: () => now,
+    );
+  });
+
+  tearDown(() => db.close());
+
+  /// Notebook 1, "Biology": page 3 shows PDF 2, "Lecture 3.pdf", and
+  /// recording 4 started on 1 December at 08:05:30.
+  Future<void> addBiology() async {
+    final created = DateTime.utc(2026, 12, 1, 8);
+    await db.batch((batch) {
+      batch
+        ..insert(
+          db.notebooks,
+          NotebookRow(
+            id: _id(1),
+            title: 'Biology',
+            createdAt: created,
+            updatedAt: created,
+          ),
+        )
+        ..insert(
+          db.pdfFiles,
+          PdfFileRow(
+            id: _id(2),
+            notebookId: _id(1),
+            name: 'Lecture 3.pdf',
+            pageCount: 1,
+            createdAt: created,
+            updatedAt: created,
+          ),
+        )
+        ..insert(
+          db.pages,
+          PageRow(
+            id: _id(3),
+            notebookId: _id(1),
+            position: 0,
+            paper: PaperStyle.blank,
+            width: 612,
+            height: 792,
+            pdfFileId: _id(2),
+            pdfPageIndex: 0,
+            createdAt: created,
+            updatedAt: created,
+          ),
+        )
+        ..insert(
+          db.recordings,
+          RecordingRow(
+            id: _id(4),
+            notebookId: _id(1),
+            startedAt: DateTime(2026, 12, 1, 8, 5, 30),
+            durationMs: 60000,
+            createdAt: created,
+            updatedAt: created,
+          ),
+        );
+    });
+    pdfStore.files[_id(2)] = '/Download/Lecture 3.pdf';
+    recordingStore.files.add('/recordings/${_id(4)}.m4a');
+  }
+
+  /// Edits notebook [id] at [now], renaming it if [title] is given.
+  Future<void> edit(String id, {String? title}) =>
+      (db.update(db.notebooks)..where((row) => row.id.equals(id))).write(
+        NotebooksCompanion(
+          title: title == null ? const Value.absent() : Value(title),
+          updatedAt: Value(now),
+        ),
+      );
+
+  List<Object?> notebookIds(Map<String, Object?> manifest) => [
+    for (final notebook in manifest['notebooks']! as List)
+      (notebook as Map)['id'],
+  ];
+
+  test('backs up nothing until an account is connected', () async {
+    await addBiology();
+
+    expect(await backups.account(), isNull);
+    expect(await backups.hasChanges(settings: _settings), isFalse);
+    await expectLater(
+      backups.backUp(settings: _settings),
+      _throwsProblem(DriveBackupProblem.notConnected),
+    );
+    expect(drive.files, isEmpty);
+  });
+
+  test('puts files where the user sees them, and the rest hidden', () async {
+    await addBiology();
+    await backups.connect();
+    expect(await backups.hasChanges(settings: _settings), isTrue);
+
+    await backups.backUp(settings: _settings);
+
+    final folder = drive.idOf('Lock In Z');
+    expect(drive.files[folder]!.parent, isNull);
+    final biology = drive.idOf('Biology', parent: folder);
+    final pdf = drive.files[drive.idOf('Lecture 3.pdf')]!;
+    expect((pdf.parent, pdf.source), (biology, '/pdfs/${_id(2)}.pdf'));
+    final recordings = drive.idOf('Recordings', parent: biology);
+    final recording = drive.files[drive.idOf('2026-12-01 08-05-30.m4a')]!;
+    expect(recording.parent, recordings);
+
+    final manifest = drive.appJson('backup.json');
+    expect(manifest['type'], 'lockinz-drive');
+    expect(manifest['folderId'], folder);
+    final entry = (manifest['notebooks']! as List).single as Map;
+    expect((entry['id'], entry['folderId']), (_id(1), biology));
+    final data = NotebookData.fromJson(
+      drive.files[entry['dataFileId']]!.bytes!,
+      _id(1),
+    );
+    expect(data.pages.single.pdfFileId, _id(2));
+    expect(data.recordings.single.id, _id(4));
+    expect(drive.appJson('settings.json'), _settings);
+    expect(await backups.lastBackup(), now);
+    expect(await backups.hasChanges(settings: _settings), isFalse);
+    expect(drive.closed, 1);
+  });
+
+  test('uploads only what changed', () async {
+    await addBiology();
+    await backups.connect();
+    await backups.backUp(settings: _settings);
+    final folder = drive.idOf('Biology');
+    final dataFile = drive.idOf('notebook-${_id(1)}.json');
+    final before = drive.files[dataFile]!.bytes;
+    drive.uploads.clear();
+
+    await backups.backUp(settings: _settings);
+    expect(drive.uploads, isEmpty);
+    expect(drive.files[dataFile]!.bytes, same(before));
+
+    now = now.add(const Duration(hours: 1));
+    await edit(_id(1), title: 'Cells');
+    expect(await backups.hasChanges(settings: _settings), isTrue);
+    await backups.backUp(settings: _settings);
+
+    expect(drive.uploads, isEmpty);
+    expect(drive.idOf('notebook-${_id(1)}.json'), dataFile);
+    expect(drive.files[dataFile]!.bytes, isNot(same(before)));
+    expect(drive.files[folder]!.name, 'Cells');
+    expect(await backups.hasChanges(settings: _settings), isFalse);
+    expect(
+      await backups.hasChanges(settings: {'tools': <String, Object?>{}}),
+      isTrue,
+    );
+  });
+
+  test('uploads again what was deleted in Drive', () async {
+    await addBiology();
+    await backups.connect();
+    await backups.backUp(settings: _settings);
+    final biology = drive.idOf('Biology');
+    await drive.trash(drive.idOf('Lecture 3.pdf'));
+    drive.uploads.clear();
+
+    await backups.backUp(settings: _settings);
+
+    expect(drive.uploads, ['Lecture 3.pdf']);
+    expect(drive.files[drive.idOf('Lecture 3.pdf')]!.parent, biology);
+  });
+
+  test('takes out notebooks deleted here, but not other phones\'', () async {
+    // Another phone's backup, of notebook 9.
+    final folder = await drive.createFolder('Lock In Z');
+    final physics = await drive.createFolder('Physics', parent: folder);
+    final physicsData = await drive.writeAppFile(
+      'notebook-${_id(9)}.json',
+      utf8.encode('{}'),
+    );
+    await drive.writeAppFile(
+      'backup.json',
+      utf8.encode(
+        jsonEncode({
+          'type': 'lockinz-drive',
+          'version': 1,
+          'minReaderVersion': 1,
+          'updatedAt': '2026-12-10T10:00:00.000Z',
+          'folderId': folder,
+          'settingsFileId': null,
+          'notebooks': [
+            {
+              'id': _id(9),
+              'title': 'Physics',
+              'updatedAt': '2026-12-10T10:00:00.000Z',
+              'dataFileId': physicsData,
+              'folderId': physics,
+              'recordingsFolderId': null,
+              'pdfs': <Object>[],
+              'recordings': <Object>[],
+            },
+          ],
+        }),
+      ),
+    );
+    await addBiology();
+    await backups.connect();
+    await backups.backUp(settings: _settings);
+    expect(notebookIds(drive.appJson('backup.json')), [_id(9), _id(1)]);
+    final biology = drive.idOf('Biology', parent: folder);
+
+    await (db.delete(db.notebooks)..where((row) => row.id.equals(_id(1)))).go();
+    expect(await backups.hasChanges(settings: _settings), isTrue);
+    await backups.backUp(settings: _settings);
+
+    expect(notebookIds(drive.appJson('backup.json')), [_id(9)]);
+    expect(drive.files[biology]!.trashed, isTrue);
+    expect(await drive.findAppFile('notebook-${_id(1)}.json'), isNull);
+    expect(drive.files[physicsData], isNotNull);
+    expect(drive.files[physics]!.trashed, isFalse);
+  });
+
+  test('leaves a notebook changed on another phone since', () async {
+    await addBiology();
+    await backups.connect();
+    await backups.backUp(settings: _settings);
+    // The other phone's copy is newer.
+    final manifestFile = drive.files[drive.idOf('backup.json')]!;
+    final manifest = manifestFile.json! as Map<String, Object?>;
+    final entry = (manifest['notebooks']! as List).single as Map;
+    entry['updatedAt'] = '2026-12-20T00:00:00.000Z';
+    manifestFile.bytes = utf8.encode(jsonEncode(manifest));
+    final dataFile = drive.files[drive.idOf('notebook-${_id(1)}.json')]!;
+    final before = dataFile.bytes;
+    now = now.add(const Duration(hours: 1));
+    await edit(_id(1));
+
+    await backups.backUp(settings: _settings);
+
+    expect(dataFile.bytes, same(before));
+    final kept = (drive.appJson('backup.json')['notebooks']! as List).single;
+    expect((kept as Map)['updatedAt'], '2026-12-20T00:00:00.000Z');
+    expect(await backups.hasChanges(settings: _settings), isFalse);
+  });
+
+  test('refuses a backup made by a newer app', () async {
+    await drive.writeAppFile(
+      'backup.json',
+      utf8.encode(
+        jsonEncode({
+          'type': 'lockinz-drive',
+          'version': 2,
+          'minReaderVersion': 2,
+        }),
+      ),
+    );
+    await backups.connect();
+
+    await expectLater(
+      backups.backUp(settings: _settings),
+      _throwsProblem(DriveBackupProblem.tooNew),
+    );
+  });
+
+  test('tries once more when its permission ran out', () async {
+    await backups.connect();
+    drive.error = const DriveAccessExpired();
+
+    await backups.backUp(settings: _settings);
+
+    expect(account.opened, 2);
+    expect(await backups.lastBackup(), now);
+  });
+
+  test(
+    'starts afresh for another account, and stops on disconnecting',
+    () async {
+      await addBiology();
+      await backups.connect();
+      await backups.setMode(DriveBackupMode.automatic);
+      await backups.backUp(settings: _settings);
+
+      account.picks = const DriveAccount(email: 'other@example.com');
+      expect((await backups.connect())?.email, 'other@example.com');
+      expect(await backups.lastBackup(), isNull);
+      expect(await backups.hasChanges(settings: _settings), isTrue);
+
+      await backups.disconnect();
+      expect(await backups.account(), isNull);
+      expect(await backups.mode(), DriveBackupMode.off);
+      expect(await backups.hasChanges(settings: _settings), isFalse);
+    },
+  );
+
+  test('still shows the account when Google can\'t be reached', () async {
+    await backups.connect();
+    account.signedIn = null;
+
+    final shown = await backups.account();
+    expect((shown?.email, shown?.name), ('student@example.com', null));
+    await expectLater(
+      backups.backUp(settings: _settings),
+      _throwsProblem(DriveBackupProblem.notConnected),
+    );
+  });
+
+  test('remembers when to back up', () async {
+    expect(await backups.mode(), DriveBackupMode.off);
+
+    await backups.setMode(DriveBackupMode.ask);
+
+    final reopened = DriveBackupRepository(
+      db,
+      pdfStore,
+      recordingStore,
+      account: account,
+    );
+    expect(await reopened.mode(), DriveBackupMode.ask);
+  });
+
+  test('names recordings by when they started', () {
+    expect(
+      DriveBackupRepository.recordingFileName(DateTime(2026, 1, 2, 3, 4, 5)),
+      '2026-01-02 03-04-05.m4a',
+    );
+  });
+}

@@ -304,6 +304,8 @@ extension type const CheckedJson(Map<String, Object?> _map) {
 
   String string(String key) => _value<String>(key);
 
+  String? stringOrNull(String key) => _value<String?>(key);
+
   int integer(String key) => _value<int>(key);
 
   int? integerOrNull(String key) => _value<int?>(key);
