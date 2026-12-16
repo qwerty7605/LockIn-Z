@@ -231,6 +231,32 @@ void main() {
     expect(await db.select(db.recordings).get(), isEmpty);
   });
 
+  testWidgetsWithDatabase('pauses and resumes recording', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Pause recording'));
+    await tester.pumpAndSettle();
+
+    expect(parts.recorder.captures.single.paused, isTrue);
+    expect(find.textContaining('Paused'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Resume recording'));
+    await tester.pumpAndSettle();
+
+    expect(parts.recorder.captures.single.paused, isFalse);
+    expect(find.textContaining('Paused'), findsNothing);
+    expect(find.byTooltip('Pause recording'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recording saved.'), findsOneWidget);
+  });
+
   testWidgetsWithDatabase('asks to allow the microphone', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();

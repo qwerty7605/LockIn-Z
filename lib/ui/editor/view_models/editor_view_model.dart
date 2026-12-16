@@ -96,6 +96,12 @@ class EditorViewModel extends ChangeNotifier {
 
   ActiveRecording? _recording;
   bool _startingRecording = false;
+  bool _changingPause = false;
+
+  /// How long the recording in progress recorded before its last pause,
+  /// and since when it has been recording again: null while paused.
+  Duration _recordedBefore = Duration.zero;
+  DateTime? _recordingSince;
   List<Recording> _recordings = const [];
   late final StreamSubscription<List<Recording>> _recordingsSubscription;
   AudioPlayback? _playback;
@@ -133,11 +139,20 @@ class EditorViewModel extends ChangeNotifier {
   /// while it plays, without notifying this view model's listeners.
   ValueListenable<Duration> get playbackPosition => _playbackPosition;
 
-  /// Whether audio is being recorded into the notebook.
+  /// Whether audio is being recorded into the notebook, paused or not.
   bool get isRecording => _recording != null;
 
-  /// When the recording in progress started.
-  DateTime? get recordingStartedAt => _recording?.recording.startedAt;
+  /// Whether the recording in progress is paused.
+  bool get isRecordingPaused => _recording?.isPaused ?? false;
+
+  /// How much the recording in progress holds so far: the time since it
+  /// started, less its pauses.
+  Duration get recordedTime {
+    final since = _recordingSince;
+    return since == null
+        ? _recordedBefore
+        : _recordedBefore + _clock().difference(since);
+  }
 
   /// The PDFs the pages show, open while the editor is.
   final _pdfs = <OpenPdf>[];
@@ -880,6 +895,8 @@ class EditorViewModel extends ChangeNotifier {
         _stopWithoutWaiting(recording);
       } else {
         _recording = recording;
+        _recordedBefore = Duration.zero;
+        _recordingSince = _clock();
         notifyListeners();
       }
       return true;
@@ -894,8 +911,47 @@ class EditorViewModel extends ChangeNotifier {
     final recording = _recording;
     if (recording == null) return null;
     _recording = null;
+    _recordedBefore = Duration.zero;
+    _recordingSince = null;
     notifyListeners();
     return recording.stop();
+  }
+
+  /// Pauses recording until [resumeRecording]. The time paused isn't in
+  /// the recording.
+  Future<void> pauseRecording() async {
+    final recording = _recording;
+    if (recording == null || recording.isPaused || _changingPause) return;
+    final pausedAt = _clock();
+    _changingPause = true;
+    try {
+      await recording.pause();
+    } finally {
+      _changingPause = false;
+    }
+    // Stopped meanwhile.
+    if (_recording != recording) return;
+    if (_recordingSince case final since?) {
+      _recordedBefore += pausedAt.difference(since);
+    }
+    _recordingSince = null;
+    notifyListeners();
+  }
+
+  /// Goes on recording after a pause. If it fails, recording stays
+  /// paused.
+  Future<void> resumeRecording() async {
+    final recording = _recording;
+    if (recording == null || !recording.isPaused || _changingPause) return;
+    _changingPause = true;
+    try {
+      await recording.resume();
+    } finally {
+      _changingPause = false;
+    }
+    if (_recording != recording) return;
+    _recordingSince = _clock();
+    notifyListeners();
   }
 
   /// Opens [recording] in the player and plays it, from where it was left
