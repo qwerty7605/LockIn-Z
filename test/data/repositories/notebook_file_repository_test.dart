@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/stroke_points_converter.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
+import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/notebook_archive.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
@@ -15,6 +17,7 @@ import 'package:lockin_z/data/services/recording_store.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:path/path.dart' as p;
 
@@ -37,6 +40,7 @@ void main() {
   late PdfStore pdfStore;
   late RecordingStore recordingStore;
   late ImageStore imageStore;
+  late ImageStore stickerStore;
   late NotebookFileRepository notebookFiles;
 
   setUp(() async {
@@ -51,11 +55,15 @@ void main() {
     imageStore = ImageStore(
       directory: () async => Directory(p.join(temp.path, 'images')),
     );
+    stickerStore = ImageStore(
+      directory: () async => Directory(p.join(temp.path, 'stickers')),
+    );
     notebookFiles = NotebookFileRepository(
       db,
       pdfStore,
       recordingStore,
       imageStore: imageStore,
+      stickerStore: stickerStore,
       archive: NotebookArchive(
         exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
         stagingDirectory: () async => Directory(p.join(temp.path, 'staging')),
@@ -802,6 +810,146 @@ void main() {
 
       expect(await notebookFiles.readSettings(path), isNull);
       expect((await notebookFiles.readSummary(path)).hasSettings, isFalse);
+    });
+
+    group('stickers', () {
+      late StickerRepository stickers;
+
+      setUp(() {
+        stickers = StickerRepository(db, stickerStore);
+      });
+
+      /// A sticker of a pen line over a picture showing its right half.
+      Future<Sticker> addSticker(List<int> picture) => stickers.addSticker(
+        width: 100,
+        height: 50,
+        ink: const [
+          StickerInk(
+            tool: StrokeTool.pen,
+            color: 0xFF112233,
+            width: 2,
+            points: _points,
+          ),
+        ],
+        images: [
+          (
+            bytes: Uint8List.fromList(picture),
+            name: 'Star.png',
+            format: ImageFormat.png,
+            x: 1,
+            y: 2,
+            width: 60,
+            height: 40,
+            crop: const ImageCrop(0.5, 0, 1, 1),
+          ),
+        ],
+      );
+
+      Future<List<String>> stickerIds() async => [
+        for (final sticker in await stickers.stickers()) sticker.id,
+      ];
+
+      test('a backup holds them, and adds those not here', () async {
+        await addBiology();
+        final kept = await addSticker([1, 2, 3]);
+        final lost = await addSticker([4, 5, 6]);
+
+        final path = await notebookFiles.exportEverything(settings: const {});
+
+        final zip = readZip(path);
+        final json = readJson(zip, 'stickers.json');
+        final saved = (json['stickers']! as List).cast<Map<String, Object?>>();
+        expect(
+          [for (final sticker in saved) sticker['id']],
+          [kept.id, lost.id],
+        );
+        expect((saved.first['images']! as List).single, {
+          'id': kept.images.single.fileId,
+          'name': 'Star.png',
+          'format': 'png',
+          'x': 1.0,
+          'y': 2.0,
+          'width': 60.0,
+          'height': 40.0,
+          'crop': [0.5, 0.0, 1.0, 1.0],
+        });
+        expect(
+          zip.findFile('stickers/${lost.images.single.fileId}.png')?.content,
+          [4, 5, 6],
+        );
+
+        await stickers.deleteSticker(lost.id);
+        final summary = await notebookFiles.readSummary(path);
+        await notebookFiles.importFile(
+          path,
+          existing: ExistingNotebooks.keepBoth,
+        );
+        await notebookFiles.importFile(
+          path,
+          existing: ExistingNotebooks.keepBoth,
+        );
+
+        expect(summary.hasStickers, isTrue);
+        expect(await stickerIds(), [lost.id, kept.id]);
+        final restored = (await stickers.stickers()).first;
+        expect(restored.ink.single.points.last.x, 11);
+        expect(restored.images.single.crop, const ImageCrop(0.5, 0, 1, 1));
+        expect(await stickers.readImage(restored.images.single), [4, 5, 6]);
+        expect(await stickerStore.fileIds(), hasLength(2));
+      });
+
+      test('only backups with stickers hold them', () async {
+        await addBiology();
+        // Each export clears the one before, so each is checked in turn.
+        final backup = await notebookFiles.exportEverything(settings: const {});
+        expect(readZip(backup).findFile('stickers.json'), isNull);
+        expect((await notebookFiles.readSummary(backup)).hasStickers, isFalse);
+
+        await addSticker([1, 2, 3]);
+        final notebook = await notebookFiles.exportNotebook(_id(1));
+
+        expect(readZip(notebook).findFile('stickers.json'), isNull);
+        expect(
+          (await notebookFiles.readSummary(notebook)).hasStickers,
+          isFalse,
+        );
+      });
+
+      test('imports nothing from a damaged sticker list', () async {
+        await addBiology();
+        final sticker = await addSticker([1, 2, 3]);
+        final path = await notebookFiles.exportEverything(settings: const {});
+        final entries = {
+          for (final file in readZip(path).files) file.name: file.content,
+          'stickers.json': utf8.encode(
+            jsonEncode({
+              'stickers': [
+                {'id': sticker.id, 'width': -1},
+              ],
+            }),
+          ),
+        };
+        final damaged = p.join(temp.path, 'damaged.lockinz');
+        await NotebookArchive().write(damaged, entries: entries);
+        await deleteNotebook(_id(1));
+        await stickers.deleteSticker(sticker.id);
+
+        for (final read in [
+          () => notebookFiles.readSummary(damaged),
+          () => notebookFiles.importFile(
+            damaged,
+            existing: ExistingNotebooks.replace,
+          ),
+        ]) {
+          await expectLater(
+            read(),
+            throwsProblem(NotebookFileProblem.unreadable),
+          );
+        }
+
+        expect(await db.select(db.notebooks).get(), hasLength(1));
+        expect(await stickerIds(), isEmpty);
+      });
     });
 
     test('changes nothing if a later notebook is damaged', () async {

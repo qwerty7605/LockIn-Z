@@ -124,12 +124,13 @@ class DriveRestoreViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Restores the notebooks picked, and the settings if picked. Those on
-  /// this phone already are replaced, or kept along with them, as
-  /// [existing] says. Returns how many notebooks were restored, and
-  /// whether the settings were. Throws [DriveBackupException] if it fails;
-  /// what was restored by then stays.
-  Future<({int notebooks, bool settings})> restore({
+  /// Restores the notebooks picked, and the settings if picked, and adds
+  /// the backup's stickers that aren't here. Notebooks on this phone
+  /// already are replaced, or kept along with them, as [existing] says.
+  /// Returns how many notebooks were restored, whether the settings were,
+  /// and how many stickers were added. Throws [DriveBackupException] if it
+  /// fails; what was restored by then stays.
+  Future<({int notebooks, bool settings, int stickers})> restore({
     required ExistingNotebooks existing,
   }) async {
     _isRestoring = true;
@@ -150,7 +151,11 @@ class DriveRestoreViewModel extends ChangeNotifier {
       if (settings != null) {
         await _settingsRepository.restoreUserSettings(settings);
       }
-      return (notebooks: restored.notebooks.length, settings: settings != null);
+      return (
+        notebooks: restored.notebooks.length,
+        settings: settings != null,
+        stickers: restored.stickers,
+      );
     } finally {
       // Replaced notebooks leave their files behind.
       await _deleteUnusedFiles();

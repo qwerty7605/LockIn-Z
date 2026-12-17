@@ -58,6 +58,7 @@ List<SingleChildWidget> appProviders(
         pdfs,
         recordings,
         imageStore: images,
+        stickerStore: stickers,
         archive: notebookArchive,
       ),
     ),
@@ -68,6 +69,7 @@ List<SingleChildWidget> appProviders(
         recordings,
         account: googleAccount ?? GoogleAccount(),
         imageStore: images,
+        stickerStore: stickers,
       ),
     ),
   ];

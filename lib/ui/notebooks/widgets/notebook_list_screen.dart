@@ -424,7 +424,11 @@ Future<void> _openNotebookFile(
       ? '1 notebook'
       : '${notebooks.length} notebooks';
   if (summary.hasSettings) {
-    tell('Restored $count and your pen and color settings.');
+    tell(
+      summary.hasStickers
+          ? 'Restored $count, your stickers, and your pen and color settings.'
+          : 'Restored $count and your pen and color settings.',
+    );
   } else if (notebooks case [final notebook] when context.mounted) {
     context.go(Routes.notebook(notebook.id));
   } else {

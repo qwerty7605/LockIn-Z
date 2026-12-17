@@ -7,12 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/drive_files.dart';
 import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/sticker.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
 
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
@@ -40,6 +43,7 @@ class _Phone {
       recordingStore,
       account: account,
       imageStore: imageStore,
+      stickerStore: stickerStore,
       staging: staging,
       clock: clock,
     );
@@ -49,6 +53,7 @@ class _Phone {
   final pdfStore = MemoryPdfStore();
   final recordingStore = MemoryRecordingStore();
   final imageStore = MemoryImageStore();
+  final stickerStore = MemoryImageStore();
   final staging = MemoryStagingFolder();
   final FakeGoogleAccount account;
   late final DriveBackupRepository backups;
@@ -63,6 +68,7 @@ void main() {
   late MemoryPdfStore pdfStore;
   late MemoryRecordingStore recordingStore;
   late MemoryImageStore imageStore;
+  late MemoryImageStore stickerStore;
   late FakeDrive drive;
   late FakeGoogleAccount account;
   late DateTime now;
@@ -73,6 +79,7 @@ void main() {
     pdfStore = MemoryPdfStore();
     recordingStore = MemoryRecordingStore();
     imageStore = MemoryImageStore();
+    stickerStore = MemoryImageStore();
     drive = FakeDrive();
     account = FakeGoogleAccount(drive: drive);
     now = DateTime.utc(2026, 12, 16, 9, 30);
@@ -82,6 +89,7 @@ void main() {
       recordingStore,
       account: account,
       imageStore: imageStore,
+      stickerStore: stickerStore,
       staging: MemoryStagingFolder(),
       clock: () => now,
     );
@@ -185,6 +193,44 @@ void main() {
     });
     store.files[ImageStore.fileName(_id(7), ImageFormat.png)] = Uint8List(0);
   }
+
+  /// Saves a sticker in [db], with a picture called [picture] if it's
+  /// given, kept in [store].
+  Future<Sticker> addSticker(
+    AppDatabase db,
+    MemoryImageStore store, {
+    String? picture,
+  }) => StickerRepository(db, store).addSticker(
+    width: 100,
+    height: 50,
+    ink: const [
+      StickerInk(
+        tool: StrokeTool.pen,
+        color: 0xFF000000,
+        width: 2,
+        points: [StrokePoint(x: 1, y: 2, pressure: 0.5)],
+      ),
+    ],
+    images: [
+      if (picture != null)
+        (
+          bytes: Uint8List.fromList([1, 2, 3]),
+          name: picture,
+          format: ImageFormat.png,
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 50,
+          crop: ImageCrop.whole,
+        ),
+    ],
+  );
+
+  /// The IDs of the stickers in the backup.
+  List<Object?> backedUpStickers() => [
+    for (final sticker in drive.appJson('stickers.json')['stickers']! as List)
+      (sticker as Map)['id'],
+  ];
 
   /// Edits notebook [id] at [now], renaming it if [title] is given.
   Future<void> edit(String id, {String? title}) =>
@@ -344,6 +390,55 @@ void main() {
     );
     expect(entry()['images'], isEmpty);
   });
+
+  test(
+    "backs up stickers, keeping other phones' and not those deleted",
+    () async {
+      final star = await addSticker(db, stickerStore, picture: 'Star.png');
+      final line = await addSticker(db, stickerStore);
+      await backups.connect();
+      expect(await backups.hasChanges(settings: _settings), isTrue);
+
+      await backups.backUp(settings: _settings);
+
+      expect(backedUpStickers(), [star.id, line.id]);
+      final folder = drive.idOf('Stickers', parent: drive.idOf('Lock In Z'));
+      final picture = drive.files[drive.idOf('Star.png')]!;
+      final fileId = star.images.single.fileId;
+      expect((picture.parent, picture.source), (folder, '/images/$fileId.png'));
+      final manifest = drive.appJson('backup.json');
+      expect(manifest['stickersFileId'], drive.idOf('stickers.json'));
+      expect(manifest['stickersFolderId'], folder);
+      expect(manifest['stickerImages'], [
+        {'id': fileId, 'fileId': drive.idOf('Star.png')},
+      ]);
+      expect(await backups.hasChanges(settings: _settings), isFalse);
+
+      // Nothing new: nothing sent.
+      final stickersFile = drive.files[drive.idOf('stickers.json')]!;
+      final before = stickersFile.bytes;
+      drive.uploads.clear();
+      await backups.backUp(settings: _settings);
+      expect(drive.uploads, isEmpty);
+      expect(stickersFile.bytes, same(before));
+
+      // Another phone's stay.
+      final phone = _Phone(drive, clock: () => now);
+      addTearDown(phone.db.close);
+      await phone.backups.connect();
+      final other = await addSticker(phone.db, phone.stickerStore);
+      await phone.backups.backUp(settings: _settings);
+      expect(backedUpStickers(), [star.id, line.id, other.id]);
+
+      // Deleted here: out of the backup, with its picture.
+      await StickerRepository(db, stickerStore).deleteSticker(star.id);
+      expect(await backups.hasChanges(settings: _settings), isTrue);
+      await backups.backUp(settings: _settings);
+      expect(backedUpStickers(), [line.id, other.id]);
+      expect(picture.trashed, isTrue);
+      expect(drive.appJson('backup.json')['stickerImages'], isEmpty);
+    },
+  );
 
   test('backs up over a backup made before images were added', () async {
     await addBiology();
@@ -678,6 +773,40 @@ void main() {
         db2.pageImages,
       )..where((row) => row.imageFileId.equals(copied.id))).getSingle();
       expect(copiedImage.id, isNot(_id(8)));
+    });
+
+    test("adds the backup's stickers that aren't here", () async {
+      final star = await addSticker(db, stickerStore, picture: 'Star.png');
+      final line = await addSticker(db, stickerStore);
+      await backups.backUp(settings: _settings);
+      final fileId = star.images.single.fileId;
+
+      final restored = await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+      final again = await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+
+      expect((restored.stickers, again.stickers), (2, 0));
+      final stickers = StickerRepository(phone.db, phone.stickerStore);
+      expect(
+        [for (final sticker in await stickers.stickers()) sticker.id],
+        [line.id, star.id],
+      );
+      expect(phone.stickerStore.moved, {
+        '$fileId.png': '/downloads/sticker-$fileId.png',
+      });
+      expect(
+        drive.downloads['/downloads/sticker-$fileId.png'],
+        drive.idOf('Star.png'),
+      );
+      expect(await phone.backups.hasChanges(settings: _settings), isFalse);
+
+      // Deleted on the new phone: out of the backup too.
+      await stickers.deleteSticker(line.id);
+      await phone.backups.backUp(settings: _settings);
+      expect(backedUpStickers(), [star.id]);
     });
 
     test('replaces notebooks here, or keeps both', () async {
