@@ -236,6 +236,21 @@ void main() {
     expect(find.byType(PlayerBar), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('only offers that for a moment', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recording saved.'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recording saved.'), findsNothing);
+  });
+
   testWidgetsWithDatabase('plays recordings above the tools', (
     tester,
     db,

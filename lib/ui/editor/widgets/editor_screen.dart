@@ -310,6 +310,9 @@ class _EditorScreenState extends State<EditorScreen> {
       if (recording == null) return;
       messenger.showSnackBar(
         SnackBar(
+          // Goes away by itself, so it doesn't hold back later messages.
+          persist: false,
+          duration: const Duration(seconds: 6),
           content: const Text('Recording saved.'),
           action: SnackBarAction(
             label: 'Play',
@@ -465,6 +468,8 @@ class _EditorScreenState extends State<EditorScreen> {
     final viewModel = context.read<EditorViewModel>();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 8),
         content: const Text(
           'Pen detected. Fingers no longer draw, so your hand can rest on '
           'the screen.',
