@@ -1,4 +1,4 @@
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_preferences.dart';
@@ -19,13 +19,13 @@ extension EditorToolLabels on EditorTool {
   };
 
   IconData get icon => switch (this) {
-    EditorTool.pen => Symbols.ink_pen,
-    EditorTool.pencil => Symbols.edit,
-    EditorTool.brush => Symbols.brush,
-    EditorTool.highlighter => Symbols.ink_highlighter,
-    EditorTool.eraser => Symbols.ink_eraser,
-    EditorTool.shapes => Symbols.shapes,
-    EditorTool.lasso => Symbols.lasso_select,
+    EditorTool.pen => LucideIcons.penTool,
+    EditorTool.pencil => LucideIcons.pencil,
+    EditorTool.brush => LucideIcons.brush,
+    EditorTool.highlighter => LucideIcons.highlighter,
+    EditorTool.eraser => LucideIcons.eraser,
+    EditorTool.shapes => LucideIcons.shapes,
+    EditorTool.lasso => LucideIcons.lasso,
   };
 }
 
@@ -197,14 +197,14 @@ class HandButton extends StatelessWidget {
     final draws = viewModel.drawWithFinger;
     return _ToolBarButton(
       label: 'Scroll with finger',
-      icon: Symbols.pan_tool,
+      icon: LucideIcons.hand,
       picked: !draws,
       onPressed: () => viewModel.setDrawWithFinger(!draws),
     );
   }
 }
 
-/// A button that's filled in while it's picked.
+/// A button with a filled background while it's picked.
 class _ToolBarButton extends StatelessWidget {
   const _ToolBarButton({
     required this.label,
@@ -225,7 +225,6 @@ class _ToolBarButton extends StatelessWidget {
       tooltip: label,
       isSelected: picked,
       icon: Icon(icon),
-      selectedIcon: Icon(icon, fill: 1),
       // Leaves the icon its room where buttons are narrow.
       padding: EdgeInsets.zero,
       style: ButtonStyle(
@@ -303,10 +302,10 @@ extension ShapeKindLabels on ShapeKind {
   };
 
   IconData get icon => switch (this) {
-    ShapeKind.line => Symbols.horizontal_rule,
-    ShapeKind.arrow => Symbols.arrow_right_alt,
-    ShapeKind.rectangle => Symbols.rectangle,
-    ShapeKind.ellipse => Symbols.circle,
+    ShapeKind.line => LucideIcons.slash,
+    ShapeKind.arrow => LucideIcons.moveUpRight,
+    ShapeKind.rectangle => LucideIcons.rectangleHorizontal,
+    ShapeKind.ellipse => LucideIcons.circle,
   };
 }
 

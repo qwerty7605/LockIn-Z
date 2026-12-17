@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -44,7 +44,7 @@ class CropScreen extends StatelessWidget {
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Cancel',
-          icon: const Icon(Symbols.close),
+          icon: const Icon(LucideIcons.x),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text('Crop'),

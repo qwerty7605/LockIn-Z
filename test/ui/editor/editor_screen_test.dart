@@ -28,6 +28,7 @@ import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
 import 'package:lockin_z/ui/editor/widgets/player_bar.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:lockin_z/ui/stickers/widgets/sticker_painter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
@@ -567,7 +568,7 @@ void main() {
     await _pumpEditor(tester, db, notebook.id);
     IconButton button(IconData icon) =>
         tester.widget(find.widgetWithIcon(IconButton, icon));
-    expect(button(Icons.undo).onPressed, isNull);
+    expect(button(LucideIcons.undo2).onPressed, isNull);
 
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
@@ -575,7 +576,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await _strokeCount(db), 0);
-    expect(button(Icons.redo).onPressed, isNotNull);
+    expect(button(LucideIcons.redo2).onPressed, isNotNull);
 
     await tester.tap(find.byTooltip('Redo'));
     await tester.pumpAndSettle();

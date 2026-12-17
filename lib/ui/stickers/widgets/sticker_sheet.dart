@@ -1,5 +1,5 @@
 import 'package:file_selector/file_selector.dart' show XFile, openFiles;
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -160,12 +160,12 @@ class _StickerSheetState extends State<StickerSheet> {
                 ),
                 IconButton(
                   tooltip: 'Paste a picture',
-                  icon: const Icon(Symbols.content_paste),
+                  icon: const Icon(LucideIcons.clipboardPaste),
                   onPressed: _paste,
                 ),
                 IconButton(
                   tooltip: 'Add pictures',
-                  icon: const Icon(Symbols.add_photo_alternate),
+                  icon: const Icon(LucideIcons.imagePlus),
                   onPressed: _addPictures,
                 ),
               ],

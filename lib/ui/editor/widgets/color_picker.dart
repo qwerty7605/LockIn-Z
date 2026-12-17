@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
@@ -147,12 +147,12 @@ class _ColorPickerState extends State<ColorPicker> {
             ),
             IconButton(
               tooltip: 'Pick a color from the page',
-              icon: const Icon(Symbols.colorize),
+              icon: const Icon(LucideIcons.pipette),
               onPressed: widget.onPickFromPage,
             ),
             IconButton(
               tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
-              icon: Icon(Symbols.star, fill: favorite ? 1 : 0),
+              icon: Icon(favorite ? Icons.star : Icons.star_border),
               onPressed: () => favorite
                   ? viewModel.removeFavoriteColor(_color)
                   : viewModel.addFavoriteColor(_color),
@@ -232,7 +232,7 @@ class _ColorPickerState extends State<ColorPicker> {
     const SizedBox(height: 8),
     Row(
       children: [
-        const Icon(Symbols.brightness_6),
+        const Icon(LucideIcons.sun),
         Expanded(
           child: Slider(
             value: _hsv.value,
@@ -339,7 +339,7 @@ class _Swatch extends StatelessWidget {
       ),
       child: selected
           ? Icon(
-              Symbols.check,
+              LucideIcons.check,
               size: 20,
               color:
                   ThemeData.estimateBrightnessForColor(fill) == Brightness.dark

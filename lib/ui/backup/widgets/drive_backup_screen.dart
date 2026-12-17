@@ -1,5 +1,5 @@
 import 'package:go_router/go_router.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -62,7 +62,7 @@ class DriveBackupScreen extends StatelessWidget {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Symbols.cloud_download),
+                        leading: const Icon(LucideIcons.cloudDownload),
                         title: const Text('Restore from Google Drive'),
                         subtitle: const Text(
                           'Bring notebooks from your backup onto this phone.',
@@ -93,7 +93,7 @@ class _Unavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const ListTile(
-      leading: Icon(Symbols.cloud_off),
+      leading: Icon(LucideIcons.cloudOff),
       title: Text("This version of the app can't connect to Google yet."),
     );
   }
@@ -218,7 +218,7 @@ class _AccountTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = account.name;
     return ListTile(
-      leading: const Icon(Symbols.account_circle),
+      leading: const Icon(LucideIcons.circleUserRound),
       title: Text(name ?? account.email),
       subtitle: name == null ? null : Text(account.email),
       trailing: TextButton(
@@ -328,12 +328,15 @@ class _LastBackup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListTile(leading: const Icon(Symbols.cloud_done), title: Text(text)),
+        ListTile(
+          leading: const Icon(LucideIcons.cloudCheck),
+          title: Text(text),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: FilledButton.icon(
             onPressed: viewModel.isBackingUp ? null : () => _backUpNow(context),
-            icon: const Icon(Symbols.backup),
+            icon: const Icon(LucideIcons.cloudUpload),
             label: Text(viewModel.isBackingUp ? 'Backing up…' : 'Back up now'),
           ),
         ),

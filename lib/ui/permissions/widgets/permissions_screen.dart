@@ -1,5 +1,5 @@
 import 'package:go_router/go_router.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -40,7 +40,7 @@ class PermissionsScreen extends StatelessWidget {
                 ),
               ),
               const ListTile(
-                leading: Icon(Symbols.mic),
+                leading: Icon(LucideIcons.mic),
                 title: Text('Microphone'),
                 subtitle: Text(
                   'To record a class or your own voice while you take notes. '
@@ -48,7 +48,7 @@ class PermissionsScreen extends StatelessWidget {
                 ),
               ),
               const ListTile(
-                leading: Icon(Symbols.notifications),
+                leading: Icon(LucideIcons.bell),
                 title: Text('Notifications'),
                 subtitle: Text(
                   "To show that it's still recording while you use another "
@@ -56,7 +56,7 @@ class PermissionsScreen extends StatelessWidget {
                 ),
               ),
               ListTile(
-                leading: const Icon(Symbols.folder),
+                leading: const Icon(LucideIcons.folder),
                 title: const Text('Storage'),
                 subtitle: Text(
                   'Your notes are saved on your $device and work without '

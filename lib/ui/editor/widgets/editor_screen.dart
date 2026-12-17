@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart' show openFiles;
 import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -12,6 +12,7 @@ import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/recording.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../view_models/editor_view_model.dart';
@@ -73,8 +74,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 children: [
                   Icon(
                     style == current
-                        ? Symbols.radio_button_checked
-                        : Symbols.radio_button_unchecked,
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
                   ),
                   const SizedBox(width: 16),
                   Text(style.label),
@@ -671,19 +672,18 @@ class _EditorScreenState extends State<EditorScreen> {
             viewModel.isRecordingPaused
                 ? IconButton(
                     tooltip: 'Resume recording',
-                    icon: const Icon(Symbols.mic),
+                    icon: const Icon(LucideIcons.mic),
                     onPressed: () => _resumeRecording(viewModel),
                   )
                 : IconButton(
                     tooltip: 'Pause recording',
-                    icon: const Icon(Symbols.pause),
+                    icon: const Icon(Icons.pause),
                     onPressed: () => _pauseRecording(viewModel),
                   ),
             IconButton(
               tooltip: 'Stop recording',
               icon: Icon(
-                Symbols.stop_circle,
-                fill: 1,
+                Icons.stop_circle,
                 color: Theme.of(context).colorScheme.error,
               ),
               onPressed: () => _stopRecording(viewModel),
@@ -691,17 +691,17 @@ class _EditorScreenState extends State<EditorScreen> {
           ] else if (canEdit)
             IconButton(
               tooltip: 'Record',
-              icon: const Icon(Symbols.mic),
+              icon: const Icon(LucideIcons.mic),
               onPressed: () => _startRecording(viewModel),
             ),
           IconButton(
             tooltip: 'Undo',
-            icon: const Icon(Icons.undo),
+            icon: const Icon(LucideIcons.undo2),
             onPressed: viewModel.canUndo ? viewModel.undo : null,
           ),
           IconButton(
             tooltip: 'Redo',
-            icon: const Icon(Icons.redo),
+            icon: const Icon(LucideIcons.redo2),
             onPressed: viewModel.canRedo ? viewModel.redo : null,
           ),
           PopupMenuButton<_MenuItem>(
@@ -721,40 +721,46 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.sharePageImage => _sharePageImage(viewModel),
             },
             itemBuilder: (context) => [
-              CheckedPopupMenuItem(
+              PopupMenuItem(
                 value: _MenuItem.drawWithFinger,
-                checked: viewModel.drawWithFinger,
-                child: const Text('Draw with finger'),
+                child: MenuLabel(
+                  LucideIcons.pointer,
+                  'Draw with finger',
+                  checked: viewModel.drawWithFinger,
+                ),
               ),
               PopupMenuItem(
                 value: _MenuItem.addPage,
                 enabled: canEdit,
-                child: const Text('Add page'),
+                child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
               ),
               PopupMenuItem(
                 value: _MenuItem.deletePage,
                 enabled: canEdit && viewModel.pages.length > 1,
-                child: const Text('Delete page'),
+                child: const MenuLabel(LucideIcons.fileX, 'Delete page'),
               ),
               PopupMenuItem(
                 value: _MenuItem.paper,
                 enabled: canEdit,
-                child: const Text('Paper'),
+                child: const MenuLabel(LucideIcons.notebookText, 'Paper'),
               ),
               PopupMenuItem(
                 value: _MenuItem.insertImage,
                 enabled: canEdit,
-                child: const Text('Insert image'),
+                child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
               ),
               PopupMenuItem(
                 value: _MenuItem.pasteImage,
                 enabled: canEdit,
-                child: const Text('Paste image'),
+                child: const MenuLabel(
+                  LucideIcons.clipboardPaste,
+                  'Paste image',
+                ),
               ),
               PopupMenuItem(
                 value: _MenuItem.stickers,
                 enabled: canEdit,
-                child: const Text('Stickers'),
+                child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
               ),
               PopupMenuItem(
                 value: _MenuItem.recordings,
@@ -762,17 +768,20 @@ class _EditorScreenState extends State<EditorScreen> {
                     canEdit &&
                     viewModel.recordings.isNotEmpty &&
                     !viewModel.isRecording,
-                child: const Text('Recordings'),
+                child: const MenuLabel(LucideIcons.audioLines, 'Recordings'),
               ),
               PopupMenuItem(
                 value: _MenuItem.exportPdf,
                 enabled: canEdit && !viewModel.isExporting,
-                child: const Text('Export PDF'),
+                child: const MenuLabel(LucideIcons.fileDown, 'Export PDF'),
               ),
               PopupMenuItem(
                 value: _MenuItem.sharePageImage,
                 enabled: canEdit && !viewModel.isExporting,
-                child: const Text('Share page as image'),
+                child: const MenuLabel(
+                  LucideIcons.share2,
+                  'Share page as image',
+                ),
               ),
             ],
           ),
@@ -836,7 +845,7 @@ class _PickColorHint extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Symbols.colorize, color: colors.onInverseSurface),
+            Icon(LucideIcons.pipette, color: colors.onInverseSurface),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -884,10 +893,7 @@ class _DropHint extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Symbols.add_photo_alternate,
-                    color: colors.onInverseSurface,
-                  ),
+                  Icon(LucideIcons.imagePlus, color: colors.onInverseSurface),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
@@ -944,7 +950,7 @@ class _RecordingTimeState extends State<_RecordingTime> {
     final (icon, label, spoken) = widget.paused
         ? (
             Icon(
-              Symbols.pause,
+              Icons.pause,
               size: 14,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -953,7 +959,7 @@ class _RecordingTimeState extends State<_RecordingTime> {
           )
         : widget.silent
         ? (
-            Icon(Symbols.mic_off, size: 14, color: theme.colorScheme.error),
+            Icon(LucideIcons.micOff, size: 14, color: theme.colorScheme.error),
             'No sound $time',
             'Recording without sound, $time',
           )

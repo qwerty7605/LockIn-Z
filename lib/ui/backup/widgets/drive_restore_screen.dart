@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:go_router/go_router.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -144,7 +144,7 @@ class DriveRestoreScreen extends StatelessWidget {
                         onPressed: viewModel.canRestore
                             ? () => _restore(context, viewModel)
                             : null,
-                        icon: const Icon(Symbols.cloud_download),
+                        icon: const Icon(LucideIcons.cloudDownload),
                         label: Text(_buttonText(viewModel)),
                       ),
                     ),
@@ -224,7 +224,7 @@ class _Problem extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Symbols.cloud_off, size: 48),
+            const Icon(LucideIcons.cloudOff, size: 48),
             const SizedBox(height: 16),
             Text(text, textAlign: TextAlign.center),
             const SizedBox(height: 16),
