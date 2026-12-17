@@ -21,3 +21,7 @@ enum WindowSize {
   static WindowSize of(BuildContext context) =>
       fromWidth(MediaQuery.sizeOf(context).width);
 }
+
+/// What to call the device in text, however it's held.
+String deviceName(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide < 600 ? 'phone' : 'tablet';

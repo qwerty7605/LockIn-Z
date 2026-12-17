@@ -166,6 +166,17 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether the user still has to be asked for what the app uses on their
+  /// device.
+  Future<bool> needsPermissions() async {
+    try {
+      return !await _settingsRepository.askedForPermissions();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
+
   /// Whether to ask now if the user wants Google Drive backup at all. True
   /// only once, and only if this build of the app can sign in to Google and
   /// no account is connected yet.

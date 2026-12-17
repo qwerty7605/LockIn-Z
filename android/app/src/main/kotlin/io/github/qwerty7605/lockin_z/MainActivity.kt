@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.DragEvent
 import android.view.View
 import io.flutter.embedding.android.FlutterActivity
@@ -35,6 +36,9 @@ class MainActivity : FlutterActivity() {
 
     /** Whether Flutter takes images dragged in from other apps now. */
     private var acceptingDrops = false
+
+    /** Waits for the user to answer Android's question for a permission. */
+    private var askingUser: MethodChannel.Result? = null
 
     private val copying: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -66,6 +70,33 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "lockin_z/network").setMethodCallHandler { call, result ->
             when (call.method) {
                 "isUnmetered" -> result.success(isUnmetered())
+                else -> result.notImplemented()
+            }
+        }
+        // For device_permissions.dart.
+        MethodChannel(messenger, "lockin_z/permissions").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestNotifications" ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        request(Manifest.permission.POST_NOTIFICATIONS, result)
+                    } else {
+                        result.success(null)
+                    }
+                "requestFiles" ->
+                    if (maySaveFiles()) {
+                        result.success(null)
+                    } else {
+                        request(Manifest.permission.WRITE_EXTERNAL_STORAGE, result)
+                    }
+                "openSettings" -> {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ),
+                    )
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -121,6 +152,27 @@ class MainActivity : FlutterActivity() {
         val file = fileIn(intent) ?: return
         openedFile = file
         openedFiles?.invokeMethod("opened", null)
+    }
+
+    /**
+     * Has Android ask the user for [permission], unless they already
+     * answered, and answers [result] when they have.
+     */
+    private fun request(permission: String, result: MethodChannel.Result) {
+        askingUser = result
+        requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        // Plugins ask too, with their own numbers.
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != PERMISSION_REQUEST) return
+        askingUser?.success(null)
+        askingUser = null
     }
 
     override fun onDestroy() {
@@ -348,4 +400,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun recordingService() = Intent(this, RecordingService::class.java)
+
+    private companion object {
+        const val PERMISSION_REQUEST = 1
+    }
 }

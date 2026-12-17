@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
 import '../database/app_database.dart';
+import '../services/device_permissions.dart';
 import '../services/file_names.dart';
 import '../services/image_store.dart';
 import '../services/pdf_store.dart';
@@ -25,6 +26,7 @@ class PhoneFolderRepository {
     this._recordingStore,
     this._imageStore, {
     PhoneFolder? folder,
+    this._permissions = const DevicePermissions(),
   }) : _folder = folder ?? PhoneFolder();
 
   /// The settings that say where the copies are: this, then a notebook's ID.
@@ -35,9 +37,14 @@ class PhoneFolderRepository {
   final RecordingStore _recordingStore;
   final ImageStore _imageStore;
   final PhoneFolder _folder;
+  final DevicePermissions _permissions;
 
   Future<void>? _updating;
   bool _isOutdated = false;
+
+  /// Asks the user whether the app may keep files in the folder, on devices
+  /// that ask.
+  Future<void> requestAccess() => _permissions.requestFiles();
 
   /// Brings the copies up to date, if the app may keep files in the folder.
   /// Files there's no room for now are copied once there is.

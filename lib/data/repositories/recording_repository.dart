@@ -5,6 +5,7 @@ import '../../domain/models/recording.dart';
 import '../database/app_database.dart';
 import '../services/background_recording.dart';
 import '../services/call_status.dart';
+import '../services/device_permissions.dart';
 import '../services/m4a_packer.dart';
 import '../services/recording_store.dart';
 import '../services/voice_player.dart';
@@ -24,6 +25,7 @@ class RecordingRepository {
     this._packer = const M4aPacker(),
     this._background = const BackgroundRecording(),
     this._calls = const CallStatus(),
+    this._permissions = const DevicePermissions(),
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc());
@@ -35,6 +37,7 @@ class RecordingRepository {
   final M4aPacker _packer;
   final BackgroundRecording _background;
   final CallStatus _calls;
+  final DevicePermissions _permissions;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
@@ -48,6 +51,14 @@ class RecordingRepository {
   /// Whether the app may use the microphone. Asks the user if it hasn't
   /// yet.
   Future<bool> requestMicrophone() => _recorder.requestPermission();
+
+  /// Asks the user whether the app may show the notification that says it's
+  /// recording. Recording works without it.
+  Future<void> requestNotifications() => _permissions.requestNotifications();
+
+  /// Opens the device's settings where the user can let the app use the
+  /// microphone, after they said no.
+  Future<void> openPermissionSettings() => _permissions.openSettings();
 
   /// The recordings of notebook [notebookId], oldest first, as they change.
   Stream<List<Recording>> watchRecordings(String notebookId) =>

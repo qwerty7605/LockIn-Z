@@ -7,6 +7,12 @@ abstract final class Routes {
 
   static String notebook(String id) => '/notebooks/$id';
 
+  /// What the app uses on the device, pushed over [notebooks] the first
+  /// time it opens.
+  static const permissions = 'permissions';
+
+  static const permissionsPath = '/permissions';
+
   /// Google Drive backup, nested under [notebooks] like [editor].
   static const driveBackup = 'backup';
 

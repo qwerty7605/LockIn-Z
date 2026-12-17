@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +37,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // The app may have been opened with a file.
       await _openWaitingFile();
-      await _askAboutDrive();
+      await _askFirstQuestions();
     });
     _lifecycle = AppLifecycleListener(onPause: _viewModel.appPaused);
   }
@@ -68,13 +70,19 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     await _openWaitingFile();
   }
 
-  /// Asks about Google Drive backup the first time the app opens, or the
-  /// next time if a notebook from a file opened over the list.
-  Future<void> _askAboutDrive() async {
+  /// The first time the app opens, asks for what it uses on the device,
+  /// then about Google Drive backup. Waits for the next time if a notebook
+  /// from a file opened over the list.
+  Future<void> _askFirstQuestions() async {
     if (!mounted) return;
     final router = GoRouter.of(context);
-    if (router.state.uri.path != Routes.notebooks) return;
-    if (await _viewModel.takeDriveQuestion()) {
+    bool isOnTop() => router.state.uri.path == Routes.notebooks;
+    if (isOnTop() && await _viewModel.needsPermissions()) {
+      await router.push<void>(Routes.permissionsPath);
+      // It may keep files in the phone's folder now.
+      unawaited(_viewModel.updatePhoneFolder());
+    }
+    if (isOnTop() && await _viewModel.takeDriveQuestion()) {
       router.go(Routes.driveBackupPath);
     }
   }
