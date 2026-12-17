@@ -6,13 +6,13 @@ Without it, the app still builds and runs. The "Google Drive backup" screen then
 
 ## 1. Create a project
 1. Go to <https://console.cloud.google.com> and sign in with the Google account that will own the app.
-2. Create a new project, for example "Lock In Z".
+2. Create a new project, for example "LockIn Z".
 3. Under **APIs & Services → Library**, find **Google Drive API** and click **Enable**.
 
 ## 2. Set up the consent screen
 This is the screen users see when they connect their account.
 1. Open **Google Auth Platform** (in older versions of the console, **APIs & Services → OAuth consent screen**).
-2. Fill in the app name (Lock In Z), a support email and a developer email.
+2. Fill in the app name (LockIn Z), a support email and a developer email.
 3. Pick **External** as the audience.
 4. Under **Data Access**, add these two scopes:
    - `https://www.googleapis.com/auth/drive.file`: only the files the app creates in Drive.
@@ -40,7 +40,7 @@ Make one Android client for each signing key: the debug key now, and the release
 ## 4. Create the web client ID
 On Android, google_sign_in also needs the ID of a web client.
 1. Click **Create client** again and pick **Web application**.
-2. Give it a name, such as "Lock In Z server", and save. No URLs are needed.
+2. Give it a name, such as "LockIn Z server", and save. No URLs are needed.
 3. Copy its **Client ID**. It looks like `123456789-abc123.apps.googleusercontent.com`. You don't need the client secret; leave it unused.
 
 ## 5. Build the app with the client ID

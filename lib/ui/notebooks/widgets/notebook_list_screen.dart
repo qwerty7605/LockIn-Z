@@ -92,7 +92,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Lock In Z'),
+        title: const Text('LockIn Z'),
         actions: [
           if (isPhone)
             IconButton(
@@ -350,7 +350,7 @@ Future<void> _importPdf(BuildContext context) async {
 }
 
 const _notebookFiles = XTypeGroup(
-  label: 'Lock In Z notebooks',
+  label: 'LockIn Z notebooks',
   extensions: [NotebookFile.extension],
   mimeTypes: NotebookFile.mimeTypes,
   // iOS has no type for notebook files until the app declares one.
@@ -380,10 +380,10 @@ Future<void> _openNotebookFile(
       messenger.showSnackBar(SnackBar(content: Text(message)));
   void explain(NotebookFileException error) => tell(switch (error.problem) {
     NotebookFileProblem.tooNew =>
-      '$name was made with a newer version of Lock In Z. Update the app '
+      '$name was made with a newer version of LockIn Z. Update the app '
           'to open it.',
     NotebookFileProblem.unreadable =>
-      "$name couldn't be opened. It may be damaged, or not a Lock In Z "
+      "$name couldn't be opened. It may be damaged, or not a LockIn Z "
           'notebook file.',
   });
 
@@ -451,7 +451,7 @@ Future<void> _backUpEverything(BuildContext context, Rect origin) async {
     () => SharePlus.instance.share(
       ShareParams(
         files: [XFile(path, mimeType: NotebookFile.mimeType)],
-        subject: 'Lock In Z backup',
+        subject: 'LockIn Z backup',
         sharePositionOrigin: origin,
       ),
     ),

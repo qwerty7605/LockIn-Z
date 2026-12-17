@@ -33,7 +33,7 @@ typedef DriveRestore = ({
 /// Backs notebooks up to the user's own Google Drive.
 ///
 /// PDFs, images and recordings go where the user can see them: a
-/// `Lock In Z` folder with a folder for each notebook, named after it,
+/// `LockIn Z` folder with a folder for each notebook, named after it,
 /// holding its PDFs under their own names, an `Images` folder with the
 /// images on its pages, and a `Recordings` folder with a file for each
 /// recording, named by when it started; and a `Stickers` folder with the
@@ -41,7 +41,7 @@ typedef DriveRestore = ({
 /// Drive:
 /// - `backup.json`: `type` "lockinz-drive"; `version` and
 ///   `minReaderVersion`, as in notebook files; `updatedAt`; `folderId`, the
-///   Drive ID of the `Lock In Z` folder; `settingsFileId`; since version 2,
+///   Drive ID of the `LockIn Z` folder; `settingsFileId`; since version 2,
 ///   `stickersFileId`, `stickersFolderId` and `stickerImages`, each with
 ///   its `id` and `fileId`; and `notebooks`,
 ///   each with its `id`, `title`, `updatedAt`, `dataFileId`, `folderId`,
@@ -89,7 +89,7 @@ class DriveBackupRepository {
   static const minReaderVersion = 2;
 
   /// The name of the folder the user sees.
-  static const folderName = 'Lock In Z';
+  static const folderName = 'LockIn Z';
 
   static const _type = 'lockinz-drive';
   static const _manifestName = 'backup.json';

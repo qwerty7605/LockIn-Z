@@ -1,4 +1,4 @@
-# Lock In Z
+# LockIn Z
 
 A study app for Android phones and tablets: write notes with a stylus, annotate PDFs, record lectures synced to your ink, and turn handwriting into text. Built with Flutter.
 

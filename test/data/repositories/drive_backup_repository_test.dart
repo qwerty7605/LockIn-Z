@@ -271,7 +271,7 @@ void main() {
 
     await backups.backUp(settings: _settings);
 
-    final folder = drive.idOf('Lock In Z');
+    final folder = drive.idOf('LockIn Z');
     expect(drive.files[folder]!.parent, isNull);
     final biology = drive.idOf('Biology', parent: folder);
     final pdf = drive.files[drive.idOf('Lecture 3.pdf')]!;
@@ -404,7 +404,7 @@ void main() {
       await backups.backUp(settings: _settings);
 
       expect(backedUpStickers(), [star.id, line.id]);
-      final folder = drive.idOf('Stickers', parent: drive.idOf('Lock In Z'));
+      final folder = drive.idOf('Stickers', parent: drive.idOf('LockIn Z'));
       final picture = drive.files[drive.idOf('Star.png')]!;
       final fileId = star.images.single.fileId;
       expect((picture.parent, picture.source), (folder, '/images/$fileId.png'));
@@ -523,7 +523,7 @@ void main() {
 
   test('takes out notebooks deleted here, but not other phones\'', () async {
     // Another phone's backup, of notebook 9.
-    final folder = await drive.createFolder('Lock In Z');
+    final folder = await drive.createFolder('LockIn Z');
     final physics = await drive.createFolder('Physics', parent: folder);
     final physicsData = await drive.writeAppFile(
       'notebook-${_id(9)}.json',

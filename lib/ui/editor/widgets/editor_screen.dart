@@ -289,7 +289,7 @@ class _EditorScreenState extends State<EditorScreen> {
         messenger.showSnackBar(
           const SnackBar(
             content: Text(
-              'To record, allow Lock In Z to use the microphone in '
+              'To record, allow LockIn Z to use the microphone in '
               'Settings.',
             ),
           ),

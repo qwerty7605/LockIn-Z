@@ -312,7 +312,7 @@ void main() {
     await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
     expect(
       find.text(
-        'new.lockinz was made with a newer version of Lock In Z. Update the '
+        'new.lockinz was made with a newer version of LockIn Z. Update the '
         'app to open it.',
       ),
       findsOneWidget,
@@ -325,7 +325,7 @@ void main() {
     await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
     expect(
       find.text(
-        "photo.jpg couldn't be opened. It may be damaged, or not a Lock In Z "
+        "photo.jpg couldn't be opened. It may be damaged, or not a LockIn Z "
         'notebook file.',
       ),
       findsOneWidget,
@@ -376,7 +376,7 @@ void main() {
 
     final params = _share.shared.single;
     final path = params.files!.single.path;
-    expect(path, startsWith('/exports/Lock In Z backup '));
+    expect(path, startsWith('/exports/LockIn Z backup '));
     expect(archive.written[path]!.entries, contains('settings.json'));
     expect(params.sharePositionOrigin, isNotNull);
   });
@@ -394,7 +394,7 @@ void main() {
     ).exportEverything(settings: const {});
     await notebooks.deleteNotebook(biology.id);
     await notebooks.deleteNotebook(chemistry.id);
-    _pickFile(XFile(path, name: 'Lock In Z backup.lockinz'));
+    _pickFile(XFile(path, name: 'LockIn Z backup.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
     await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
