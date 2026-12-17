@@ -7,9 +7,10 @@ import '../../../domain/models/drive_backup.dart';
 import '../../../routing/routes.dart';
 import '../view_models/drive_backup_view_model.dart';
 import 'drive_backup_problem.dart';
+import 'drive_question.dart';
 
-/// Connects a Google account and picks when notebooks are backed up to its
-/// Drive.
+/// Asks to connect a Google account, then picks when notebooks are backed up
+/// to its Drive. Opens by itself the first time the app does.
 class DriveBackupScreen extends StatelessWidget {
   const DriveBackupScreen({super.key});
 
@@ -17,6 +18,7 @@ class DriveBackupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<DriveBackupViewModel>();
     final busy = viewModel.isBackingUp || viewModel.isConnecting;
+    final account = viewModel.isAvailable ? viewModel.account : null;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Google Drive backup'),
@@ -36,49 +38,51 @@ class DriveBackupScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: Text(
-                        'Keep a copy of your notebooks in your own Google '
-                        'Drive, to bring them back on this phone or a new '
-                        'one. PDFs and recordings go in a "LockIn Z" folder '
-                        'you can open in Drive. Your ink and settings go in a '
-                        'hidden folder only LockIn Z can see.',
+                    if (account == null)
+                      const DriveQuestion()
+                    else ...[
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: Text(
+                          'Keep a copy of your notebooks in your own Google '
+                          'Drive, to bring them back on this phone or a new '
+                          'one. PDFs, images and recordings go in a "LockIn '
+                          'Z" folder you can open in Drive. Your ink and '
+                          'settings go in a hidden folder only LockIn Z can '
+                          'see.',
+                        ),
                       ),
-                    ),
-                    ...switch (viewModel.account) {
-                      _ when !viewModel.isAvailable => const [_Unavailable()],
-                      null => [
-                        _ConnectButton(
-                          viewModel: viewModel,
-                          onConnect: () => _connect(context, viewModel),
+                      _AccountTile(account: account),
+                      const Divider(),
+                      _ModeChoice(viewModel: viewModel),
+                      const Divider(),
+                      _LastBackup(
+                        viewModel: viewModel,
+                        onConnect: () => _connect(context, viewModel),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Symbols.cloud_download),
+                        title: const Text('Restore from Google Drive'),
+                        subtitle: const Text(
+                          'Bring notebooks from your backup onto this phone.',
                         ),
-                      ],
-                      final account => [
-                        _AccountTile(account: account),
-                        const Divider(),
-                        _ModeChoice(viewModel: viewModel),
-                        const Divider(),
-                        _LastBackup(
-                          viewModel: viewModel,
-                          onConnect: () => _connect(context, viewModel),
-                        ),
-                        const Divider(),
-                        ListTile(
-                          leading: const Icon(Symbols.cloud_download),
-                          title: const Text('Restore from Google Drive'),
-                          subtitle: const Text(
-                            'Bring notebooks from your backup onto this '
-                            'phone.',
-                          ),
-                          onTap: () => context.go(Routes.driveRestorePath),
-                        ),
-                      ],
-                    },
+                        onTap: () => context.go(Routes.driveRestorePath),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
+      bottomNavigationBar: viewModel.isLoading || account != null
+          ? null
+          : viewModel.isAvailable
+          ? _Answers(
+              onAgree: viewModel.isConnecting
+                  ? null
+                  : () => _connect(context, viewModel),
+            )
+          : const SafeArea(child: _Unavailable()),
     );
   }
 }
@@ -149,22 +153,32 @@ Future<void> _connect(
   }
 }
 
-class _ConnectButton extends StatelessWidget {
-  const _ConnectButton({required this.viewModel, required this.onConnect});
+/// The answers to [DriveQuestion], in reach however long it is.
+class _Answers extends StatelessWidget {
+  const _Answers({required this.onAgree});
 
-  final DriveBackupViewModel viewModel;
-  final VoidCallback onConnect;
+  /// Null while signing in.
+  final VoidCallback? onAgree;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.icon(
-          onPressed: viewModel.isConnecting ? null : onConnect,
-          icon: const Icon(Symbols.account_circle),
-          label: const Text('Connect Google account'),
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: OverflowBar(
+          alignment: MainAxisAlignment.center,
+          overflowAlignment: OverflowBarAlignment.center,
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: () => context.go(Routes.notebooks),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: onAgree,
+              child: const Text('Agree and sign in'),
+            ),
+          ],
         ),
       ),
     );

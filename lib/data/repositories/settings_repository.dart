@@ -12,6 +12,7 @@ class SettingsRepository {
 
   static const _drawWithFinger = 'draw_with_finger';
   static const _penDetected = 'pen_detected';
+  static const _askedAboutDrive = 'asked_about_drive';
   static const _tools = 'tools';
   static const _colors = 'colors';
 
@@ -26,6 +27,12 @@ class SettingsRepository {
       (await _read(_penDetected)) as bool? ?? false;
 
   Future<void> setPenDetected() => _write(_penDetected, true);
+
+  /// Whether the user has been asked about backing up to Google Drive.
+  Future<bool> askedAboutDrive() async =>
+      (await _read(_askedAboutDrive)) as bool? ?? false;
+
+  Future<void> setAskedAboutDrive() => _write(_askedAboutDrive, true);
 
   /// The picked tool and the size and color of each tool.
   Future<ToolPreferences> toolPreferences() async =>

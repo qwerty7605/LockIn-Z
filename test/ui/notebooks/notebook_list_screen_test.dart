@@ -70,7 +70,7 @@ Future<void> _pumpScreen(
                   db,
                   pdfStore,
                   recordingParts.store,
-                  account: FakeGoogleAccount(),
+                  account: FakeGoogleAccount(isAvailable: false),
                   network: FakeNetworkStatus(),
                 ),
             notebookFileRepository: NotebookFileRepository(
@@ -415,6 +415,54 @@ void main() {
 
     await _chooseFromMenu(tester, 'Google Drive backup', menu: 'Menu');
 
+    expect(find.text('Drive backup screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks about Google Drive backup the first time it '
+      'opens', (tester, db) async {
+    final backups = DriveBackupRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      account: FakeGoogleAccount(),
+      network: FakeNetworkStatus(),
+    );
+
+    await _pumpScreen(tester, db, backups: backups);
+    expect(find.text('Drive backup screen'), findsOneWidget);
+
+    await _pumpScreen(tester, db, backups: backups);
+    expect(find.text('Drive backup screen'), findsNothing);
+    expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks about Google Drive the next time when it '
+      'opens with a file', (tester, db) async {
+    final backups = DriveBackupRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      account: FakeGoogleAccount(),
+      network: FakeNetworkStatus(),
+    );
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    final file = await _notebookFile(db, archive, biology.id);
+    await notebooks.deleteNotebook(biology.id);
+    final opened = FakeOpenedFiles()
+      ..waiting.add(OpenedFile(path: file, name: 'Biology.lockinz'));
+
+    await _pumpScreen(
+      tester,
+      db,
+      archive: archive,
+      openedFiles: opened,
+      backups: backups,
+    );
+    expect(find.text('Editor for ${biology.id}'), findsOneWidget);
+
+    await _pumpScreen(tester, db, backups: backups);
     expect(find.text('Drive backup screen'), findsOneWidget);
   });
 
