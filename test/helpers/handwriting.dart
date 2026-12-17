@@ -9,6 +9,9 @@ class FakeHandwritingReader implements HandwritingReader {
   final before = <String>[];
   final languages = <String>{};
 
+  /// Run as each line is read, before its answer.
+  void Function()? onRead;
+
   /// What the next download throws, if anything.
   Object? error;
 
@@ -33,6 +36,7 @@ class FakeHandwritingReader implements HandwritingReader {
     lines.add(line);
     this.before.add(before);
     languages.add(language);
+    onRead?.call();
     return answers.isEmpty ? 'text' : answers.removeAt(0);
   }
 }

@@ -100,6 +100,41 @@ void main() {
     expect(find.text('Magandang araw'), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('writing can turn into text by itself', (
+    tester,
+    db,
+  ) async {
+    final handwriting = FakeHandwritingReader()
+      ..ready.clear()
+      ..answers.add('Mitosis');
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, handwriting: handwriting);
+
+    await tester.tap(find.byTooltip('Pen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turn writing into text'));
+    await tester.pumpAndSettle();
+    // Its language isn't here yet, so the settings opened.
+    await tester.tap(find.text('Download English'));
+    await tester.pumpAndSettle();
+    expect(find.text('Download English'), findsNothing);
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('T'), findsNWidgets(3));
+
+    await tester.dragFrom(const Offset(150, 400), const Offset(80, 40));
+    await tester.pump(TextPreferences.defaultPause);
+    await tester.pumpAndSettle();
+
+    final viewModel = tester
+        .element(find.byTooltip('Pen'))
+        .read<EditorViewModel>();
+    expect(viewModel.pages.single.texts.value.single.content, 'Mitosis');
+    await viewModel.saved;
+  });
+
   testWidgetsWithDatabase('a font can be picked by downloading it', (
     tester,
     db,
