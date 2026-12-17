@@ -34,6 +34,11 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Flutter shrinks and rewrites Android code in release builds by
+            // default. That breaks ML Kit, which reads handwriting: the app
+            // crashed as it opened, and again as a language downloaded.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
