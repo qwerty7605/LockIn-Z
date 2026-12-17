@@ -216,6 +216,10 @@ class EditorViewModel extends ChangeNotifier {
   bool get hasError => _hasError;
   List<PageInk> get pages => _pages;
   bool get drawWithFinger => _drawWithFinger;
+
+  /// Whether the hand is picked instead of a tool: one finger scrolls, and
+  /// no pen has been used here that could draw meanwhile.
+  bool get handPicked => !_drawWithFinger && !_penDetected;
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
 
@@ -297,8 +301,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Picks the tool for the next stroke. A stroke being drawn keeps the
   /// tool, color and size it started with, so a palm brushing the tool bar
-  /// can't spoil it.
+  /// can't spoil it. Takes over from the hand, if that's picked.
   void setTool(EditorTool tool) {
+    if (handPicked) setDrawWithFinger(true);
     if (tool == _tools.tool) return;
     _deselect();
     _pickingColor = false;
@@ -964,6 +969,8 @@ class EditorViewModel extends ChangeNotifier {
     if (_drawWithFinger) {
       setDrawWithFinger(false);
       _penFirstUsed.add(null);
+    } else {
+      notifyListeners(); // The tool is picked again, along with the hand.
     }
   }
 

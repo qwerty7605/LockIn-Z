@@ -103,6 +103,17 @@ Offset _onPage(WidgetTester tester) =>
 Future<int> _strokeCount(AppDatabase db) async =>
     (await db.select(db.strokes).get()).length;
 
+/// The buttons filled in on the phone's tool bar.
+List<String?> _picked(WidgetTester tester) => [
+  for (final button in tester.widgetList<IconButton>(
+    find.descendant(
+      of: find.byType(PhoneToolBar),
+      matching: find.byType(IconButton),
+    ),
+  ))
+    if (button.isSelected ?? false) button.tooltip,
+];
+
 /// Stands in for the system's share sheet.
 class _FakeShare extends SharePlatform {
   final shared = <ShareParams>[];
@@ -401,6 +412,48 @@ void main() {
 
     expect(await _strokeCount(db), 1);
     expect(pageTop(), scrolled);
+  });
+
+  testWidgetsWithDatabase('without a pen, the hand is picked instead of a '
+      'tool', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    expect(_picked(tester), ['Pen']);
+
+    await tester.tap(find.byTooltip('Scroll with finger'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Scroll with finger']);
+
+    // The pen is picked again, rather than opening its options.
+    await tester.tap(find.byTooltip('Pen'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Pen']);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
+    expect(await _strokeCount(db), 1);
+  });
+
+  testWidgetsWithDatabase('with a pen, the hand stays picked with any tool', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    final pen = await tester.startGesture(
+      _onPage(tester),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(40, 20));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Scroll with finger', 'Pen']);
+
+    await tester.tap(find.byTooltip('Highlighter'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Scroll with finger', 'Highlighter']);
   });
 
   testWidgetsWithDatabase('the first pen stroke explains the pen mode', (

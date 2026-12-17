@@ -160,7 +160,7 @@ class ToolPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final picked = viewModel.tool;
+    final picked = viewModel.handPicked ? null : viewModel.tool;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -184,7 +184,9 @@ class ToolPicker extends StatelessWidget {
   }
 }
 
-/// Switches one finger between drawing and scrolling.
+/// Switches one finger between drawing and scrolling. It's picked together
+/// with a tool once there's a pen to use that tool, and instead of one until
+/// then.
 class HandButton extends StatelessWidget {
   const HandButton({super.key, required this.viewModel});
 
