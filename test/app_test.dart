@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers/database.dart';
+import 'helpers/images.dart';
 import 'helpers/pdf.dart';
 import 'helpers/recording.dart';
 
@@ -17,6 +18,8 @@ Future<void> _pumpApp(WidgetTester tester, AppDatabase db) async {
         db,
         pdfStore: MemoryPdfStore(),
         recordingStore: MemoryRecordingStore(),
+        imageStore: MemoryImageStore(),
+        pictureDecoder: FakePictureDecoder(),
       ),
       child: const LockInZApp(),
     ),

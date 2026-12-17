@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Size;
 
 import 'package:drift/native.dart';
@@ -6,11 +7,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -18,6 +22,7 @@ import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -50,6 +55,9 @@ InkPointer _pen(
 void main() {
   late AppDatabase db;
   late PageRepository pages;
+  late ImageRepository images;
+  late MemoryImageStore imageStore;
+  late FakePictureDecoder pictureDecoder;
   late SettingsRepository settings;
   late String notebookId;
   late FakeRecordingParts recordingParts;
@@ -58,6 +66,9 @@ void main() {
     recordingParts = FakeRecordingParts();
     db = AppDatabase(NativeDatabase.memory());
     pages = PageRepository(db);
+    imageStore = MemoryImageStore();
+    pictureDecoder = FakePictureDecoder();
+    images = ImageRepository(db, imageStore, decoder: pictureDecoder);
     settings = SettingsRepository(db);
     notebookId = (await NotebookRepository(db).createNotebook('Biology')).id;
   });
@@ -79,6 +90,7 @@ void main() {
       writer: pdfWriter ?? FakePdfWriter(),
     ),
     recordingRepository: recordingParts.repository(db),
+    imageRepository: images,
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
     clock: clock,
@@ -523,6 +535,36 @@ void main() {
     });
   });
 
+  /// Circles the box from [topLeft] to [bottomRight] with the lasso.
+  void lassoAround(
+    EditorViewModel viewModel,
+    Offset topLeft,
+    Offset bottomRight,
+  ) {
+    viewModel
+      ..pointerDown(
+        viewModel.pages.single,
+        _finger(topLeft.dx, topLeft.dy, pointer: 7),
+      )
+      ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
+      ..pointerMove(_finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16))
+      ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
+      ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
+  }
+
+  /// Drags from [from] by [by].
+  void drag(EditorViewModel viewModel, Offset from, Offset by) {
+    final to = from + by;
+    final middle = from + by / 2;
+    viewModel
+      ..pointerDown(
+        viewModel.pages.single,
+        _finger(from.dx, from.dy, pointer: 8),
+      )
+      ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
+      ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
+  }
+
   group('lasso', () {
     /// Draws a short dash from ([x], [y]) to ([x] + 20, [y]).
     void drawDash(EditorViewModel viewModel, double x, double y) {
@@ -530,38 +572,6 @@ void main() {
         ..pointerDown(viewModel.pages.single, _finger(x, y))
         ..pointerMove(_finger(x + 10, y, ms: 8))
         ..pointerUp(_finger(x + 20, y, ms: 16));
-    }
-
-    /// Circles the box from [topLeft] to [bottomRight] with the lasso.
-    void lassoAround(
-      EditorViewModel viewModel,
-      Offset topLeft,
-      Offset bottomRight,
-    ) {
-      viewModel
-        ..pointerDown(
-          viewModel.pages.single,
-          _finger(topLeft.dx, topLeft.dy, pointer: 7),
-        )
-        ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
-        ..pointerMove(
-          _finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16),
-        )
-        ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
-        ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
-    }
-
-    /// Drags from [from] by [by].
-    void drag(EditorViewModel viewModel, Offset from, Offset by) {
-      final to = from + by;
-      final middle = from + by / 2;
-      viewModel
-        ..pointerDown(
-          viewModel.pages.single,
-          _finger(from.dx, from.dy, pointer: 8),
-        )
-        ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
-        ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
     }
 
     Future<EditorViewModel> selectDash() async {
@@ -1320,6 +1330,356 @@ void main() {
       expect(added.pdfPage, isNull);
       final saved = await pages.getPages(slides);
       expect(saved.map((page) => page.pdf != null), [true, false, true]);
+    });
+  });
+
+  group('images', () {
+    late Directory temp;
+
+    setUp(() async {
+      temp = await Directory.systemTemp.createTemp('editor_images_test');
+    });
+
+    tearDown(() => temp.delete(recursive: true));
+
+    /// Keeps an image file [width] by [height] pixels for the notebook.
+    Future<ImageFile> keepImage(
+      String name, {
+      int width = 400,
+      int height = 300,
+    }) async {
+      final file = File('${temp.path}/$name')
+        ..writeAsBytesSync(fakeImage(width, height));
+      return images.importImage(notebookId, file.path, name: name);
+    }
+
+    Future<PageImage> placeImage(
+      ImageFile file, {
+      required String id,
+      DateTime? addedAt,
+    }) async {
+      final pageId = (await pages.getPages(notebookId)).single.id;
+      final image = PageImage(
+        id: id,
+        pageId: pageId,
+        fileId: file.id,
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 150,
+        addedAt: addedAt ?? DateTime.utc(2026, 12, 17),
+      );
+      await pages.applyChange(PageChange(addedImages: [image]));
+      return image;
+    }
+
+    test('shows the images on each page, bottom first', () async {
+      final file = await keepImage('a.png');
+      await placeImage(
+        file,
+        id: 'top',
+        addedAt: DateTime.utc(2026, 12, 17, 10),
+      );
+      await placeImage(
+        file,
+        id: 'bottom',
+        addedAt: DateTime.utc(2026, 12, 17, 9),
+      );
+
+      final viewModel = await openEditor();
+
+      expect(viewModel.pages.single.images.value.map((image) => image.id), [
+        'bottom',
+        'top',
+      ]);
+      expect(viewModel.pictures[file.id], isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(viewModel.pictures[file.id], isNotNull);
+      expect(pictureDecoder.decoded, ['/images/${file.id}.png']);
+    });
+
+    Future<PageImage> savedImage(EditorViewModel viewModel) async {
+      await viewModel.saved;
+      return (await pages.getImages(viewModel.pages.single.pageId)).single;
+    }
+
+    /// Opens the editor with image 'a' on the page, from (100, 100) to
+    /// (300, 250), and selects it with the lasso.
+    Future<EditorViewModel> selectImage() async {
+      await placeImage(await keepImage('a.png'), id: 'a');
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, const Offset(90, 90), const Offset(310, 260));
+      return viewModel;
+    }
+
+    test('the lasso selects images it goes around', () async {
+      final viewModel = await selectImage();
+
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.selectionHasInk, isFalse);
+      expect(viewModel.pages.single.selection.value!.images.single.id, 'a');
+    });
+
+    test('dragging moves selected images, in one undo step', () async {
+      final viewModel = await selectImage();
+
+      drag(viewModel, const Offset(200, 175), const Offset(50, -40));
+
+      final moved = await savedImage(viewModel);
+      expect(
+        (moved.x, moved.y, moved.width, moved.height),
+        (150, 60, 200, 150),
+      );
+      expect(viewModel.pages.single.images.value.single.x, 150);
+      expect(viewModel.hasSelection, isTrue);
+
+      viewModel.undo();
+
+      final restored = await savedImage(viewModel);
+      expect((restored.x, restored.y), (100, 100));
+      expect(viewModel.pages.single.images.value.single.x, 100);
+      expect(viewModel.hasSelection, isFalse);
+    });
+
+    test('the corner handle resizes images, keeping their shape', () async {
+      final viewModel = await selectImage();
+      final frame = viewModel.pages.single.selection.value!.frame;
+
+      drag(viewModel, frame.bottomRight, const Offset(100, 75));
+
+      final resized = await savedImage(viewModel);
+      expect(resized.x, closeTo(100, 1e-9));
+      expect(resized.y, closeTo(100, 1e-9));
+      expect(resized.width, closeTo(300, 1e-9));
+      expect(resized.height, closeTo(225, 1e-9));
+    });
+
+    test('a tap with the lasso selects the image on top there', () async {
+      final file = await keepImage('a.png');
+      await placeImage(file, id: 'below', addedAt: DateTime.utc(2026, 12, 17));
+      await placeImage(file, id: 'above', addedAt: DateTime.utc(2026, 12, 18));
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.lasso);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(160, 160, pointer: 7))
+        ..pointerUp(_finger(160, 160, pointer: 7, ms: 50));
+
+      expect(viewModel.pages.single.selection.value!.images.single.id, 'above');
+    });
+
+    test('a lasso around ink on an image selects just the ink', () async {
+      final file = await keepImage('a.png');
+      final pageId = (await pages.getPages(notebookId)).single.id;
+      await pages.applyChange(
+        PageChange(
+          addedImages: [
+            PageImage(
+              id: 'big',
+              pageId: pageId,
+              fileId: file.id,
+              x: 0,
+              y: 0,
+              width: 500,
+              height: 500,
+              addedAt: DateTime.utc(2026, 12, 17),
+            ),
+          ],
+        ),
+      );
+      final viewModel = await openEditor();
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(100, 100))
+        ..pointerMove(_finger(110, 100, ms: 8))
+        ..pointerUp(_finger(120, 100, ms: 16))
+        ..setTool(EditorTool.lasso);
+
+      lassoAround(viewModel, const Offset(90, 90), const Offset(140, 120));
+
+      final selected = viewModel.pages.single.selection.value!;
+      expect(selected.strokes, hasLength(1));
+      expect(selected.images, isEmpty);
+    });
+
+    test('deletes selected images, and undo brings them back', () async {
+      final viewModel = await selectImage();
+
+      viewModel.deleteSelection();
+
+      expect(viewModel.hasSelection, isFalse);
+      expect(viewModel.pages.single.images.value, isEmpty);
+      await viewModel.saved;
+      expect(await pages.getImages(viewModel.pages.single.pageId), isEmpty);
+
+      viewModel.undo();
+
+      expect(viewModel.pages.single.images.value.single.id, 'a');
+      expect((await savedImage(viewModel)).id, 'a');
+    });
+
+    test('recoloring leaves images alone', () async {
+      final viewModel = await selectImage();
+
+      viewModel.recolorSelection(0xFFD32F2F);
+
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.canUndo, isFalse);
+      expect(viewModel.recentColors, isEmpty);
+    });
+
+    test("when fingers don't draw, they move the selection instead of the "
+        'page', () async {
+      await placeImage(await keepImage('a.png'), id: 'a');
+      final viewModel = await openEditor();
+      await viewModel.setDrawWithFinger(false);
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _pen(90, 90))
+        ..pointerMove(_pen(310, 90, ms: 8))
+        ..pointerMove(_pen(310, 260, ms: 16))
+        ..pointerMove(_pen(90, 260, ms: 24))
+        ..pointerUp(_pen(90, 91, ms: 32));
+      expect(viewModel.hasSelection, isTrue);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(200, 175, pointer: 3))
+        ..pointerMove(_finger(220, 175, pointer: 3, ms: 8));
+      expect(viewModel.dragsWithFinger, isTrue);
+      viewModel.pointerUp(_finger(250, 175, pointer: 3, ms: 16));
+
+      expect(viewModel.dragsWithFinger, isFalse);
+      expect((await savedImage(viewModel)).x, 150);
+
+      // Elsewhere, a finger neither draws nor lets go of the selection.
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(450, 450, pointer: 4))
+        ..pointerUp(_finger(460, 450, pointer: 4, ms: 8));
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.pages.single.strokes.value, isEmpty);
+    });
+
+    test('opening a notebook deletes images deleted before', () async {
+      final shown = await keepImage('shown.png');
+      final deleted = await keepImage('deleted.png');
+      await placeImage(shown, id: 'shown');
+      final gone = await placeImage(deleted, id: 'gone');
+      await pages.applyChange(PageChange(removedImages: [gone]));
+
+      await openEditor();
+
+      expect(await imageStore.fileIds(), {shown.id});
+    });
+
+    /// Writes an image file [width] by [height] pixels, to add.
+    ({String path, String name}) imageFile(
+      String name, {
+      int width = 400,
+      int height = 300,
+    }) {
+      final file = File('${temp.path}/$name')
+        ..writeAsBytesSync(fakeImage(width, height));
+      return (path: file.path, name: name);
+    }
+
+    test('adds images where asked, selected, in one undo step', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+
+      final failed = await viewModel.addImages(
+        page,
+        [imageFile('capture.png')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      expect(failed, 0);
+      final added = await savedImage(viewModel);
+      expect(
+        (added.x, added.y, added.width, added.height),
+        (200, 325, 200, 150),
+      );
+      expect(page.images.value.single.id, added.id);
+      expect(page.selection.value!.images.single.id, added.id);
+      expect(viewModel.hasSelection, isTrue);
+      expect(await images.load(added.fileId), isNotNull);
+
+      viewModel.undo();
+
+      expect(page.images.value, isEmpty);
+      await viewModel.saved;
+      expect(await pages.getImages(page.pageId), isEmpty);
+    });
+
+    test(
+      'a big image shrinks to fit most of the page, and stays on it',
+      () async {
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+
+        await viewModel.addImages(
+          page,
+          [imageFile('photo.jpg', width: 4000, height: 3000)],
+          center: Offset.zero,
+          pointsPerPixel: 1,
+        );
+
+        final added = await savedImage(viewModel);
+        expect(added.width, closeTo(page.width * 0.8, 1e-9));
+        expect(added.height, closeTo(page.width * 0.8 * 3 / 4, 1e-9));
+        expect((added.x, added.y), (0, 0));
+      },
+    );
+
+    test('each image comes a little below and right of the one before, on '
+        'top of it', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+
+      await viewModel.addImages(
+        page,
+        [imageFile('first.png'), imageFile('second.png')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      final [first, second] = page.images.value;
+      expect((first.x, first.y), (200, 325));
+      expect((second.x, second.y), (224, 349));
+      expect(page.selection.value!.images, hasLength(2));
+      viewModel.undo();
+      expect(page.images.value, isEmpty);
+    });
+
+    test("counts the files it couldn't add", () async {
+      final viewModel = await openEditor();
+      final notes = File('${temp.path}/notes.txt')..writeAsStringSync('hello');
+
+      final failed = await viewModel.addImages(
+        viewModel.pages.single,
+        [(path: notes.path, name: 'notes.txt'), imageFile('capture.png')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      expect(failed, 1);
+      expect(viewModel.pages.single.images.value, hasLength(1));
+    });
+
+    test('adds nothing when no file is an image', () async {
+      final viewModel = await openEditor();
+      final notes = File('${temp.path}/notes.txt')..writeAsStringSync('hello');
+
+      final failed = await viewModel.addImages(
+        viewModel.pages.single,
+        [(path: notes.path, name: 'notes.txt')],
+        center: const Offset(300, 400),
+        pointsPerPixel: 0.5,
+      );
+
+      expect(failed, 1);
+      expect(viewModel.hasSelection, isFalse);
+      expect(viewModel.canUndo, isFalse);
     });
   });
 }

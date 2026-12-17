@@ -14,8 +14,9 @@ import 'package:material_ui/material_ui.dart';
 /// always pan and pinch to zoom, and so does a trackpad; one finger pans too
 /// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
 /// pen touches the screen, fingers stop panning until they lift, so a palm
-/// resting on the screen while writing can't drag the page. A mouse wheel
-/// scrolls, and zooms with Ctrl held.
+/// resting on the screen while writing can't drag the page. Fingers the
+/// pages hold, such as one dragging a selection, don't pan either. A mouse
+/// wheel scrolls, and zooms with Ctrl held.
 class PageScroller extends StatefulWidget {
   const PageScroller({
     super.key,
@@ -25,6 +26,7 @@ class PageScroller extends StatefulWidget {
     required this.panWithOneFinger,
     this.margin = 16,
     this.onCurrentPageChanged,
+    this.holdsFingers,
   });
 
   /// Each page's width over its height.
@@ -43,8 +45,31 @@ class PageScroller extends StatefulWidget {
   /// the page that fills most of the view, or the one [showPage] showed.
   final ValueChanged<int>? onCurrentPageChanged;
 
+  /// Whether the pages hold the fingers on them now, such as one dragging a
+  /// selection, so they mustn't pan the view.
+  final ValueGetter<bool>? holdsFingers;
+
   @override
   State<PageScroller> createState() => PageScrollerState();
+}
+
+/// A point on one of the pages, as the scroller shows them now.
+class PagePoint {
+  const PagePoint({
+    required this.index,
+    required this.offset,
+    required this.pageSize,
+  });
+
+  /// The page's index.
+  final int index;
+
+  /// Where the point is on the page, in logical pixels from its top-left
+  /// corner.
+  final Offset offset;
+
+  /// The page's size on screen, in logical pixels.
+  final Size pageSize;
 }
 
 class PageScrollerState extends State<PageScroller>
@@ -96,6 +121,28 @@ class PageScrollerState extends State<PageScroller>
     });
     _setCurrentPage(index);
   }
+
+  /// The middle of the part of the page at [index] in view, or of the whole
+  /// page when it's out of view. Null until the pages are laid out.
+  PagePoint? middleOfPage(int index) {
+    if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
+    final page = _pageRect(index);
+    final inView = page.intersect(Offset.zero & _viewport);
+    final middle = inView.isEmpty ? page.center : inView.center;
+    return PagePoint(
+      index: index,
+      offset: middle - page.topLeft,
+      pageSize: page.size,
+    );
+  }
+
+  /// Where the page at [index] is in the view.
+  Rect _pageRect(int index) => Rect.fromLTWH(
+    widget.margin * _zoom - _offset.dx,
+    _pageTop(index) * _zoom - _offset.dy,
+    _pageWidth * _zoom,
+    _pageHeight(index) * _zoom,
+  );
 
   double get _pageWidth => math.max(0, _viewport.width - 2 * widget.margin);
   double _pageHeight(int index) => _pageWidth / _aspects[index];
@@ -217,7 +264,8 @@ class PageScrollerState extends State<PageScroller>
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final focal = details.localFocalPoint;
     final twoFingers = details.pointerCount >= 2 || _trackpad;
-    if (_penTouched || !(twoFingers || widget.panWithOneFinger)) {
+    final held = widget.holdsFingers?.call() ?? false;
+    if (_penTouched || held || !(twoFingers || widget.panWithOneFinger)) {
       _lastFocal = focal;
       return;
     }

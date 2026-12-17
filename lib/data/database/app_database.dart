@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/page_image.dart';
 import '../../domain/models/stroke.dart';
 import 'stroke_points_converter.dart';
 
@@ -101,6 +102,48 @@ class Strokes extends Table {
 /// Audio recorded in a notebook. The app keeps the file, named by the ID.
 /// Deleting the notebook deletes this record; the repository deletes the
 /// file.
+/// An image file a notebook keeps, named by its ID, which its pages show.
+@DataClassName('ImageFileRow')
+class ImageFiles extends Table {
+  TextColumn get id => text()();
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// What the file was called where it came from, like `Screenshot.png`.
+  TextColumn get name => text()();
+  TextColumn get format => textEnum<ImageFormat>()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// An image on a page.
+@DataClassName('PageImageRow')
+@TableIndex(name: 'page_images_by_page', columns: {#pageId, #addedAt})
+class PageImages extends Table {
+  TextColumn get id => text()();
+  TextColumn get pageId =>
+      text().references(Pages, #id, onDelete: KeyAction.cascade)();
+  TextColumn get imageFileId => text().references(ImageFiles, #id)();
+
+  /// The image's frame, in page points from the page's top left.
+  RealColumn get x => real()();
+  RealColumn get y => real()();
+  RealColumn get width => real()();
+  RealColumn get height => real()();
+
+  /// When it was put on the page. Orders the images on a page: later ones
+  /// lie on top.
+  DateTimeColumn get addedAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('RecordingRow')
 @TableIndex(name: 'recordings_by_notebook', columns: {#notebookId, #startedAt})
 class Recordings extends Table {
@@ -133,7 +176,16 @@ class Settings extends Table {
 }
 
 @DriftDatabase(
-  tables: [Notebooks, PdfFiles, Pages, Strokes, Recordings, Settings],
+  tables: [
+    Notebooks,
+    PdfFiles,
+    Pages,
+    Strokes,
+    ImageFiles,
+    PageImages,
+    Recordings,
+    Settings,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   /// Opens the app's database file. Tests pass an in-memory [executor].

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/drive_backup_repository.dart';
+import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
@@ -19,6 +20,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._notebookRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._imageRepository,
     required this._notebookFileRepository,
     required this._settingsRepository,
     required this._driveBackupRepository,
@@ -57,6 +59,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final ImageRepository _imageRepository;
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
   final DriveBackupRepository _driveBackupRepository;
@@ -259,7 +262,7 @@ class NotebookListViewModel extends ChangeNotifier {
       if (settings != null) {
         await _settingsRepository.restoreUserSettings(settings);
       }
-      // Replaced notebooks leave their PDFs and recordings behind.
+      // Replaced notebooks leave their files behind.
       await _deleteUnusedFiles();
       return notebooks;
     } finally {
@@ -268,8 +271,8 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Deletes the notebook, then the PDFs and recordings no notebook uses
-  /// any more.
+  /// Deletes the notebook, then the PDFs, recordings and images no notebook
+  /// uses any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
     await _deleteUnusedFiles();
@@ -279,6 +282,7 @@ class NotebookListViewModel extends ChangeNotifier {
     for (final deleteUnusedFiles in [
       _pdfRepository.deleteUnusedFiles,
       _recordingRepository.deleteUnusedFiles,
+      _imageRepository.deleteUnusedFiles,
     ]) {
       try {
         await deleteUnusedFiles();

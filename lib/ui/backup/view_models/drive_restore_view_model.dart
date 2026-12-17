@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/drive_backup_repository.dart';
+import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
@@ -15,6 +16,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
     required this._settingsRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._imageRepository,
   }) {
     load();
   }
@@ -23,6 +25,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
   final SettingsRepository _settingsRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final ImageRepository _imageRepository;
   bool _isDisposed = false;
 
   bool _isLoading = true;
@@ -149,7 +152,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
       }
       return (notebooks: restored.notebooks.length, settings: settings != null);
     } finally {
-      // Replaced notebooks leave their PDFs and recordings behind.
+      // Replaced notebooks leave their files behind.
       await _deleteUnusedFiles();
       _isRestoring = false;
       if (!_isDisposed) notifyListeners();
@@ -160,6 +163,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
     for (final deleteUnusedFiles in [
       _pdfRepository.deleteUnusedFiles,
       _recordingRepository.deleteUnusedFiles,
+      _imageRepository.deleteUnusedFiles,
     ]) {
       try {
         await deleteUnusedFiles();

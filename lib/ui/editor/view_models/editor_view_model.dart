@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Rect, Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
@@ -16,19 +18,22 @@ import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
+import '../../../domain/models/page_image.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/stroke.dart';
-import '../../../domain/models/stroke_change.dart';
+import '../../../domain/models/page_change.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/lasso.dart';
+import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_transform.dart';
 import '../ink/shapes.dart';
 import 'page_ink.dart';
+import 'page_pictures.dart';
 import 'undo_history.dart';
 
 /// State and actions for the editor: the open notebook, its pages and ink,
@@ -46,12 +51,14 @@ class EditorViewModel extends ChangeNotifier {
     required this._pageRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._imageRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _settings = settingsRepository,
        _clock = clock ?? (() => DateTime.now().toUtc()) {
+    pictures = PagePictures(_imageRepository.load, onError: _report);
     _notebookSubscription = notebookRepository
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
@@ -73,6 +80,7 @@ class EditorViewModel extends ChangeNotifier {
   final PageRepository _pageRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final ImageRepository _imageRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -82,6 +90,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Completes once the pages, their ink and the settings are loaded.
   late final Future<void> ready;
+
+  /// The images' pictures, decoded as pages show them.
+  late final PagePictures pictures;
 
   Notebook? _notebook;
   bool _notebookLoaded = false;
@@ -191,8 +202,20 @@ class EditorViewModel extends ChangeNotifier {
   PaperStyle get paper =>
       _pages.isEmpty ? PaperStyle.blank : _pages[_currentPage].paper;
 
-  /// Whether the lasso has selected some ink.
+  /// Whether some ink or images are selected.
   bool get hasSelection => _selectionPage != null;
+
+  /// Whether the selection has ink, which can change color, and not just
+  /// images.
+  bool get selectionHasInk =>
+      _selectionPage?.selection.value?.strokes.isNotEmpty ?? false;
+
+  /// Whether a finger is dragging the selection, so it mustn't scroll the
+  /// page as well.
+  bool get dragsWithFinger => switch (_gesture) {
+    final _SelectionDrag drag => !drag.isPen,
+    _ => false,
+  };
 
   /// The color of the selected ink, or of its first stroke if it has
   /// several. Null if nothing is selected.
@@ -419,7 +442,7 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _pageRepository.setPaper(page.pageId, paper));
   }
 
-  /// Deletes the selected ink.
+  /// Deletes the selected ink and images.
   void deleteSelection() {
     _cancelGesture();
     final page = _selectionPage;
@@ -427,30 +450,115 @@ class EditorViewModel extends ChangeNotifier {
     if (page == null || selected == null) return;
     _selectionPage = null;
     page.selection.value = null;
-    _commit(
-      StrokeChange(
-        removed: [for (final rendered in selected.strokes) rendered.stroke],
-      ),
+    final change = PageChange(
+      removedStrokes: [
+        for (final rendered in selected.strokes) rendered.stroke,
+      ],
+      removedImages: selected.images,
     );
+    // Selected strokes are off the page already; images leave it now.
+    page.apply(change);
+    _commit(change);
     notifyListeners();
   }
 
-  /// Changes the selected ink to [color], as 32-bit ARGB.
+  /// Changes the selected ink to [color], as 32-bit ARGB. Images keep their
+  /// colors.
   void recolorSelection(int color) {
     _cancelGesture();
     final page = _selectionPage;
     final selected = page?.selection.value;
-    if (page == null || selected == null) return;
+    if (page == null || selected == null || selected.strokes.isEmpty) return;
     final before = [for (final rendered in selected.strokes) rendered.stroke];
     final after = [for (final stroke in before) stroke.copyWith(color: color)];
-    page.replaceSelection(after);
-    _commit(StrokeChange(added: after, removed: before));
+    page.replaceSelection(after, updatedImages: selected.images);
+    _commit(PageChange(addedStrokes: after, removedStrokes: before));
     _useColor(color);
     notifyListeners();
   }
 
-  /// Lets go of the selected ink.
+  /// Lets go of the selected ink and images.
   void clearSelection() => _deselect();
+
+  /// Puts the images in [files] on [page], centered on [center], in page
+  /// points, each a little below and right of the one before, and selects
+  /// them so they can be moved into place. An image starts at [pointsPerPixel]
+  /// page points to its pixel, so one dropped from another app is as big as
+  /// it was there, but no bigger than most of the page. [files] have a path
+  /// and the name to keep.
+  ///
+  /// Returns how many of [files] it couldn't add, being too big or not
+  /// images.
+  Future<int> addImages(
+    PageInk page,
+    List<({String path, String name})> files, {
+    required Offset center,
+    required double pointsPerPixel,
+  }) async {
+    final added = <ImageFile>[];
+    var failed = 0;
+    for (final file in files) {
+      try {
+        added.add(
+          await _imageRepository.importImage(
+            notebookId,
+            file.path,
+            name: file.name,
+          ),
+        );
+      } on ImageImportException {
+        failed++;
+      }
+    }
+    // The page may have been deleted, or the editor closed, meanwhile. The
+    // kept files go when the notebook is next opened.
+    if (added.isEmpty || _disposed || !_pages.contains(page)) return failed;
+
+    _cancelGesture();
+    _deselect();
+    final now = _clock();
+    // In order, so the last one is on top.
+    final ids = [for (final _ in added) _uuid.v7()]..sort();
+    final images = <PageImage>[];
+    for (final (i, file) in added.indexed) {
+      var size = Size(
+        file.width * pointsPerPixel,
+        file.height * pointsPerPixel,
+      );
+      final fit = math.min(
+        page.width * _maxImageShare / size.width,
+        page.height * _maxImageShare / size.height,
+      );
+      if (fit < 1) size *= fit;
+      final middle = center + Offset(i * _imageStep, i * _imageStep);
+      images.add(
+        PageImage(
+          id: ids[i],
+          pageId: page.pageId,
+          fileId: file.id,
+          x: (middle.dx - size.width / 2).clamp(0, page.width - size.width),
+          y: (middle.dy - size.height / 2).clamp(0, page.height - size.height),
+          width: size.width,
+          height: size.height,
+          addedAt: now,
+        ),
+      );
+    }
+    final change = PageChange(addedImages: images);
+    _show(change);
+    _commit(change);
+    page.select(const {}, imageIds: {for (final image in images) image.id});
+    _selectionPage = page;
+    notifyListeners();
+    return failed;
+  }
+
+  /// The most of the page's width or height a new image takes.
+  static const _maxImageShare = 0.8;
+
+  /// How far right and down each new image is from the one before, in page
+  /// points.
+  static const _imageStep = 24.0;
 
   void undo() {
     _cancelGesture();
@@ -493,7 +601,11 @@ class EditorViewModel extends ChangeNotifier {
       if (!gesture.isPen) _cancelGesture();
       return;
     }
-    if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) return;
+    if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) {
+      // Fingers don't draw, but they can move what's selected.
+      _startSelectionDrag(page, pointer);
+      return;
+    }
     _startGesture(page, pointer);
   }
 
@@ -527,7 +639,7 @@ class EditorViewModel extends ChangeNotifier {
         // Lift-off often reports zero pressure, so keep the last pressure.
         _addPoint(gesture, pointer, keepPressure: true);
         gesture.page.active.value = const [];
-        final change = StrokeChange(added: [_strokeFrom(gesture)]);
+        final change = PageChange(addedStrokes: [_strokeFrom(gesture)]);
         _show(change);
         _commit(change);
       case _ShapeDraft():
@@ -535,7 +647,7 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         // A tap isn't a shape.
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
-        final change = StrokeChange(added: [_shapeFrom(gesture)]);
+        final change = PageChange(addedStrokes: [_shapeFrom(gesture)]);
         _show(change);
         _commit(change);
       case _Erase():
@@ -545,19 +657,31 @@ class EditorViewModel extends ChangeNotifier {
         // The page already shows the erasing.
         if (!change.isEmpty) _commit(change);
       case _LassoDraft():
-        gesture.page.lasso.value = const [];
-        final ids = strokesInLasso([
-          for (final rendered in gesture.page.strokes.value) rendered.stroke,
-        ], gesture.points);
-        if (ids.isEmpty) return;
-        gesture.page.select(ids);
-        _selectionPage = gesture.page;
+        final page = gesture.page;
+        final points = gesture.points;
+        page.lasso.value = const [];
+        final strokeIds = strokesInLasso([
+          for (final rendered in page.strokes.value) rendered.stroke,
+        ], points);
+        var imageIds = imagesInLasso(page.images.value, points);
+        if (strokeIds.isEmpty &&
+            imageIds.isEmpty &&
+            _isTap(points, pointer.hitRadius)) {
+          // A tap selects the image under it.
+          if (page.imageAt(points.first) case final image?) {
+            imageIds = {image.id};
+          }
+        }
+        if (strokeIds.isEmpty && imageIds.isEmpty) return;
+        page.select(strokeIds, imageIds: imageIds);
+        _selectionPage = page;
         notifyListeners();
       case _SelectionDrag():
+        final page = gesture.page;
         final transform = _dragTransform(gesture, pointer);
-        final selected = gesture.page.selection.value;
+        final selected = page.selection.value;
         if (transform.isIdentity || selected == null) {
-          gesture.page.transformSelection(null);
+          page.transformSelection(null);
           return;
         }
         final before = [
@@ -566,8 +690,20 @@ class EditorViewModel extends ChangeNotifier {
         final after = [
           for (final stroke in before) transform.applyToStroke(stroke),
         ];
-        gesture.page.replaceSelection(after);
-        _commit(StrokeChange(added: after, removed: before));
+        final imagesBefore = selected.images;
+        final imagesAfter = [
+          for (final image in imagesBefore)
+            image.movedTo(transform.applyToRect(image.frame)),
+        ];
+        page.replaceSelection(after, updatedImages: imagesAfter);
+        _commit(
+          PageChange(
+            addedStrokes: after,
+            removedStrokes: before,
+            addedImages: imagesAfter,
+            removedImages: imagesBefore,
+          ),
+        );
     }
   }
 
@@ -576,7 +712,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Makes [change], already shown on the page, undoable and saves it.
-  void _commit(StrokeChange change) {
+  void _commit(PageChange change) {
     final before = (canUndo, canRedo);
     _history.record(change);
     _save(change);
@@ -584,14 +720,14 @@ class EditorViewModel extends ChangeNotifier {
     if ((canUndo, canRedo) != before) notifyListeners();
   }
 
-  void _show(StrokeChange change) {
+  void _show(PageChange change) {
     for (final page in _pages) {
       page.apply(change);
     }
   }
 
-  void _save(StrokeChange change) =>
-      _enqueue(() => _pageRepository.applyStrokeChange(change));
+  void _save(PageChange change) =>
+      _enqueue(() => _pageRepository.applyChange(change));
 
   /// Runs writes one after another, in the order they were made, so a quick
   /// undo can never be saved before the stroke it undoes.
@@ -619,7 +755,13 @@ class EditorViewModel extends ChangeNotifier {
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
       _deselect();
       _startErase(page, pointer);
-    } else if (tool == EditorTool.lasso) {
+      return;
+    }
+    // What's selected moves whatever the tool, so a new image can be put in
+    // place straight away. Touching elsewhere lets go of it.
+    if (_startSelectionDrag(page, pointer)) return;
+    _deselect();
+    if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
     } else if (tool == EditorTool.shapes) {
       _startShape(page, pointer);
@@ -712,27 +854,29 @@ class EditorViewModel extends ChangeNotifier {
     startedAt: draft.startedAt,
   );
 
-  /// Starts dragging the selection if the pointer is on it or its resize
-  /// handle, and otherwise a new lasso.
+  /// Starts dragging the selection if [pointer] is on it, or resizing it if
+  /// it's on its handle. Returns whether it did.
+  bool _startSelectionDrag(PageInk page, InkPointer pointer) {
+    final selected = page.selection.value;
+    if (selected == null) return false;
+    final at = Offset(pointer.x, pointer.y);
+    final frame = selected.frame;
+    final onHandle = (at - frame.bottomRight).distance <= pointer.hitRadius;
+    if (!onHandle && !frame.contains(at)) return false;
+    _gesture = _SelectionDrag(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
+      start: at,
+      resize: onHandle,
+      bounds: selected.bounds,
+    );
+    return true;
+  }
+
+  /// Starts a lasso, which selects the ink and images it goes around.
   void _startLasso(PageInk page, InkPointer pointer) {
     final at = Offset(pointer.x, pointer.y);
-    final selected = page.selection.value;
-    if (selected != null) {
-      final frame = selected.frame;
-      final onHandle = (at - frame.bottomRight).distance <= pointer.hitRadius;
-      if (onHandle || frame.contains(at)) {
-        _gesture = _SelectionDrag(
-          page: page,
-          pointer: pointer.pointer,
-          isPen: pointer.isPen,
-          start: at,
-          resize: onHandle,
-          bounds: selected.bounds,
-        );
-        return;
-      }
-    }
-    _deselect();
     final lasso = _LassoDraft(
       page: page,
       pointer: pointer.pointer,
@@ -742,6 +886,11 @@ class EditorViewModel extends ChangeNotifier {
     page.lasso.value = List.unmodifiable(lasso.points);
   }
 
+  /// Whether a lasso through [points] stayed within [radius] of where it
+  /// started, like a tap.
+  static bool _isTap(List<Offset> points, double radius) =>
+      points.every((point) => (point - points.first).distance <= radius);
+
   SelectionTransform _dragTransform(_SelectionDrag drag, InkPointer pointer) {
     final delta = Offset(pointer.x, pointer.y) - drag.start;
     return drag.resize
@@ -749,7 +898,8 @@ class EditorViewModel extends ChangeNotifier {
         : SelectionTransform.move(drag.bounds, delta);
   }
 
-  /// Puts selected ink back among the page's strokes.
+  /// Lets go of the selection, putting selected ink back among the page's
+  /// strokes.
   void _deselect() {
     final page = _selectionPage;
     if (page == null) return;
@@ -837,13 +987,20 @@ class EditorViewModel extends ChangeNotifier {
       }
     }
     if (removed.isEmpty) return;
-    erase.page.apply(StrokeChange(added: added, removed: removed));
+    erase.page.apply(PageChange(addedStrokes: added, removedStrokes: removed));
     erase.track(removed: removed, added: added);
   }
 
   Future<void> _loadPages() async {
     final pages = <PageInk>[];
     final pdfs = <String, OpenPdf?>{};
+    try {
+      // Images deleted in an earlier session can't come back now.
+      await _imageRepository.deleteUnused(notebookId);
+    } catch (error, stackTrace) {
+      // They're deleted next time.
+      _report(error, stackTrace);
+    }
     try {
       _drawWithFinger = await _settings.drawWithFinger();
       _penDetected = await _settings.penDetected();
@@ -854,6 +1011,7 @@ class EditorViewModel extends ChangeNotifier {
           PageInk(
             page.id,
             await _pageRepository.getStrokes(page.id),
+            images: await _pageRepository.getImages(page.id),
             paper: page.paper,
             width: page.width,
             height: page.height,
@@ -1191,6 +1349,7 @@ class EditorViewModel extends ChangeNotifier {
       page.dispose();
     }
     _closePdfs();
+    pictures.dispose();
     super.dispose();
   }
 }
@@ -1307,9 +1466,9 @@ class _Erase extends _Gesture {
   final _added = <String, Stroke>{};
 
   /// Everything this gesture changed, as one undoable change.
-  StrokeChange get change => StrokeChange(
-    added: _added.values.toList(),
-    removed: _removed.values.toList(),
+  PageChange get change => PageChange(
+    addedStrokes: _added.values.toList(),
+    removedStrokes: _removed.values.toList(),
   );
 
   void track({required List<Stroke> removed, required List<Stroke> added}) {

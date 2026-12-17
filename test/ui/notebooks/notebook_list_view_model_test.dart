@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
@@ -16,6 +18,7 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
 import '../../helpers/drive.dart';
+import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -24,6 +27,7 @@ void main() {
   late AppDatabase db;
   late MemoryPdfStore pdfStore;
   late FakeRecordingParts recordingParts;
+  late MemoryImageStore imageStore;
   late FakeNotebookArchive archive;
   late FakeOpenedFiles openedFiles;
   late FakeGoogleAccount googleAccount;
@@ -38,6 +42,11 @@ void main() {
             pdfRepository ??
             PdfRepository(db, pdfStore, reader: FakePdfReader()),
         recordingRepository: recordingParts.repository(db),
+        imageRepository: ImageRepository(
+          db,
+          imageStore,
+          decoder: FakePictureDecoder(),
+        ),
         settingsRepository: SettingsRepository(db),
         driveBackupRepository: backups,
         notebookFileRepository: NotebookFileRepository(
@@ -53,6 +62,7 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     pdfStore = MemoryPdfStore();
     recordingParts = FakeRecordingParts();
+    imageStore = MemoryImageStore();
     archive = FakeNotebookArchive();
     openedFiles = FakeOpenedFiles();
     googleAccount = FakeGoogleAccount();
@@ -313,6 +323,31 @@ void main() {
     expect(recordingParts.store.files, {
       '/recordings/${keptRecording.recording.id}.m4a',
     });
+  });
+
+  test('deleting a notebook deletes its images', () async {
+    final notebooks = NotebookRepository(db);
+    final kept = await notebooks.createNotebook('Kept');
+    final deleted = await notebooks.createNotebook('Deleted');
+    final temp = await Directory.systemTemp.createTemp('notebook_list_test');
+    addTearDown(() => temp.delete(recursive: true));
+    final file = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(40, 30));
+    final images = ImageRepository(
+      db,
+      imageStore,
+      decoder: FakePictureDecoder(),
+    );
+    final keptImage = await images.importImage(
+      kept.id,
+      file.path,
+      name: 'capture.png',
+    );
+    await images.importImage(deleted.id, file.path, name: 'capture.png');
+
+    await viewModel.deleteNotebook(deleted.id);
+
+    expect(await imageStore.fileIds(), {keptImage.id});
   });
 }
 

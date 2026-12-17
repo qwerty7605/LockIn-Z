@@ -3,39 +3,46 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../../domain/models/page_image.dart';
+import 'page_image_frame.dart';
 import 'rendered_stroke.dart';
 import 'selection_transform.dart';
 
-/// Selected strokes, painted apart from the rest of the page, so dragging
-/// them only moves a layer and doesn't rebuild their outlines.
+/// Selected strokes and images. The strokes are painted apart from the rest
+/// of the page, so dragging them only moves a layer and doesn't rebuild
+/// their outlines. Images stay under the ink, where the image layer draws
+/// them moved by the [transform].
 @immutable
 class InkSelection {
-  InkSelection(this.strokes)
-    : bounds = strokes
-          .map((stroke) => stroke.bounds)
-          .reduce((a, b) => a.expandToInclude(b)),
+  InkSelection(this.strokes, {this.images = const []})
+    : assert(strokes.isNotEmpty || images.isNotEmpty),
+      bounds = [
+        for (final stroke in strokes) stroke.bounds,
+        for (final image in images) image.frame,
+      ].reduce((a, b) => a.expandToInclude(b)),
       transform = null;
 
-  const InkSelection._(this.strokes, this.bounds, this.transform);
+  const InkSelection._(this.strokes, this.images, this.bounds, this.transform);
 
   /// Space between the ink and the frame around it, in page points.
   static const framePadding = 4.0;
 
   final List<RenderedStroke> strokes;
+  final List<PageImage> images;
 
-  /// The area the strokes cover, before [transform].
+  /// The area the strokes and images cover, before [transform].
   final Rect bounds;
 
-  /// How a drag in progress moves or resizes the strokes, if one is.
+  /// How a drag in progress moves or resizes the selection, if one is.
   final SelectionTransform? transform;
 
-  /// The frame shown around the strokes, with the resize handle at its
+  /// The frame shown around the selection, with the resize handle at its
   /// bottom-right corner.
   Rect get frame =>
       (transform?.applyToRect(bounds) ?? bounds).inflate(framePadding);
 
   InkSelection withTransform(SelectionTransform? transform) =>
-      InkSelection._(strokes, bounds, transform);
+      InkSelection._(strokes, images, bounds, transform);
 }
 
 /// Paints the selected strokes and a dashed frame with a resize handle.

@@ -5,19 +5,22 @@ import 'package:flutter/foundation.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/stroke.dart';
-import '../../../domain/models/stroke_change.dart';
+import '../../../domain/models/page_change.dart';
+import '../../../domain/models/page_image.dart';
 import '../ink/eraser_cursor.dart';
+import '../ink/page_image_frame.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_painter.dart';
 import '../ink/selection_transform.dart';
 
-/// The ink on one page: its finished strokes, the stroke being drawn and
-/// the eraser.
+/// What's on one page: its images, its finished strokes, the stroke being
+/// drawn and the eraser.
 /// The page paints straight from these, so drawing rebuilds no widgets.
 class PageInk {
   PageInk(
     this.pageId,
     List<Stroke> strokes, {
+    List<PageImage> images = const [],
     this.paper = PaperStyle.blank,
     this.width = NotebookPage.a4Width,
     this.height = NotebookPage.a4Height,
@@ -25,7 +28,10 @@ class PageInk {
     this.pdfPage,
   }) : strokes = ValueNotifier([
          for (final stroke in strokes) RenderedStroke(stroke),
-       ]);
+       ]),
+       images = ValueNotifier(
+         List.unmodifiable(<PageImage>[...images]..sort(_byPlacing)),
+       );
 
   final String pageId;
 
@@ -44,6 +50,10 @@ class PageInk {
   /// Finished strokes, in drawing order.
   final ValueNotifier<List<RenderedStroke>> strokes;
 
+  /// The images, bottom first, under all the ink. Selected images stay
+  /// here, and the [selection] says how a drag moves them.
+  final ValueNotifier<List<PageImage>> images;
+
   /// The stroke being drawn: empty, or one stroke.
   final ValueNotifier<List<RenderedStroke>> active = ValueNotifier(const []);
 
@@ -53,38 +63,69 @@ class PageInk {
   /// The lasso being drawn, in page coordinates.
   final ValueNotifier<List<Offset>> lasso = ValueNotifier(const []);
 
-  /// Selected strokes. While selected they're out of [strokes], so they can
-  /// be dragged as one layer.
+  /// Selected strokes and images. Selected strokes are out of [strokes]
+  /// while selected, so they can be dragged as one layer.
   final ValueNotifier<InkSelection?> selection = ValueNotifier(null);
 
   /// Applies the part of [change] that is on this page.
-  void apply(StrokeChange change) {
+  void apply(PageChange change) {
     final removed = {
-      for (final stroke in change.removed)
+      for (final stroke in change.removedStrokes)
         if (stroke.pageId == pageId) stroke.id,
     };
     final added = [
-      for (final stroke in change.added)
+      for (final stroke in change.addedStrokes)
         if (stroke.pageId == pageId) RenderedStroke(stroke),
     ];
-    if (removed.isEmpty && added.isEmpty) return;
-    strokes.value = [
-      for (final rendered in strokes.value)
-        if (!removed.contains(rendered.stroke.id)) rendered,
-      ...added,
-    ]..sort(_byDrawingOrder);
+    if (removed.isNotEmpty || added.isNotEmpty) {
+      strokes.value = [
+        for (final rendered in strokes.value)
+          if (!removed.contains(rendered.stroke.id)) rendered,
+        ...added,
+      ]..sort(_byDrawingOrder);
+    }
+    final removedImages = {
+      for (final image in change.removedImages)
+        if (image.pageId == pageId) image.id,
+    };
+    final addedImages = [
+      for (final image in change.addedImages)
+        if (image.pageId == pageId) image,
+    ];
+    if (removedImages.isNotEmpty || addedImages.isNotEmpty) {
+      images.value = List.unmodifiable(
+        <PageImage>[
+          for (final image in images.value)
+            if (!removedImages.contains(image.id)) image,
+          ...addedImages,
+        ]..sort(_byPlacing),
+      );
+    }
   }
 
-  /// Moves the strokes with [ids] from [strokes] into [selection].
-  void select(Set<String> ids) {
+  /// The top image under [point], in page coordinates, if any.
+  PageImage? imageAt(Offset point) {
+    for (final image in images.value.reversed) {
+      if (image.frame.contains(point)) return image;
+    }
+    return null;
+  }
+
+  /// Selects the strokes with [strokeIds] and the images with [imageIds],
+  /// moving the strokes from [strokes] into [selection].
+  void select(Set<String> strokeIds, {Set<String> imageIds = const {}}) {
     final selected = <RenderedStroke>[];
     final rest = <RenderedStroke>[];
     for (final rendered in strokes.value) {
-      (ids.contains(rendered.stroke.id) ? selected : rest).add(rendered);
+      (strokeIds.contains(rendered.stroke.id) ? selected : rest).add(rendered);
     }
-    if (selected.isEmpty) return;
-    strokes.value = rest;
-    selection.value = InkSelection(selected);
+    final selectedImages = [
+      for (final image in images.value)
+        if (imageIds.contains(image.id)) image,
+    ];
+    if (selected.isEmpty && selectedImages.isEmpty) return;
+    if (selected.isNotEmpty) strokes.value = rest;
+    selection.value = InkSelection(selected, images: selectedImages);
   }
 
   /// Puts the selected strokes back among [strokes].
@@ -92,15 +133,26 @@ class PageInk {
     final selected = selection.value;
     if (selected == null) return;
     selection.value = null;
+    if (selected.strokes.isEmpty) return;
     strokes.value = [...strokes.value, ...selected.strokes]
       ..sort(_byDrawingOrder);
   }
 
-  /// Replaces the selected strokes with [updated], such as after a move.
-  void replaceSelection(List<Stroke> updated) {
+  /// Replaces the selected strokes and images with [updated] and
+  /// [updatedImages], such as after a move. Images keep their IDs.
+  void replaceSelection(
+    List<Stroke> updated, {
+    List<PageImage> updatedImages = const [],
+  }) {
+    if (updatedImages.isNotEmpty) {
+      final byId = {for (final image in updatedImages) image.id: image};
+      images.value = List<PageImage>.unmodifiable([
+        for (final image in images.value) byId[image.id] ?? image,
+      ]);
+    }
     selection.value = InkSelection([
       for (final stroke in updated) RenderedStroke(stroke),
-    ]);
+    ], images: updatedImages);
   }
 
   /// Shows the selection moved or resized by [transform], without changing
@@ -111,6 +163,7 @@ class PageInk {
 
   void dispose() {
     strokes.dispose();
+    images.dispose();
     active.dispose();
     eraser.dispose();
     lasso.dispose();
@@ -121,4 +174,9 @@ class PageInk {
 int _byDrawingOrder(RenderedStroke a, RenderedStroke b) {
   final byTime = a.stroke.startedAt.compareTo(b.stroke.startedAt);
   return byTime != 0 ? byTime : a.stroke.id.compareTo(b.stroke.id);
+}
+
+int _byPlacing(PageImage a, PageImage b) {
+  final byTime = a.addedAt.compareTo(b.addedAt);
+  return byTime != 0 ? byTime : a.id.compareTo(b.id);
 }

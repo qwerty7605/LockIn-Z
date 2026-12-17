@@ -1,20 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ink/eraser_cursor.dart';
+import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
 import '../view_models/page_ink.dart';
+import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
 import 'pdf_page_layer.dart';
 
-/// One page filling the space it's given, showing its paper and ink and
-/// passing pointer input on in page coordinates. The page scroller gives it
+/// One page filling the space it's given, showing its paper, images and ink
+/// and passing pointer input on in page coordinates. The page scroller gives it
 /// the page's proportions at the current zoom.
 class PageCanvas extends StatelessWidget {
   const PageCanvas({
     super.key,
     required this.ink,
+    required this.pictures,
     required this.onPointerDown,
     required this.onPointerMove,
     required this.onPointerUp,
@@ -22,6 +25,9 @@ class PageCanvas extends StatelessWidget {
   });
 
   final PageInk ink;
+
+  /// The decoded images that [ink]'s images show.
+  final PagePictures pictures;
   final ValueChanged<InkPointer> onPointerDown;
   final ValueChanged<InkPointer> onPointerMove;
   final ValueChanged<InkPointer> onPointerUp;
@@ -59,6 +65,17 @@ class PageCanvas extends StatelessWidget {
                     painter: PaperPainter(
                       ink.paper,
                       pageSize: Size(ink.width, ink.height),
+                    ),
+                  ),
+                ),
+                // Images lie under all the ink, so writing on them shows.
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: ImageLayerPainter(
+                      images: ink.images,
+                      selection: ink.selection,
+                      pictures: pictures,
+                      pageWidth: ink.width,
                     ),
                   ),
                 ),

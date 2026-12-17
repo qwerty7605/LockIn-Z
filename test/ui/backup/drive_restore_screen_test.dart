@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
@@ -14,6 +15,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -76,6 +78,11 @@ Future<void> _pumpScreen(WidgetTester tester, _Phone phone) async {
                     ),
                     recordingRepository: phone.recordingParts.repository(
                       phone.db,
+                    ),
+                    imageRepository: ImageRepository(
+                      phone.db,
+                      MemoryImageStore(),
+                      decoder: FakePictureDecoder(),
                     ),
                   ),
                   child: const DriveRestoreScreen(),

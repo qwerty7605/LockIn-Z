@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart' show XTypeGroup, openFiles;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,6 +75,75 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
     if (picked != null) viewModel.setPaper(picked);
+  }
+
+  /// Lets the user pick images, and puts them in the middle of the page in
+  /// view.
+  Future<void> _insertImages(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final List<XFile> files;
+    try {
+      files = await openFiles(acceptedTypeGroups: const [_imageFiles]);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't open the file picker.")),
+      );
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+    await _addImages(viewModel, [
+      for (final file in files) (path: file.path, name: file.name),
+    ]);
+  }
+
+  /// Puts the images in [files] on a page, centered on [at] or else in the
+  /// middle of the page in view, and selected. Says if some can't be added.
+  Future<void> _addImages(
+    EditorViewModel viewModel,
+    List<({String path, String name})> files, {
+    PagePoint? at,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final point =
+        at ?? _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    // Page points to a logical pixel.
+    final scale = page.width / point.pageSize.width;
+    final int failed;
+    try {
+      failed = await viewModel.addImages(
+        page,
+        files,
+        center: point.offset * scale,
+        pointsPerPixel: scale / pixelRatio,
+      );
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            files.length == 1
+                ? "Couldn't add the image."
+                : "Couldn't add the images.",
+          ),
+        ),
+      );
+      return;
+    }
+    if (failed == 0) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          failed == 1
+              ? "Couldn't add an image. It may be too big, or not a picture."
+              : "Couldn't add $failed images. They may be too big, or not "
+                    'pictures.',
+        ),
+      ),
+    );
   }
 
   /// Makes a PDF of the notebook and offers it to other apps, where it can
@@ -355,6 +425,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 pageKey: (index) => ValueKey(pages[index].pageId),
                 margin: isPhone ? 12 : 32,
                 panWithOneFinger: !viewModel.drawWithFinger,
+                holdsFingers: () => viewModel.dragsWithFinger,
                 onCurrentPageChanged: viewModel.setCurrentPage,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
@@ -445,6 +516,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
     ink: page,
+    pictures: viewModel.pictures,
     onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
     onPointerMove: viewModel.pointerMove,
     onPointerUp: viewModel.pointerUp,
@@ -510,6 +582,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.insertImage => _insertImages(viewModel),
               _MenuItem.recordings => _showRecordings(viewModel),
               _MenuItem.exportPdf => _exportPdf(viewModel),
               _MenuItem.sharePageImage => _sharePageImage(viewModel),
@@ -534,6 +607,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.paper,
                 enabled: canEdit,
                 child: const Text('Paper'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.insertImage,
+                enabled: canEdit,
+                child: const Text('Insert image'),
               ),
               PopupMenuItem(
                 value: _MenuItem.recordings,
@@ -589,10 +667,18 @@ enum _MenuItem {
   addPage,
   deletePage,
   paper,
+  insertImage,
   recordings,
   exportPdf,
   sharePageImage,
 }
+
+/// Images the file picker offers.
+const _imageFiles = XTypeGroup(
+  label: 'Images',
+  mimeTypes: ['image/*'],
+  uniformTypeIdentifiers: ['public.image'],
+);
 
 /// Tells the user to tap ink to pick its color, with a way out.
 class _PickColorHint extends StatelessWidget {

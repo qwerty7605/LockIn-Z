@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
-import 'package:lockin_z/domain/models/stroke_change.dart';
 import 'package:lockin_z/ui/editor/view_models/undo_history.dart';
 
-StrokeChange _add(String id, {String pageId = 'page'}) => StrokeChange(
-  added: [
+PageChange _add(String id, {String pageId = 'page'}) => PageChange(
+  addedStrokes: [
     Stroke(
       id: id,
       pageId: pageId,
@@ -25,8 +26,8 @@ void main() {
 
     final undo = history.undo()!;
 
-    expect(undo.removed.single.id, 'b');
-    expect(undo.added, isEmpty);
+    expect(undo.removedStrokes.single.id, 'b');
+    expect(undo.addedStrokes, isEmpty);
     expect(history.canRedo, isTrue);
   });
 
@@ -34,7 +35,7 @@ void main() {
     final history = UndoHistory()..record(_add('a'));
     history.undo();
 
-    expect(history.redo()!.added.single.id, 'a');
+    expect(history.redo()!.addedStrokes.single.id, 'a');
     expect(history.canRedo, isFalse);
     expect(history.canUndo, isTrue);
   });
@@ -55,8 +56,8 @@ void main() {
       ..record(_add('b'))
       ..record(_add('c'));
 
-    expect(history.undo()!.removed.single.id, 'c');
-    expect(history.undo()!.removed.single.id, 'b');
+    expect(history.undo()!.removedStrokes.single.id, 'c');
+    expect(history.undo()!.removedStrokes.single.id, 'b');
     expect(history.undo(), isNull);
   });
 
@@ -70,7 +71,35 @@ void main() {
     history.forgetPage('page');
 
     expect(history.canRedo, isFalse);
-    expect(history.undo()!.removed.single.id, 'b');
+    expect(history.undo()!.removedStrokes.single.id, 'b');
+    expect(history.canUndo, isFalse);
+  });
+
+  test("forgets images on a deleted page, keeping the rest of a change", () {
+    PageImage image(String id, String pageId) => PageImage(
+      id: id,
+      pageId: pageId,
+      fileId: 'file',
+      x: 0,
+      y: 0,
+      width: 10,
+      height: 10,
+      addedAt: DateTime.utc(2026),
+    );
+    final history = UndoHistory()
+      ..record(
+        PageChange(
+          addedImages: [image('a', 'page'), image('b', 'other')],
+          removedImages: [image('c', 'page')],
+        ),
+      )
+      ..record(PageChange(addedImages: [image('d', 'page')]));
+
+    history.forgetPage('page');
+
+    final undo = history.undo()!;
+    expect(undo.removedImages.single.id, 'b');
+    expect(undo.addedImages, isEmpty);
     expect(history.canUndo, isFalse);
   });
 }

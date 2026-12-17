@@ -1,0 +1,79 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+
+import '../../../domain/models/page_image.dart';
+import '../view_models/page_pictures.dart';
+import 'page_image_frame.dart';
+import 'selection_painter.dart';
+
+/// Paints a page's images, bottom first, with selected ones where a drag in
+/// progress puts them. An image still loading, or whose file can't be read,
+/// shows as a grey box.
+class ImageLayerPainter extends CustomPainter {
+  ImageLayerPainter({
+    required this.images,
+    required this.selection,
+    required this.pictures,
+    required this.pageWidth,
+  }) : super(repaint: Listenable.merge([images, selection, pictures]));
+
+  final ValueListenable<List<PageImage>> images;
+  final ValueListenable<InkSelection?> selection;
+  final PagePictures pictures;
+
+  /// The page's width in page coordinates.
+  final double pageWidth;
+
+  static final _picturePaint = Paint()..filterQuality = FilterQuality.medium;
+  static final _placeholderFill = Paint()..color = const Color(0x14000000);
+  static final _placeholderEdge = Paint()
+    ..color = const Color(0x33000000)
+    ..style = PaintingStyle.stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final current = images.value;
+    if (current.isEmpty) return;
+    final selected = selection.value;
+    final transform = selected?.transform;
+    final moving = transform == null
+        ? const <String>{}
+        : {for (final image in selected!.images) image.id};
+    final scale = size.width / pageWidth;
+    canvas
+      ..save()
+      ..scale(scale);
+    _placeholderEdge.strokeWidth = 1 / scale;
+    for (final image in current) {
+      final frame = moving.contains(image.id)
+          ? transform!.applyToRect(image.frame)
+          : image.frame;
+      final picture = pictures[image.fileId];
+      if (picture == null) {
+        canvas
+          ..drawRect(frame, _placeholderFill)
+          ..drawRect(frame, _placeholderEdge);
+        continue;
+      }
+      canvas.drawImageRect(
+        picture,
+        Rect.fromLTWH(
+          0,
+          0,
+          picture.width.toDouble(),
+          picture.height.toDouble(),
+        ),
+        frame,
+        _picturePaint,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(ImageLayerPainter oldDelegate) =>
+      oldDelegate.images != images ||
+      oldDelegate.selection != selection ||
+      oldDelegate.pictures != pictures ||
+      oldDelegate.pageWidth != pageWidth;
+}

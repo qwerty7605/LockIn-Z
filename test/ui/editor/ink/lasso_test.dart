@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/ui/editor/ink/lasso.dart';
 
@@ -59,5 +60,33 @@ void main() {
     );
 
     expect(ids, isEmpty);
+  });
+
+  group('images', () {
+    PageImage image(String id, double x, double y, double size) => PageImage(
+      id: id,
+      pageId: 'page',
+      fileId: 'file',
+      x: x,
+      y: y,
+      width: size,
+      height: size,
+      addedAt: DateTime.utc(2026),
+    );
+
+    test('picks images mostly inside the lasso', () {
+      final ids = imagesInLasso([
+        image('inside', 10, 10, 50),
+        image('mostly inside', 40, 40, 80),
+        image('mostly outside', 70, 70, 80),
+        image('outside', 150, 150, 20),
+      ], _square);
+
+      expect(ids, {'inside', 'mostly inside'});
+    });
+
+    test('picks an image bigger than a lasso inside it none of the time', () {
+      expect(imagesInLasso([image('big', -100, -100, 400)], _square), isEmpty);
+    });
   });
 }

@@ -1,11 +1,17 @@
+import 'dart:io';
+
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
@@ -21,6 +27,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -50,6 +57,11 @@ Future<void> _pumpEditor(
           ),
           recordingRepository: (recordingParts ?? FakeRecordingParts())
               .repository(db),
+          imageRepository: ImageRepository(
+            db,
+            MemoryImageStore(),
+            decoder: FakePictureDecoder(),
+          ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
         ),
@@ -58,6 +70,42 @@ Future<void> _pumpEditor(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Stands in for the system's file picker, which tests can't open.
+class _FakeFileSelector extends FileSelectorPlatform {
+  _FakeFileSelector(this.files);
+
+  /// What the user picks; empty when they cancel.
+  final List<XFile> files;
+
+  List<XTypeGroup>? acceptedTypeGroups;
+
+  @override
+  Future<List<XFile>> openFiles({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async {
+    this.acceptedTypeGroups = acceptedTypeGroups;
+    return files;
+  }
+}
+
+_FakeFileSelector _pickFiles(List<XFile> files) {
+  final previous = FileSelectorPlatform.instance;
+  addTearDown(() => FileSelectorPlatform.instance = previous);
+  return FileSelectorPlatform.instance = _FakeFileSelector(files);
+}
+
+/// Lets real file reading, which the test clock doesn't run, finish.
+Future<void> _readFiles(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
 }
 
 /// A spot on the first page with room around it, on screen whatever the
@@ -510,6 +558,114 @@ void main() {
     await tester.pumpAndSettle();
     expect(await _strokeCount(db), 0);
     expect(find.byTooltip('Delete'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('selected images can be deleted, and have no '
+      'colors to pick', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final now = DateTime.utc(2026, 12, 17);
+    await db
+        .into(db.imageFiles)
+        .insert(
+          ImageFileRow(
+            id: 'file',
+            notebookId: notebook.id,
+            name: 'Capture.png',
+            format: ImageFormat.png,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    final pageId = (await PageRepository(db).getPages(notebook.id)).single.id;
+    await PageRepository(db).applyChange(
+      PageChange(
+        addedImages: [
+          PageImage(
+            id: 'image',
+            pageId: pageId,
+            fileId: 'file',
+            x: 50,
+            y: 50,
+            width: 100,
+            height: 80,
+            addedAt: now,
+          ),
+        ],
+      ),
+    );
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    final page = tester.getRect(find.byType(PageCanvas).first);
+    final scale = page.width / NotebookPage.a4Width;
+    Offset onPage(double x, double y) => page.topLeft + Offset(x, y) * scale;
+    await tester.tap(find.byTooltip('Lasso'));
+    await tester.pumpAndSettle();
+
+    final lasso = await tester.startGesture(onPage(40, 40));
+    for (final corner in [onPage(160, 40), onPage(160, 140), onPage(40, 140)]) {
+      await lasso.moveTo(corner);
+    }
+    await lasso.moveTo(onPage(40, 41));
+    await lasso.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('More colors'), findsNothing);
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.pageImages).get(), isEmpty);
+    expect(find.byTooltip('Delete'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('inserts images from files, in the middle of the '
+      'page in view', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    final picker = _pickFiles([XFile(capture.path)]);
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect(picker.acceptedTypeGroups!.single.mimeTypes, ['image/*']);
+    final file = (await db.select(db.imageFiles).get()).single;
+    expect(file.name, 'capture.png');
+    final image = (await db.select(db.pageImages).get()).single;
+    final page = tester.getRect(find.byType(PageCanvas).first);
+    // As big as its pixels on screen.
+    final pointsPerPixel = NotebookPage.a4Width / page.width;
+    expect(image.width, closeTo(200 * pointsPerPixel, 1e-6));
+    expect(image.height, closeTo(100 * pointsPerPixel, 1e-6));
+    expect(image.x + image.width / 2, closeTo(NotebookPage.a4Width / 2, 1e-6));
+    expect(find.byTooltip('Delete'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says when a picked file is no image', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final notes = File('${temp.path}/notes.png')..writeAsStringSync('hello');
+    _pickFiles([XFile(notes.path)]);
+    await _pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text("Couldn't add an image. It may be too big, or not a picture."),
+      findsOneWidget,
+    );
+    expect(await db.select(db.pageImages).get(), isEmpty);
   });
 
   testWidgetsWithDatabase('the menu changes the paper', (tester, db) async {

@@ -1,6 +1,6 @@
 # Plan
 
-Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish.
+Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish. Part 8 was added later and is built before Part 5 at the owner's request.
 
 | # | Part | Status |
 |---|---|---|
@@ -12,6 +12,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
+| 8 | Images: drop them from other apps or insert them, move and resize | In progress (2026-12-17) |
 
 ## 1. Canvas, drawing tools, colors
 Six steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
@@ -104,6 +105,22 @@ Google Drive sync and backup (optional for users):
 - Files are tracked by Drive file ID: renaming or moving them in Drive breaks nothing, and a deleted file shows as missing and can be re-uploaded from the phone. Renaming a notebook in the app renames its folder.
 - Always back up whole notebooks. PDFs and recordings upload once, since they never change; only the small data re-uploads after edits.
 - Packages: `google_sign_in`, `googleapis`.
+
+## 8. Images
+Images on pages, the way study apps such as GoodNotes and Samsung Notes do it: an image is an object on the page that can be selected, moved, resized and written on. The owner's case: on a tablet with two apps side by side (split screen or a pop-up window), circle part of the screen with the S Pen's Smart Select and drag the capture onto a page, on a PDF being annotated or a blank page.
+
+Steps, each pushed as its own branch, stacked from `main`:
+1. Images on pages: insert images from files; select them with the lasso, move, resize and delete them, with undo. Branch `feature/page-images`. Done (2026-12-17)
+2. Drop images from other apps onto a page. Branch `feature/image-drop`.
+3. Images in exported PDFs and page images. Branch `feature/image-export`.
+4. Images in notebook files and Google Drive backups. Branch `feature/image-backup`.
+
+Notes:
+- An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
+- Selecting: the lasso selects images it mostly encloses, along with ink, and a tap with the lasso on an image selects it. A new image starts selected. While something is selected, the pen (or a finger) moves it by dragging inside its frame and resizes it by its corner handle, whatever the tool; touching elsewhere lets go of it. In pen mode a finger on a selection moves it instead of scrolling.
+- Size: an image starts at the size it had on screen in the other app (its pixels at the screen's density), made smaller if it doesn't fit on the page, and never off the page.
+- Files: each image is kept by ID in the app's storage, like PDFs (`images/<id>.png` or `.jpg`). PNG and JPEG files are kept byte for byte, so cut-outs keep their see-through parts; other formats become PNG. An image deleted from a page keeps its file until the notebook is opened again, so undo still works.
+- Not built: rotating, cropping, pasting from the clipboard, and a sticker library.
 
 ## 5. Handwriting to text
 - ML Kit digital ink. It downloads a model per language on first use. No math equations.
