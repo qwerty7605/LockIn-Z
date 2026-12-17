@@ -169,6 +169,54 @@ void main() {
     );
   });
 
+  test("keeps pictures from a file's bytes", () async {
+    final bytes = fakeImage(30, 20, format: 'jpeg');
+
+    final file = await images.importBytes(notebook.id, bytes, name: 'Cell');
+
+    expect((file.name, file.format), ('Cell.jpg', ImageFormat.jpeg));
+    expect((file.width, file.height), (30, 20));
+    final kept = await images.readFile(file.id);
+    expect(kept.bytes, bytes);
+    expect((kept.name, kept.format), ('Cell.jpg', ImageFormat.jpeg));
+  });
+
+  test('keeps a picture from the same source once for each notebook', () async {
+    final other = await notebooks.createNotebook('Chemistry');
+    final bytes = fakeImage(30, 20);
+
+    final first = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'sticker-picture',
+    );
+    final again = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'sticker-picture',
+    );
+    final elsewhere = await images.importBytes(
+      other.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'sticker-picture',
+    );
+    final another = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'other-picture',
+    );
+
+    expect(again.id, first.id);
+    expect((again.width, again.height), (30, 20));
+    expect({first.id, elsewhere.id, another.id}, hasLength(3));
+    expect(await db.select(db.imageFiles).get(), hasLength(3));
+    expect(await store.fileIds(), {first.id, elsewhere.id, another.id});
+  });
+
   test('draws images from their kept files', () async {
     final file = await import(notebook.id, 'a.png');
 

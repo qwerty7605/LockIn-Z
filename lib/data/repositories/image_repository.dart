@@ -83,10 +83,61 @@ class ImageRepository {
     String notebookId,
     String path, {
     required String name,
+  }) => _oneAtATime(
+    () async => _keep(notebookId, await _pictures.read(path), name: name),
+  );
+
+  /// Keeps the picture a file's [bytes] hold for notebook [notebookId], as
+  /// [importImage] keeps a file, and returns it. A picture from [sourceId],
+  /// such as a sticker's, is kept once for each notebook: keeping it again
+  /// returns the same file.
+  Future<ImageFile> importBytes(
+    String notebookId,
+    Uint8List bytes, {
+    required String name,
+    String? sourceId,
   }) => _oneAtATime(() async {
-    final picture = await _pictures.read(path);
+    final picture = await _pictures.keep(bytes);
+    if (sourceId == null) return _keep(notebookId, picture, name: name);
+    // The same for the same picture in the same notebook, on any device.
+    final id = _uuid.v5(Namespace.url.value, 'lockinz:$notebookId/$sourceId');
+    final kept = await (_db.select(
+      _db.imageFiles,
+    )..where((file) => file.id.equals(id))).getSingleOrNull();
+    if (kept == null) return _keep(notebookId, picture, name: name, id: id);
+    return ImageFile(
+      id: id,
+      notebookId: notebookId,
+      name: kept.name,
+      format: kept.format,
+      width: picture.width,
+      height: picture.height,
+    );
+  });
+
+  /// The bytes of image file [fileId] as it's kept, with its name and
+  /// format.
+  Future<({Uint8List bytes, String name, ImageFormat format})> readFile(
+    String fileId,
+  ) async {
+    final row = await (_db.select(
+      _db.imageFiles,
+    )..where((file) => file.id.equals(fileId))).getSingle();
+    return (
+      bytes: await _store.read(fileId, row.format),
+      name: row.name,
+      format: row.format,
+    );
+  }
+
+  Future<ImageFile> _keep(
+    String notebookId,
+    KeptPicture picture, {
+    required String name,
+    String? id,
+  }) async {
     final format = picture.format;
-    final id = _uuid.v7();
+    id ??= _uuid.v7();
     final now = _clock();
     final row = ImageFileRow(
       id: id,
@@ -111,7 +162,7 @@ class ImageRepository {
       width: picture.width,
       height: picture.height,
     );
-  });
+  }
 
   /// Where the kept files of images [fileIds] are, and their formats, such
   /// as to export them. Files no notebook has are left out.

@@ -99,9 +99,6 @@ class Strokes extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Audio recorded in a notebook. The app keeps the file, named by the ID.
-/// Deleting the notebook deletes this record; the repository deletes the
-/// file.
 /// An image file a notebook keeps, named by its ID, which its pages show.
 @DataClassName('ImageFileRow')
 class ImageFiles extends Table {
@@ -152,6 +149,9 @@ class PageImages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Audio recorded in a notebook. The app keeps the file, named by the ID.
+/// Deleting the notebook deletes this record; the repository deletes the
+/// file.
 @DataClassName('RecordingRow')
 @TableIndex(name: 'recordings_by_notebook', columns: {#notebookId, #startedAt})
 class Recordings extends Table {
@@ -183,6 +183,73 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// A sticker in the user's collection: ink and pictures to put on pages
+/// again. Stickers belong to the app, not to a notebook.
+@DataClassName('StickerRow')
+class Stickers extends Table {
+  TextColumn get id => text()();
+
+  /// Its size in page points.
+  RealColumn get width => real()();
+  RealColumn get height => real()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// A stroke of ink in a sticker, with its points from the sticker's top
+/// left. Deleting the sticker deletes it.
+@DataClassName('StickerStrokeRow')
+class StickerStrokes extends Table {
+  TextColumn get id => text()();
+  TextColumn get stickerId =>
+      text().references(Stickers, #id, onDelete: KeyAction.cascade)();
+
+  /// Orders the sticker's ink, drawn from 0 up.
+  IntColumn get position => integer()();
+  TextColumn get tool => textEnum<StrokeTool>()();
+
+  /// 32-bit ARGB.
+  IntColumn get color => integer()();
+  RealColumn get width => real()();
+  BlobColumn get points => blob().map(const StrokePointsConverter())();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// A picture in a sticker, with its frame from the sticker's top left. The
+/// app keeps its file with the stickers', named by the ID. Deleting the
+/// sticker deletes this record; the repository deletes the file.
+@DataClassName('StickerImageRow')
+class StickerImages extends Table {
+  TextColumn get id => text()();
+  TextColumn get stickerId =>
+      text().references(Stickers, #id, onDelete: KeyAction.cascade)();
+
+  /// Orders the sticker's pictures, bottom first.
+  IntColumn get position => integer()();
+
+  /// What the file was called, like `Screenshot.png`.
+  TextColumn get name => text()();
+  TextColumn get format => textEnum<ImageFormat>()();
+  RealColumn get x => real()();
+  RealColumn get y => real()();
+  RealColumn get width => real()();
+  RealColumn get height => real()();
+
+  /// The part of the picture it shows; see ImageCrop.
+  RealColumn get cropLeft => real().withDefault(const Constant(0.0))();
+  RealColumn get cropTop => real().withDefault(const Constant(0.0))();
+  RealColumn get cropRight => real().withDefault(const Constant(1.0))();
+  RealColumn get cropBottom => real().withDefault(const Constant(1.0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -193,6 +260,9 @@ class Settings extends Table {
     PageImages,
     Recordings,
     Settings,
+    Stickers,
+    StickerStrokes,
+    StickerImages,
   ],
 )
 class AppDatabase extends _$AppDatabase {

@@ -55,6 +55,12 @@ class PictureFiles {
     } on FileSystemException catch (error) {
       throw ImageImportException(error);
     }
+    return keep(bytes);
+  }
+
+  /// The picture a file's [bytes] hold, as it's kept. Throws
+  /// [ImageImportException] if they aren't a picture the device can show.
+  Future<KeptPicture> keep(Uint8List bytes) async {
     var format = formatOf(bytes);
     var kept = bytes;
     try {
