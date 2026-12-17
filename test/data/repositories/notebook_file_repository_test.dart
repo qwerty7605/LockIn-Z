@@ -178,6 +178,25 @@ void main() {
             updatedAt: _edited,
           ),
         )
+        ..insert(
+          db.pageTexts,
+          PageTextRow(
+            id: _id(14),
+            pageId: _id(3),
+            content: 'Mitosis\nhas four phases',
+            font: 'google:Caveat',
+            fontSize: 18.5,
+            color: 0xFF1565C0,
+            x: 30,
+            y: -4.5,
+            width: 220,
+            height: 48,
+            rotation: 0.5,
+            addedAt: _edited,
+            createdAt: _edited,
+            updatedAt: _edited,
+          ),
+        )
         ..insertAll(db.recordings, [
           RecordingRow(
             id: _id(6),
@@ -261,8 +280,8 @@ void main() {
     ]);
     expect(readJson(zip, 'manifest.json'), {
       'type': 'lockinz',
-      'version': 3,
-      'minReaderVersion': 3,
+      'version': 4,
+      'minReaderVersion': 4,
       'createdAt': '2026-12-16T09:30:00.000Z',
       'notebooks': [
         {
@@ -326,6 +345,23 @@ void main() {
         'height': 150.25,
         'crop': [0.25, 0.0, 1.0, 0.5],
         'rotation': 1.5,
+        'addedAt': '2026-12-15T17:45:12.345678Z',
+        'createdAt': '2026-12-15T17:45:12.345678Z',
+        'updatedAt': '2026-12-15T17:45:12.345678Z',
+      },
+    ]);
+    expect(lined['texts'], [
+      {
+        'id': _id(14),
+        'content': 'Mitosis\nhas four phases',
+        'font': 'google:Caveat',
+        'fontSize': 18.5,
+        'color': 0xFF1565C0,
+        'x': 30.0,
+        'y': -4.5,
+        'width': 220.0,
+        'height': 48.0,
+        'rotation': 0.5,
         'addedAt': '2026-12-15T17:45:12.345678Z',
         'createdAt': '2026-12-15T17:45:12.345678Z',
         'updatedAt': '2026-12-15T17:45:12.345678Z',
@@ -468,6 +504,12 @@ void main() {
             ..orderBy([(row) => OrderingTerm(expression: row.id)]))
           .get(),
       await (db.select(db.pageImages)
+            ..where(
+              (row) => row.pageId.isIn([for (final page in pages) page.id]),
+            )
+            ..orderBy([(row) => OrderingTerm(expression: row.id)]))
+          .get(),
+      await (db.select(db.pageTexts)
             ..where(
               (row) => row.pageId.isIn([for (final page in pages) page.id]),
             )
@@ -629,9 +671,12 @@ void main() {
       final [image] = copied[6] as List<PageImageRow>;
       expect(image.id, isNot(_id(13)));
       expect((image.pageId, image.imageFileId), (lined.id, imageFile.id));
+      final [text] = copied[7] as List<PageTextRow>;
+      expect(text.id, isNot(_id(14)));
+      expect((text.pageId, text.font), (lined.id, 'google:Caveat'));
     });
 
-    test('opens files written before images were added', () async {
+    test('opens files written before images and text were added', () async {
       await addBiology();
       final path = await notebookFiles.exportNotebook(_id(1));
       await deleteNotebook(_id(1));
@@ -643,7 +688,9 @@ void main() {
           ...notebook,
           'pages': [
             for (final page in notebook['pages']! as List)
-              {...page as Map<String, Object?>}..remove('images'),
+              {...page as Map<String, Object?>}
+                ..remove('images')
+                ..remove('texts'),
           ],
         },
       }, name: 'older.lockinz');
@@ -655,14 +702,15 @@ void main() {
 
       expect(await db.select(db.pages).get(), hasLength(3));
       expect(await db.select(db.pageImages).get(), isEmpty);
+      expect(await db.select(db.pageTexts).get(), isEmpty);
     });
 
     test('asks for a newer app only when the file needs one', () async {
       final tooNew = await writeZip({
-        'manifest.json': manifest(version: 4, minReaderVersion: 4),
+        'manifest.json': manifest(version: 5, minReaderVersion: 5),
       }, name: 'new.lockinz');
       final readable = await writeZip({
-        'manifest.json': manifest(version: 4, minReaderVersion: 3),
+        'manifest.json': manifest(version: 5, minReaderVersion: 4),
       }, name: 'newer.lockinz');
 
       await expectLater(

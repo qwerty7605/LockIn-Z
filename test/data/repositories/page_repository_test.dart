@@ -7,6 +7,7 @@ import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 
 void main() {
@@ -225,6 +226,54 @@ void main() {
       await notebooks.deleteNotebook(notebook.id);
       expect(await db.select(db.pageImages).get(), isEmpty);
       expect(await db.select(db.imageFiles).get(), isEmpty);
+    });
+  });
+
+  group('text', () {
+    PageText text({String content = 'Mitosis', double y = 5}) => PageText(
+      id: 'text',
+      pageId: pageId,
+      content: content,
+      font: 'google:Caveat',
+      fontSize: 18,
+      color: 0xFF1565C0,
+      x: 10,
+      y: y,
+      width: 200,
+      height: 24,
+      rotation: 0.5,
+      addedAt: now,
+    );
+
+    test('is saved, changed, and brought back by undo', () async {
+      final before = text();
+      final after = text(content: 'Meiosis', y: 60);
+      await pages.applyChange(PageChange(addedTexts: [before]));
+      final edit = PageChange(addedTexts: [after], removedTexts: [before]);
+
+      await pages.applyChange(edit);
+      final edited = (await pages.getTexts(pageId)).single;
+      await pages.applyChange(edit.inverse);
+      final undone = (await pages.getTexts(pageId)).single;
+
+      expect((edited.content, edited.y), ('Meiosis', 60));
+      expect((undone.content, undone.y), ('Mitosis', 5));
+      expect(
+        (undone.font, undone.fontSize, undone.color, undone.rotation),
+        ('google:Caveat', 18, 0xFF1565C0, 0.5),
+      );
+    });
+
+    test('goes with its notebook, and marks it as edited', () async {
+      now = now.add(const Duration(hours: 1));
+      await pages.applyChange(PageChange(addedTexts: [text()]));
+      expect(
+        (await notebooks.watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
+
+      await notebooks.deleteNotebook(notebook.id);
+      expect(await db.select(db.pageTexts).get(), isEmpty);
     });
   });
 

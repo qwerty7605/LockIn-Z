@@ -152,6 +152,43 @@ class PageImages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Typed text on a page.
+@DataClassName('PageTextRow')
+class PageTexts extends Table {
+  TextColumn get id => text()();
+  TextColumn get pageId =>
+      text().references(Pages, #id, onDelete: KeyAction.cascade)();
+  TextColumn get content => text()();
+
+  /// The font's key; see FontStore. Null for the app's own font.
+  TextColumn get font => text().nullable()();
+
+  /// In page points.
+  RealColumn get fontSize => real()();
+
+  /// 32-bit ARGB.
+  IntColumn get color => integer()();
+
+  /// The text's frame, in page points from the page's top left, before
+  /// it's turned.
+  RealColumn get x => real()();
+  RealColumn get y => real()();
+  RealColumn get width => real()();
+  RealColumn get height => real()();
+
+  /// How far it's turned clockwise about its middle, in radians.
+  RealColumn get rotation => real().withDefault(const Constant(0.0))();
+
+  /// When it was put on the page. Orders the text on a page: later ones
+  /// lie on top.
+  DateTimeColumn get addedAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Audio recorded in a notebook. The app keeps the file, named by the ID.
 /// Deleting the notebook deletes this record; the repository deletes the
 /// file.
@@ -264,6 +301,7 @@ class StickerImages extends Table {
     Strokes,
     ImageFiles,
     PageImages,
+    PageTexts,
     Recordings,
     Settings,
     Stickers,
@@ -285,6 +323,9 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (details) async {
       // SQLite ignores foreign keys unless each connection turns them on.
       await customStatement('PRAGMA foreign_keys = ON');
+      // Added after testers had notebooks they want to keep. It only makes
+      // the table if it's missing.
+      if (!details.wasCreated) await createMigrator().createTable(pageTexts);
     },
   );
 }
