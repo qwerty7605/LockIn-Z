@@ -15,12 +15,12 @@ class PictureDecoder {
     (descriptor) async => (width: descriptor.width, height: descriptor.height),
   );
 
-  /// The image in [bytes] as a PNG file, made smaller if needed to be at
-  /// most [maxSide] pixels on its longer side.
-  Future<Uint8List> toPng(Uint8List bytes, {required int maxSide}) async {
+  /// The image in [bytes] as a PNG file, made smaller if needed to have at
+  /// most [maxPixels] pixels.
+  Future<Uint8List> toPng(Uint8List bytes, {required int maxPixels}) async {
     final image = await _read(
       await ui.ImmutableBuffer.fromUint8List(bytes),
-      (descriptor) => _decode(descriptor, maxSide: maxSide),
+      (descriptor) => _decode(descriptor, maxPixels: maxPixels),
     );
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -56,18 +56,11 @@ class PictureDecoder {
 
   static Future<ui.Image> _decode(
     ui.ImageDescriptor descriptor, {
-    int? maxSide,
-    int? maxPixels,
+    required int maxPixels,
   }) async {
     final width = descriptor.width;
     final height = descriptor.height;
-    var scale = 1.0;
-    if (maxSide != null) {
-      scale = math.min(scale, maxSide / math.max(width, height));
-    }
-    if (maxPixels != null) {
-      scale = math.min(scale, math.sqrt(maxPixels / (width * height)));
-    }
+    final scale = math.min(1.0, math.sqrt(maxPixels / (width * height)));
     final smaller = scale < 1;
     final codec = await descriptor.instantiateCodec(
       targetWidth: smaller ? math.max(1, (width * scale).round()) : null,

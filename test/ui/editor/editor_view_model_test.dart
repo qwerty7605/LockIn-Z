@@ -137,6 +137,36 @@ void main() {
     return (await pages.getStrokes(viewModel.pages.single.pageId)).length;
   }
 
+  /// Circles the box from [topLeft] to [bottomRight] with the lasso.
+  void lassoAround(
+    EditorViewModel viewModel,
+    Offset topLeft,
+    Offset bottomRight,
+  ) {
+    viewModel
+      ..pointerDown(
+        viewModel.pages.single,
+        _finger(topLeft.dx, topLeft.dy, pointer: 7),
+      )
+      ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
+      ..pointerMove(_finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16))
+      ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
+      ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
+  }
+
+  /// Drags from [from] by [by].
+  void drag(EditorViewModel viewModel, Offset from, Offset by) {
+    final to = from + by;
+    final middle = from + by / 2;
+    viewModel
+      ..pointerDown(
+        viewModel.pages.single,
+        _finger(from.dx, from.dy, pointer: 8),
+      )
+      ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
+      ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
+  }
+
   test('exports pages as they look', () async {
     final writer = FakePdfWriter();
     final viewModel = await openEditor(pdfWriter: writer);
@@ -155,9 +185,26 @@ void main() {
       (NotebookPage.a4Width, NotebookPage.a4Height),
     );
     expect(page.pdf, isNull);
-    // The ruled lines, the margin line, then the ink.
-    expect(page.shapes, hasLength(3));
-    expect(page.shapes.last.lineWidth, isNull);
+    // The ruled lines and the margin line.
+    expect(page.paper, hasLength(2));
+    expect(page.ink.single.lineWidth, isNull);
+  });
+
+  test('exports selected ink too', () async {
+    final writer = FakePdfWriter();
+    final viewModel = await openEditor(pdfWriter: writer);
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+    viewModel
+      ..pointerDown(viewModel.pages.single, _finger(200, 200))
+      ..pointerMove(_finger(220, 200, ms: 8))
+      ..pointerUp(_finger(240, 200, ms: 16))
+      ..setTool(EditorTool.lasso);
+    lassoAround(viewModel, const Offset(0, 0), const Offset(50, 50));
+    expect(viewModel.hasSelection, isTrue);
+
+    await viewModel.exportPdf();
+
+    expect(writer.writes.single.pages.single.ink, hasLength(2));
   });
 
   test('exports the page being viewed as an image', () async {
@@ -542,36 +589,6 @@ void main() {
       expect(viewModel.canUndo, isFalse);
     });
   });
-
-  /// Circles the box from [topLeft] to [bottomRight] with the lasso.
-  void lassoAround(
-    EditorViewModel viewModel,
-    Offset topLeft,
-    Offset bottomRight,
-  ) {
-    viewModel
-      ..pointerDown(
-        viewModel.pages.single,
-        _finger(topLeft.dx, topLeft.dy, pointer: 7),
-      )
-      ..pointerMove(_finger(bottomRight.dx, topLeft.dy, pointer: 7, ms: 8))
-      ..pointerMove(_finger(bottomRight.dx, bottomRight.dy, pointer: 7, ms: 16))
-      ..pointerMove(_finger(topLeft.dx, bottomRight.dy, pointer: 7, ms: 24))
-      ..pointerUp(_finger(topLeft.dx, topLeft.dy + 1, pointer: 7, ms: 32));
-  }
-
-  /// Drags from [from] by [by].
-  void drag(EditorViewModel viewModel, Offset from, Offset by) {
-    final to = from + by;
-    final middle = from + by / 2;
-    viewModel
-      ..pointerDown(
-        viewModel.pages.single,
-        _finger(from.dx, from.dy, pointer: 8),
-      )
-      ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
-      ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
-  }
 
   group('lasso', () {
     /// Draws a short dash from ([x], [y]) to ([x] + 20, [y]).
@@ -1324,7 +1341,8 @@ void main() {
         PdfPageRef(fileId: fileId, index: 1),
       ]);
       expect(written.pdfPaths, {fileId: '/pdfs/$fileId.pdf'});
-      expect(written.pages.first.shapes, isEmpty);
+      expect(written.pages.first.paper, isEmpty);
+      expect(written.pages.first.ink, isEmpty);
     });
 
     test('new pages take their size but not their PDF', () async {
@@ -1565,6 +1583,26 @@ void main() {
         ..pointerUp(_finger(460, 450, pointer: 4, ms: 8));
       expect(viewModel.hasSelection, isTrue);
       expect(viewModel.pages.single.strokes.value, isEmpty);
+    });
+
+    test('exports images under the ink, selected ones too', () async {
+      final file = await keepImage('a.png');
+      await placeImage(file, id: 'a');
+      final writer = FakePdfWriter();
+      final viewModel = await openEditor(pdfWriter: writer);
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, const Offset(90, 90), const Offset(310, 260));
+      expect(viewModel.hasSelection, isTrue);
+
+      await viewModel.exportPdf();
+
+      final exported = writer.writes.single.pages.single.images.single;
+      expect(exported.path, '/images/${file.id}.png');
+      expect(exported.format, ImageFormat.png);
+      expect(
+        (exported.x, exported.y, exported.width, exported.height),
+        (100, 100, 200, 150),
+      );
     });
 
     test('opening a notebook deletes images deleted before', () async {

@@ -1,26 +1,58 @@
 import 'dart:typed_data';
 
 import 'notebook_page.dart';
+import 'page_image.dart';
 
 /// A notebook page as it goes into an exported PDF. Sizes and positions are
-/// in points, with y going down from the top of the page as it shows.
+/// in points, with y going down from the top of the page as it shows. It's
+/// drawn bottom first: the PDF page, [paper], [images], then [ink].
 class PageExport {
   const PageExport({
     required this.width,
     required this.height,
     this.pdf,
-    this.shapes = const [],
+    this.paper = const [],
+    this.images = const [],
+    this.ink = const [],
   });
 
   final double width;
   final double height;
 
-  /// The PDF page under the ink, copied as it is so its text stays
+  /// The PDF page under everything, copied as it is so its text stays
   /// selectable.
   final PdfPageRef? pdf;
 
-  /// What's drawn on the page, bottom first: paper ruling, then ink.
-  final List<PdfShape> shapes;
+  /// The paper's ruling.
+  final List<PdfShape> paper;
+
+  /// The images, bottom first.
+  final List<ImageExport> images;
+
+  /// The ink, in drawing order.
+  final List<PdfShape> ink;
+}
+
+/// An image on an exported page, from its kept file.
+class ImageExport {
+  const ImageExport({
+    required this.path,
+    required this.format,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  /// Where the image's file is.
+  final String path;
+  final ImageFormat format;
+
+  /// Where its top-left corner is, and its size, as it shows.
+  final double x;
+  final double y;
+  final double width;
+  final double height;
 }
 
 /// A shape drawn on an exported page.
