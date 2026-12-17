@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show Size;
+import 'dart:math' as math;
+import 'dart:ui' show Rect, Size;
 
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
@@ -22,9 +23,11 @@ import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
+import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
+import '../../helpers/geometry.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -1390,6 +1393,7 @@ void main() {
       ImageFile file, {
       required String id,
       DateTime? addedAt,
+      double rotation = 0,
     }) async {
       final pageId = (await pages.getPages(notebookId)).single.id;
       final image = PageImage(
@@ -1400,6 +1404,7 @@ void main() {
         y: 100,
         width: 200,
         height: 150,
+        rotation: rotation,
         addedAt: addedAt ?? DateTime.utc(2026, 12, 17),
       );
       await pages.applyChange(PageChange(addedImages: [image]));
@@ -1530,6 +1535,91 @@ void main() {
       expect(resized.y, closeTo(100, 1e-9));
       expect(resized.width, closeTo(300, 1e-9));
       expect(resized.height, closeTo(225, 1e-9));
+    });
+
+    test('the turning handle turns images about their middle, standing '
+        'them straight near quarter turns, in one undo step', () async {
+      final viewModel = await selectImage();
+      final page = viewModel.pages.single;
+      final selected = page.selection.value!;
+      final handle = selected
+          .turnHandle(pixel: 0.5, pageHeight: page.height)
+          .handle;
+      const middle = Offset(200, 175);
+      // From above the middle round to a little below its right.
+      final to =
+          middle +
+          Offset.fromDirection(2 * math.pi / 180, (handle - middle).distance);
+
+      drag(viewModel, handle, to - handle);
+
+      final turned = await savedImage(viewModel);
+      expect(turned.rotation, math.pi / 2);
+      expect(turned.frame, rectNear(const Rect.fromLTWH(100, 100, 200, 150)));
+      expect(
+        page.selection.value!.bounds,
+        rectNear(Rect.fromCenter(center: middle, width: 150, height: 200)),
+      );
+
+      viewModel.undo();
+
+      expect((await savedImage(viewModel)).rotation, 0);
+    });
+
+    test('a tap on a turned image selects it only where it shows', () async {
+      await placeImage(
+        await keepImage('a.png'),
+        id: 'a',
+        rotation: math.pi / 2,
+      );
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+      viewModel.setTool(EditorTool.lasso);
+
+      // Where it was before it turned.
+      viewModel
+        ..pointerDown(page, _finger(110, 175, pointer: 7))
+        ..pointerUp(_finger(110, 175, pointer: 7, ms: 50));
+      expect(viewModel.hasSelection, isFalse);
+
+      viewModel
+        ..pointerDown(page, _finger(200, 90, pointer: 7))
+        ..pointerUp(_finger(200, 90, pointer: 7, ms: 50));
+      expect(page.selection.value?.images.single.id, 'a');
+    });
+
+    test('turns the selection a quarter turn, ink and images together, in '
+        'one undo step', () async {
+      await placeImage(await keepImage('a.png'), id: 'a');
+      final viewModel = await openEditor();
+      drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+      viewModel.setTool(EditorTool.lasso);
+      lassoAround(viewModel, Offset.zero, const Offset(310, 260));
+      final middle = viewModel.pages.single.selection.value!.bounds.center;
+      // Where a point ends up a quarter turn clockwise about the middle.
+      Offset quarter(Offset point) =>
+          middle + Offset(middle.dy - point.dy, point.dx - middle.dx);
+
+      viewModel.turnSelection();
+
+      final image = await savedImage(viewModel);
+      expect(image.rotation, math.pi / 2);
+      expect(image.frame.center, offsetNear(quarter(const Offset(200, 175))));
+      final stroke = (await pages.getStrokes(viewModel.pages.single.pageId))
+          .single;
+      expect(
+        Offset(stroke.points.first.x, stroke.points.first.y),
+        offsetNear(quarter(const Offset(10, 10)), tolerance: 1e-3),
+      );
+      expect(viewModel.hasSelection, isTrue);
+
+      viewModel.undo();
+
+      expect((await savedImage(viewModel)).rotation, 0);
+      final restored = (await pages.getStrokes(viewModel.pages.single.pageId))
+          .single;
+      expect(restored.points.first.x, closeTo(10, 1e-3));
+      expect(viewModel.canUndo, isTrue);
     });
 
     test('a tap with the lasso selects the image on top there', () async {
@@ -1876,6 +1966,41 @@ void main() {
         expect(await savedStrokeCount(viewModel), 1);
         expect((await savedImage(viewModel)).x, 100);
         expect(viewModel.hasSelection, isTrue);
+      });
+
+      test('keeps turned pictures turned in stickers', () async {
+        await placeImage(
+          await keepImage('a.png'),
+          id: 'a',
+          rotation: math.pi / 2,
+        );
+        final viewModel = await openEditor();
+        viewModel.setTool(EditorTool.lasso);
+        lassoAround(viewModel, const Offset(90, 60), const Offset(310, 290));
+
+        await viewModel.saveSticker();
+
+        final sticker = (await stickers.stickers()).single;
+        expect((sticker.width, sticker.height), (150, 200));
+        final saved = sticker.images.single;
+        expect(saved.rotation, math.pi / 2);
+        expect(
+          (saved.x, saved.y, saved.width, saved.height),
+          (-25, 25, 200, 150),
+        );
+
+        viewModel.clearSelection();
+        await viewModel.addSticker(
+          viewModel.pages.single,
+          sticker,
+          center: const Offset(300, 400),
+        );
+        await viewModel.saved;
+
+        final placed = (await pages.getImages(viewModel.pages.single.pageId))
+            .singleWhere((image) => image.id != 'a');
+        expect(placed.rotation, math.pi / 2);
+        expect(placed.frame.center, offsetNear(const Offset(300, 400)));
       });
 
       test('puts a sticker on the page, selected, in one undo step', () async {

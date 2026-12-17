@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -87,6 +89,32 @@ void main() {
 
     test('picks an image bigger than a lasso inside it none of the time', () {
       expect(imagesInLasso([image('big', -100, -100, 400)], _square), isEmpty);
+    });
+
+    test('follows turned images as they show', () {
+      PageImage bar(String id, double rotation) => PageImage(
+        id: id,
+        pageId: 'page',
+        fileId: 'file',
+        x: 0,
+        y: 45,
+        width: 100,
+        height: 10,
+        rotation: rotation,
+        addedAt: DateTime.utc(2026),
+      );
+      // A tall, thin lasso around the middle.
+      const strip = [
+        Offset(40, -10),
+        Offset(60, -10),
+        Offset(60, 110),
+        Offset(40, 110),
+      ];
+
+      expect(
+        imagesInLasso([bar('standing', math.pi / 2), bar('lying', 0)], strip),
+        {'standing'},
+      );
     });
   });
 }

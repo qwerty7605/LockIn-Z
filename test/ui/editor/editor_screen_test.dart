@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -759,6 +760,39 @@ void main() {
     expect(after.x, closeTo(before.x + before.width / 2, 1e-6));
     expect(after.width, closeTo(before.width / 2, 1e-6));
     expect(find.byTooltip('Crop'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('turns the selected image a quarter turn', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    pickFiles([XFile(capture.path)]);
+    await _pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await readFiles(tester);
+    await tester.pumpAndSettle();
+    final before = await db.select(db.pageImages).getSingle();
+
+    await tester.tap(find.byTooltip('Turn right'));
+    await tester.pumpAndSettle();
+
+    final after = await db.select(db.pageImages).getSingle();
+    expect(after.rotation, math.pi / 2);
+    // It turns about its middle, so its unturned frame stays put.
+    expect(after.x, closeTo(before.x, 1e-6));
+    expect(after.y, closeTo(before.y, 1e-6));
+    expect(after.width, closeTo(before.width, 1e-6));
+    expect(after.height, closeTo(before.height, 1e-6));
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect((await db.select(db.pageImages).getSingle()).rotation, 0);
   });
 
   testWidgetsWithDatabase('saves the selection as a sticker', (

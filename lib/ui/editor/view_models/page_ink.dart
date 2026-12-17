@@ -113,7 +113,7 @@ class PageInk {
   /// The top image under [point], in page coordinates, if any.
   PageImage? imageAt(Offset point) {
     for (final image in images.value.reversed) {
-      if (image.frame.contains(point)) return image;
+      if (image.covers(point)) return image;
     }
     return null;
   }

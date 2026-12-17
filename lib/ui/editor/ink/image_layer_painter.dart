@@ -45,30 +45,41 @@ class ImageLayerPainter extends CustomPainter {
       ..scale(scale);
     _placeholderEdge.strokeWidth = 1 / scale;
     for (final image in current) {
-      final frame = moving.contains(image.id)
-          ? transform!.applyToRect(image.frame)
-          : image.frame;
+      final shown = moving.contains(image.id)
+          ? transform!.applyToImage(image)
+          : image;
+      final frame = shown.frame;
+      final turned = shown.rotation != 0;
+      if (turned) {
+        final middle = frame.center;
+        canvas
+          ..save()
+          ..translate(middle.dx, middle.dy)
+          ..rotate(shown.rotation)
+          ..translate(-middle.dx, -middle.dy);
+      }
       final picture = pictures[image.fileId];
       if (picture == null) {
         canvas
           ..drawRect(frame, _placeholderFill)
           ..drawRect(frame, _placeholderEdge);
-        continue;
+      } else {
+        final crop = image.crop;
+        final width = picture.width.toDouble();
+        final height = picture.height.toDouble();
+        canvas.drawImageRect(
+          picture,
+          Rect.fromLTRB(
+            crop.left * width,
+            crop.top * height,
+            crop.right * width,
+            crop.bottom * height,
+          ),
+          frame,
+          _picturePaint,
+        );
       }
-      final crop = image.crop;
-      final width = picture.width.toDouble();
-      final height = picture.height.toDouble();
-      canvas.drawImageRect(
-        picture,
-        Rect.fromLTRB(
-          crop.left * width,
-          crop.top * height,
-          crop.right * width,
-          crop.bottom * height,
-        ),
-        frame,
-        _picturePaint,
-      );
+      if (turned) canvas.restore();
     }
     canvas.restore();
   }

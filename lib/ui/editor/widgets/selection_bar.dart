@@ -106,6 +106,11 @@ class SelectionBar extends StatelessWidget {
               ),
               const SizedBox(height: 24, child: VerticalDivider(width: 16)),
             ],
+            IconButton(
+              tooltip: 'Turn right',
+              icon: const Icon(Symbols.rotate_right),
+              onPressed: viewModel.turnSelection,
+            ),
             if (viewModel.selectedImage != null)
               IconButton(
                 tooltip: 'Crop',
