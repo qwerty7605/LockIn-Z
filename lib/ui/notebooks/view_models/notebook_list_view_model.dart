@@ -158,6 +158,21 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether to ask now if the user wants Google Drive backup at all. True
+  /// only once, and only if this build of the app can sign in to Google and
+  /// no account is connected yet.
+  Future<bool> takeDriveQuestion() async {
+    if (!_driveBackupRepository.isAvailable) return false;
+    try {
+      if (await _settingsRepository.askedAboutDrive()) return false;
+      await _settingsRepository.setAskedAboutDrive();
+      return await _driveBackupRepository.account() == null;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
+
   /// Whether to offer backing up to Google Drive: the user asked to be
   /// asked, and notebooks changed since the last backup.
   bool get offersBackup => _offersBackup;

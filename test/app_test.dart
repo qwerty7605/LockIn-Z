@@ -7,11 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'helpers/database.dart';
+import 'helpers/drive.dart';
 import 'helpers/images.dart';
 import 'helpers/pdf.dart';
 import 'helpers/recording.dart';
 
-Future<void> _pumpApp(WidgetTester tester, AppDatabase db) async {
+Future<void> _pumpApp(
+  WidgetTester tester,
+  AppDatabase db, {
+  FakeGoogleAccount? googleAccount,
+}) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: appProviders(
@@ -20,6 +25,7 @@ Future<void> _pumpApp(WidgetTester tester, AppDatabase db) async {
         recordingStore: MemoryRecordingStore(),
         imageStore: MemoryImageStore(),
         pictureDecoder: FakePictureDecoder(),
+        googleAccount: googleAccount,
       ),
       child: const LockInZApp(),
     ),
@@ -32,6 +38,21 @@ void main() {
     await _pumpApp(tester, db);
 
     expect(find.text('LockIn Z'), findsOneWidget);
+    expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks about Google Drive first, then signs in', (
+    tester,
+    db,
+  ) async {
+    await _pumpApp(tester, db, googleAccount: FakeGoogleAccount());
+
+    await tester.tap(find.text('Agree and sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('student@example.com'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('No notebooks yet'), findsOneWidget);
   });
 

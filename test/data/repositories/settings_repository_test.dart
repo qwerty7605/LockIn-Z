@@ -21,15 +21,18 @@ void main() {
   test('fingers draw and no pen is known at first', () async {
     expect(await settings.drawWithFinger(), isTrue);
     expect(await settings.penDetected(), isFalse);
+    expect(await settings.askedAboutDrive(), isFalse);
   });
 
   test('remembers changes', () async {
     await settings.setDrawWithFinger(false);
     await settings.setPenDetected();
+    await settings.setAskedAboutDrive();
 
     final reopened = SettingsRepository(db);
     expect(await reopened.drawWithFinger(), isFalse);
     expect(await reopened.penDetected(), isTrue);
+    expect(await reopened.askedAboutDrive(), isTrue);
   });
 
   test('remembers tool preferences', () async {

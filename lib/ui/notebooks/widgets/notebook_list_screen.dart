@@ -32,8 +32,11 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   void initState() {
     super.initState();
     _viewModel.addListener(_openWaitingFile);
-    // The app may have been opened with a file.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openWaitingFile());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // The app may have been opened with a file.
+      await _openWaitingFile();
+      await _askAboutDrive();
+    });
     _lifecycle = AppLifecycleListener(onPause: _viewModel.appPaused);
   }
 
@@ -63,6 +66,17 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     }
     // Another may have come meanwhile.
     await _openWaitingFile();
+  }
+
+  /// Asks about Google Drive backup the first time the app opens, or the
+  /// next time if a notebook from a file opened over the list.
+  Future<void> _askAboutDrive() async {
+    if (!mounted) return;
+    final router = GoRouter.of(context);
+    if (router.state.uri.path != Routes.notebooks) return;
+    if (await _viewModel.takeDriveQuestion()) {
+      router.go(Routes.driveBackupPath);
+    }
   }
 
   @override

@@ -250,6 +250,17 @@ void main() {
     expect(viewModel.offersBackup, isFalse);
   });
 
+  test('asks about Google Drive backup only once', () async {
+    expect(await viewModel.takeDriveQuestion(), isTrue);
+    expect(await viewModel.takeDriveQuestion(), isFalse);
+  });
+
+  test("doesn't ask about Google Drive backup once it's on", () async {
+    await backups.connect();
+
+    expect(await viewModel.takeDriveQuestion(), isFalse);
+  });
+
   test('offers to back up to Google Drive, when asked to ask', () async {
     await backups.connect();
     await backups.setMode(DriveBackupMode.ask);
