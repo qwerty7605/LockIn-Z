@@ -775,6 +775,39 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
         requiredDuringInsert: false,
         defaultValue: Constant(PaperStyle.blank.name),
       ).withConverter<PaperStyle>($PagesTable.$converterpaper);
+  static const VerificationMeta _paperSpacingMeta = const VerificationMeta(
+    'paperSpacing',
+  );
+  @override
+  late final GeneratedColumn<double> paperSpacing = GeneratedColumn<double>(
+    'paper_spacing',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paperColorMeta = const VerificationMeta(
+    'paperColor',
+  );
+  @override
+  late final GeneratedColumn<int> paperColor = GeneratedColumn<int>(
+    'paper_color',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paperLineColorMeta = const VerificationMeta(
+    'paperLineColor',
+  );
+  @override
+  late final GeneratedColumn<int> paperLineColor = GeneratedColumn<int>(
+    'paper_line_color',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _widthMeta = const VerificationMeta('width');
   @override
   late final GeneratedColumn<double> width = GeneratedColumn<double>(
@@ -848,6 +881,9 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     notebookId,
     position,
     paper,
+    paperSpacing,
+    paperColor,
+    paperLineColor,
     width,
     height,
     pdfFileId,
@@ -887,6 +923,30 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
       );
     } else if (isInserting) {
       context.missing(_positionMeta);
+    }
+    if (data.containsKey('paper_spacing')) {
+      context.handle(
+        _paperSpacingMeta,
+        paperSpacing.isAcceptableOrUnknown(
+          data['paper_spacing']!,
+          _paperSpacingMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paper_color')) {
+      context.handle(
+        _paperColorMeta,
+        paperColor.isAcceptableOrUnknown(data['paper_color']!, _paperColorMeta),
+      );
+    }
+    if (data.containsKey('paper_line_color')) {
+      context.handle(
+        _paperLineColorMeta,
+        paperLineColor.isAcceptableOrUnknown(
+          data['paper_line_color']!,
+          _paperLineColorMeta,
+        ),
+      );
     }
     if (data.containsKey('width')) {
       context.handle(
@@ -958,6 +1018,18 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
           data['${effectivePrefix}paper'],
         )!,
       ),
+      paperSpacing: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}paper_spacing'],
+      ),
+      paperColor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}paper_color'],
+      ),
+      paperLineColor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}paper_line_color'],
+      ),
       width: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}width'],
@@ -1002,6 +1074,14 @@ class PageRow extends DataClass implements Insertable<PageRow> {
   final int position;
   final PaperStyle paper;
 
+  /// The space between lines or dots in millimeters, if not the usual one.
+  final double? paperSpacing;
+
+  /// 32-bit ARGB: the paper's color, if not white, and its lines', if not
+  /// picked by the app.
+  final int? paperColor;
+  final int? paperLineColor;
+
   /// Size in PDF points.
   final double width;
   final double height;
@@ -1018,6 +1098,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     required this.notebookId,
     required this.position,
     required this.paper,
+    this.paperSpacing,
+    this.paperColor,
+    this.paperLineColor,
     required this.width,
     required this.height,
     this.pdfFileId,
@@ -1033,6 +1116,15 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     map['position'] = Variable<int>(position);
     {
       map['paper'] = Variable<String>($PagesTable.$converterpaper.toSql(paper));
+    }
+    if (!nullToAbsent || paperSpacing != null) {
+      map['paper_spacing'] = Variable<double>(paperSpacing);
+    }
+    if (!nullToAbsent || paperColor != null) {
+      map['paper_color'] = Variable<int>(paperColor);
+    }
+    if (!nullToAbsent || paperLineColor != null) {
+      map['paper_line_color'] = Variable<int>(paperLineColor);
     }
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
@@ -1053,6 +1145,15 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       notebookId: Value(notebookId),
       position: Value(position),
       paper: Value(paper),
+      paperSpacing: paperSpacing == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paperSpacing),
+      paperColor: paperColor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paperColor),
+      paperLineColor: paperLineColor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paperLineColor),
       width: Value(width),
       height: Value(height),
       pdfFileId: pdfFileId == null && nullToAbsent
@@ -1078,6 +1179,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paper: $PagesTable.$converterpaper.fromJson(
         serializer.fromJson<String>(json['paper']),
       ),
+      paperSpacing: serializer.fromJson<double?>(json['paperSpacing']),
+      paperColor: serializer.fromJson<int?>(json['paperColor']),
+      paperLineColor: serializer.fromJson<int?>(json['paperLineColor']),
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       pdfFileId: serializer.fromJson<String?>(json['pdfFileId']),
@@ -1096,6 +1200,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       'paper': serializer.toJson<String>(
         $PagesTable.$converterpaper.toJson(paper),
       ),
+      'paperSpacing': serializer.toJson<double?>(paperSpacing),
+      'paperColor': serializer.toJson<int?>(paperColor),
+      'paperLineColor': serializer.toJson<int?>(paperLineColor),
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'pdfFileId': serializer.toJson<String?>(pdfFileId),
@@ -1110,6 +1217,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     String? notebookId,
     int? position,
     PaperStyle? paper,
+    Value<double?> paperSpacing = const Value.absent(),
+    Value<int?> paperColor = const Value.absent(),
+    Value<int?> paperLineColor = const Value.absent(),
     double? width,
     double? height,
     Value<String?> pdfFileId = const Value.absent(),
@@ -1121,6 +1231,11 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     notebookId: notebookId ?? this.notebookId,
     position: position ?? this.position,
     paper: paper ?? this.paper,
+    paperSpacing: paperSpacing.present ? paperSpacing.value : this.paperSpacing,
+    paperColor: paperColor.present ? paperColor.value : this.paperColor,
+    paperLineColor: paperLineColor.present
+        ? paperLineColor.value
+        : this.paperLineColor,
     width: width ?? this.width,
     height: height ?? this.height,
     pdfFileId: pdfFileId.present ? pdfFileId.value : this.pdfFileId,
@@ -1136,6 +1251,15 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           : this.notebookId,
       position: data.position.present ? data.position.value : this.position,
       paper: data.paper.present ? data.paper.value : this.paper,
+      paperSpacing: data.paperSpacing.present
+          ? data.paperSpacing.value
+          : this.paperSpacing,
+      paperColor: data.paperColor.present
+          ? data.paperColor.value
+          : this.paperColor,
+      paperLineColor: data.paperLineColor.present
+          ? data.paperLineColor.value
+          : this.paperLineColor,
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
@@ -1154,6 +1278,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           ..write('notebookId: $notebookId, ')
           ..write('position: $position, ')
           ..write('paper: $paper, ')
+          ..write('paperSpacing: $paperSpacing, ')
+          ..write('paperColor: $paperColor, ')
+          ..write('paperLineColor: $paperLineColor, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('pdfFileId: $pdfFileId, ')
@@ -1170,6 +1297,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     notebookId,
     position,
     paper,
+    paperSpacing,
+    paperColor,
+    paperLineColor,
     width,
     height,
     pdfFileId,
@@ -1185,6 +1315,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           other.notebookId == this.notebookId &&
           other.position == this.position &&
           other.paper == this.paper &&
+          other.paperSpacing == this.paperSpacing &&
+          other.paperColor == this.paperColor &&
+          other.paperLineColor == this.paperLineColor &&
           other.width == this.width &&
           other.height == this.height &&
           other.pdfFileId == this.pdfFileId &&
@@ -1198,6 +1331,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
   final Value<String> notebookId;
   final Value<int> position;
   final Value<PaperStyle> paper;
+  final Value<double?> paperSpacing;
+  final Value<int?> paperColor;
+  final Value<int?> paperLineColor;
   final Value<double> width;
   final Value<double> height;
   final Value<String?> pdfFileId;
@@ -1210,6 +1346,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.notebookId = const Value.absent(),
     this.position = const Value.absent(),
     this.paper = const Value.absent(),
+    this.paperSpacing = const Value.absent(),
+    this.paperColor = const Value.absent(),
+    this.paperLineColor = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.pdfFileId = const Value.absent(),
@@ -1223,6 +1362,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     required String notebookId,
     required int position,
     this.paper = const Value.absent(),
+    this.paperSpacing = const Value.absent(),
+    this.paperColor = const Value.absent(),
+    this.paperLineColor = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.pdfFileId = const Value.absent(),
@@ -1240,6 +1382,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Expression<String>? notebookId,
     Expression<int>? position,
     Expression<String>? paper,
+    Expression<double>? paperSpacing,
+    Expression<int>? paperColor,
+    Expression<int>? paperLineColor,
     Expression<double>? width,
     Expression<double>? height,
     Expression<String>? pdfFileId,
@@ -1253,6 +1398,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       if (notebookId != null) 'notebook_id': notebookId,
       if (position != null) 'position': position,
       if (paper != null) 'paper': paper,
+      if (paperSpacing != null) 'paper_spacing': paperSpacing,
+      if (paperColor != null) 'paper_color': paperColor,
+      if (paperLineColor != null) 'paper_line_color': paperLineColor,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (pdfFileId != null) 'pdf_file_id': pdfFileId,
@@ -1268,6 +1416,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Value<String>? notebookId,
     Value<int>? position,
     Value<PaperStyle>? paper,
+    Value<double?>? paperSpacing,
+    Value<int?>? paperColor,
+    Value<int?>? paperLineColor,
     Value<double>? width,
     Value<double>? height,
     Value<String?>? pdfFileId,
@@ -1281,6 +1432,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       notebookId: notebookId ?? this.notebookId,
       position: position ?? this.position,
       paper: paper ?? this.paper,
+      paperSpacing: paperSpacing ?? this.paperSpacing,
+      paperColor: paperColor ?? this.paperColor,
+      paperLineColor: paperLineColor ?? this.paperLineColor,
       width: width ?? this.width,
       height: height ?? this.height,
       pdfFileId: pdfFileId ?? this.pdfFileId,
@@ -1307,6 +1461,15 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       map['paper'] = Variable<String>(
         $PagesTable.$converterpaper.toSql(paper.value),
       );
+    }
+    if (paperSpacing.present) {
+      map['paper_spacing'] = Variable<double>(paperSpacing.value);
+    }
+    if (paperColor.present) {
+      map['paper_color'] = Variable<int>(paperColor.value);
+    }
+    if (paperLineColor.present) {
+      map['paper_line_color'] = Variable<int>(paperLineColor.value);
     }
     if (width.present) {
       map['width'] = Variable<double>(width.value);
@@ -1339,6 +1502,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
           ..write('notebookId: $notebookId, ')
           ..write('position: $position, ')
           ..write('paper: $paper, ')
+          ..write('paperSpacing: $paperSpacing, ')
+          ..write('paperColor: $paperColor, ')
+          ..write('paperLineColor: $paperLineColor, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('pdfFileId: $pdfFileId, ')
@@ -7340,6 +7506,9 @@ typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   required String notebookId,
   required int position,
   Value<PaperStyle> paper,
+  Value<double?> paperSpacing,
+  Value<int?> paperColor,
+  Value<int?> paperLineColor,
   Value<double> width,
   Value<double> height,
   Value<String?> pdfFileId,
@@ -7353,6 +7522,9 @@ typedef $$PagesTableUpdateCompanionBuilder = PagesCompanion Function({
   Value<String> notebookId,
   Value<int> position,
   Value<PaperStyle> paper,
+  Value<double?> paperSpacing,
+  Value<int?> paperColor,
+  Value<int?> paperLineColor,
   Value<double> width,
   Value<double> height,
   Value<String?> pdfFileId,
@@ -7479,6 +7651,21 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
         column: $table.paper,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<double> get paperSpacing => $composableBuilder(
+    column: $table.paperSpacing,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paperColor => $composableBuilder(
+    column: $table.paperColor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paperLineColor => $composableBuilder(
+    column: $table.paperLineColor,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<double> get width => $composableBuilder(
     column: $table.width,
@@ -7651,6 +7838,21 @@ class $$PagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get paperSpacing => $composableBuilder(
+    column: $table.paperSpacing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paperColor => $composableBuilder(
+    column: $table.paperColor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paperLineColor => $composableBuilder(
+    column: $table.paperLineColor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get width => $composableBuilder(
     column: $table.width,
     builder: (column) => ColumnOrderings(column),
@@ -7740,6 +7942,21 @@ class $$PagesTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<PaperStyle, String> get paper =>
       $composableBuilder(column: $table.paper, builder: (column) => column);
+
+  GeneratedColumn<double> get paperSpacing => $composableBuilder(
+    column: $table.paperSpacing,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paperColor => $composableBuilder(
+    column: $table.paperColor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paperLineColor => $composableBuilder(
+    column: $table.paperLineColor,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<double> get width =>
       $composableBuilder(column: $table.width, builder: (column) => column);
@@ -7918,6 +8135,9 @@ class $$PagesTableTableManager
                 Value<String> notebookId = const Value.absent(),
                 Value<int> position = const Value.absent(),
                 Value<PaperStyle> paper = const Value.absent(),
+                Value<double?> paperSpacing = const Value.absent(),
+                Value<int?> paperColor = const Value.absent(),
+                Value<int?> paperLineColor = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<String?> pdfFileId = const Value.absent(),
@@ -7930,6 +8150,9 @@ class $$PagesTableTableManager
                 notebookId: notebookId,
                 position: position,
                 paper: paper,
+                paperSpacing: paperSpacing,
+                paperColor: paperColor,
+                paperLineColor: paperLineColor,
                 width: width,
                 height: height,
                 pdfFileId: pdfFileId,
@@ -7944,6 +8167,9 @@ class $$PagesTableTableManager
                 required String notebookId,
                 required int position,
                 Value<PaperStyle> paper = const Value.absent(),
+                Value<double?> paperSpacing = const Value.absent(),
+                Value<int?> paperColor = const Value.absent(),
+                Value<int?> paperLineColor = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<String?> pdfFileId = const Value.absent(),
@@ -7956,6 +8182,9 @@ class $$PagesTableTableManager
                 notebookId: notebookId,
                 position: position,
                 paper: paper,
+                paperSpacing: paperSpacing,
+                paperColor: paperColor,
+                paperLineColor: paperLineColor,
                 width: width,
                 height: height,
                 pdfFileId: pdfFileId,

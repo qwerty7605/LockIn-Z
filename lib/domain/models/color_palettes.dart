@@ -32,6 +32,8 @@ const colorPalettes = [
     NamedColor('Yellow', 0xFFFBC02D),
     NamedColor('Orange', 0xFFF57C00),
     NamedColor('Brown', 0xFF5D4037),
+    // For dark paper.
+    NamedColor('White', 0xFFFFFFFF),
   ]),
   ColorPalette('Pastel', [
     NamedColor('Rose', 0xFFF48FB1),

@@ -228,9 +228,13 @@ class SelectionPainter extends CustomPainter {
     this.selection, {
     required this.color,
     required this.pageWidth,
+    this.onDark = false,
   }) : super(repaint: selection);
 
   final ValueListenable<InkSelection?> selection;
+
+  /// Whether the paper is dark.
+  final bool onDark;
 
   /// The page's width in page coordinates.
   final double pageWidth;
@@ -270,7 +274,10 @@ class SelectionPainter extends CustomPainter {
         final stretched = RenderedStroke(
           transform.applyToStroke(stroke.stroke),
         );
-        canvas.drawPath(stretched.path, stretched.paint);
+        canvas.drawPath(
+          stretched.path,
+          onDark ? stretched.onDarkPaint : stretched.paint,
+        );
       }
     } else if (transform != null) {
       canvas
@@ -286,7 +293,10 @@ class SelectionPainter extends CustomPainter {
     }
     if (!rebuilds) {
       for (final stroke in current.strokes) {
-        canvas.drawPath(stroke.path, stroke.paint);
+        canvas.drawPath(
+          stroke.path,
+          onDark ? stroke.onDarkPaint : stroke.paint,
+        );
       }
     }
     canvas.restore();
@@ -360,6 +370,7 @@ class SelectionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(SelectionPainter oldDelegate) =>
+      oldDelegate.onDark != onDark ||
       oldDelegate.selection != selection ||
       oldDelegate.color != color ||
       oldDelegate.pageWidth != pageWidth;

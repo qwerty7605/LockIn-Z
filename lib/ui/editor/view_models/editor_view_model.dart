@@ -46,6 +46,7 @@ import '../ink/shapes.dart';
 import '../ink/stroke_outline.dart';
 import '../ink/text_export.dart';
 import '../ink/text_layout.dart';
+import '../widgets/paper_ruling.dart';
 import 'page_ink.dart';
 import 'page_pictures.dart';
 import 'undo_history.dart';
@@ -270,9 +271,9 @@ class EditorViewModel extends ChangeNotifier {
   /// act on it.
   int get currentPage => _currentPage;
 
-  /// The ruling of the page being viewed.
-  PaperStyle get paper =>
-      _pages.isEmpty ? PaperStyle.blank : _pages[_currentPage].paper;
+  /// The paper of the page being viewed.
+  PagePaper get paper =>
+      _pages.isEmpty ? const PagePaper() : _pages[_currentPage].paper;
 
   /// Whether some ink, images or text are selected.
   bool get hasSelection => _selectionPage != null;
@@ -527,8 +528,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Adds a page after the one being viewed, with the same paper and size,
-  /// makes it
-  /// the page being viewed, and returns its index.
+  /// makes it the page being viewed, and returns its index.
   int addPage() {
     final current = _pages.isEmpty ? null : _pages[_currentPage];
     final index = current == null ? 0 : _currentPage + 1;
@@ -576,14 +576,18 @@ class EditorViewModel extends ChangeNotifier {
     page.dispose();
   }
 
-  /// Rules the page being viewed with [paper].
-  void setPaper(PaperStyle paper) {
+  /// Gives the page being viewed [paper], or [everyPage]. Other pages from
+  /// PDFs stay as they are then, as lines would cover what's on them.
+  void setPaper(PagePaper paper, {bool everyPage = false}) {
     if (_pages.isEmpty) return;
-    final page = _pages[_currentPage];
-    if (page.paper == paper) return;
-    page.paper = paper;
+    final changed = {
+      for (final (index, page) in _pages.indexed)
+        if (index == _currentPage || everyPage && page.pdf == null)
+          if (page.paper != paper) (page..paper = paper).pageId,
+    };
+    if (changed.isEmpty) return;
     notifyListeners();
-    _enqueue(() => _pageRepository.setPaper(page.pageId, paper));
+    _enqueue(() => _pageRepository.setPaper(changed, paper));
   }
 
   /// Deletes the selected ink, images and text.
@@ -2050,11 +2054,12 @@ class EditorViewModel extends ChangeNotifier {
     Map<String?, Uint8List> fonts,
   ) async {
     final images = page.images.value;
+    final onDark = page.pdf == null && isDarkPaper(page.paper.color);
     final ink = [
       for (final rendered in page.allStrokes)
         // Tape that shows what's under it would hide it.
         if (!page.shownThrough.value.contains(rendered.stroke.id))
-          ?strokeShape(rendered.stroke),
+          ?strokeShape(rendered.stroke, onDark: onDark),
     ];
     final files = await _imageRepository.filesOf({
       for (final image in images) image.fileId,
@@ -2076,7 +2081,12 @@ class EditorViewModel extends ChangeNotifier {
       width: page.width,
       height: page.height,
       pdf: page.pdf,
-      paper: paperShapes(page.paper, Size(page.width, page.height)),
+      paper: paperShapes(
+        page.paper,
+        Size(page.width, page.height),
+        // It would cover the PDF's page.
+        filled: page.pdf == null,
+      ),
       images: [
         for (final image in images)
           if (files[image.fileId] case final file?)

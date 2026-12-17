@@ -86,7 +86,7 @@ class DriveBackupRepository {
 
   /// The format backups are written in; see NotebookFileRepository.version.
   /// Version 2 added images, and stickers, version 3 more kinds of ink,
-  /// and version 4 typed text.
+  /// and version 4 typed text, and spacing and colors of paper.
   static const version = 4;
   static const minReaderVersion = 4;
 

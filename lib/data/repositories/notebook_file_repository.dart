@@ -71,7 +71,7 @@ class NotebookFileRepository {
   /// older formats still read the new one correctly. Version 2 added
   /// images, which older apps would leave out, version 3 kinds of ink they
   /// don't know: straight pencil and highlighter lines, and tape, and
-  /// version 4 typed text.
+  /// version 4 typed text, and spacing and colors of paper.
   static const version = 4;
   static const minReaderVersion = 4;
 

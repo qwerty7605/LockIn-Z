@@ -93,12 +93,18 @@ void main() {
   });
 
   test('pages start blank and remember their paper', () async {
-    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.blank);
+    expect(
+      (await pages.getPages(notebook.id)).single.paper,
+      const PagePaper(style: PaperStyle.blank),
+    );
 
     now = now.add(const Duration(minutes: 5));
-    await pages.setPaper(pageId, PaperStyle.grid);
+    await pages.setPaper({pageId}, const PagePaper(style: PaperStyle.grid));
 
-    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.grid);
+    expect(
+      (await pages.getPages(notebook.id)).single.paper,
+      const PagePaper(style: PaperStyle.grid),
+    );
     final saved = await db.select(db.notebooks).getSingle();
     expect(saved.updatedAt, now);
   });
@@ -282,7 +288,7 @@ void main() {
       id: id,
       notebookId: notebook.id,
       position: position,
-      paper: PaperStyle.lined,
+      paper: const PagePaper(style: PaperStyle.lined),
     );
 
     Future<List<(String, int)>> order() async => [
@@ -295,7 +301,10 @@ void main() {
       await pages.insertPage(page('c', 1));
 
       expect(await order(), [(pageId, 0), ('c', 1), ('b', 2)]);
-      expect((await pages.getPages(notebook.id)).last.paper, PaperStyle.lined);
+      expect(
+        (await pages.getPages(notebook.id)).last.paper,
+        const PagePaper(style: PaperStyle.lined),
+      );
     });
 
     test('deleting a page removes its ink and moves later pages up', () async {

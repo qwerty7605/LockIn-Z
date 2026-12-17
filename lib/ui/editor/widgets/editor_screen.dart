@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../domain/models/image_drop.dart';
-import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../core/clock_text.dart';
@@ -22,6 +21,7 @@ import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
 import 'page_scroller.dart';
+import 'paper_sheet.dart';
 import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
@@ -64,34 +64,6 @@ class _EditorScreenState extends State<EditorScreen> {
     _imagesDropped.cancel();
     _soundLost.cancel();
     super.dispose();
-  }
-
-  Future<void> _choosePaper(EditorViewModel viewModel) async {
-    final current = viewModel.paper;
-    final picked = await showDialog<PaperStyle>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Paper for this page'),
-        children: [
-          for (final style in PaperStyle.values)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, style),
-              child: Row(
-                children: [
-                  Icon(
-                    style == current
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                  ),
-                  const SizedBox(width: 16),
-                  Text(style.label),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-    if (picked != null) viewModel.setPaper(picked);
   }
 
   Future<void> _chooseToolBarPlace(
@@ -761,7 +733,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
-              _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.paper => showPaperSheet(context, viewModel),
               _MenuItem.drawingSettings => showDrawingSettings(
                 context,
                 viewModel,
@@ -1134,13 +1106,4 @@ class _PageNumber extends StatelessWidget {
       ),
     );
   }
-}
-
-extension on PaperStyle {
-  String get label => switch (this) {
-    PaperStyle.blank => 'Blank',
-    PaperStyle.lined => 'Lined',
-    PaperStyle.grid => 'Grid',
-    PaperStyle.dotted => 'Dotted',
-  };
 }

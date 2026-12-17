@@ -5,16 +5,16 @@ import 'package:flutter/rendering.dart';
 import '../../../domain/models/notebook_page.dart';
 import 'paper_ruling.dart';
 
-/// Rules a page of [pageSize], in PDF points, with [style].
+/// Rules a page of [pageSize], in PDF points, with [paper]'s lines or dots.
 class PaperPainter extends CustomPainter {
-  const PaperPainter(this.style, {required this.pageSize});
+  const PaperPainter(this.paper, {required this.pageSize});
 
-  final PaperStyle style;
+  final PagePaper paper;
   final Size pageSize;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ruling = paperRuling(style, pageSize);
+    final ruling = paperRuling(paper, pageSize);
     if (ruling.isEmpty) return;
     canvas
       ..save()
@@ -34,5 +34,5 @@ class PaperPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PaperPainter oldDelegate) =>
-      oldDelegate.style != style || oldDelegate.pageSize != pageSize;
+      oldDelegate.paper != paper || oldDelegate.pageSize != pageSize;
 }

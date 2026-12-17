@@ -56,6 +56,14 @@ class Pages extends Table {
   TextColumn get paper =>
       textEnum<PaperStyle>().withDefault(Constant(PaperStyle.blank.name))();
 
+  /// The space between lines or dots in millimeters, if not the usual one.
+  RealColumn get paperSpacing => real().nullable()();
+
+  /// 32-bit ARGB: the paper's color, if not white, and its lines', if not
+  /// picked by the app.
+  IntColumn get paperColor => integer().nullable()();
+  IntColumn get paperLineColor => integer().nullable()();
+
   /// Size in PDF points.
   RealColumn get width =>
       real().withDefault(const Constant(NotebookPage.a4Width))();
@@ -323,9 +331,27 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (details) async {
       // SQLite ignores foreign keys unless each connection turns them on.
       await customStatement('PRAGMA foreign_keys = ON');
-      // Added after testers had notebooks they want to keep. It only makes
-      // the table if it's missing.
-      if (!details.wasCreated) await createMigrator().createTable(pageTexts);
+      if (!details.wasCreated) await _addWhatsMissing();
     },
   );
+
+  /// Adds what came after testers had notebooks they want to keep.
+  Future<void> _addWhatsMissing() async {
+    final migrator = createMigrator();
+    // Only makes the table if it's missing.
+    await migrator.createTable(pageTexts);
+    final columns = {
+      for (final row in await customSelect('PRAGMA table_info(pages)').get())
+        row.read<String>('name'),
+    };
+    for (final column in [
+      pages.paperSpacing,
+      pages.paperColor,
+      pages.paperLineColor,
+    ]) {
+      if (!columns.contains(column.name)) {
+        await migrator.addColumn(pages, column);
+      }
+    }
+  }
 }

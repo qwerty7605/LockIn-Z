@@ -15,6 +15,12 @@ class RenderedStroke {
   final Path path;
   final Paint paint;
 
+  /// For dark paper, where a highlight that multiplies with what's under it
+  /// wouldn't show.
+  late final Paint onDarkPaint = inkLook(stroke.tool).multiply
+      ? (_paintFor(stroke)..blendMode = BlendMode.srcOver)
+      : paint;
+
   /// For tape that shows what's under it: only a hint of where it is.
   late final Paint shownThroughPaint = _paintFor(stroke)
     ..color = paint.color.withValues(alpha: 0.25);

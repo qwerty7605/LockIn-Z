@@ -12,9 +12,11 @@ import 'stroke_outline.dart';
 const _circleHandle = 0.5522847498;
 
 /// [stroke] as a PDF shape that looks as it does on screen; null if it
-/// draws nothing.
-PdfShape? strokeShape(Stroke stroke) {
+/// draws nothing. [onDark] is whether it's on dark paper, where ink that
+/// multiplies with the paper wouldn't show.
+PdfShape? strokeShape(Stroke stroke, {bool onDark = false}) {
   final look = inkLook(stroke.tool);
+  final multiply = look.multiply && !onDark;
   final base = Color(stroke.color);
   final color = base.withValues(alpha: base.a * look.opacity).toARGB32();
   final path = PdfPathBuilder();
@@ -29,7 +31,7 @@ PdfShape? strokeShape(Stroke stroke) {
       color: color,
       lineWidth: stroke.width,
       roundEnds: hasRoundEnds(stroke.tool),
-      multiply: look.multiply,
+      multiply: multiply,
     );
   }
   var current = Offset.zero;
@@ -57,12 +59,28 @@ PdfShape? strokeShape(Stroke stroke) {
   );
   if (path.isEmpty) return null;
   path.closePath();
-  return PdfShape.fill(path.build(), color: color, multiply: look.multiply);
+  return PdfShape.fill(path.build(), color: color, multiply: multiply);
 }
 
-/// The ruling of [style] on a page of [pageSize], as PDF shapes.
-List<PdfShape> paperShapes(PaperStyle style, Size pageSize) => [
-  for (final marks in paperRuling(style, pageSize))
+/// [paper] on a page of [pageSize], as PDF shapes: its color, if it's
+/// [filled] and not white, and its lines or dots.
+List<PdfShape> paperShapes(
+  PagePaper paper,
+  Size pageSize, {
+  bool filled = true,
+}) => [
+  if (filled && paper.color != PagePaper.white)
+    PdfShape.fill(
+      (PdfPathBuilder()
+            ..moveTo(0, 0)
+            ..lineTo(pageSize.width, 0)
+            ..lineTo(pageSize.width, pageSize.height)
+            ..lineTo(0, pageSize.height)
+            ..closePath())
+          .build(),
+      color: paper.color,
+    ),
+  for (final marks in paperRuling(paper, pageSize))
     marks.areDots ? _dots(marks) : _lines(marks),
 ];
 

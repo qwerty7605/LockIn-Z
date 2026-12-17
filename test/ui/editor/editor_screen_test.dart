@@ -1082,23 +1082,49 @@ void main() {
   testWidgetsWithDatabase('the menu changes the paper', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    PaperStyle shownPaper() => tester
+    PagePaper shownPaper() => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.painter)
         .whereType<PaperPainter>()
-        .single
-        .style;
-    expect(shownPaper(), PaperStyle.blank);
+        .first
+        .paper;
+    expect(shownPaper(), const PagePaper());
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paper'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lined'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Wide'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wide'));
+    await tester.pump();
+    await tester.ensureVisible(find.bySemanticsLabel('Cream'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Cream'));
+    await tester.pump();
+    await tester.ensureVisible(find.byTooltip('Other line color'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Other line color'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '00695C');
+    await tester.tap(find.text('Use color'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use on this page'));
     await tester.pumpAndSettle();
 
-    expect(shownPaper(), PaperStyle.lined);
-    expect((await db.select(db.pages).getSingle()).paper, PaperStyle.lined);
+    expect(
+      shownPaper(),
+      const PagePaper(
+        style: PaperStyle.lined,
+        spacing: 8.5,
+        color: 0xFFFFF8E7,
+        lineColor: 0xFF00695C,
+      ),
+    );
+    final page = await db.select(db.pages).getSingle();
+    expect((page.paper, page.paperSpacing), (PaperStyle.lined, 8.5));
   });
 
   testWidgetsWithDatabase('the menu adds and deletes pages', (

@@ -1,6 +1,6 @@
-/// The ruling printed on a page. Stored by name, so values can be added but
-/// never renamed.
-enum PaperStyle { blank, lined, grid, dotted }
+import 'page_paper.dart';
+
+export 'page_paper.dart';
 
 /// One page of a notebook.
 class NotebookPage {
@@ -8,7 +8,7 @@ class NotebookPage {
     required this.id,
     required this.notebookId,
     required this.position,
-    this.paper = PaperStyle.blank,
+    this.paper = const PagePaper(),
     this.width = a4Width,
     this.height = a4Height,
     this.pdf,
@@ -24,7 +24,7 @@ class NotebookPage {
   /// Zero-based place in the notebook.
   final int position;
 
-  final PaperStyle paper;
+  final PagePaper paper;
 
   /// The page's size in PDF points, the unit of its coordinates. Pages from
   /// PDFs keep the size they have there.

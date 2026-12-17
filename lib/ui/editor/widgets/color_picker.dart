@@ -11,11 +11,13 @@ import 'color_wheel.dart';
 /// Opens the color picker, as a bottom sheet on phones and a dialog on
 /// tablets, starting from [initial]. Returns the color picked as 32-bit
 /// ARGB, or null if none was. Its eyedropper closes it and leaves the next
-/// touch on a page to pick the color of the ink there.
+/// touch on a page to pick the color of the ink there. [forPaper], it has no
+/// eyedropper, which picks a color to draw with, and opens on the wheel.
 Future<int?> showColorPicker(
   BuildContext context, {
   required EditorViewModel viewModel,
   required int initial,
+  bool forPaper = false,
 }) {
   // The picker is outside the editor's provider, so it listens to the view
   // model directly.
@@ -25,10 +27,12 @@ Future<int?> showColorPicker(
       viewModel: viewModel,
       initial: initial,
       onPicked: (color) => Navigator.pop(context, color),
-      onPickFromPage: () {
-        Navigator.pop(context);
-        viewModel.startPickingColor();
-      },
+      onPickFromPage: forPaper
+          ? null
+          : () {
+              Navigator.pop(context);
+              viewModel.startPickingColor();
+            },
     ),
   );
   if (WindowSize.of(context) == WindowSize.compact) {
@@ -72,7 +76,10 @@ class ColorPicker extends StatefulWidget {
   final EditorViewModel viewModel;
   final int initial;
   final ValueChanged<int> onPicked;
-  final VoidCallback onPickFromPage;
+
+  /// Called to pick a color from a page, or null to offer only colors here,
+  /// the wheel first.
+  final VoidCallback? onPickFromPage;
 
   @override
   State<ColorPicker> createState() => _ColorPickerState();
@@ -92,7 +99,9 @@ class _ColorPickerState extends State<ColorPicker> {
 
   /// The palette shown: an index into [colorPalettes], or its length for
   /// the custom color.
-  late int _tab = _paletteOf(widget.initial);
+  late int _tab = widget.onPickFromPage == null
+      ? colorPalettes.length
+      : _paletteOf(widget.initial);
 
   static int _paletteOf(int color) {
     final index = colorPalettes.indexWhere(
@@ -137,7 +146,7 @@ class _ColorPickerState extends State<ColorPicker> {
       children: [
         Row(
           children: [
-            _Swatch(color: _color, size: 40),
+            ColorSample(color: _color, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -145,11 +154,12 @@ class _ColorPickerState extends State<ColorPicker> {
                 style: theme.textTheme.titleMedium,
               ),
             ),
-            IconButton(
-              tooltip: 'Pick a color from the page',
-              icon: const Icon(LucideIcons.pipette),
-              onPressed: widget.onPickFromPage,
-            ),
+            if (widget.onPickFromPage case final onPickFromPage?)
+              IconButton(
+                tooltip: 'Pick a color from the page',
+                icon: const Icon(LucideIcons.pipette),
+                onPressed: onPickFromPage,
+              ),
             IconButton(
               tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
               icon: Icon(favorite ? Icons.star : Icons.star_border),
@@ -164,7 +174,7 @@ class _ColorPickerState extends State<ColorPicker> {
             title: 'Favorites · long-press to remove',
             children: [
               for (final color in viewModel.favoriteColors)
-                _Swatch(
+                ColorSample(
                   color: color,
                   selected: color == widget.initial,
                   onTap: () => widget.onPicked(color),
@@ -177,7 +187,7 @@ class _ColorPickerState extends State<ColorPicker> {
             title: 'Recent',
             children: [
               for (final color in viewModel.recentColors)
-                _Swatch(
+                ColorSample(
                   color: color,
                   selected: color == widget.initial,
                   onTap: () => widget.onPicked(color),
@@ -213,7 +223,7 @@ class _ColorPickerState extends State<ColorPicker> {
           Wrap(
             children: [
               for (final named in colorPalettes[_tab].colors)
-                _Swatch(
+                ColorSample(
                   color: named.value,
                   name: named.name,
                   selected: named.value == widget.initial,
@@ -308,8 +318,9 @@ class _Section extends StatelessWidget {
 
 /// A round color sample. Shows its name as a tooltip, unless long-pressing
 /// does something else.
-class _Swatch extends StatelessWidget {
-  const _Swatch({
+class ColorSample extends StatelessWidget {
+  const ColorSample({
+    super.key,
     required this.color,
     this.name,
     this.size = 36,

@@ -26,7 +26,12 @@ class PageRepository {
           id: row.id,
           notebookId: row.notebookId,
           position: row.position,
-          paper: row.paper,
+          paper: PagePaper(
+            style: row.paper,
+            spacing: row.paperSpacing,
+            color: row.paperColor ?? PagePaper.white,
+            lineColor: row.paperLineColor,
+          ),
           width: row.width,
           height: row.height,
           pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
@@ -61,7 +66,10 @@ class PageRepository {
               id: page.id,
               notebookId: page.notebookId,
               position: page.position,
-              paper: page.paper,
+              paper: page.paper.style,
+              paperSpacing: page.paper.spacing,
+              paperColor: _savedColor(page.paper),
+              paperLineColor: page.paper.lineColor,
               width: page.width,
               height: page.height,
               pdfFileId: page.pdf?.fileId,
@@ -98,14 +106,24 @@ class PageRepository {
     });
   }
 
-  /// Changes the paper of the page with [pageId].
-  Future<void> setPaper(String pageId, PaperStyle paper) async {
+  /// The color to save for [paper]: null if it's white.
+  static int? _savedColor(PagePaper paper) =>
+      paper.color == PagePaper.white ? null : paper.color;
+
+  /// Changes the paper of the pages with [pageIds].
+  Future<void> setPaper(Set<String> pageIds, PagePaper paper) async {
     final now = _clock();
     await _db.transaction(() async {
-      await (_db.update(_db.pages)..where((p) => p.id.equals(pageId))).write(
-        PagesCompanion(paper: Value(paper), updatedAt: Value(now)),
+      await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
+        PagesCompanion(
+          paper: Value(paper.style),
+          paperSpacing: Value(paper.spacing),
+          paperColor: Value(_savedColor(paper)),
+          paperLineColor: Value(paper.lineColor),
+          updatedAt: Value(now),
+        ),
       );
-      await _touchNotebooksOf({pageId}, now);
+      await _touchNotebooksOf(pageIds, now);
     });
   }
 

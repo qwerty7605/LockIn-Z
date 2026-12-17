@@ -194,7 +194,7 @@ void main() {
   test('exports pages as they look', () async {
     final writer = FakePdfWriter();
     final viewModel = await openEditor(pdfWriter: writer);
-    viewModel.setPaper(PaperStyle.lined);
+    viewModel.setPaper(const PagePaper(style: PaperStyle.lined));
     drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
 
     final exporting = viewModel.exportPdf();
@@ -1316,14 +1316,20 @@ void main() {
   test('rules the page with the chosen paper', () async {
     final viewModel = await openEditor();
 
-    viewModel.setPaper(PaperStyle.dotted);
+    viewModel.setPaper(const PagePaper(style: PaperStyle.dotted));
     await viewModel.saved;
 
-    expect(viewModel.paper, PaperStyle.dotted);
-    expect(viewModel.pages.single.paper, PaperStyle.dotted);
-    expect((await pages.getPages(notebookId)).single.paper, PaperStyle.dotted);
+    expect(viewModel.paper, const PagePaper(style: PaperStyle.dotted));
+    expect(
+      viewModel.pages.single.paper,
+      const PagePaper(style: PaperStyle.dotted),
+    );
+    expect(
+      (await pages.getPages(notebookId)).single.paper,
+      const PagePaper(style: PaperStyle.dotted),
+    );
     final reopened = await openEditor();
-    expect(reopened.paper, PaperStyle.dotted);
+    expect(reopened.paper, const PagePaper(style: PaperStyle.dotted));
   });
 
   group('pages', () {
@@ -1334,7 +1340,7 @@ void main() {
 
     test('adds pages after the one being viewed, with its paper', () async {
       final viewModel = await openEditor();
-      viewModel.setPaper(PaperStyle.grid);
+      viewModel.setPaper(const PagePaper(style: PaperStyle.grid));
 
       expect(viewModel.addPage(), 1);
       expect(viewModel.addPage(), 2);
@@ -1346,7 +1352,7 @@ void main() {
       expect(viewModel.pages, hasLength(4));
       expect(
         viewModel.pages.map((page) => page.paper),
-        everyElement(PaperStyle.grid),
+        everyElement(const PagePaper(style: PaperStyle.grid)),
       );
       expect(
         [for (final page in await pages.getPages(notebookId)) page.id],
@@ -1381,13 +1387,33 @@ void main() {
       viewModel
         ..addPage()
         ..setCurrentPage(0)
-        ..setPaper(PaperStyle.lined);
+        ..setPaper(const PagePaper(style: PaperStyle.lined));
       await viewModel.saved;
 
       expect(viewModel.pages.map((page) => page.paper), [
-        PaperStyle.lined,
-        PaperStyle.blank,
+        const PagePaper(style: PaperStyle.lined),
+        const PagePaper(style: PaperStyle.blank),
       ]);
+    });
+
+    test('changes the paper of every page', () async {
+      const cream = PagePaper(
+        style: PaperStyle.dotted,
+        spacing: 7,
+        color: 0xFFFFF8E7,
+      );
+      final viewModel = await openEditor();
+      viewModel
+        ..addPage()
+        ..addPage()
+        ..setPaper(cream, everyPage: true);
+      await viewModel.saved;
+
+      expect(viewModel.pages.map((page) => page.paper), everyElement(cream));
+      expect(
+        [for (final page in await pages.getPages(notebookId)) page.paper],
+        [cream, cream, cream],
+      );
     });
 
     test('deleting a page deletes its ink and its undo steps', () async {

@@ -174,6 +174,9 @@ class NotebookData {
           notebookId: id,
           position: position,
           paper: _byName(PaperStyle.values, page.string('paper')),
+          paperSpacing: page.sizeOrNull('paperSpacing'),
+          paperColor: page.colorOrNull('paperColor'),
+          paperLineColor: page.colorOrNull('paperLineColor'),
           width: page.size('width'),
           height: page.size('height'),
           pdfFileId: pdfFileId,
@@ -345,6 +348,9 @@ class NotebookData {
               'id': page.id,
               'position': page.position,
               'paper': page.paper.name,
+              'paperSpacing': ?page.paperSpacing,
+              'paperColor': ?page.paperColor,
+              'paperLineColor': ?page.paperLineColor,
               'width': page.width,
               'height': page.height,
               'pdfFileId': page.pdfFileId,
@@ -551,6 +557,10 @@ extension type const CheckedJson(Map<String, Object?> _map) {
   int count(String key) => _check(key, integer(key), (value) => value >= 0);
 
   int? countOrNull(String key) => _map[key] == null ? null : count(key);
+
+  double? sizeOrNull(String key) => _map[key] == null ? null : size(key);
+
+  int? colorOrNull(String key) => _map[key] == null ? null : color(key);
 
   /// A finite number above 0.
   double size(String key) => _check(

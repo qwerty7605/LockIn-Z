@@ -24,7 +24,7 @@ class PageInk {
     List<Stroke> strokes, {
     List<PageImage> images = const [],
     List<PageText> texts = const [],
-    this.paper = PaperStyle.blank,
+    this.paper = const PagePaper(),
     this.width = NotebookPage.a4Width,
     this.height = NotebookPage.a4Height,
     this.pdf,
@@ -41,8 +41,8 @@ class PageInk {
 
   final String pageId;
 
-  /// The page's ruling.
-  PaperStyle paper;
+  /// The page's lines and colors.
+  PagePaper paper;
 
   /// The page's size in PDF points, the unit of its ink's coordinates.
   final double width;
