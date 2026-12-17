@@ -137,6 +137,27 @@ void main() {
     expect(key.currentState!.middleOfPage(10), isNull);
   });
 
+  testWidgets('finds which page a point is on, and where', (tester) async {
+    final key = await _pumpScroller(tester);
+    final scroller = key.currentState!;
+    const pageHeight = 368 / _a4;
+    const secondTop = 16 + pageHeight + 16;
+
+    final onFirst = scroller.pointAt(const Offset(116, 66))!;
+    expect(onFirst.index, 0);
+    expect(onFirst.offset, const Offset(100, 50));
+    expect(onFirst.pageSize, const Size(368, pageHeight));
+
+    final onSecond = scroller.pointAt(const Offset(216, secondTop + 10))!;
+    expect(onSecond.index, 1);
+    expect(onSecond.offset.dx, 200);
+    expect(onSecond.offset.dy, closeTo(10, 1e-9));
+
+    // In the margin and between pages.
+    expect(scroller.pointAt(const Offset(8, 66)), isNull);
+    expect(scroller.pointAt(const Offset(116, secondTop - 8)), isNull);
+  });
+
   testWidgets('a pen never scrolls', (tester) async {
     await _pumpScroller(tester);
 

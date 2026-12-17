@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
@@ -58,6 +59,7 @@ void main() {
   late ImageRepository images;
   late MemoryImageStore imageStore;
   late FakePictureDecoder pictureDecoder;
+  late FakeDroppedImages droppedImages;
   late SettingsRepository settings;
   late String notebookId;
   late FakeRecordingParts recordingParts;
@@ -68,7 +70,13 @@ void main() {
     pages = PageRepository(db);
     imageStore = MemoryImageStore();
     pictureDecoder = FakePictureDecoder();
-    images = ImageRepository(db, imageStore, decoder: pictureDecoder);
+    droppedImages = FakeDroppedImages();
+    images = ImageRepository(
+      db,
+      imageStore,
+      decoder: pictureDecoder,
+      droppedImages: droppedImages,
+    );
     settings = SettingsRepository(db);
     notebookId = (await NotebookRepository(db).createNotebook('Biology')).id;
   });
@@ -1664,6 +1672,42 @@ void main() {
 
       expect(failed, 1);
       expect(viewModel.pages.single.images.value, hasLength(1));
+    });
+
+    test(
+      'takes images dropped from other apps while the notebook is open',
+      () async {
+        final viewModel = newEditor();
+        expect(droppedImages.accepting, isFalse);
+
+        await viewModel.ready;
+        expect(droppedImages.accepting, isTrue);
+        final drops = <ImageDrop>[];
+        viewModel.onImagesDropped.listen(drops.add);
+        const drop = ImageDrop(
+          x: 10,
+          y: 20,
+          files: [(path: '/cache/dropped/0/a.png', name: 'a.png')],
+        );
+        droppedImages.drop(drop);
+        expect(drops, [drop]);
+
+        viewModel.dispose();
+        expect(droppedImages.accepting, isFalse);
+      },
+    );
+
+    test('knows when images are dragged over it', () async {
+      final viewModel = await openEditor();
+      var changes = 0;
+      viewModel.addListener(() => changes++);
+
+      droppedImages.hover(true);
+      expect(viewModel.imagesDraggedOver, isTrue);
+
+      droppedImages.hover(false);
+      expect(viewModel.imagesDraggedOver, isFalse);
+      expect(changes, 2);
     });
 
     test('adds nothing when no file is an image', () async {

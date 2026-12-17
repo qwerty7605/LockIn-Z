@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:lockin_z/data/services/dropped_images.dart';
 import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/picture_decoder.dart';
+import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 
 const _signatures = {
@@ -100,4 +103,34 @@ class MemoryImageStore implements ImageStore {
   Future<Set<String>> fileIds() async => {
     for (final name in files.keys) name.substring(0, name.indexOf('.')),
   };
+}
+
+/// Stands in for Android passing on images dragged in from other apps.
+class FakeDroppedImages implements DroppedImages {
+  final _hovering = StreamController<bool>.broadcast(sync: true);
+  final _drops = StreamController<ImageDrop>.broadcast(sync: true);
+
+  /// What the app told Android, in order: whether it takes drops.
+  final accepted = <bool>[];
+
+  /// Whether the app takes drops now.
+  bool get accepting => accepted.lastOrNull ?? false;
+
+  @override
+  Stream<bool> get hovering => _hovering.stream;
+
+  @override
+  Stream<ImageDrop> get drops => _drops.stream;
+
+  @override
+  Future<void> accept(bool accept) async => accepted.add(accept);
+
+  /// Drags images over the app, or away from it.
+  void hover(bool over) => _hovering.add(over);
+
+  /// Drops images on the app.
+  void drop(ImageDrop drop) {
+    _hovering.add(false);
+    _drops.add(drop);
+  }
 }

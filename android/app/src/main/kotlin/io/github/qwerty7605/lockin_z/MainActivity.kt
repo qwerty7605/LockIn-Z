@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.DragEvent
+import android.view.View
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +23,12 @@ class MainActivity : FlutterActivity() {
     /** The file another app opened with this one, until Flutter takes it. */
     private var openedFile: Uri? = null
 
+    /** For dropped_images.dart. */
+    private var droppedImages: MethodChannel? = null
+
+    /** Whether Flutter takes images dragged in from other apps now. */
+    private var acceptingDrops = false
+
     private val copying: ExecutorService = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +36,8 @@ class MainActivity : FlutterActivity() {
         // whose file was taken already.
         if (savedInstanceState == null) openedFile = fileIn(intent)
         super.onCreate(savedInstanceState)
+        // Flutter has no drag and drop of its own on Android.
+        findViewById<View>(FLUTTER_VIEW_ID)?.setOnDragListener { _, event -> onDrag(event) }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -52,6 +62,18 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        droppedImages =
+            MethodChannel(messenger, "lockin_z/dropped_images").apply {
+                setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "accept" -> {
+                            acceptingDrops = call.arguments as Boolean
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+            }
         openedFiles =
             MethodChannel(messenger, "lockin_z/opened_files").apply {
                 setMethodCallHandler { call, result ->
@@ -75,6 +97,73 @@ class MainActivity : FlutterActivity() {
         stopService(recordingService())
         copying.shutdown()
         super.onDestroy()
+    }
+
+    /**
+     * Takes images dragged in from another app, such as a Smart Select
+     * capture in split screen, while Flutter accepts them. Anything else
+     * shows it can't be dropped here.
+     */
+    private fun onDrag(event: DragEvent): Boolean =
+        when (event.action) {
+            DragEvent.ACTION_DRAG_STARTED ->
+                acceptingDrops && event.clipDescription?.hasMimeType("image/*") == true
+            DragEvent.ACTION_DRAG_ENTERED -> {
+                droppedImages?.invokeMethod("hovering", true)
+                true
+            }
+            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                droppedImages?.invokeMethod("hovering", false)
+                true
+            }
+            DragEvent.ACTION_DROP -> takeDrop(event)
+            else -> true
+        }
+
+    /**
+     * Copies the dropped images into the app's cache, where Flutter can read
+     * them, then tells Flutter where they were dropped, in pixels from the
+     * top-left corner of its view.
+     */
+    private fun takeDrop(event: DragEvent): Boolean {
+        val clip = event.clipData ?: return false
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        if (uris.isEmpty()) return false
+        // Lets this app read what the other app shared, until released.
+        val permissions = requestDragAndDropPermissions(event)
+        val x = event.x.toDouble()
+        val y = event.y.toDouble()
+        copying.execute {
+            val images = mutableListOf<Map<String, String>>()
+            var failed = 0
+            val folder = File(cacheDir, "dropped").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            for ((i, uri) in uris.withIndex()) {
+                try {
+                    // Another item of the drop, such as text, isn't an image.
+                    val type = contentResolver.getType(uri)
+                    if (type != null && !type.startsWith("image/")) continue
+                    val name = displayName(uri, fallback = "Image")
+                    // Each in its own folder, as two may have the same name.
+                    val copy = File(File(folder, "$i").apply { mkdirs() }, name)
+                    val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
+                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+                    images.add(mapOf("path" to copy.path, "name" to name))
+                } catch (e: Exception) {
+                    failed++
+                }
+            }
+            runOnUiThread {
+                permissions?.release()
+                droppedImages?.invokeMethod(
+                    "dropped",
+                    mapOf("x" to x, "y" to y, "images" to images, "failed" to failed),
+                )
+            }
+        }
+        return true
     }
 
     /** Whether the device is online on a network that doesn't charge by the megabyte. */
@@ -130,13 +219,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** What the other app calls the file, made safe as a file name. */
-    private fun displayName(uri: Uri): String {
+    /**
+     * What the other app calls the file, made safe as a file name, or
+     * [fallback] if it gives no name.
+     */
+    private fun displayName(uri: Uri, fallback: String = "Notebook.lockinz"): String {
         val name =
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         val safe = name?.substringAfterLast('/')?.replace(Regex("[\\\\:*?\"<>|\\x00-\\x1F]"), "-")?.trim()
-        return if (safe.isNullOrEmpty() || safe.startsWith(".")) "Notebook.lockinz" else safe
+        return if (safe.isNullOrEmpty() || safe.startsWith(".")) fallback else safe
     }
 
     /** Starts the service, or tells it whether recording is paused. */

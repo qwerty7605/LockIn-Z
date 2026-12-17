@@ -5,8 +5,10 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/image_drop.dart';
 import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
+import '../services/dropped_images.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
 
@@ -21,16 +23,19 @@ class ImageImportException implements Exception {
   String toString() => 'ImageImportException: $cause';
 }
 
-/// Keeps the images notebooks show: brings image files in, and finds them
-/// to draw. Pages place them through PageRepository.
+/// Keeps the images notebooks show: brings image files in, including ones
+/// dropped from other apps, and finds them to draw. Pages place them
+/// through PageRepository.
 class ImageRepository {
   ImageRepository(
     this._db,
     this._store, {
     this._decoder = const PictureDecoder(),
+    DroppedImages? droppedImages,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _clock = clock ?? (() => DateTime.now().toUtc());
+  }) : _dropped = droppedImages ?? DroppedImages(),
+       _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The biggest file taken, in bytes.
   static const maxFileSize = 64 << 20;
@@ -46,12 +51,33 @@ class ImageRepository {
   final AppDatabase _db;
   final ImageStore _store;
   final PictureDecoder _decoder;
+  final DroppedImages _dropped;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
   /// Imports and cleanups run one at a time, so a cleanup never deletes a
   /// file whose import hasn't saved its record yet.
   Future<void> _busy = Future.value();
+
+  /// Whether images from other apps are being dragged over this one, as
+  /// that changes.
+  Stream<bool> get imagesDraggedOver => _dropped.hovering;
+
+  /// Images dropped on the app from other apps, as copies to keep with
+  /// [importImage].
+  Stream<ImageDrop> get imagesDropped => _dropped.drops;
+
+  /// Lets images from other apps be dropped on this one: call with true to
+  /// start taking them and false to stop. Drops are taken while any caller
+  /// that started hasn't stopped, so a notebook closing as another opens
+  /// doesn't stop them.
+  Future<void> acceptDrops(bool accept) async {
+    _dropTakers += accept ? 1 : -1;
+    assert(_dropTakers >= 0, 'Stopped taking drops more often than started');
+    if (_dropTakers == (accept ? 1 : 0)) await _dropped.accept(accept);
+  }
+
+  int _dropTakers = 0;
 
   /// Keeps a copy of the image file at [path], called [name] where it came
   /// from, for notebook [notebookId], and returns it. PNG and JPEG files
