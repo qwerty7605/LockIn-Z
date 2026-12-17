@@ -41,9 +41,9 @@ class DriveBackupScreen extends StatelessWidget {
                       child: Text(
                         'Keep a copy of your notebooks in your own Google '
                         'Drive, to bring them back on this phone or a new '
-                        'one. PDFs and recordings go in a "Lock In Z" folder '
+                        'one. PDFs and recordings go in a "LockIn Z" folder '
                         'you can open in Drive. Your ink and settings go in a '
-                        'hidden folder only Lock In Z can see.',
+                        'hidden folder only LockIn Z can see.',
                       ),
                     ),
                     ...switch (viewModel.account) {

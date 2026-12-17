@@ -315,7 +315,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.textContaining('allow Lock In Z to use the microphone'),
+      find.textContaining('allow LockIn Z to use the microphone'),
       findsOneWidget,
     );
     expect(find.byTooltip('Stop recording'), findsNothing);

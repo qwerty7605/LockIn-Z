@@ -31,7 +31,7 @@ void main() {
   testWidgetsWithDatabase('opens on the notebook list', (tester, db) async {
     await _pumpApp(tester, db);
 
-    expect(find.text('Lock In Z'), findsOneWidget);
+    expect(find.text('LockIn Z'), findsOneWidget);
     expect(find.text('No notebooks yet'), findsOneWidget);
   });
 

@@ -106,7 +106,7 @@ class NotebookFileRepository {
   }
 
   /// Writes every notebook, the stickers and [settings] to a backup file
-  /// named after today, such as `Lock In Z backup 2026-12-16.lockinz`, in a
+  /// named after today, such as `LockIn Z backup 2026-12-16.lockinz`, in a
   /// folder the system may clear, and returns its path.
   Future<String> exportEverything({
     required Map<String, Object?> settings,
@@ -121,7 +121,7 @@ class NotebookFileRepository {
     String two(int number) => '$number'.padLeft(2, '0');
     return _export(
       notebooks,
-      'Lock In Z backup ${today.year}-${two(today.month)}-${two(today.day)}'
+      'LockIn Z backup ${today.year}-${two(today.month)}-${two(today.day)}'
       '.${NotebookFile.extension}',
       settings: settings,
       stickers: await StickerData.read(_db),

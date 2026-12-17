@@ -785,7 +785,7 @@ void main() {
 
         final path = await notebookFiles.exportEverything(settings: settings);
 
-        expect(p.basename(path), 'Lock In Z backup 2026-12-16.lockinz');
+        expect(p.basename(path), 'LockIn Z backup 2026-12-16.lockinz');
         final zip = readZip(path);
         expect(readJson(zip, 'settings.json'), settings);
         expect(
