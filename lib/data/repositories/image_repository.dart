@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart';
@@ -12,17 +11,9 @@ import '../services/clipboard_images.dart';
 import '../services/dropped_images.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
+import '../services/picture_files.dart';
 
-/// Thrown when a file can't be added as an image: it isn't one the device
-/// can show, or it's too big.
-class ImageImportException implements Exception {
-  const ImageImportException(this.cause);
-
-  final Object? cause;
-
-  @override
-  String toString() => 'ImageImportException: $cause';
-}
+export '../services/picture_files.dart' show ImageImportException;
 
 /// Keeps the images notebooks show: brings image files in, including ones
 /// dropped from other apps or pasted, and finds them to draw. Pages place
@@ -40,15 +31,6 @@ class ImageRepository {
        _clipboard = clipboardImages ?? ClipboardImages(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
-  /// The biggest file taken, in bytes.
-  static const maxFileSize = 64 << 20;
-
-  /// The most pixels a PNG image is kept with, about 16 million, so drawing
-  /// or exporting it can't run out of memory. Bigger ones, and images that
-  /// aren't PNG or JPEG, are kept as PNG made this small. JPEG photos keep
-  /// their size: the device decodes them smaller, and PDFs take them whole.
-  static const maxKeptPixels = 16 << 20;
-
   /// The most pixels an image is drawn from, so a big photo doesn't fill
   /// the memory: about 4 million, 16 MB.
   static const maxDrawnPixels = 4 << 20;
@@ -56,6 +38,7 @@ class ImageRepository {
   final AppDatabase _db;
   final ImageStore _store;
   final PictureDecoder _decoder;
+  late final _pictures = PictureFiles(_decoder);
   final DroppedImages _dropped;
   final ClipboardImages _clipboard;
   final Uuid _uuid;
@@ -92,7 +75,8 @@ class ImageRepository {
   /// Keeps a copy of the image file at [path], called [name] where it came
   /// from, for notebook [notebookId], and returns it. PNG and JPEG files
   /// are kept byte for byte, so see-through parts stay see-through; other
-  /// formats, and PNG images over [maxKeptPixels], become PNG within it.
+  /// formats, and PNG images over [PictureFiles.maxKeptPixels], become PNG
+  /// within it.
   /// Throws [ImageImportException] if the file isn't an image the device
   /// can show.
   Future<ImageFile> importImage(
@@ -100,34 +84,8 @@ class ImageRepository {
     String path, {
     required String name,
   }) => _oneAtATime(() async {
-    final Uint8List bytes;
-    try {
-      final file = File(path);
-      if (await file.length() > maxFileSize) {
-        throw const ImageImportException('The file is too big');
-      }
-      bytes = await file.readAsBytes();
-    } on FileSystemException catch (error) {
-      throw ImageImportException(error);
-    }
-    var format = formatOf(bytes);
-    var kept = bytes;
-    ({int width, int height}) size;
-    try {
-      size = await _decoder.sizeOf(bytes);
-      if (format == null ||
-          format == ImageFormat.png &&
-              size.width * size.height > maxKeptPixels) {
-        kept = await _decoder.toPng(bytes, maxPixels: maxKeptPixels);
-        format = ImageFormat.png;
-        size = await _decoder.sizeOf(kept);
-      }
-    } on ImageImportException {
-      rethrow;
-    } catch (error) {
-      throw ImageImportException(error);
-    }
-
+    final picture = await _pictures.read(path);
+    final format = picture.format;
     final id = _uuid.v7();
     final now = _clock();
     final row = ImageFileRow(
@@ -138,7 +96,7 @@ class ImageRepository {
       createdAt: now,
       updatedAt: now,
     );
-    await _store.write(id, format, kept);
+    await _store.write(id, format, picture.bytes);
     try {
       await _db.into(_db.imageFiles).insert(row);
     } catch (_) {
@@ -150,8 +108,8 @@ class ImageRepository {
       notebookId: notebookId,
       name: row.name,
       format: format,
-      width: size.width,
-      height: size.height,
+      width: picture.width,
+      height: picture.height,
     );
   });
 
@@ -216,20 +174,6 @@ class ImageRepository {
       if (!kept.contains(id)) await _store.delete(id);
     }
   });
-
-  /// How [bytes] are stored if they're kept as they are: PNG or JPEG, and
-  /// null for other formats.
-  static ImageFormat? formatOf(Uint8List bytes) {
-    bool startsWith(List<int> signature) =>
-        bytes.length >= signature.length &&
-        Iterable<int>.generate(signature.length)
-            .every((i) => bytes[i] == signature[i]);
-    if (startsWith(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
-      return ImageFormat.png;
-    }
-    if (startsWith(const [0xFF, 0xD8, 0xFF])) return ImageFormat.jpeg;
-    return null;
-  }
 
   /// [name] with [format]'s extension, like `Screenshot.png`.
   static String _fileName(String name, ImageFormat format) {
