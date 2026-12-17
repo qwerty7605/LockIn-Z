@@ -22,7 +22,7 @@ class InkSelection {
       ].reduce((a, b) => a.expandToInclude(b)),
       transform = null;
 
-  const InkSelection._(this.strokes, this.images, this.bounds, this.transform);
+  InkSelection._(this.strokes, this.images, this.bounds, this.transform);
 
   /// Space between the ink and the frame around it, in page points.
   static const framePadding = 4.0;
@@ -47,26 +47,56 @@ class InkSelection {
     return turns.length == 1 ? turns.single : 0;
   }
 
+  /// How far the frame is tilted: as much as the image, if it's selected
+  /// alone, but never past halfway to lying on its side.
+  late final double tilt = () {
+    if (strokes.isNotEmpty || images.length != 1) return 0.0;
+    final rotation = images.single.rotation;
+    return rotation - _quarterTurns(rotation) * math.pi / 2;
+  }();
+
+  static int _quarterTurns(double angle) => (angle / (math.pi / 2)).round();
+
+  /// What the frame goes around, before it's tilted by [tilt] about its
+  /// middle, and before [transform].
+  late final Rect box = () {
+    if (tilt == 0) return bounds;
+    final image = images.single;
+    final lying = _quarterTurns(image.rotation).isOdd;
+    return Rect.fromCenter(
+      center: image.frame.center,
+      width: lying ? image.height : image.width,
+      height: lying ? image.width : image.height,
+    );
+  }();
+
   /// The frame's corners, clockwise from the top left. While the selection
   /// is turning, its frame turns with it.
-  List<Offset> get frameCorners {
-    final transform =
-        this.transform ?? SelectionTransform(origin: bounds.topLeft);
-    final cos = math.cos(transform.rotation) * framePadding;
-    final sin = math.sin(transform.rotation) * framePadding;
-    // The padding, turned like the rest.
-    Offset pad(double dx, double dy) =>
-        Offset(dx * cos - dy * sin, dx * sin + dy * cos);
-    return [
-      transform.apply(bounds.topLeft) + pad(-1, -1),
-      transform.apply(bounds.topRight) + pad(1, -1),
-      transform.apply(bounds.bottomRight) + pad(1, 1),
-      transform.apply(bounds.bottomLeft) + pad(-1, 1),
-    ];
+  List<Offset> get frameCorners => _cornersAfter(transform);
+
+  List<Offset> _cornersAfter(SelectionTransform? transform) => [
+    for (final side in const [
+      Offset(-1, -1),
+      Offset(1, -1),
+      Offset(1, 1),
+      Offset(-1, 1),
+    ])
+      _onFrame(side, transform),
+  ];
+
+  /// The spot to [side] of the frame, such as a corner, once [transform]
+  /// moved it. The padding stays as wide, but turns with the rest.
+  Offset _onFrame(Offset side, SelectionTransform? transform) {
+    final spot = turnedAbout(box.center, SelectionHandle.on(box, side), tilt);
+    return (transform?.apply(spot) ?? spot) +
+        turnedAbout(
+          Offset.zero,
+          side * framePadding,
+          tilt + (transform?.rotation ?? 0),
+        );
   }
 
-  /// The area the frame covers, with the resize handle at its bottom-right
-  /// corner.
+  /// The area the frame covers.
   Rect get frame {
     final corners = frameCorners;
     final xs = [for (final corner in corners) corner.dx];
@@ -77,6 +107,63 @@ class InkSelection {
       xs.reduce(math.max),
       ys.reduce(math.max),
     );
+  }
+
+  /// Whether [point], on the page, is inside the frame.
+  bool covers(Offset point) =>
+      box.inflate(framePadding).contains(turnedAbout(box.center, point, -tilt));
+
+  /// How long a side must be, in pixels, for a handle in its middle to be
+  /// clear of those at its corners.
+  static const _roomySide = 80.0;
+
+  /// How thin the frame is, in pixels, when its corners are too close
+  /// together to have handles each.
+  static const _thin = 40.0;
+
+  /// The handles that resize the selection, and where they are on the
+  /// page. Small frames have fewer, so they can be told apart: one around a
+  /// level line, for example, has only those at its ends, which make it
+  /// longer. [pixel] is a pixel's size in page points.
+  Map<SelectionHandle, Offset> resizeHandles({required double pixel}) {
+    final width = (box.width + 2 * framePadding) / pixel;
+    final height = (box.height + 2 * framePadding) / pixel;
+    final flat = height < _thin && width >= _roomySide;
+    final upright = width < _thin && height >= _roomySide;
+    return {
+      for (final handle in SelectionHandle.values)
+        if (handle.isCorner
+            ? !flat && !upright
+            : handle.side.dx == 0
+            ? upright || (!flat && width >= _roomySide)
+            : flat || (!upright && height >= _roomySide))
+          handle: _onFrame(handle.side, transform),
+    };
+  }
+
+  /// The resize handle that a touch at [point] is on, if any: the nearest
+  /// within [reach] page points. Inside the frame they reach less far, so
+  /// there's always room to touch the selection and move it.
+  SelectionHandle? handleAt(
+    Offset point, {
+    required double reach,
+    required double pixel,
+  }) {
+    final within = covers(point)
+        ? math.min(reach, (box.shortestSide + 2 * framePadding) / 4)
+        : reach;
+    SelectionHandle? nearest;
+    var distance = within;
+    for (final MapEntry(key: handle, value: at) in resizeHandles(
+      pixel: pixel,
+    ).entries) {
+      final away = (at - point).distance;
+      if (away <= distance) {
+        distance = away;
+        nearest = handle;
+      }
+    }
+    return nearest;
   }
 
   /// Where the turning handle is, and the spot on the frame it hangs from,
@@ -91,13 +178,19 @@ class InkSelection {
   }) {
     final transform = this.transform;
     final turning = transform != null && transform.rotation != 0;
-    final frame = turning ? bounds.inflate(framePadding) : this.frame;
-    final gap = turnHandleGap * pixel;
-    final (anchor, handle) = frame.top - gap >= 0
-        ? (frame.topCenter, frame.topCenter.translate(0, -gap))
-        : frame.bottom + gap <= pageHeight
-        ? (frame.bottomCenter, frame.bottomCenter.translate(0, gap))
-        : (frame.topCenter, frame.topCenter.translate(0, gap));
+    final shown = turning ? null : transform;
+    final top = _onFrame(const Offset(0, -1), shown);
+    final bottom = _onFrame(const Offset(0, 1), shown);
+    final out = turnedAbout(
+      Offset.zero,
+      Offset(0, -turnHandleGap * pixel),
+      tilt,
+    );
+    final (anchor, handle) = (top + out).dy >= 0
+        ? (top, top + out)
+        : (bottom - out).dy <= pageHeight
+        ? (bottom, bottom - out)
+        : (top, top - out);
     if (!turning) return (handle: handle, anchor: anchor);
     return (handle: transform.apply(handle), anchor: transform.apply(anchor));
   }
@@ -106,8 +199,8 @@ class InkSelection {
       InkSelection._(strokes, images, bounds, transform);
 }
 
-/// Paints the selected strokes and a dashed frame with a resize handle and
-/// a turning handle.
+/// Paints the selected strokes and a dashed frame with resize handles and a
+/// turning handle.
 class SelectionPainter extends CustomPainter {
   SelectionPainter(
     this.selection, {
@@ -123,8 +216,16 @@ class SelectionPainter extends CustomPainter {
   /// The frame's color.
   final Color color;
 
-  /// The resize handle's radius, in pixels.
+  /// The radius of resize handles at corners, in pixels.
   static const handleRadius = 7.0;
+
+  /// The length and thickness of those on sides, in pixels.
+  static const sideHandleSize = Size(20, 8);
+
+  /// With more strokes than this, a stretch shows them stretched as they
+  /// are, line widths too, until it ends: rebuilding them all on each move
+  /// would be slow.
+  static const _maxRebuilt = 100;
 
   /// The turning handle's radius, in pixels.
   static const turnHandleRadius = 10.0;
@@ -138,18 +239,33 @@ class SelectionPainter extends CustomPainter {
       ..save()
       ..scale(scale);
     final transform = current.transform;
-    if (transform != null) {
+    final rebuilds =
+        transform != null &&
+        transform.stretches &&
+        current.strokes.length <= _maxRebuilt;
+    if (rebuilds) {
+      for (final stroke in current.strokes) {
+        final stretched = RenderedStroke(
+          transform.applyToStroke(stroke.stroke),
+        );
+        canvas.drawPath(stretched.path, stretched.paint);
+      }
+    } else if (transform != null) {
       canvas
         ..translate(
           transform.origin.dx + transform.offset.dx,
           transform.origin.dy + transform.offset.dy,
         )
         ..rotate(transform.rotation)
-        ..scale(transform.scale)
+        ..rotate(transform.axis)
+        ..scale(transform.scaleX, transform.scaleY)
+        ..rotate(-transform.axis)
         ..translate(-transform.origin.dx, -transform.origin.dy);
     }
-    for (final stroke in current.strokes) {
-      canvas.drawPath(stroke.path, stroke.paint);
+    if (!rebuilds) {
+      for (final stroke in current.strokes) {
+        canvas.drawPath(stroke.path, stroke.paint);
+      }
     }
     canvas.restore();
 
@@ -169,9 +285,34 @@ class SelectionPainter extends CustomPainter {
     for (final (i, corner) in corners.indexed) {
       _drawDashedLine(canvas, corner, corners[(i + 1) % 4], line);
     }
+    final top = corners[1] - corners[0];
+    for (final MapEntry(key: resize, value: at)
+        in current.resizeHandles(pixel: 1 / scale).entries) {
+      final center = at * scale;
+      if (resize.isCorner) {
+        canvas
+          ..drawCircle(center, handleRadius, fill)
+          ..drawCircle(center, handleRadius, line);
+        continue;
+      }
+      // A pill along the side.
+      final pill = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: sideHandleSize.width,
+          height: sideHandleSize.height,
+        ),
+        Radius.circular(sideHandleSize.height / 2),
+      );
+      canvas
+        ..save()
+        ..translate(center.dx, center.dy)
+        ..rotate(top.direction + (resize.side.dx == 0 ? 0 : math.pi / 2))
+        ..drawRRect(pill, fill)
+        ..drawRRect(pill, line)
+        ..restore();
+    }
     canvas
-      ..drawCircle(corners[2], handleRadius, fill)
-      ..drawCircle(corners[2], handleRadius, line)
       ..drawCircle(handle, turnHandleRadius, fill)
       ..drawCircle(handle, turnHandleRadius, line);
     _drawTurnArrow(canvas, handle, line);

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
 import 'package:lockin_z/ui/editor/ink/selection_painter.dart';
 import 'package:lockin_z/ui/editor/ink/selection_transform.dart';
 
@@ -85,4 +86,46 @@ void main() {
       0,
     );
   });
+
+  test('has handles on every corner and side, or fewer when small', () {
+    final big = InkSelection(const [], images: [_image(100, height: 60)]);
+    expect(big.resizeHandles(pixel: 0.5), hasLength(8));
+    expect(
+      big.resizeHandles(pixel: 0.5)[SelectionHandle.right],
+      const Offset(54, 130),
+    );
+    // Zoomed out, only the corners are far enough apart.
+    expect(big.resizeHandles(pixel: 1).keys, everyElement(_isCorner));
+
+    // As thin as a line.
+    final flat = InkSelection(const [], images: [_image(100, height: 2)]);
+    expect(flat.resizeHandles(pixel: 0.5).keys, {
+      SelectionHandle.right,
+      SelectionHandle.left,
+    });
+  });
+
+  test('the middle of a small selection still moves it', () {
+    final small = InkSelection(const [], images: [_image(100)]);
+    expect(small.handleAt(const Offset(30, 110), reach: 24, pixel: 1), isNull);
+    expect(
+      small.handleAt(const Offset(60, 130), reach: 24, pixel: 1),
+      SelectionHandle.bottomRight,
+    );
+  });
+
+  test('the frame of a tilted image is tilted with it', () {
+    final image = _image(100, rotation: 0.3);
+    final selection = InkSelection(const [], images: [image]);
+
+    expect(selection.tilt, closeTo(0.3, 1e-9));
+    expect(selection.covers(image.bounds.topLeft), isFalse);
+    expect(selection.covers(image.corners.first), isTrue);
+  });
 }
+
+final _isCorner = isA<SelectionHandle>().having(
+  (handle) => handle.isCorner,
+  'isCorner',
+  isTrue,
+);

@@ -1594,6 +1594,22 @@ void main() {
       expect(resized.height, closeTo(225, 1e-9));
     });
 
+    test('dragging a side stretches images that way only', () async {
+      final viewModel = await selectImage();
+      final frame = viewModel.pages.single.selection.value!.frame;
+
+      drag(viewModel, frame.centerRight, const Offset(100, 30));
+
+      final stretched = await savedImage(viewModel);
+      expect(
+        stretched.frame,
+        rectNear(const Rect.fromLTWH(100, 100, 300, 150)),
+      );
+
+      viewModel.undo();
+      expect((await savedImage(viewModel)).width, 200);
+    });
+
     test('the turning handle turns images about their middle, standing '
         'them straight near quarter turns, in one undo step', () async {
       final viewModel = await selectImage();
