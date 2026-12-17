@@ -88,6 +88,15 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # The app's own font for typed text. Its license is shown with the app's
+  # other licenses.
+  assets:
+    - assets/fonts/
+  fonts:
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg
