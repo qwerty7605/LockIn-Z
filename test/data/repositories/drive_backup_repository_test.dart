@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
@@ -533,6 +533,59 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'keeps a readable PDF of each notebook, made again when it changes',
+    () async {
+      final made = <String>[];
+      var fail = false;
+      final withNotes = DriveBackupRepository(
+        db,
+        pdfStore,
+        recordingStore,
+        account: account,
+        imageStore: imageStore,
+        stickerStore: stickerStore,
+        fontStore: MemoryFontStore(),
+        notesPdf: (id, title) async {
+          if (fail) throw const FileSystemException('No room');
+          made.add(title);
+          return '/exports/$title.pdf';
+        },
+        staging: MemoryStagingFolder(),
+        clock: () => now,
+      );
+      await addBiology();
+      await withNotes.connect();
+      await withNotes.backUp(settings: _settings);
+      final first = drive.idOf('Biology notes.pdf');
+      expect(drive.files[first]!.parent, drive.idOf('Biology'));
+      expect(drive.files[first]!.source, '/exports/Biology.pdf');
+
+      await withNotes.backUp(settings: _settings);
+      expect(made, ['Biology']);
+
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1), title: 'Cells');
+      await withNotes.backUp(settings: _settings);
+      expect(made, ['Biology', 'Cells']);
+      expect(drive.files[first]!.trashed, isTrue);
+      expect(drive.idOf('Cells notes.pdf'), isNot(first));
+
+      // One that can't be made leaves the rest of the backup, and the old one.
+      fail = true;
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1), title: 'Genetics');
+      final errors = <FlutterErrorDetails>[];
+      final report = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = report);
+      await withNotes.backUp(settings: _settings);
+      expect(errors, hasLength(1));
+      expect(drive.files[drive.idOf('Cells notes.pdf')]!.trashed, isFalse);
+      expect(drive.files[drive.idOf('Genetics')]!.isFolder, isTrue);
+    },
+  );
 
   test('uploads again what was deleted in Drive', () async {
     await addBiology();

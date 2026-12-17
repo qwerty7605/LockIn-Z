@@ -21,6 +21,7 @@ import '../data/services/notebook_archive.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
+import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
@@ -78,6 +79,12 @@ List<SingleChildWidget> appProviders(
         imageStore: images,
         stickerStore: stickers,
         fontStore: fonts,
+        notesPdf: (id, title) => NotebookPdf(
+          PageRepository(database),
+          ImageRepository(database, images, decoder: pictureDecoder),
+          FontRepository(fonts),
+          PdfRepository(database, pdfs),
+        ).write(id, title: title),
       ),
     ),
     Provider<HandwritingRepository>(

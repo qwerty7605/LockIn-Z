@@ -39,7 +39,9 @@ typedef DriveRestore = ({
 ///
 /// PDFs, images and recordings go where the user can see them: a
 /// `LockIn Z` folder with a folder for each notebook, named after it,
-/// holding its PDFs under their own names, an `Images` folder with the
+/// holding its PDFs under their own names, the whole notebook as a PDF
+/// anyone can read, named after it with "notes", such as
+/// `Biology notes.pdf`, an `Images` folder with the
 /// images on its pages, and a `Recordings` folder with a file for each
 /// recording, named by when it started; a `Stickers` folder with the
 /// pictures of the stickers; and a `Fonts` folder with the user's own font
@@ -52,7 +54,7 @@ typedef DriveRestore = ({
 ///   its `id` and `fileId`; `fontsFolderId` and `fonts`, each with its
 ///   `key` and `fileId`; and `notebooks`,
 ///   each with its `id`, `title`, `updatedAt`, `dataFileId`, `folderId`,
-///   `recordingsFolderId`, `imagesFolderId`, and its `pdfs`, `images`
+///   `recordingsFolderId`, `imagesFolderId`, `notesFileId`, and its `pdfs`, `images`
 ///   (since version 2) and `recordings`, each with its `id` and the
 ///   `fileId` of its file in Drive.
 /// - `notebook-<id>.json`: each notebook, as notebook files hold it (see
@@ -84,6 +86,7 @@ class DriveBackupRepository {
     ImageStore? imageStore,
     ImageStore? stickerStore,
     FontStore? fontStore,
+    this._notesPdf,
     this._network = const NetworkStatus(),
     StagingFolder? staging,
     this._uuid = const Uuid(),
@@ -120,6 +123,10 @@ class DriveBackupRepository {
   final ImageStore _imageStore;
   final ImageStore _stickerStore;
   final FontStore _fontStore;
+
+  /// Writes notebook `id`, called `title`, as a PDF anyone can read, and
+  /// returns its path. Without it, backups hold no such PDFs.
+  final Future<String> Function(String id, String title)? _notesPdf;
   final GoogleAccount _account;
   final NetworkStatus _network;
   final StagingFolder _staging;
@@ -921,8 +928,36 @@ class DriveBackupRepository {
       }
     }
 
+    final changed =
+        entry == null || notebook.updatedAt.isAfter(entry.updatedAt);
+    var notesFileId = entry?.notesFileId;
+    if (_notesPdf case final notesPdf?
+        when changed || notesFileId == null || !live.contains(notesFileId)) {
+      final old = notesFileId;
+      try {
+        notesFileId = await drive.upload(
+          await notesPdf(notebook.id, notebook.title),
+          name: fileNameFor('${notebook.title} notes', 'pdf'),
+          parent: notebookFolderId,
+          mimeType: 'application/pdf',
+        );
+        if (old != null && live.contains(old)) await drive.trash(old);
+      } on DriveAccessExpired {
+        rethrow;
+      } on Exception catch (error, stackTrace) {
+        // The rest of the backup still goes; it's tried again next time.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'drive backup',
+          ),
+        );
+      }
+    }
+
     var dataFileId = entry?.dataFileId;
-    if (entry == null || notebook.updatedAt.isAfter(entry.updatedAt)) {
+    if (changed) {
       final data = await NotebookData.read(_db, notebook, withAudio: keptAudio);
       dataFileId = await drive.writeAppFile(
         'notebook-${notebook.id}.json',
@@ -938,6 +973,7 @@ class DriveBackupRepository {
       folderId: notebookFolderId,
       recordingsFolderId: recordingsFolderId,
       imagesFolderId: imagesFolderId,
+      notesFileId: notesFileId,
       pdfs: pdfs,
       images: images,
       recordings: recordings,
@@ -1094,6 +1130,7 @@ class _Manifest {
                 'recordingsFolderId',
               ),
               imagesFolderId: _driveIdOrNull(notebook, 'imagesFolderId'),
+              notesFileId: _driveIdOrNull(notebook, 'notesFileId'),
               pdfs: files(notebook.objects('pdfs')),
               // Backups made before images were added have none.
               images: files(notebook.objectsOrNone('images')),
@@ -1149,6 +1186,7 @@ class _Manifest {
             'folderId': notebook.folderId,
             'recordingsFolderId': notebook.recordingsFolderId,
             'imagesFolderId': notebook.imagesFolderId,
+            'notesFileId': notebook.notesFileId,
             'pdfs': [
               for (final MapEntry(:key, :value) in notebook.pdfs.entries)
                 {'id': key, 'fileId': value},
@@ -1188,6 +1226,7 @@ class _Entry {
     required this.folderId,
     required this.recordingsFolderId,
     required this.imagesFolderId,
+    this.notesFileId,
     required this.pdfs,
     required this.images,
     required this.recordings,
@@ -1202,6 +1241,9 @@ class _Entry {
   final String folderId;
   final String? recordingsFolderId;
   final String? imagesFolderId;
+
+  /// The Drive ID of the notebook as a PDF anyone can read.
+  final String? notesFileId;
 
   /// The Drive IDs of its PDFs', images' and recordings' files, by their
   /// IDs.
