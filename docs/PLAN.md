@@ -8,7 +8,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
 | 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
-| 4 | Moving notebooks: export/import files, Google Drive backup | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
+| 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
@@ -73,6 +73,8 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 5. Google Drive backup: connect a Google account and back up notebooks to it, never, after asking, or automatically on Wi-Fi. Branch `feature/drive-backup`. Done (2026-12-16)
 6. Restore from Google Drive: bring backed-up notebooks onto this or a new phone. Branch `feature/drive-restore`. Done (2026-12-17)
 7. Ask first: the first time it opens, the app explains Google Drive backup and asks whether to use it. Branch `feature/drive-question`, on top of `feature/hand-button`. Done (2026-12-17)
+8. A folder on the phone: copies of every notebook's PDFs, images and recordings in `Documents/LockIn Z`, for everyone, with or without Drive. Branch `feature/phone-folder`, on top of `fix/silent-recording`. Done (2026-12-17)
+9. Ask for permissions: the first time it opens, the app says what it uses on the device and why, then Android asks. Same branch. Done (2026-12-17)
 
 Notes:
 - A notebook file is a ZIP made with `archive` (MIT): `manifest.json` (format `version`, `minReaderVersion`, and each notebook's ID, title and last change), `notebooks/<id>.json` (pages, ink, images, and the PDFs' and recordings' records; stroke points in the database's own format, as base64), and the PDFs, images and `.m4a` recordings, stored byte for byte. Images came in format version 2 (Part 8). `notebook_file_repository.dart` documents the format. Files are written on another isolate.
@@ -83,7 +85,12 @@ Notes:
 - Backup: "Back up everything" in the list's menu shares `LockIn Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
 - Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
 - Page image: "Share page as image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
-- Asking first: the "Google Drive backup" screen starts with why to back up and what happens if the user agrees. "Agree and sign in" opens Google's own sign-in; "Not now" goes back to the list. The screen opens by itself once, the first time the app opens, or the next time if the app was opened with a file. Builds that can't sign in to Google don't ask.
+- Everything is saved on the device first and works offline: the database, PDFs, images and recordings are in the app's private folder, which only the app can open and which goes when it's uninstalled. Drive and the phone's folder only get copies.
+- The phone's folder: `Documents/LockIn Z/<notebook>/` holds copies of the notebook's PDFs, with `Images/` and `Recordings/` inside, like the folder in Drive. It's updated when the app opens, three seconds after the last change, and when the user leaves the app. Copies go when the app deletes their files, and move when a notebook is renamed. A copy the user deletes stays deleted, unless they delete the whole folder. Nothing is copied that would leave less than 500 MB on the device. Handwriting and stickers aren't in it.
+- Installed again, the app can't open, move or delete the copies from before, only see that they're there. One with the same name and size counts as copied.
+- Permissions: the microphone, notifications (Android 13 and later) and storage (Android 10 and earlier; later versions let every app keep its own files in Documents). Saying no breaks nothing: tapping Record asks again, with a button to the settings. Android 10 and earlier still need a test; the emulators here are newer.
+- iOS later: its Files app can show the app's own Documents folder instead, and the permission page needs iOS's wording.
+- Asking first: the "Google Drive backup" screen starts with why to back up and what happens if the user agrees. "Agree and sign in" opens Google's own sign-in; "Not now" goes back to the list. The screen opens by itself once, the first time the app opens, after the permission page, or the next time if the app was opened with a file. Builds that can't sign in to Google don't ask.
 - Drive backup: "Google Drive backup" in the list's menu opens its screen, where the user, once signed in, picks when to back up (only when they tap "Back up now", ask first, or automatically on Wi-Fi), and sees when the last backup was. It needs the owner's one-time Google Cloud setup in `docs/GOOGLE_DRIVE.md`; until then the screen says the app can't connect to Google yet.
 - Ask first: when notebooks changed since the last backup, the list shows a banner offering to back up. "Not now" hides it until the app starts again.
 - Automatic: backs up a minute after the last change, and when the user leaves the app, only on a network that isn't metered, such as Wi-Fi (`MainActivity.kt` asks Android). Failed automatic backups are tried again after the next change; the backup screen shows when the last one worked.
