@@ -268,6 +268,36 @@ class StickerStrokes extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Typed text in a sticker, with its frame from the sticker's top left.
+/// Deleting the sticker deletes it.
+@DataClassName('StickerTextRow')
+class StickerTexts extends Table {
+  TextColumn get id => text()();
+  TextColumn get stickerId =>
+      text().references(Stickers, #id, onDelete: KeyAction.cascade)();
+
+  /// Orders the sticker's text, bottom first.
+  IntColumn get position => integer()();
+  TextColumn get content => text()();
+
+  /// The font's key; see FontStore. Null for the app's own font.
+  TextColumn get font => text().nullable()();
+  RealColumn get fontSize => real()();
+
+  /// 32-bit ARGB.
+  IntColumn get color => integer()();
+  RealColumn get x => real()();
+  RealColumn get y => real()();
+  RealColumn get width => real()();
+  RealColumn get height => real()();
+
+  /// How far it's turned clockwise about its middle, in radians.
+  RealColumn get rotation => real().withDefault(const Constant(0.0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// A picture in a sticker, with its frame from the sticker's top left. The
 /// app keeps its file with the stickers', named by the ID. Deleting the
 /// sticker deletes this record; the repository deletes the file.
@@ -315,6 +345,7 @@ class StickerImages extends Table {
     Stickers,
     StickerStrokes,
     StickerImages,
+    StickerTexts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -340,6 +371,7 @@ class AppDatabase extends _$AppDatabase {
     final migrator = createMigrator();
     // Only makes the table if it's missing.
     await migrator.createTable(pageTexts);
+    await migrator.createTable(stickerTexts);
     final columns = {
       for (final row in await customSelect('PRAGMA table_info(pages)').get())
         row.read<String>('name'),

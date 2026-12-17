@@ -1,4 +1,5 @@
 import 'page_image.dart';
+import 'page_text.dart';
 import 'stroke.dart';
 
 /// A sticker in the user's collection: ink and pictures saved to put on
@@ -11,6 +12,7 @@ class Sticker {
     required this.height,
     this.ink = const [],
     this.images = const [],
+    this.texts = const [],
     required this.createdAt,
   });
 
@@ -23,6 +25,9 @@ class Sticker {
 
   /// Its pictures, bottom first.
   final List<StickerImage> images;
+
+  /// Its typed text, over its pictures and under its ink, bottom first.
+  final List<StickerText> texts;
   final DateTime createdAt;
 }
 
@@ -73,4 +78,70 @@ class StickerImage {
 
   /// How far it's turned clockwise about its middle, in radians.
   final double rotation;
+}
+
+/// Typed text in a sticker.
+class StickerText {
+  const StickerText({
+    required this.content,
+    this.font,
+    required this.fontSize,
+    required this.color,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rotation = 0,
+  });
+
+  final String content;
+
+  /// The key of the font it's in, or null for the app's own font.
+  final String? font;
+  final double fontSize;
+
+  /// 32-bit ARGB.
+  final int color;
+
+  /// Its frame, before it's turned by [rotation].
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+
+  /// How far it's turned clockwise about its middle, in radians.
+  final double rotation;
+
+  /// This text on page [pageId], as [id], where it is in the sticker.
+  PageText onPage({
+    required String id,
+    required String pageId,
+    required DateTime addedAt,
+  }) => PageText(
+    id: id,
+    pageId: pageId,
+    content: content,
+    font: font,
+    fontSize: fontSize,
+    color: color,
+    x: x,
+    y: y,
+    width: width,
+    height: height,
+    rotation: rotation,
+    addedAt: addedAt,
+  );
+
+  /// [text] as a sticker's.
+  factory StickerText.of(PageText text) => StickerText(
+    content: text.content,
+    font: text.font,
+    fontSize: text.fontSize,
+    color: text.color,
+    x: text.x,
+    y: text.y,
+    width: text.width,
+    height: text.height,
+    rotation: text.rotation,
+  );
 }

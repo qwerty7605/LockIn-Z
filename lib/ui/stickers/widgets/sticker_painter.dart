@@ -1,20 +1,28 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show Listenable;
 import 'package:flutter/rendering.dart';
 
 import '../../../domain/models/sticker.dart';
 import '../../editor/ink/rendered_stroke.dart';
+import '../../editor/ink/text_layer_painter.dart';
 import '../../editor/view_models/page_pictures.dart';
 
-/// Paints a sticker as large as fits, in the middle: its pictures, then its
-/// [ink] over them. A picture still loading, or whose file can't be read,
+/// Paints a sticker as large as fits, in the middle: its pictures, its
+/// text over them, then its [ink]. A picture still loading, or whose file can't be read,
 /// shows as a grey box.
 class StickerPainter extends CustomPainter {
   StickerPainter({
     required this.sticker,
     required this.ink,
     required this.pictures,
-  }) : super(repaint: pictures);
+  }) : super(
+         repaint: Listenable.merge([
+           pictures,
+           // Fonts that finish loading.
+           PaintingBinding.instance.systemFonts,
+         ]),
+       );
 
   final Sticker sticker;
   final List<RenderedStroke> ink;
@@ -68,6 +76,12 @@ class StickerPainter extends CustomPainter {
         );
       }
       if (turned) canvas.restore();
+    }
+    for (final (i, text) in sticker.texts.indexed) {
+      paintText(
+        canvas,
+        text.onPage(id: '$i', pageId: sticker.id, addedAt: sticker.createdAt),
+      );
     }
     for (final stroke in ink) {
       canvas.drawPath(stroke.path, stroke.paint);

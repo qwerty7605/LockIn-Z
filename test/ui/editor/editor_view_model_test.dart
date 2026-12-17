@@ -829,7 +829,7 @@ void main() {
       tapText(viewModel);
       expect(viewModel.selectedText?.content, 'Mitosis');
       expect(viewModel.selectedImage, isNull);
-      expect(viewModel.canSaveSticker, isFalse);
+      expect(viewModel.canSaveSticker, isTrue);
       viewModel.clearSelection();
       expect(viewModel.selectedText, isNull);
 
@@ -839,6 +839,31 @@ void main() {
         ..pointerMove(_finger(260, 140))
         ..pointerUp(_finger(40, 140));
       expect(viewModel.selectedText?.content, 'Mitosis');
+    });
+
+    test('goes into stickers, and back onto pages', () async {
+      final viewModel = await openWithText(font: 'google:Lora');
+      tapText(viewModel);
+      final before = textOf(viewModel);
+      await viewModel.saveSticker();
+
+      final sticker = (await stickers.stickers()).single;
+      final saved = sticker.texts.single;
+      expect(
+        (saved.content, saved.font, saved.fontSize, saved.x, saved.y),
+        ('Mitosis', 'google:Lora', 20, 0, 0),
+      );
+      expect((sticker.width, sticker.height), (before.width, before.height));
+
+      final page = viewModel.pages.single;
+      await viewModel.addSticker(page, sticker, center: const Offset(300, 400));
+      final added = page.texts.value.last;
+      expect(page.texts.value, hasLength(2));
+      expect((added.content, added.font), ('Mitosis', 'google:Lora'));
+      expect(added.frame.center.dx, closeTo(300, 0.5));
+      expect(viewModel.selectedText?.id, added.id);
+      viewModel.undo();
+      expect(page.texts.value, hasLength(1));
     });
 
     test('is edited, recolored and resized, each undone alone', () async {

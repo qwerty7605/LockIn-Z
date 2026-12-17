@@ -107,6 +107,24 @@ class StickerRepository {
         ),
       );
     }
+    final texts = <String, List<StickerText>>{};
+    final typed = _db.select(_db.stickerTexts)
+      ..orderBy([(text) => OrderingTerm.asc(text.position)]);
+    for (final row in await typed.get()) {
+      (texts[row.stickerId] ??= []).add(
+        StickerText(
+          content: row.content,
+          font: row.font,
+          fontSize: row.fontSize,
+          color: row.color,
+          x: row.x,
+          y: row.y,
+          width: row.width,
+          height: row.height,
+          rotation: row.rotation,
+        ),
+      );
+    }
     return [
       for (final row in rows)
         Sticker(
@@ -115,18 +133,20 @@ class StickerRepository {
           height: row.height,
           ink: ink[row.id] ?? const [],
           images: images[row.id] ?? const [],
+          texts: texts[row.id] ?? const [],
           createdAt: row.createdAt,
         ),
     ];
   }
 
-  /// Saves a sticker [width] by [height] page points of [ink] over
-  /// [images], keeping copies of the images' files, and returns it.
+  /// Saves a sticker [width] by [height] page points of [ink] over [texts]
+  /// over [images], keeping copies of the images' files, and returns it.
   Future<Sticker> addSticker({
     required double width,
     required double height,
     List<StickerInk> ink = const [],
     List<NewStickerImage> images = const [],
+    List<StickerText> texts = const [],
   }) => _oneAtATime(() async {
     final kept = <StickerImage>[];
     try {
@@ -147,7 +167,13 @@ class StickerRepository {
           ),
         );
       }
-      return await _save(width: width, height: height, ink: ink, images: kept);
+      return await _save(
+        width: width,
+        height: height,
+        ink: ink,
+        images: kept,
+        texts: texts,
+      );
     } catch (_) {
       for (final image in kept) {
         await _store.delete(image.fileId);
@@ -206,6 +232,7 @@ class StickerRepository {
     required double height,
     List<StickerInk> ink = const [],
     List<StickerImage> images = const [],
+    List<StickerText> texts = const [],
   }) async {
     final id = _uuid.v7();
     final now = _clock();
@@ -251,6 +278,23 @@ class StickerRepository {
               cropBottom: image.crop.bottom,
               rotation: image.rotation,
             ),
+        ])
+        ..insertAll(_db.stickerTexts, [
+          for (final (position, text) in texts.indexed)
+            StickerTextRow(
+              id: _uuid.v7(),
+              stickerId: id,
+              position: position,
+              content: text.content,
+              font: text.font,
+              fontSize: text.fontSize,
+              color: text.color,
+              x: text.x,
+              y: text.y,
+              width: text.width,
+              height: text.height,
+              rotation: text.rotation,
+            ),
         ]);
     });
     return Sticker(
@@ -259,6 +303,7 @@ class StickerRepository {
       height: height,
       ink: ink,
       images: images,
+      texts: texts,
       createdAt: now,
     );
   }

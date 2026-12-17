@@ -285,10 +285,8 @@ class EditorViewModel extends ChangeNotifier {
     null => false,
   };
 
-  /// Whether the selection can be saved as a sticker. Stickers hold no
-  /// typed text.
-  bool get canSaveSticker =>
-      _selectionPage?.selection.value?.texts.isEmpty ?? false;
+  /// Whether something is selected that can be saved as a sticker.
+  bool get canSaveSticker => _selectionPage?.selection.value != null;
 
   /// The selected text, when it's selected alone, so it can be edited.
   PageText? get selectedText {
@@ -1144,8 +1142,8 @@ class EditorViewModel extends ChangeNotifier {
     return failed;
   }
 
-  /// Saves the selected ink and images, but no text, to the sticker collection, to put
-  /// on pages again. Their pictures are copied, so the sticker keeps them
+  /// Saves the selected ink, images and text to the sticker collection, to
+  /// put on pages again. Their pictures are copied, so the sticker keeps them
   /// if the notebook goes.
   Future<void> saveSticker() async {
     _cancelGesture();
@@ -1181,6 +1179,10 @@ class EditorViewModel extends ChangeNotifier {
           _stickerInk(shift.applyToStroke(rendered.stroke)),
       ],
       images: images,
+      texts: [
+        for (final text in selected.texts)
+          StickerText.of(shift.applyToText(text)),
+      ],
     );
   }
 
@@ -1218,7 +1220,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     // The page may have been deleted, or the editor closed, meanwhile. The
     // kept files go when the notebook is next opened.
-    if (kept.isEmpty && sticker.ink.isEmpty ||
+    if (kept.isEmpty && sticker.ink.isEmpty && sticker.texts.isEmpty ||
         _disposed ||
         !_pages.contains(page)) {
       return failed;
@@ -1247,6 +1249,7 @@ class EditorViewModel extends ChangeNotifier {
     // In order, so the sticker's ink and pictures stack as they did.
     final strokeIds = [for (final _ in sticker.ink) _uuid.v7()]..sort();
     final imageIds = [for (final _ in kept) _uuid.v7()]..sort();
+    final textIds = [for (final _ in sticker.texts) _uuid.v7()]..sort();
     final images = <PageImage>[];
     for (final (i, (image, fileId)) in kept.indexed) {
       final frame = place.applyToRect(
@@ -1283,12 +1286,20 @@ class EditorViewModel extends ChangeNotifier {
           ),
       ],
       addedImages: images,
+      addedTexts: [
+        for (final (i, text) in sticker.texts.indexed)
+          place.applyToText(
+            text.onPage(id: textIds[i], pageId: page.pageId, addedAt: now),
+          ),
+      ],
     );
+    _readyFonts([for (final text in sticker.texts) ?text.font]);
     _show(change);
     _commit(change);
     page.select(
       {for (final stroke in change.addedStrokes) stroke.id},
       imageIds: {for (final image in change.addedImages) image.id},
+      textIds: {for (final text in change.addedTexts) text.id},
     );
     _selectionPage = page;
     notifyListeners();
