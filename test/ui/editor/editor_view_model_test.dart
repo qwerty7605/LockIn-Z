@@ -1843,6 +1843,7 @@ void main() {
                 width: width,
                 height: height,
                 crop: const ImageCrop(0.5, 0, 1, 1),
+                rotation: 0,
               ),
             ],
           );

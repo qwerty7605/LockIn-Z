@@ -106,6 +106,8 @@ class StickerData {
             cropTop: crop.top,
             cropRight: crop.right,
             cropBottom: crop.bottom,
+            // Images not turned have none.
+            rotation: image.angle('rotation'),
           ),
         );
       }
@@ -171,6 +173,7 @@ class StickerData {
                         image.cropRight,
                         image.cropBottom,
                       ],
+                    if (image.rotation != 0) 'rotation': image.rotation,
                   },
               ],
             },

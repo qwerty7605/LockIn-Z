@@ -66,6 +66,7 @@ void main() {
     width: 60,
     height: 30,
     crop: crop,
+    rotation: 0,
   );
 
   test('saves stickers of ink and pictures, newest first', () async {

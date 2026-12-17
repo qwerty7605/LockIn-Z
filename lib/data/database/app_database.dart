@@ -139,6 +139,9 @@ class PageImages extends Table {
   RealColumn get cropRight => real().withDefault(const Constant(1.0))();
   RealColumn get cropBottom => real().withDefault(const Constant(1.0))();
 
+  /// How far it's turned clockwise about its middle, in radians.
+  RealColumn get rotation => real().withDefault(const Constant(0.0))();
+
   /// When it was put on the page. Orders the images on a page: later ones
   /// lie on top.
   DateTimeColumn get addedAt => dateTime()();
@@ -245,6 +248,9 @@ class StickerImages extends Table {
   RealColumn get cropTop => real().withDefault(const Constant(0.0))();
   RealColumn get cropRight => real().withDefault(const Constant(1.0))();
   RealColumn get cropBottom => real().withDefault(const Constant(1.0))();
+
+  /// How far it's turned clockwise about its middle, in radians.
+  RealColumn get rotation => real().withDefault(const Constant(0.0))();
 
   @override
   Set<Column> get primaryKey => {id};

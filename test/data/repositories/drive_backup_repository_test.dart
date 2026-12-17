@@ -185,6 +185,7 @@ void main() {
             cropTop: 0,
             cropRight: 1,
             cropBottom: 1,
+            rotation: 0,
             addedAt: added,
             createdAt: added,
             updatedAt: added,
@@ -222,6 +223,7 @@ void main() {
           width: 100,
           height: 50,
           crop: ImageCrop.whole,
+          rotation: 0,
         ),
     ],
   );

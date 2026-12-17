@@ -43,13 +43,15 @@ class ImageExport {
     required this.width,
     required this.height,
     this.crop = ImageCrop.whole,
+    this.rotation = 0,
   });
 
   /// Where the image's file is.
   final String path;
   final ImageFormat format;
 
-  /// Where its top-left corner is, and its size, as it shows.
+  /// Where its top-left corner is, and its size, as it shows before it's
+  /// turned by [rotation].
   final double x;
   final double y;
   final double width;
@@ -57,6 +59,9 @@ class ImageExport {
 
   /// The part of the picture it shows.
   final ImageCrop crop;
+
+  /// How far it's turned clockwise about its middle, in radians.
+  final double rotation;
 }
 
 /// A shape drawn on an exported page.

@@ -821,6 +821,7 @@ void main() {
           width: 100,
           height: 50,
           crop: ImageCrop.whole,
+          rotation: 0,
         ),
       ],
     );

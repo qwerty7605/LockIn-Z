@@ -54,6 +54,7 @@ class StickerImage {
     required this.width,
     required this.height,
     this.crop = ImageCrop.whole,
+    this.rotation = 0,
   });
 
   final String fileId;
@@ -62,10 +63,14 @@ class StickerImage {
   final String name;
   final ImageFormat format;
 
-  /// Where the part of the picture it shows is.
+  /// Where the part of the picture it shows is, before it's turned by
+  /// [rotation].
   final double x;
   final double y;
   final double width;
   final double height;
   final ImageCrop crop;
+
+  /// How far it's turned clockwise about its middle, in radians.
+  final double rotation;
 }

@@ -631,6 +631,7 @@ class EditorViewModel extends ChangeNotifier {
         width: frame.width,
         height: frame.height,
         crop: image.crop,
+        rotation: image.rotation,
       ));
     }
     await _stickerRepository.addSticker(
@@ -722,6 +723,7 @@ class EditorViewModel extends ChangeNotifier {
           width: frame.width,
           height: frame.height,
           crop: image.crop,
+          rotation: image.rotation,
           addedAt: now,
         ),
       );
@@ -1510,6 +1512,7 @@ class EditorViewModel extends ChangeNotifier {
               width: image.width,
               height: image.height,
               crop: image.crop,
+              rotation: image.rotation,
             ),
       ],
       ink: ink,
