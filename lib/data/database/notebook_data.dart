@@ -193,6 +193,8 @@ class NotebookData {
         if (!imageFileIds.contains(fileId)) {
           throw FormatException('Image $imageId has no file');
         }
+        // Images shown whole have none.
+        final crop = image.crop('crop');
         pageImages.add(
           PageImageRow(
             id: imageId,
@@ -202,6 +204,10 @@ class NotebookData {
             y: image.number('y'),
             width: image.size('width'),
             height: image.size('height'),
+            cropLeft: crop.left,
+            cropTop: crop.top,
+            cropRight: crop.right,
+            cropBottom: crop.bottom,
             addedAt: image.time('addedAt'),
             createdAt: image.time('createdAt'),
             updatedAt: image.time('updatedAt'),
@@ -327,6 +333,13 @@ class NotebookData {
                     'y': image.y,
                     'width': image.width,
                     'height': image.height,
+                    if (!_cropOf(image).isWhole)
+                      'crop': [
+                        image.cropLeft,
+                        image.cropTop,
+                        image.cropRight,
+                        image.cropBottom,
+                      ],
                     'addedAt': jsonTime(image.addedAt),
                     'createdAt': jsonTime(image.createdAt),
                     'updatedAt': jsonTime(image.updatedAt),
@@ -427,6 +440,13 @@ class NotebookData {
     );
   }
 
+  static ImageCrop _cropOf(PageImageRow image) => ImageCrop(
+    image.cropLeft,
+    image.cropTop,
+    image.cropRight,
+    image.cropBottom,
+  );
+
   static T _byName<T extends Enum>(List<T> values, String name) =>
       values.asNameMap()[name] ?? (throw FormatException('Unknown: $name'));
 }
@@ -484,6 +504,30 @@ extension type const CheckedJson(Map<String, Object?> _map) {
   /// A finite number.
   double number(String key) =>
       _check(key, _value<num>(key).toDouble(), (value) => value.isFinite);
+
+  /// The part of a picture an image shows: its left, top, right and bottom
+  /// as shares of the whole picture, or all of it if [key] is missing.
+  ImageCrop crop(String key) {
+    if (_map[key] == null) return ImageCrop.whole;
+    final sides = [
+      for (final side in _value<List<Object?>>(key))
+        switch (side) {
+          final num side when side.isFinite => side.toDouble(),
+          _ => throw FormatException('$key: $side'),
+        },
+    ];
+    return switch (sides) {
+      [final left, final top, final right, final bottom]
+          when 0 <= left &&
+              left < right &&
+              right <= 1 &&
+              0 <= top &&
+              top < bottom &&
+              bottom <= 1 =>
+        ImageCrop(left, top, right, bottom),
+      _ => throw FormatException('$key: $sides'),
+    };
+  }
 
   /// The objects listed at [key], or none if it's missing.
   List<CheckedJson> objectsOrNone(String key) =>

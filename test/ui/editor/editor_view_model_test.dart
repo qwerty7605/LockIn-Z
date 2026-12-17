@@ -1468,6 +1468,50 @@ void main() {
       expect(viewModel.hasSelection, isFalse);
     });
 
+    test('crops a selected image, in one undo step', () async {
+      final viewModel = await selectImage();
+      expect(viewModel.selectedImage?.id, 'a');
+      expect(
+        await viewModel.loadPicture(viewModel.selectedImage!.fileId),
+        isNotNull,
+      );
+
+      viewModel.cropImage('a', const ImageCrop(0.5, 0, 1, 0.5));
+
+      // What still shows stays where it was.
+      final cropped = await savedImage(viewModel);
+      expect(
+        (cropped.x, cropped.y, cropped.width, cropped.height),
+        (200, 100, 100, 75),
+      );
+      expect(cropped.crop, const ImageCrop(0.5, 0, 1, 0.5));
+      expect(
+        viewModel.pages.single.selection.value!.images.single.crop,
+        cropped.crop,
+      );
+
+      viewModel.undo();
+
+      final restored = await savedImage(viewModel);
+      expect(
+        (restored.x, restored.y, restored.width, restored.height),
+        (100, 100, 200, 150),
+      );
+      expect(restored.crop, ImageCrop.whole);
+    });
+
+    test('crops only an image selected alone', () async {
+      final viewModel = await selectImage();
+      viewModel.cropImage('other', const ImageCrop(0.5, 0, 1, 0.5));
+      expect((await savedImage(viewModel)).crop, ImageCrop.whole);
+
+      viewModel.clearSelection();
+      expect(viewModel.selectedImage, isNull);
+      viewModel.cropImage('a', const ImageCrop(0.5, 0, 1, 0.5));
+      expect((await savedImage(viewModel)).crop, ImageCrop.whole);
+      expect(viewModel.canUndo, isFalse);
+    });
+
     test('the corner handle resizes images, keeping their shape', () async {
       final viewModel = await selectImage();
       final frame = viewModel.pages.single.selection.value!.frame;

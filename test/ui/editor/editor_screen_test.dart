@@ -16,6 +16,7 @@ import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/ui/crop/widgets/crop_screen.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
@@ -742,6 +743,45 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await db.select(db.pageImages).get(), hasLength(2));
+  });
+
+  testWidgetsWithDatabase('crops the selected image', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    _pickFiles([XFile(capture.path)]);
+    await _pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+    final before = await db.select(db.pageImages).getSingle();
+
+    await tester.tap(find.byTooltip('Crop'));
+    await tester.pumpAndSettle();
+    final picture = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is CropPainter,
+    );
+    final shown = (tester.widget<CustomPaint>(picture).painter! as CropPainter)
+        .shown
+        .shift(tester.getTopLeft(picture));
+    // Keeps the bottom-right quarter.
+    await tester.dragFrom(shown.topLeft, shown.size.center(Offset.zero));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    final after = await db.select(db.pageImages).getSingle();
+    expect(
+      (after.cropLeft, after.cropTop, after.cropRight, after.cropBottom),
+      (0.5, 0.5, 1.0, 1.0),
+    );
+    expect(after.x, closeTo(before.x + before.width / 2, 1e-6));
+    expect(after.width, closeTo(before.width / 2, 1e-6));
+    expect(find.byTooltip('Crop'), findsOneWidget);
   });
 
   testWidgetsWithDatabase("says when there's no picture to paste", (

@@ -3,12 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
 import '../../core/color_labels.dart';
+import '../../crop/widgets/crop_screen.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 
 /// Actions for the selected ink and images, floating over the page: a few
 /// colors to change the ink to and the color picker for any other, when
-/// ink is selected, then delete and deselect.
+/// ink is selected, cropping when one image is, then delete and deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
 
@@ -30,6 +31,17 @@ class SelectionBar extends StatelessWidget {
       initial: viewModel.selectionColor ?? _quickColors.first,
     );
     if (picked != null) viewModel.recolorSelection(picked);
+  }
+
+  Future<void> _crop(BuildContext context) async {
+    final image = viewModel.selectedImage;
+    if (image == null) return;
+    final crop = await showCropScreen(
+      context,
+      crop: image.crop,
+      loadPicture: () => viewModel.loadPicture(image.fileId),
+    );
+    if (crop != null) viewModel.cropImage(image.id, crop);
   }
 
   @override
@@ -69,6 +81,12 @@ class SelectionBar extends StatelessWidget {
               ),
               const SizedBox(height: 24, child: VerticalDivider(width: 16)),
             ],
+            if (viewModel.selectedImage != null)
+              IconButton(
+                tooltip: 'Crop',
+                icon: const Icon(Symbols.crop),
+                onPressed: () => _crop(context),
+              ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(Symbols.delete),

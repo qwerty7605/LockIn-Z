@@ -55,13 +55,16 @@ class ImageLayerPainter extends CustomPainter {
           ..drawRect(frame, _placeholderEdge);
         continue;
       }
+      final crop = image.crop;
+      final width = picture.width.toDouble();
+      final height = picture.height.toDouble();
       canvas.drawImageRect(
         picture,
-        Rect.fromLTWH(
-          0,
-          0,
-          picture.width.toDouble(),
-          picture.height.toDouble(),
+        Rect.fromLTRB(
+          crop.left * width,
+          crop.top * height,
+          crop.right * width,
+          crop.bottom * height,
         ),
         frame,
         _picturePaint,

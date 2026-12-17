@@ -2413,6 +2413,54 @@ class $PageImagesTable extends PageImages
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cropLeftMeta = const VerificationMeta(
+    'cropLeft',
+  );
+  @override
+  late final GeneratedColumn<double> cropLeft = GeneratedColumn<double>(
+    'crop_left',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _cropTopMeta = const VerificationMeta(
+    'cropTop',
+  );
+  @override
+  late final GeneratedColumn<double> cropTop = GeneratedColumn<double>(
+    'crop_top',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _cropRightMeta = const VerificationMeta(
+    'cropRight',
+  );
+  @override
+  late final GeneratedColumn<double> cropRight = GeneratedColumn<double>(
+    'crop_right',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1.0),
+  );
+  static const VerificationMeta _cropBottomMeta = const VerificationMeta(
+    'cropBottom',
+  );
+  @override
+  late final GeneratedColumn<double> cropBottom = GeneratedColumn<double>(
+    'crop_bottom',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1.0),
+  );
   static const VerificationMeta _addedAtMeta = const VerificationMeta(
     'addedAt',
   );
@@ -2455,6 +2503,10 @@ class $PageImagesTable extends PageImages
     y,
     width,
     height,
+    cropLeft,
+    cropTop,
+    cropRight,
+    cropBottom,
     addedAt,
     createdAt,
     updatedAt,
@@ -2521,6 +2573,30 @@ class $PageImagesTable extends PageImages
     } else if (isInserting) {
       context.missing(_heightMeta);
     }
+    if (data.containsKey('crop_left')) {
+      context.handle(
+        _cropLeftMeta,
+        cropLeft.isAcceptableOrUnknown(data['crop_left']!, _cropLeftMeta),
+      );
+    }
+    if (data.containsKey('crop_top')) {
+      context.handle(
+        _cropTopMeta,
+        cropTop.isAcceptableOrUnknown(data['crop_top']!, _cropTopMeta),
+      );
+    }
+    if (data.containsKey('crop_right')) {
+      context.handle(
+        _cropRightMeta,
+        cropRight.isAcceptableOrUnknown(data['crop_right']!, _cropRightMeta),
+      );
+    }
+    if (data.containsKey('crop_bottom')) {
+      context.handle(
+        _cropBottomMeta,
+        cropBottom.isAcceptableOrUnknown(data['crop_bottom']!, _cropBottomMeta),
+      );
+    }
     if (data.containsKey('added_at')) {
       context.handle(
         _addedAtMeta,
@@ -2582,6 +2658,22 @@ class $PageImagesTable extends PageImages
         DriftSqlType.double,
         data['${effectivePrefix}height'],
       )!,
+      cropLeft: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_left'],
+      )!,
+      cropTop: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_top'],
+      )!,
+      cropRight: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_right'],
+      )!,
+      cropBottom: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_bottom'],
+      )!,
       addedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}added_at'],
@@ -2608,11 +2700,19 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
   final String pageId;
   final String imageFileId;
 
-  /// The image's frame, in page points from the page's top left.
+  /// The image's frame, in page points from the page's top left: where
+  /// the part of the picture it shows is.
   final double x;
   final double y;
   final double width;
   final double height;
+
+  /// The part of the picture it shows, as shares of the whole picture's
+  /// width and height; see ImageCrop.
+  final double cropLeft;
+  final double cropTop;
+  final double cropRight;
+  final double cropBottom;
 
   /// When it was put on the page. Orders the images on a page: later ones
   /// lie on top.
@@ -2627,6 +2727,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     required this.y,
     required this.width,
     required this.height,
+    required this.cropLeft,
+    required this.cropTop,
+    required this.cropRight,
+    required this.cropBottom,
     required this.addedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -2641,6 +2745,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     map['y'] = Variable<double>(y);
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
+    map['crop_left'] = Variable<double>(cropLeft);
+    map['crop_top'] = Variable<double>(cropTop);
+    map['crop_right'] = Variable<double>(cropRight);
+    map['crop_bottom'] = Variable<double>(cropBottom);
     map['added_at'] = Variable<DateTime>(addedAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -2656,6 +2764,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       y: Value(y),
       width: Value(width),
       height: Value(height),
+      cropLeft: Value(cropLeft),
+      cropTop: Value(cropTop),
+      cropRight: Value(cropRight),
+      cropBottom: Value(cropBottom),
       addedAt: Value(addedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -2675,6 +2787,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       y: serializer.fromJson<double>(json['y']),
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
+      cropLeft: serializer.fromJson<double>(json['cropLeft']),
+      cropTop: serializer.fromJson<double>(json['cropTop']),
+      cropRight: serializer.fromJson<double>(json['cropRight']),
+      cropBottom: serializer.fromJson<double>(json['cropBottom']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -2691,6 +2807,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       'y': serializer.toJson<double>(y),
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
+      'cropLeft': serializer.toJson<double>(cropLeft),
+      'cropTop': serializer.toJson<double>(cropTop),
+      'cropRight': serializer.toJson<double>(cropRight),
+      'cropBottom': serializer.toJson<double>(cropBottom),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -2705,6 +2825,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     double? y,
     double? width,
     double? height,
+    double? cropLeft,
+    double? cropTop,
+    double? cropRight,
+    double? cropBottom,
     DateTime? addedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -2716,6 +2840,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     y: y ?? this.y,
     width: width ?? this.width,
     height: height ?? this.height,
+    cropLeft: cropLeft ?? this.cropLeft,
+    cropTop: cropTop ?? this.cropTop,
+    cropRight: cropRight ?? this.cropRight,
+    cropBottom: cropBottom ?? this.cropBottom,
     addedAt: addedAt ?? this.addedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -2731,6 +2859,12 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       y: data.y.present ? data.y.value : this.y,
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
+      cropLeft: data.cropLeft.present ? data.cropLeft.value : this.cropLeft,
+      cropTop: data.cropTop.present ? data.cropTop.value : this.cropTop,
+      cropRight: data.cropRight.present ? data.cropRight.value : this.cropRight,
+      cropBottom: data.cropBottom.present
+          ? data.cropBottom.value
+          : this.cropBottom,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -2747,6 +2881,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
           ..write('y: $y, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
+          ..write('cropLeft: $cropLeft, ')
+          ..write('cropTop: $cropTop, ')
+          ..write('cropRight: $cropRight, ')
+          ..write('cropBottom: $cropBottom, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -2763,6 +2901,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     y,
     width,
     height,
+    cropLeft,
+    cropTop,
+    cropRight,
+    cropBottom,
     addedAt,
     createdAt,
     updatedAt,
@@ -2778,6 +2920,10 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
           other.y == this.y &&
           other.width == this.width &&
           other.height == this.height &&
+          other.cropLeft == this.cropLeft &&
+          other.cropTop == this.cropTop &&
+          other.cropRight == this.cropRight &&
+          other.cropBottom == this.cropBottom &&
           other.addedAt == this.addedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -2791,6 +2937,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
   final Value<double> y;
   final Value<double> width;
   final Value<double> height;
+  final Value<double> cropLeft;
+  final Value<double> cropTop;
+  final Value<double> cropRight;
+  final Value<double> cropBottom;
   final Value<DateTime> addedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -2803,6 +2953,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     this.y = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
+    this.cropLeft = const Value.absent(),
+    this.cropTop = const Value.absent(),
+    this.cropRight = const Value.absent(),
+    this.cropBottom = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2816,6 +2970,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     required double y,
     required double width,
     required double height,
+    this.cropLeft = const Value.absent(),
+    this.cropTop = const Value.absent(),
+    this.cropRight = const Value.absent(),
+    this.cropBottom = const Value.absent(),
     required DateTime addedAt,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -2838,6 +2996,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     Expression<double>? y,
     Expression<double>? width,
     Expression<double>? height,
+    Expression<double>? cropLeft,
+    Expression<double>? cropTop,
+    Expression<double>? cropRight,
+    Expression<double>? cropBottom,
     Expression<DateTime>? addedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -2851,6 +3013,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
       if (y != null) 'y': y,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
+      if (cropLeft != null) 'crop_left': cropLeft,
+      if (cropTop != null) 'crop_top': cropTop,
+      if (cropRight != null) 'crop_right': cropRight,
+      if (cropBottom != null) 'crop_bottom': cropBottom,
       if (addedAt != null) 'added_at': addedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2866,6 +3032,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     Value<double>? y,
     Value<double>? width,
     Value<double>? height,
+    Value<double>? cropLeft,
+    Value<double>? cropTop,
+    Value<double>? cropRight,
+    Value<double>? cropBottom,
     Value<DateTime>? addedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -2879,6 +3049,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
       y: y ?? this.y,
       width: width ?? this.width,
       height: height ?? this.height,
+      cropLeft: cropLeft ?? this.cropLeft,
+      cropTop: cropTop ?? this.cropTop,
+      cropRight: cropRight ?? this.cropRight,
+      cropBottom: cropBottom ?? this.cropBottom,
       addedAt: addedAt ?? this.addedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2910,6 +3084,18 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     if (height.present) {
       map['height'] = Variable<double>(height.value);
     }
+    if (cropLeft.present) {
+      map['crop_left'] = Variable<double>(cropLeft.value);
+    }
+    if (cropTop.present) {
+      map['crop_top'] = Variable<double>(cropTop.value);
+    }
+    if (cropRight.present) {
+      map['crop_right'] = Variable<double>(cropRight.value);
+    }
+    if (cropBottom.present) {
+      map['crop_bottom'] = Variable<double>(cropBottom.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<DateTime>(addedAt.value);
     }
@@ -2935,6 +3121,10 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
           ..write('y: $y, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
+          ..write('cropLeft: $cropLeft, ')
+          ..write('cropTop: $cropTop, ')
+          ..write('cropRight: $cropRight, ')
+          ..write('cropBottom: $cropBottom, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -6170,6 +6360,10 @@ typedef $$PageImagesTableCreateCompanionBuilder = PageImagesCompanion Function({
   required double y,
   required double width,
   required double height,
+  Value<double> cropLeft,
+  Value<double> cropTop,
+  Value<double> cropRight,
+  Value<double> cropBottom,
   required DateTime addedAt,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -6183,6 +6377,10 @@ typedef $$PageImagesTableUpdateCompanionBuilder = PageImagesCompanion Function({
   Value<double> y,
   Value<double> width,
   Value<double> height,
+  Value<double> cropLeft,
+  Value<double> cropTop,
+  Value<double> cropRight,
+  Value<double> cropBottom,
   Value<DateTime> addedAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -6259,6 +6457,26 @@ class $$PageImagesTableFilterComposer
 
   ColumnFilters<double> get height => $composableBuilder(
     column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropLeft => $composableBuilder(
+    column: $table.cropLeft,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropTop => $composableBuilder(
+    column: $table.cropTop,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropRight => $composableBuilder(
+    column: $table.cropRight,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropBottom => $composableBuilder(
+    column: $table.cropBottom,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6358,6 +6576,26 @@ class $$PageImagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get cropLeft => $composableBuilder(
+    column: $table.cropLeft,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropTop => $composableBuilder(
+    column: $table.cropTop,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropRight => $composableBuilder(
+    column: $table.cropRight,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropBottom => $composableBuilder(
+    column: $table.cropBottom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get addedAt => $composableBuilder(
     column: $table.addedAt,
     builder: (column) => ColumnOrderings(column),
@@ -6443,6 +6681,20 @@ class $$PageImagesTableAnnotationComposer
 
   GeneratedColumn<double> get height =>
       $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<double> get cropLeft =>
+      $composableBuilder(column: $table.cropLeft, builder: (column) => column);
+
+  GeneratedColumn<double> get cropTop =>
+      $composableBuilder(column: $table.cropTop, builder: (column) => column);
+
+  GeneratedColumn<double> get cropRight =>
+      $composableBuilder(column: $table.cropRight, builder: (column) => column);
+
+  GeneratedColumn<double> get cropBottom => $composableBuilder(
+    column: $table.cropBottom,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
@@ -6535,6 +6787,10 @@ class $$PageImagesTableTableManager
                 Value<double> y = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
+                Value<double> cropLeft = const Value.absent(),
+                Value<double> cropTop = const Value.absent(),
+                Value<double> cropRight = const Value.absent(),
+                Value<double> cropBottom = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -6547,6 +6803,10 @@ class $$PageImagesTableTableManager
                 y: y,
                 width: width,
                 height: height,
+                cropLeft: cropLeft,
+                cropTop: cropTop,
+                cropRight: cropRight,
+                cropBottom: cropBottom,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -6561,6 +6821,10 @@ class $$PageImagesTableTableManager
                 required double y,
                 required double width,
                 required double height,
+                Value<double> cropLeft = const Value.absent(),
+                Value<double> cropTop = const Value.absent(),
+                Value<double> cropRight = const Value.absent(),
+                Value<double> cropBottom = const Value.absent(),
                 required DateTime addedAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -6573,6 +6837,10 @@ class $$PageImagesTableTableManager
                 y: y,
                 width: width,
                 height: height,
+                cropLeft: cropLeft,
+                cropTop: cropTop,
+                cropRight: cropRight,
+                cropBottom: cropBottom,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
