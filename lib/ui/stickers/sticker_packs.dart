@@ -30,8 +30,10 @@ const _ink = 0xFF1B1B1F;
 /// Words to mark notes with, on a band of color like a highlighter's.
 StickerPack _labels() {
   const fontSize = 16.0;
-  const padding = 10.0;
   const height = 34.0;
+  const band = height - 4;
+  // The band's round ends take this much at each side.
+  const padding = band / 2;
   const lineHeight = fontSize * textLineHeight;
   const labels = [
     ('Important', 0xFFFF8A80),
@@ -87,10 +89,10 @@ StickerPack _labels() {
               StickerInk(
                 tool: StrokeTool.highlighterLine,
                 color: color,
-                width: height - 4,
+                width: band,
                 points: [
-                  StrokePoint(x: padding / 2, y: height / 2),
-                  StrokePoint(x: width - padding / 2, y: height / 2),
+                  StrokePoint(x: band / 2, y: height / 2),
+                  StrokePoint(x: width - band / 2, y: height / 2),
                 ],
               ),
             ],
