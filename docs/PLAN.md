@@ -9,7 +9,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
 | 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
 | 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
-| 5 | Handwriting to text, with user fonts | Not started |
+| 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `feature/images`; waiting for the owner's tests |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
 | 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
@@ -160,6 +160,19 @@ Notes:
 - Not built: ready-made sticker packs.
 
 ## 5. Handwriting to text
+Steps:
+1. Typed text on pages: saved, in notebook files and backups, selected with the lasso, moved, resized, turned, recolored, edited, and exported. Branch `feature/page-text`. Done (2026-12-17)
+2. Fonts: the app's own (Noto Sans), downloads from Google Fonts, and the user's files. Branches `feature/page-text` and `feature/handwriting-to-text`. Done (2026-12-17)
+3. Convert to text: select handwriting with the lasso, correct what was read, replace it. Branch `feature/handwriting-to-text`. Done (2026-12-17); read real words on the emulator
+
+Notes:
+- Writing is split into lines by `handwriting_lines.dart` and read a line at a time. Only pen, pencil and brush strokes are read; highlights and shapes stay on the page.
+- Text lies over images and under ink. Pulling a side changes where lines wrap; letters change size with a corner or the bar's buttons.
+- PDFs keep the text as text with its font. Text the font can't show, scripts whose letters join, and .otf fonts with PostScript outlines go in as pictures.
+- A font from Google Fonts that's missing, such as after restoring a backup, downloads again by itself. The user's own font files aren't in notebook files or Drive backups yet; such text shows in Noto Sans until the font is added again.
+- The `page_texts` table is made when an older database opens, so testers needn't reinstall.
+- Not built: typing text without handwriting, and text in stickers.
+
 - ML Kit digital ink. It downloads a model per language on first use. No math equations.
 - Converted text appears in the user's chosen font: a default font plus a per-text-box choice. PDF export embeds the font.
 - Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into LockIn Z only, because Android doesn't let apps install fonts for the whole phone.
