@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
@@ -22,6 +23,7 @@ import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
@@ -39,6 +41,8 @@ import '../ink/selection_transform.dart';
 import '../ink/shape_recognition.dart';
 import '../ink/shapes.dart';
 import '../ink/stroke_outline.dart';
+import '../ink/text_export.dart';
+import '../ink/text_layout.dart';
 import 'page_ink.dart';
 import 'page_pictures.dart';
 import 'undo_history.dart';
@@ -60,6 +64,7 @@ class EditorViewModel extends ChangeNotifier {
     required this._recordingRepository,
     required this._imageRepository,
     required this._stickerRepository,
+    required this._fontRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
@@ -94,6 +99,7 @@ class EditorViewModel extends ChangeNotifier {
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
   final StickerRepository _stickerRepository;
+  final FontRepository _fontRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -262,13 +268,32 @@ class EditorViewModel extends ChangeNotifier {
   PaperStyle get paper =>
       _pages.isEmpty ? PaperStyle.blank : _pages[_currentPage].paper;
 
-  /// Whether some ink or images are selected.
+  /// Whether some ink, images or text are selected.
   bool get hasSelection => _selectionPage != null;
 
-  /// Whether the selection has ink, which can change color, and not just
-  /// images.
-  bool get selectionHasInk =>
-      _selectionPage?.selection.value?.strokes.isNotEmpty ?? false;
+  /// Whether the selection has ink or text, which can change color, and
+  /// not just images.
+  bool get selectionHasColor => switch (_selectionPage?.selection.value) {
+    final selected? => selected.strokes.isNotEmpty || selected.texts.isNotEmpty,
+    null => false,
+  };
+
+  /// Whether the selection can be saved as a sticker. Stickers hold no
+  /// typed text.
+  bool get canSaveSticker =>
+      _selectionPage?.selection.value?.texts.isEmpty ?? false;
+
+  /// The selected text, when it's selected alone, so it can be edited.
+  PageText? get selectedText {
+    final selected = _selectionPage?.selection.value;
+    if (selected == null ||
+        selected.strokes.isNotEmpty ||
+        selected.images.isNotEmpty ||
+        selected.texts.length != 1) {
+      return null;
+    }
+    return selected.texts.single;
+  }
 
   /// The selected image, when it's selected alone, without ink, so it can
   /// be cropped.
@@ -276,6 +301,7 @@ class EditorViewModel extends ChangeNotifier {
     final selected = _selectionPage?.selection.value;
     if (selected == null ||
         selected.strokes.isNotEmpty ||
+        selected.texts.isNotEmpty ||
         selected.images.length != 1) {
       return null;
     }
@@ -289,10 +315,13 @@ class EditorViewModel extends ChangeNotifier {
     _ => false,
   };
 
-  /// The color of the selected ink, or of its first stroke if it has
-  /// several. Null if nothing is selected.
-  int? get selectionColor =>
-      _selectionPage?.selection.value?.strokes.firstOrNull?.stroke.color;
+  /// The color of the selected ink or text, or of the first if there are
+  /// several. Null if neither is selected.
+  int? get selectionColor {
+    final selected = _selectionPage?.selection.value;
+    return selected?.strokes.firstOrNull?.stroke.color ??
+        selected?.texts.firstOrNull?.color;
+  }
 
   /// Where the tool bar is.
   ToolBarPreferences get toolBar => _toolBar;
@@ -551,7 +580,7 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _pageRepository.setPaper(page.pageId, paper));
   }
 
-  /// Deletes the selected ink and images.
+  /// Deletes the selected ink, images and text.
   void deleteSelection() {
     _cancelGesture();
     final page = _selectionPage;
@@ -564,29 +593,99 @@ class EditorViewModel extends ChangeNotifier {
         for (final rendered in selected.strokes) rendered.stroke,
       ],
       removedImages: selected.images,
+      removedTexts: selected.texts,
     );
-    // Selected strokes are off the page already; images leave it now.
+    // Selected strokes are off the page already; the rest leaves it now.
     page.apply(change);
     _commit(change);
     notifyListeners();
   }
 
-  /// Changes the selected ink to [color], as 32-bit ARGB. Images keep their
-  /// colors.
+  /// Changes the selected ink and text to [color], as 32-bit ARGB. Images
+  /// keep their colors.
   void recolorSelection(int color) {
     _cancelGesture();
     final page = _selectionPage;
     final selected = page?.selection.value;
-    if (page == null || selected == null || selected.strokes.isEmpty) return;
+    if (page == null || selected == null || !selectionHasColor) return;
     final before = [for (final rendered in selected.strokes) rendered.stroke];
     final after = [for (final stroke in before) stroke.copyWith(color: color)];
-    page.replaceSelection(after, updatedImages: selected.images);
-    _commit(PageChange(addedStrokes: after, removedStrokes: before));
+    final texts = [
+      for (final text in selected.texts) text.copyWith(color: color),
+    ];
+    page.replaceSelection(
+      after,
+      updatedImages: selected.images,
+      updatedTexts: texts,
+    );
+    _commit(
+      PageChange(
+        addedStrokes: after,
+        removedStrokes: before,
+        addedTexts: texts,
+        removedTexts: selected.texts,
+      ),
+    );
     _useColor(color);
     notifyListeners();
   }
 
-  /// Lets go of the selected ink and images.
+  /// Changes the selected text to [change] of it, with its frame as high
+  /// as its lines then are. Empty text is deleted.
+  void _changeText(PageText Function(PageText text) change) {
+    _cancelGesture();
+    final page = _selectionPage;
+    final before = selectedText;
+    if (page == null || before == null) return;
+    final changed = change(before);
+    if (changed.content.trim().isEmpty) {
+      deleteSelection();
+      return;
+    }
+    final after = fitted(changed);
+    page.replaceSelection(const [], updatedTexts: [after]);
+    _commit(PageChange(addedTexts: [after], removedTexts: [before]));
+    notifyListeners();
+  }
+
+  /// Changes what the selected text says.
+  void editText(String content) {
+    if (content == selectedText?.content) return;
+    _changeText((text) => text.copyWith(content: content));
+  }
+
+  /// Puts the selected text in the font with [key], or in the app's own if
+  /// it's null.
+  void setTextFont(String? key) {
+    if (key == selectedText?.font) return;
+    _changeText((text) => text.copyWith(font: () => key));
+    _readyFonts([?key]);
+  }
+
+  /// The sizes typed text can have, in page points.
+  static const minFontSize = 6.0;
+  static const maxFontSize = 144.0;
+
+  /// Makes the selected text's letters [by] page points bigger, in the same
+  /// width.
+  void resizeText(double by) => _changeText(
+    (text) => text.copyWith(
+      fontSize: (text.fontSize.roundToDouble() + by)
+          .clamp(minFontSize, maxFontSize)
+          .toDouble(),
+    ),
+  );
+
+  /// Gets fonts ready to draw with. Text shows in the app's own until then.
+  void _readyFonts(Iterable<String> keys) {
+    for (final key in keys.toSet()) {
+      unawaited(
+        _fontRepository.ensureReady(key).then<void>((_) {}, onError: _report),
+      );
+    }
+  }
+
+  /// Lets go of the selected ink, images and text.
   void clearSelection() => _deselect();
 
   /// Image file [fileId], decoded to show whole, such as to crop it.
@@ -690,7 +789,7 @@ class EditorViewModel extends ChangeNotifier {
     return failed;
   }
 
-  /// Saves the selected ink and images to the sticker collection, to put
+  /// Saves the selected ink and images, but no text, to the sticker collection, to put
   /// on pages again. Their pictures are copied, so the sticker keeps them
   /// if the notebook goes.
   Future<void> saveSticker() async {
@@ -1030,16 +1129,20 @@ class EditorViewModel extends ChangeNotifier {
           for (final rendered in page.strokes.value) rendered.stroke,
         ], points);
         var imageIds = imagesInLasso(page.images.value, points);
+        var textIds = textsInLasso(page.texts.value, points);
         if (strokeIds.isEmpty &&
             imageIds.isEmpty &&
+            textIds.isEmpty &&
             _isTap(points, pointer.hitRadius)) {
-          // A tap selects the image under it.
-          if (page.imageAt(points.first) case final image?) {
+          // A tap selects the text or image under it.
+          if (page.textAt(points.first) case final text?) {
+            textIds = {text.id};
+          } else if (page.imageAt(points.first) case final image?) {
             imageIds = {image.id};
           }
         }
-        if (strokeIds.isEmpty && imageIds.isEmpty) return;
-        page.select(strokeIds, imageIds: imageIds);
+        if (strokeIds.isEmpty && imageIds.isEmpty && textIds.isEmpty) return;
+        page.select(strokeIds, imageIds: imageIds, textIds: textIds);
         _selectionPage = page;
         notifyListeners();
       case _SelectionDrag():
@@ -1076,13 +1179,22 @@ class EditorViewModel extends ChangeNotifier {
     final imagesAfter = [
       for (final image in imagesBefore) transform.applyToImage(image),
     ];
-    page.replaceSelection(after, updatedImages: imagesAfter);
+    final textsAfter = [
+      for (final text in selected.texts) transform.applyToText(text),
+    ];
+    page.replaceSelection(
+      after,
+      updatedImages: imagesAfter,
+      updatedTexts: textsAfter,
+    );
     _commit(
       PageChange(
         addedStrokes: after,
         removedStrokes: before,
         addedImages: imagesAfter,
         removedImages: imagesBefore,
+        addedTexts: textsAfter,
+        removedTexts: selected.texts,
       ),
     );
   }
@@ -1506,6 +1618,7 @@ class EditorViewModel extends ChangeNotifier {
             page.id,
             await _pageRepository.getStrokes(page.id),
             images: await _pageRepository.getImages(page.id),
+            texts: await _pageRepository.getTexts(page.id),
             paper: page.paper,
             width: page.width,
             height: page.height,
@@ -1527,6 +1640,10 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     _pages = pages;
+    _readyFonts([
+      for (final page in pages)
+        for (final text in page.texts.value) ?text.font,
+    ]);
     _pagesLoaded = true;
     if (!_hasError && pages.isNotEmpty) _acceptDrops(true);
     notifyListeners();
@@ -1786,8 +1903,9 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final pages = <PageExport>[];
+      final fonts = <String?, Uint8List>{};
       for (final page in [..._pages]) {
-        pages.add(await _exportOf(page));
+        pages.add(await _exportOf(page, fonts));
         // Lets the screen redraw between the pages of a long notebook.
         await Future<void>.delayed(Duration.zero);
       }
@@ -1808,7 +1926,7 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       return await _pdfRepository.exportPageImage(
-        await _exportOf(_pages[_currentPage]),
+        await _exportOf(_pages[_currentPage], {}),
         title: _notebook?.title ?? Notebook.defaultTitle,
         pageNumber: _currentPage + 1,
       );
@@ -1818,8 +1936,12 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  /// [page] as it looks now, to export.
-  Future<PageExport> _exportOf(PageInk page) async {
+  /// [page] as it looks now, to export. [fonts] holds the fonts' files read
+  /// so far, by key, so pages share them.
+  Future<PageExport> _exportOf(
+    PageInk page,
+    Map<String?, Uint8List> fonts,
+  ) async {
     final images = page.images.value;
     final ink = [
       for (final rendered in page.allStrokes)
@@ -1830,6 +1952,19 @@ class EditorViewModel extends ChangeNotifier {
     final files = await _imageRepository.filesOf({
       for (final image in images) image.fileId,
     });
+    final texts = <TextExport>[];
+    // Text the PDF can't show goes in as pictures.
+    final drawnTexts = <ImageExport>[];
+    for (final text in page.texts.value) {
+      final font = fonts[text.font] ??= await _fontRepository.bytesOf(
+        text.font,
+      );
+      if (textExport(text, font) case final export?) {
+        texts.add(export);
+      } else {
+        drawnTexts.add(await drawText(text));
+      }
+    }
     return PageExport(
       width: page.width,
       height: page.height,
@@ -1848,7 +1983,9 @@ class EditorViewModel extends ChangeNotifier {
               crop: image.crop,
               rotation: image.rotation,
             ),
+        ...drawnTexts,
       ],
+      texts: texts,
       ink: ink,
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/font_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
@@ -11,6 +12,7 @@ import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'fonts.dart';
 import 'images.dart';
 import 'pdf.dart';
 import 'recording.dart';
@@ -27,6 +29,7 @@ Future<void> pumpEditor(
   FakeDroppedImages? droppedImages,
   FakeClipboardImages? clipboardImages,
   MemoryImageStore? stickerStore,
+  FontRepository? fonts,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -61,6 +64,7 @@ Future<void> pumpEditor(
               clipboardImages: clipboardImages,
             ),
             stickerRepository: stickers,
+            fontRepository: fonts ?? fakeFonts(),
             settingsRepository: SettingsRepository(db),
             notebookId: notebookId,
           ),

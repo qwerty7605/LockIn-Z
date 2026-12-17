@@ -4,25 +4,34 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_item.dart';
+import '../../../domain/models/page_text.dart';
 import 'page_image_frame.dart';
 import 'rendered_stroke.dart';
 import 'selection_transform.dart';
 
-/// Selected strokes and images. The strokes are painted apart from the rest
+/// Selected strokes, images and text. The strokes are painted apart from the rest
 /// of the page, so dragging them only moves a layer and doesn't rebuild
-/// their outlines. Images stay under the ink, where the image layer draws
-/// them moved by the [transform].
+/// their outlines. Images and text stay under the ink, where their layers
+/// draw them moved by the [transform].
 @immutable
 class InkSelection {
-  InkSelection(this.strokes, {this.images = const []})
-    : assert(strokes.isNotEmpty || images.isNotEmpty),
+  InkSelection(this.strokes, {this.images = const [], this.texts = const []})
+    : assert(strokes.isNotEmpty || images.isNotEmpty || texts.isNotEmpty),
       bounds = [
         for (final stroke in strokes) stroke.bounds,
         for (final image in images) image.bounds,
+        for (final text in texts) text.bounds,
       ].reduce((a, b) => a.expandToInclude(b)),
       transform = null;
 
-  InkSelection._(this.strokes, this.images, this.bounds, this.transform);
+  InkSelection._(
+    this.strokes,
+    this.images,
+    this.texts,
+    this.bounds,
+    this.transform,
+  );
 
   /// Space between the ink and the frame around it, in page points.
   static const framePadding = 4.0;
@@ -32,26 +41,30 @@ class InkSelection {
 
   final List<RenderedStroke> strokes;
   final List<PageImage> images;
+  final List<PageText> texts;
 
-  /// The area the strokes and images cover, before [transform].
+  /// The images and text.
+  late final List<PageItem> _items = [...images, ...texts];
+
+  /// The area the strokes, images and text cover, before [transform].
   final Rect bounds;
 
   /// How a drag in progress moves, resizes or turns the selection, if one
   /// is.
   final SelectionTransform? transform;
 
-  /// How far the selected images are turned, if they're all turned alike;
+  /// How far the selected images and text are turned, if they're all turned alike;
   /// otherwise 0.
   double get turned {
-    final turns = {for (final image in images) image.rotation};
+    final turns = {for (final item in _items) item.rotation};
     return turns.length == 1 ? turns.single : 0;
   }
 
-  /// How far the frame is tilted: as much as the image, if it's selected
-  /// alone, but never past halfway to lying on its side.
+  /// How far the frame is tilted: as much as the image or text, if it's
+  /// selected alone, but never past halfway to lying on its side.
   late final double tilt = () {
-    if (strokes.isNotEmpty || images.length != 1) return 0.0;
-    final rotation = images.single.rotation;
+    if (strokes.isNotEmpty || _items.length != 1) return 0.0;
+    final rotation = _items.single.rotation;
     return rotation - _quarterTurns(rotation) * math.pi / 2;
   }();
 
@@ -61,12 +74,12 @@ class InkSelection {
   /// middle, and before [transform].
   late final Rect box = () {
     if (tilt == 0) return bounds;
-    final image = images.single;
-    final lying = _quarterTurns(image.rotation).isOdd;
+    final item = _items.single;
+    final lying = _quarterTurns(item.rotation).isOdd;
     return Rect.fromCenter(
-      center: image.frame.center,
-      width: lying ? image.height : image.width,
-      height: lying ? image.width : image.height,
+      center: item.frame.center,
+      width: lying ? item.height : item.width,
+      height: lying ? item.width : item.height,
     );
   }();
 
@@ -128,11 +141,20 @@ class InkSelection {
   Map<SelectionHandle, Offset> resizeHandles({required double pixel}) {
     final width = (box.width + 2 * framePadding) / pixel;
     final height = (box.height + 2 * framePadding) / pixel;
-    final flat = height < _thin && width >= _roomySide;
-    final upright = width < _thin && height >= _roomySide;
+    final onlyText = strokes.isEmpty && images.isEmpty;
+    // Text wraps by its sides, so those come before the corners.
+    final thin = onlyText ? _roomySide : _thin;
+    final flat = height < thin && width >= _roomySide;
+    final upright = width < thin && height >= _roomySide;
+    // Text is as high as its lines, so there's no stretching it that way.
+    final lying = turned == 0 || _quarterTurns(turned).isEven;
+    bool useless(SelectionHandle handle) =>
+        onlyText && !handle.isCorner && (handle.side.dx == 0) == lying;
     return {
       for (final handle in SelectionHandle.values)
-        if (handle.isCorner
+        if (useless(handle)
+            ? false
+            : handle.isCorner
             ? !flat && !upright
             : handle.side.dx == 0
             ? upright || (!flat && width >= _roomySide)
@@ -196,7 +218,7 @@ class InkSelection {
   }
 
   InkSelection withTransform(SelectionTransform? transform) =>
-      InkSelection._(strokes, images, bounds, transform);
+      InkSelection._(strokes, images, texts, bounds, transform);
 }
 
 /// Paints the selected strokes and a dashed frame with resize handles and a

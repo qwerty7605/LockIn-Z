@@ -5,13 +5,14 @@ import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
+import '../ink/text_layer_painter.dart';
 import '../view_models/page_ink.dart';
 import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
 import 'pdf_page_layer.dart';
 
-/// One page filling the space it's given, showing its paper, images and ink
-/// and passing pointer input on in page coordinates. The page scroller gives it
+/// One page filling the space it's given, showing its paper, images, text and
+/// ink and passing pointer input on in page coordinates. The page scroller gives it
 /// the page's proportions at the current zoom.
 class PageCanvas extends StatelessWidget {
   const PageCanvas({
@@ -75,6 +76,15 @@ class PageCanvas extends StatelessWidget {
                       images: ink.images,
                       selection: ink.selection,
                       pictures: pictures,
+                      pageWidth: ink.width,
+                    ),
+                  ),
+                ),
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: TextLayerPainter(
+                      texts: ink.texts,
+                      selection: ink.selection,
                       pageWidth: ink.width,
                     ),
                   ),

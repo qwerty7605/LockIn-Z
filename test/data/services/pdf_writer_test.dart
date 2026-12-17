@@ -9,6 +9,7 @@ import 'package:lockin_z/domain/models/page_export.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../helpers/fonts.dart';
 import '../../helpers/pdf.dart';
 
 const _red = 0xFFFF0000;
@@ -111,6 +112,77 @@ void main() {
     addTearDown(document.dispose);
     return document;
   }
+
+  group('typed text', () {
+    TextExport text(
+      List<TextExportWord> words, {
+      double fontSize = 20,
+      double rotation = 0,
+    }) => TextExport(
+      words: words,
+      font: appFont(),
+      fontSize: fontSize,
+      color: _red,
+      middleX: 100,
+      middleY: 100,
+      rotation: rotation,
+    );
+
+    test('stays text that can be found, with any letters', () async {
+      final document = await write([
+        PageExport(
+          width: 300,
+          height: 200,
+          texts: [
+            text([
+              (text: 'Señor', x: 20, baseline: 50),
+              (text: 'Жук', x: 100, baseline: 50),
+            ]),
+          ],
+        ),
+      ]);
+
+      final found = await document.pages.single.loadText();
+      expect(found!.fullText.trim(), matches(r'^Señor\s+Жук$'));
+    });
+
+    test('stands on its line in its color, turned about its middle', () async {
+      // A big "I" is a bar standing on its line.
+      PageExport page(double rotation) => PageExport(
+        width: 200,
+        height: 200,
+        texts: [
+          text(
+            [(text: 'I', x: 90, baseline: 130)],
+            fontSize: 80,
+            rotation: rotation,
+          ),
+        ],
+      );
+      final document = await write([page(0), page(math.pi / 2)]);
+      final [upright, turned] = document.pages;
+
+      // Finds the bar's extent along a line of pixels.
+      Future<List<int>> redOn(PdfPage page, {int? x, int? y}) async => [
+        for (var i = 0; i < 200; i++)
+          if (_isRed(
+            await _pixel(page, (x ?? i).toDouble(), (y ?? i).toDouble()),
+          ))
+            i,
+      ];
+
+      final across = await redOn(upright, y: 100);
+      expect(across, isNotEmpty);
+      final down = await redOn(upright, x: across[across.length ~/ 2]);
+      expect(down.last, closeTo(129, 1));
+      expect(down.length, closeTo(80 * 0.71, 3));
+      // Standing on x = 70 after a quarter turn about (100, 100).
+      final column = await redOn(turned, x: 100);
+      final row = await redOn(turned, y: column[column.length ~/ 2]);
+      expect(row.first, closeTo(70, 1));
+      expect(row.length, closeTo(down.length, 1));
+    });
+  });
 
   test('writes new pages of each size with their ink', () async {
     final document = await write([

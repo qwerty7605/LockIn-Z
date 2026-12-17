@@ -83,7 +83,7 @@ class SelectionBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (viewModel.selectionHasInk) ...[
+            if (viewModel.selectionHasColor) ...[
               for (final color in _quickColors)
                 IconButton(
                   tooltip: colorName(color),
@@ -117,11 +117,12 @@ class SelectionBar extends StatelessWidget {
                 icon: const Icon(LucideIcons.crop),
                 onPressed: () => _crop(context),
               ),
-            IconButton(
-              tooltip: 'Save as sticker',
-              icon: const Icon(LucideIcons.sticker),
-              onPressed: () => _saveSticker(context),
-            ),
+            if (viewModel.canSaveSticker)
+              IconButton(
+                tooltip: 'Save as sticker',
+                icon: const Icon(LucideIcons.sticker),
+                onPressed: () => _saveSticker(context),
+              ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(LucideIcons.trash2),

@@ -5,7 +5,8 @@ import 'page_image.dart';
 
 /// A notebook page as it goes into an exported PDF. Sizes and positions are
 /// in points, with y going down from the top of the page as it shows. It's
-/// drawn bottom first: the PDF page, [paper], [images], then [ink].
+/// drawn bottom first: the PDF page, [paper], [images], [texts], then
+/// [ink].
 class PageExport {
   const PageExport({
     required this.width,
@@ -13,6 +14,7 @@ class PageExport {
     this.pdf,
     this.paper = const [],
     this.images = const [],
+    this.texts = const [],
     this.ink = const [],
   });
 
@@ -29,14 +31,49 @@ class PageExport {
   /// The images, bottom first.
   final List<ImageExport> images;
 
+  /// The typed text, bottom first.
+  final List<TextExport> texts;
+
   /// The ink, in drawing order.
   final List<PdfShape> ink;
 }
 
-/// An image on an exported page, from its kept file.
+/// A word of exported text: where it starts, and the line it stands on,
+/// before the text is turned.
+typedef TextExportWord = ({String text, double x, double baseline});
+
+/// Typed text on an exported page, which stays text in the PDF.
+class TextExport {
+  const TextExport({
+    required this.words,
+    required this.font,
+    required this.fontSize,
+    required this.color,
+    required this.middleX,
+    required this.middleY,
+    this.rotation = 0,
+  });
+
+  final List<TextExportWord> words;
+
+  /// The font's file, which goes into the PDF.
+  final Uint8List font;
+  final double fontSize;
+
+  /// 32-bit ARGB.
+  final int color;
+
+  /// What it's turned about, clockwise, by [rotation] radians.
+  final double middleX;
+  final double middleY;
+  final double rotation;
+}
+
+/// An image on an exported page, from its kept file, or drawn for the
+/// export.
 class ImageExport {
   const ImageExport({
-    required this.path,
+    required String this.path,
     required this.format,
     required this.x,
     required this.y,
@@ -44,10 +81,23 @@ class ImageExport {
     required this.height,
     this.crop = ImageCrop.whole,
     this.rotation = 0,
-  });
+  }) : bytes = null;
 
-  /// Where the image's file is.
-  final String path;
+  /// An image file that's only in memory.
+  const ImageExport.drawn(
+    Uint8List this.bytes, {
+    required this.format,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rotation = 0,
+  }) : path = null,
+       crop = ImageCrop.whole;
+
+  /// Where the image's file is, unless it's in [bytes].
+  final String? path;
+  final Uint8List? bytes;
   final ImageFormat format;
 
   /// Where its top-left corner is, and its size, as it shows before it's

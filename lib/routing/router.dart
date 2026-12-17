@@ -43,6 +43,7 @@ GoRouter createRouter() => GoRouter(
               recordingRepository: context.read(),
               imageRepository: context.read(),
               stickerRepository: context.read(),
+              fontRepository: context.read(),
               settingsRepository: context.read(),
               notebookId: state.pathParameters['id']!,
             ),
