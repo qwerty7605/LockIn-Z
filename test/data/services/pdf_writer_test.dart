@@ -220,10 +220,12 @@ void main() {
     double x,
     double y,
     double width,
-    double height,
-  ) => ImageExport(
+    double height, {
+    ImageCrop crop = ImageCrop.whole,
+  }) => ImageExport(
     path: path,
     format: format,
+    crop: crop,
     x: x,
     y: y,
     width: width,
@@ -291,6 +293,43 @@ void main() {
     final turned = document.pages.last;
     expect(_isRed(await _pixel(turned, 40, 25)), isTrue);
     expect(_isBlue(await _pixel(turned, 20, 75)), isTrue);
+  });
+
+  test('puts in only the part of cropped images that shows', () async {
+    final document = await write([
+      PageExport(
+        width: 100,
+        height: 100,
+        images: [
+          // The red half of the cut-out, stretched over the whole frame.
+          place(
+            imageFile('cut-out.png', _halfRedPng(40, 20)),
+            ImageFormat.png,
+            10,
+            10,
+            80,
+            40,
+            crop: const ImageCrop(0, 0, 0.5, 1),
+          ),
+          // The bottom half of the photo as it shows, turned: blue.
+          place(
+            imageFile('turned.jpg', _redBlueJpeg(orientation: 6)),
+            ImageFormat.jpeg,
+            10,
+            55,
+            40,
+            40,
+            crop: const ImageCrop(0, 0.5, 1, 1),
+          ),
+        ],
+      ),
+    ]);
+
+    final page = document.pages.single;
+    expect(await _pixel(page, 15, 30), _red);
+    expect(await _pixel(page, 85, 30), _red);
+    expect(_isBlue(await _pixel(page, 30, 60)), isTrue);
+    expect(_isBlue(await _pixel(page, 30, 90)), isTrue);
   });
 
   test('places images on turned pages where they show', () async {

@@ -34,6 +34,41 @@ class ImageFile {
   final int height;
 }
 
+/// The part of a picture an image shows, as shares of the whole picture's
+/// width and height, the right way up, from its top left: (0, 0, 1, 1)
+/// shows it all. The rest is hidden, not deleted, so a crop can be widened
+/// again.
+class ImageCrop {
+  const ImageCrop(this.left, this.top, this.right, this.bottom);
+
+  /// The whole picture.
+  static const whole = ImageCrop(0, 0, 1, 1);
+
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+
+  double get width => right - left;
+  double get height => bottom - top;
+
+  bool get isWhole => this == whole;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ImageCrop &&
+      other.left == left &&
+      other.top == top &&
+      other.right == right &&
+      other.bottom == bottom;
+
+  @override
+  int get hashCode => Object.hash(left, top, right, bottom);
+
+  @override
+  String toString() => 'ImageCrop($left, $top, $right, $bottom)';
+}
+
 /// An image on a page. Its frame is in page points, from the top left of
 /// the page as it shows, like ink.
 class PageImage {
@@ -45,6 +80,7 @@ class PageImage {
     required this.y,
     required this.width,
     required this.height,
+    this.crop = ImageCrop.whole,
     required this.addedAt,
   });
 
@@ -54,23 +90,33 @@ class PageImage {
   /// The [ImageFile] it shows.
   final String fileId;
 
+  /// Where the part of the picture it shows is, in page points.
   final double x;
   final double y;
   final double width;
   final double height;
 
+  /// The part of the picture it shows.
+  final ImageCrop crop;
+
   /// When it was put on the page. Images added later lie on top.
   final DateTime addedAt;
 
-  PageImage copyWith({double? x, double? y, double? width, double? height}) =>
-      PageImage(
-        id: id,
-        pageId: pageId,
-        fileId: fileId,
-        x: x ?? this.x,
-        y: y ?? this.y,
-        width: width ?? this.width,
-        height: height ?? this.height,
-        addedAt: addedAt,
-      );
+  PageImage copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    ImageCrop? crop,
+  }) => PageImage(
+    id: id,
+    pageId: pageId,
+    fileId: fileId,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    crop: crop ?? this.crop,
+    addedAt: addedAt,
+  );
 }

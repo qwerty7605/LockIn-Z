@@ -160,6 +160,10 @@ void main() {
             y: 40,
             width: 200,
             height: 150.25,
+            cropLeft: 0.25,
+            cropTop: 0,
+            cropRight: 1,
+            cropBottom: 0.5,
             addedAt: _edited,
             createdAt: _edited,
             updatedAt: _edited,
@@ -311,6 +315,7 @@ void main() {
         'y': 40.0,
         'width': 200.0,
         'height': 150.25,
+        'crop': [0.25, 0.0, 1.0, 0.5],
         'addedAt': '2026-12-15T17:45:12.345678Z',
         'createdAt': '2026-12-15T17:45:12.345678Z',
         'updatedAt': '2026-12-15T17:45:12.345678Z',
@@ -704,6 +709,18 @@ void main() {
         ]),
         await damaged('c.lockinz', 'none'),
         await writeZip({'manifest.json': manifest()}, name: 'd.lockinz'),
+        // An image showing less than nothing of its picture.
+        await damaged('f.lockinz', [
+          {
+            ...(good['pages']! as List)[0] as Map,
+            'images': [
+              {
+                ...((good['pages']! as List)[0] as Map)['images'][0] as Map,
+                'crop': [0.5, 0, 0.4, 1],
+              },
+            ],
+          },
+        ]),
         // An image whose file it doesn't list.
         await damaged('e.lockinz', [
           {

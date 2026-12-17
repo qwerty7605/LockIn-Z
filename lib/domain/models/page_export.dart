@@ -42,6 +42,7 @@ class ImageExport {
     required this.y,
     required this.width,
     required this.height,
+    this.crop = ImageCrop.whole,
   });
 
   /// Where the image's file is.
@@ -53,6 +54,9 @@ class ImageExport {
   final double y;
   final double width;
   final double height;
+
+  /// The part of the picture it shows.
+  final ImageCrop crop;
 }
 
 /// A shape drawn on an exported page.

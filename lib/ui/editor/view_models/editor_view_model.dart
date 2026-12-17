@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show Rect, Size;
 
 import 'package:flutter/foundation.dart';
@@ -229,6 +230,18 @@ class EditorViewModel extends ChangeNotifier {
   /// images.
   bool get selectionHasInk =>
       _selectionPage?.selection.value?.strokes.isNotEmpty ?? false;
+
+  /// The selected image, when it's selected alone, without ink, so it can
+  /// be cropped.
+  PageImage? get selectedImage {
+    final selected = _selectionPage?.selection.value;
+    if (selected == null ||
+        selected.strokes.isNotEmpty ||
+        selected.images.length != 1) {
+      return null;
+    }
+    return selected.images.single;
+  }
 
   /// Whether a finger is dragging the selection, so it mustn't scroll the
   /// page as well.
@@ -499,6 +512,21 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Lets go of the selected ink and images.
   void clearSelection() => _deselect();
+
+  /// Image file [fileId], decoded to show whole, such as to crop it.
+  Future<ui.Image> loadPicture(String fileId) => _imageRepository.load(fileId);
+
+  /// Makes the selected image [imageId] show [crop] of its picture, with
+  /// what it still shows where it was on the page.
+  void cropImage(String imageId, ImageCrop crop) {
+    _cancelGesture();
+    final page = _selectionPage;
+    final before = selectedImage;
+    if (page == null || before?.id != imageId || before!.crop == crop) return;
+    final after = before.croppedTo(crop);
+    page.replaceSelection(const [], updatedImages: [after]);
+    _commit(PageChange(addedImages: [after], removedImages: [before]));
+  }
 
   /// Puts the images in [files] on [page], centered on [center], in page
   /// points, each a little below and right of the one before, and selects
@@ -1328,6 +1356,7 @@ class EditorViewModel extends ChangeNotifier {
               y: image.y,
               width: image.width,
               height: image.height,
+              crop: image.crop,
             ),
       ],
       ink: ink,

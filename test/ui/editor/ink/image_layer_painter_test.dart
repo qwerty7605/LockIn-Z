@@ -62,4 +62,48 @@ void main() {
         ..rect(rect: const Rect.fromLTWH(90, 20, 30, 40)),
     );
   });
+
+  test('draws only the part of a cropped image that shows', () async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xFF000000), ui.BlendMode.src);
+    final picture = recorder.endRecording().toImageSync(40, 20);
+    addTearDown(picture.dispose);
+    final pictures = PagePictures((_) => Future.value(picture.clone()));
+    addTearDown(pictures.dispose);
+    pictures['loaded'];
+    await Future<void>.delayed(Duration.zero);
+    final painter = ImageLayerPainter(
+      images: ValueNotifier([
+        _image(
+          'cropped',
+          'loaded',
+          10,
+        ).copyWith(crop: const ImageCrop(0.25, 0.5, 1, 1)),
+      ]),
+      selection: ValueNotifier(null),
+      pictures: pictures,
+      pageWidth: 100,
+    );
+
+    expect(
+      (ui.Canvas canvas) => painter.paint(canvas, const Size(100, 150)),
+      paints..drawImageRect(
+        source: const Rect.fromLTRB(10, 10, 40, 20),
+        destination: const Rect.fromLTWH(10, 20, 30, 40),
+      ),
+    );
+  });
+
+  test('crops an image keeping what it still shows in place', () {
+    final image = _image('image', 'file', 10);
+
+    final cropped = image.croppedTo(const ImageCrop(0.5, 0.25, 1, 0.75));
+    expect(cropped.frame, const Rect.fromLTWH(25, 30, 15, 20));
+    expect(cropped.wholeFrame, image.frame);
+
+    // Widening it again shows the rest where it was.
+    final widened = cropped.croppedTo(ImageCrop.whole);
+    expect(widened.frame, image.frame);
+    expect(widened.crop, ImageCrop.whole);
+  });
 }

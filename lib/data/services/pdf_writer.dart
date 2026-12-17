@@ -266,12 +266,24 @@ void _addImage(
   var inserted = false;
   try {
     var orientation = 1;
-    switch (image.format) {
-      case ImageFormat.jpeg:
-        _loadJpeg(lib, arena, object, bytes);
-        orientation = img.decodeJpgExif(bytes)?.imageIfd.orientation ?? 1;
-      case ImageFormat.png:
-        _loadPixels(lib, object, bytes);
+    if (image.crop.isWhole) {
+      switch (image.format) {
+        case ImageFormat.jpeg:
+          _loadJpeg(lib, arena, object, bytes);
+          orientation = img.decodeJpgExif(bytes)?.imageIfd.orientation ?? 1;
+        case ImageFormat.png:
+          _loadPixels(lib, object, _decodePng(bytes));
+      }
+    } else {
+      // Only the part that shows goes in, so what's cropped off can't be
+      // found in the PDF. It's the right way up already.
+      final part = _cropped(image.format, bytes, image.crop);
+      switch (image.format) {
+        case ImageFormat.jpeg:
+          _loadJpeg(lib, arena, object, img.encodeJpg(part, quality: 92));
+        case ImageFormat.png:
+          _loadPixels(lib, object, part);
+      }
     }
     final (a, b, c, d, e, f) = _imageMatrix(image, orientation, toPdf);
     if (lib.FPDFImageObj_SetMatrix(object, a, b, c, d, e, f) == 0) {
@@ -326,22 +338,50 @@ void _loadJpeg(
   }
 }
 
-/// Decodes the PNG file [bytes] and puts its pixels into [object], with
-/// their see-through parts.
+img.Image _decodePng(Uint8List bytes) =>
+    img.decodePng(bytes) ??
+    (throw const PdfWriteException("Couldn't read a PNG image"));
+
+/// The part of the picture in [bytes] that [crop] shows, the right way up,
+/// without the photo's details, such as where it was taken.
+img.Image _cropped(ImageFormat format, Uint8List bytes, ImageCrop crop) {
+  final whole = switch (format) {
+    ImageFormat.jpeg => switch (img.decodeJpg(bytes)) {
+      final photo? => img.bakeOrientation(photo),
+      null => throw const PdfWriteException("Couldn't read a JPEG image"),
+    },
+    ImageFormat.png => _decodePng(bytes),
+  };
+  final left = (crop.left * whole.width).floor().clamp(0, whole.width - 1);
+  final top = (crop.top * whole.height).floor().clamp(0, whole.height - 1);
+  final right = (crop.right * whole.width).ceil().clamp(left + 1, whole.width);
+  final bottom = (crop.bottom * whole.height).ceil().clamp(
+    top + 1,
+    whole.height,
+  );
+  return img.copyCrop(
+    whole,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  )..exif = img.ExifData();
+}
+
+/// Puts [image]'s pixels into [object], with their see-through parts.
 void _loadPixels(
   pdfium.PDFium lib,
   pdfium.FPDF_PAGEOBJECT object,
-  Uint8List bytes,
+  img.Image image,
 ) {
-  var image = img.decodePng(bytes);
-  if (image == null) throw const PdfWriteException("Couldn't read a PNG image");
   final seeThrough = image.hasAlpha;
-  if (image.format != img.Format.uint8 ||
-      image.numChannels != 4 ||
-      image.hasPalette) {
-    image = image.convert(format: img.Format.uint8, numChannels: 4);
-  }
-  final rgba = image.toUint8List();
+  final pixels8 =
+      image.format != img.Format.uint8 ||
+          image.numChannels != 4 ||
+          image.hasPalette
+      ? image.convert(format: img.Format.uint8, numChannels: 4)
+      : image;
+  final rgba = pixels8.toUint8List();
   // Freed as soon as PDFium has copied it, as a notebook may have many.
   final pixels = malloc<Uint8>(rgba.length);
   try {
@@ -353,12 +393,12 @@ void _loadPixels(
       bgra[i + 3] = rgba[i + 3];
     }
     final bitmap = lib.FPDFBitmap_CreateEx(
-      image.width,
-      image.height,
+      pixels8.width,
+      pixels8.height,
       // An image without see-through parts needs no mask in the PDF.
       seeThrough ? pdfium.FPDFBitmap_BGRA : pdfium.FPDFBitmap_BGRx,
       pixels.cast(),
-      image.width * 4,
+      pixels8.width * 4,
     );
     if (bitmap == nullptr) {
       throw const PdfWriteException("Couldn't make an image's pixels");

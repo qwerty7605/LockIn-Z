@@ -128,11 +128,19 @@ class PageImages extends Table {
       text().references(Pages, #id, onDelete: KeyAction.cascade)();
   TextColumn get imageFileId => text().references(ImageFiles, #id)();
 
-  /// The image's frame, in page points from the page's top left.
+  /// The image's frame, in page points from the page's top left: where
+  /// the part of the picture it shows is.
   RealColumn get x => real()();
   RealColumn get y => real()();
   RealColumn get width => real()();
   RealColumn get height => real()();
+
+  /// The part of the picture it shows, as shares of the whole picture's
+  /// width and height; see ImageCrop.
+  RealColumn get cropLeft => real().withDefault(const Constant(0.0))();
+  RealColumn get cropTop => real().withDefault(const Constant(0.0))();
+  RealColumn get cropRight => real().withDefault(const Constant(1.0))();
+  RealColumn get cropBottom => real().withDefault(const Constant(1.0))();
 
   /// When it was put on the page. Orders the images on a page: later ones
   /// lie on top.

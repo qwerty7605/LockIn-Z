@@ -213,6 +213,7 @@ class PageRepository {
     y: row.y,
     width: row.width,
     height: row.height,
+    crop: ImageCrop(row.cropLeft, row.cropTop, row.cropRight, row.cropBottom),
     addedAt: row.addedAt,
   );
 
@@ -224,6 +225,10 @@ class PageRepository {
     y: image.y,
     width: image.width,
     height: image.height,
+    cropLeft: image.crop.left,
+    cropTop: image.crop.top,
+    cropRight: image.crop.right,
+    cropBottom: image.crop.bottom,
     addedAt: image.addedAt,
     createdAt: now,
     updatedAt: now,
