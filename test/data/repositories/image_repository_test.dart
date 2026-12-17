@@ -8,6 +8,7 @@ import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/services/image_store.dart';
+import 'package:lockin_z/data/services/picture_files.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
@@ -168,6 +169,54 @@ void main() {
     );
   });
 
+  test("keeps pictures from a file's bytes", () async {
+    final bytes = fakeImage(30, 20, format: 'jpeg');
+
+    final file = await images.importBytes(notebook.id, bytes, name: 'Cell');
+
+    expect((file.name, file.format), ('Cell.jpg', ImageFormat.jpeg));
+    expect((file.width, file.height), (30, 20));
+    final kept = await images.readFile(file.id);
+    expect(kept.bytes, bytes);
+    expect((kept.name, kept.format), ('Cell.jpg', ImageFormat.jpeg));
+  });
+
+  test('keeps a picture from the same source once for each notebook', () async {
+    final other = await notebooks.createNotebook('Chemistry');
+    final bytes = fakeImage(30, 20);
+
+    final first = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'sticker-picture',
+    );
+    final again = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'sticker-picture',
+    );
+    final elsewhere = await images.importBytes(
+      other.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'sticker-picture',
+    );
+    final another = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: 'Star.png',
+      sourceId: 'other-picture',
+    );
+
+    expect(again.id, first.id);
+    expect((again.width, again.height), (30, 20));
+    expect({first.id, elsewhere.id, another.id}, hasLength(3));
+    expect(await db.select(db.imageFiles).get(), hasLength(3));
+    expect(await store.fileIds(), {first.id, elsewhere.id, another.id});
+  });
+
   test('draws images from their kept files', () async {
     final file = await import(notebook.id, 'a.png');
 
@@ -206,13 +255,13 @@ void main() {
   });
 
   test('tells PNG and JPEG files from other formats', () {
-    expect(ImageRepository.formatOf(fakeImage(1, 1)), ImageFormat.png);
+    expect(PictureFiles.formatOf(fakeImage(1, 1)), ImageFormat.png);
     expect(
-      ImageRepository.formatOf(fakeImage(1, 1, format: 'jpeg')),
+      PictureFiles.formatOf(fakeImage(1, 1, format: 'jpeg')),
       ImageFormat.jpeg,
     );
-    expect(ImageRepository.formatOf(fakeImage(1, 1, format: 'gif')), isNull);
-    expect(ImageRepository.formatOf(Uint8List(0)), isNull);
+    expect(PictureFiles.formatOf(fakeImage(1, 1, format: 'gif')), isNull);
+    expect(PictureFiles.formatOf(Uint8List(0)), isNull);
   });
 
   test(

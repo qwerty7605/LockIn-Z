@@ -15,8 +15,16 @@ class ImageStore {
   ImageStore({Future<Directory> Function()? directory})
     : _findDirectory = directory ?? _appDirectory;
 
+  /// Keeps the pictures of stickers, apart from notebooks' in the app's
+  /// support folder.
+  ImageStore.stickers() : _findDirectory = _stickersDirectory;
+
   static Future<Directory> _appDirectory() async => Directory(
     p.join((await getApplicationSupportDirectory()).path, 'images'),
+  );
+
+  static Future<Directory> _stickersDirectory() async => Directory(
+    p.join((await getApplicationSupportDirectory()).path, 'stickers'),
   );
 
   final Future<Directory> Function() _findDirectory;
@@ -37,6 +45,10 @@ class ImageStore {
     await directory.create(recursive: true);
     await File(await pathOf(fileId, format)).writeAsBytes(bytes, flush: true);
   }
+
+  /// The bytes kept as [fileId].
+  Future<Uint8List> read(String fileId, ImageFormat format) async =>
+      File(await pathOf(fileId, format)).readAsBytes();
 
   /// Keeps the file at [sourcePath] as [fileId], moving it here.
   Future<void> moveIn(

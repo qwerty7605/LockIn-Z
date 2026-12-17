@@ -12,11 +12,13 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/recording.dart';
+import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
@@ -58,6 +60,8 @@ void main() {
   late PageRepository pages;
   late ImageRepository images;
   late MemoryImageStore imageStore;
+  late StickerRepository stickers;
+  late MemoryImageStore stickerStore;
   late FakePictureDecoder pictureDecoder;
   late FakeDroppedImages droppedImages;
   late SettingsRepository settings;
@@ -77,6 +81,8 @@ void main() {
       decoder: pictureDecoder,
       droppedImages: droppedImages,
     );
+    stickerStore = MemoryImageStore();
+    stickers = StickerRepository(db, stickerStore, decoder: pictureDecoder);
     settings = SettingsRepository(db);
     notebookId = (await NotebookRepository(db).createNotebook('Biology')).id;
   });
@@ -99,6 +105,7 @@ void main() {
     ),
     recordingRepository: recordingParts.repository(db),
     imageRepository: images,
+    stickerRepository: stickers,
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
     clock: clock,
@@ -1806,6 +1813,167 @@ void main() {
       expect(failed, 1);
       expect(viewModel.hasSelection, isFalse);
       expect(viewModel.canUndo, isFalse);
+    });
+
+    group('stickers', () {
+      const corner = StrokePoint(x: 10, y: 5, pressure: 0.5, time: 0);
+      const end = StrokePoint(x: 90, y: 45, pressure: 0.7, time: 8);
+
+      /// A sticker 100 by 50 points: a picture filling it, showing its right
+      /// half, and a line across it.
+      Future<Sticker> saveSticker({double width = 100, double height = 50}) =>
+          stickers.addSticker(
+            width: width,
+            height: height,
+            ink: const [
+              StickerInk(
+                tool: StrokeTool.pen,
+                color: 0xFF112233,
+                width: 2,
+                points: [corner, end],
+              ),
+            ],
+            images: [
+              (
+                bytes: fakeImage(40, 10),
+                name: 'Star.png',
+                format: ImageFormat.png,
+                x: 0,
+                y: 0,
+                width: width,
+                height: height,
+                crop: const ImageCrop(0.5, 0, 1, 1),
+              ),
+            ],
+          );
+
+      test('saves the selection as a sticker, from its top left', () async {
+        await placeImage(await keepImage('a.png'), id: 'a');
+        final viewModel = await openEditor();
+        drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+        viewModel.setTool(EditorTool.lasso);
+        lassoAround(viewModel, Offset.zero, const Offset(310, 260));
+        final bounds = viewModel.pages.single.selection.value!.bounds;
+
+        await viewModel.saveSticker();
+
+        final sticker = (await stickers.stickers()).single;
+        expect((sticker.width, sticker.height), (bounds.width, bounds.height));
+        final image = sticker.images.single;
+        expect(
+          (image.x, image.y, image.width, image.height),
+          (100 - bounds.left, 100 - bounds.top, 200.0, 150.0),
+        );
+        expect((image.name, image.format), ('a.png', ImageFormat.png));
+        expect(await stickers.readImage(image), fakeImage(400, 300));
+        final ink = sticker.ink.single;
+        expect(
+          (ink.points.first.x, ink.points.first.y),
+          (10 - bounds.left, 10 - bounds.top),
+        );
+        // The page stays as it was.
+        expect(await savedStrokeCount(viewModel), 1);
+        expect((await savedImage(viewModel)).x, 100);
+        expect(viewModel.hasSelection, isTrue);
+      });
+
+      test('puts a sticker on the page, selected, in one undo step', () async {
+        final sticker = await saveSticker();
+        final viewModel = await openEditor();
+
+        final failed = await viewModel.addSticker(
+          viewModel.pages.single,
+          sticker,
+          center: const Offset(300, 400),
+        );
+
+        expect(failed, 0);
+        final image = await savedImage(viewModel);
+        expect(
+          (image.x, image.y, image.width, image.height),
+          (250, 375, 100, 50),
+        );
+        expect(image.crop, const ImageCrop(0.5, 0, 1, 1));
+        final file = await images.readFile(image.fileId);
+        expect(file.bytes, fakeImage(40, 10));
+        expect(file.name, 'Star.png');
+        final stroke = (await pages.getStrokes(viewModel.pages.single.pageId))
+            .single;
+        expect(
+          (stroke.tool, stroke.color, stroke.width),
+          (StrokeTool.pen, 0xFF112233, 2.0),
+        );
+        expect(
+          [for (final point in stroke.points) (point.x, point.y)],
+          [(260.0, 380.0), (340.0, 420.0)],
+        );
+        expect(stroke.points.last.pressure, closeTo(0.7, 1e-6));
+        final selected = viewModel.pages.single.selection.value!;
+        expect(selected.strokes.single.stroke.id, stroke.id);
+        expect(selected.images.single.id, image.id);
+
+        viewModel.undo();
+
+        expect(await savedStrokeCount(viewModel), 0);
+        expect(await pages.getImages(viewModel.pages.single.pageId), isEmpty);
+      });
+
+      test('keeps one copy of a sticker picture in a notebook', () async {
+        final sticker = await saveSticker();
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+
+        await viewModel.addSticker(
+          page,
+          sticker,
+          center: const Offset(100, 100),
+        );
+        await viewModel.addSticker(
+          page,
+          sticker,
+          center: const Offset(300, 300),
+        );
+
+        await viewModel.saved;
+        final placed = await pages.getImages(page.pageId);
+        expect(placed, hasLength(2));
+        expect(placed.first.fileId, placed.last.fileId);
+        expect(await db.select(db.imageFiles).get(), hasLength(1));
+      });
+
+      test('makes stickers too big for the page smaller', () async {
+        final sticker = await saveSticker(width: 2000, height: 1000);
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+
+        await viewModel.addSticker(page, sticker, center: Offset.zero);
+
+        final scale = page.width * 0.8 / 2000;
+        final image = await savedImage(viewModel);
+        expect(
+          (image.x, image.y, image.width, image.height),
+          (0, 0, 2000 * scale, 1000 * scale),
+        );
+        final stroke = (await pages.getStrokes(page.pageId)).single;
+        expect(stroke.width, 2 * scale);
+        expect(stroke.points.first.x, closeTo(10 * scale, 1e-4));
+      });
+
+      test("leaves out sticker pictures that can't be read", () async {
+        final sticker = await saveSticker();
+        stickerStore.files.clear();
+        final viewModel = await openEditor();
+
+        final failed = await viewModel.addSticker(
+          viewModel.pages.single,
+          sticker,
+          center: const Offset(300, 400),
+        );
+
+        expect(failed, 1);
+        expect(await savedStrokeCount(viewModel), 1);
+        expect(await pages.getImages(viewModel.pages.single.pageId), isEmpty);
+      });
     });
   });
 }

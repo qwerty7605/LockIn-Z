@@ -1,0 +1,73 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+
+import '../../../domain/models/sticker.dart';
+import '../../editor/ink/rendered_stroke.dart';
+import '../../editor/view_models/page_pictures.dart';
+
+/// Paints a sticker as large as fits, in the middle: its pictures, then its
+/// [ink] over them. A picture still loading, or whose file can't be read,
+/// shows as a grey box.
+class StickerPainter extends CustomPainter {
+  StickerPainter({
+    required this.sticker,
+    required this.ink,
+    required this.pictures,
+  }) : super(repaint: pictures);
+
+  final Sticker sticker;
+  final List<RenderedStroke> ink;
+  final PagePictures pictures;
+
+  static final _picturePaint = Paint()..filterQuality = FilterQuality.medium;
+  static final _placeholder = Paint()..color = const Color(0x14000000);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (sticker.width <= 0 || sticker.height <= 0) return;
+    final scale = math.min(
+      size.width / sticker.width,
+      size.height / sticker.height,
+    );
+    canvas
+      ..save()
+      ..translate(
+        (size.width - sticker.width * scale) / 2,
+        (size.height - sticker.height * scale) / 2,
+      )
+      ..scale(scale);
+    for (final image in sticker.images) {
+      final frame = Rect.fromLTWH(image.x, image.y, image.width, image.height);
+      final picture = pictures[image.fileId];
+      if (picture == null) {
+        canvas.drawRect(frame, _placeholder);
+        continue;
+      }
+      final crop = image.crop;
+      final width = picture.width.toDouble();
+      final height = picture.height.toDouble();
+      canvas.drawImageRect(
+        picture,
+        Rect.fromLTRB(
+          crop.left * width,
+          crop.top * height,
+          crop.right * width,
+          crop.bottom * height,
+        ),
+        frame,
+        _picturePaint,
+      );
+    }
+    for (final stroke in ink) {
+      canvas.drawPath(stroke.path, stroke.paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(StickerPainter oldDelegate) =>
+      oldDelegate.sticker != sticker ||
+      oldDelegate.ink != ink ||
+      oldDelegate.pictures != pictures;
+}

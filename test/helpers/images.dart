@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -86,6 +87,11 @@ class MemoryImageStore implements ImageStore {
     ImageFormat format,
     Uint8List bytes,
   ) async => files[ImageStore.fileName(fileId, format)] = bytes;
+
+  @override
+  Future<Uint8List> read(String fileId, ImageFormat format) async =>
+      files[ImageStore.fileName(fileId, format)] ??
+      (throw FileSystemException('Not kept', fileId));
 
   @override
   Future<void> moveIn(

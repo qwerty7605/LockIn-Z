@@ -10,6 +10,7 @@ import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/sticker_repository.dart';
 import '../data/services/google_account.dart';
 import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
@@ -18,14 +19,16 @@ import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
-/// in-memory database, a [pdfStore], [recordingStore], [imageStore] and
-/// [notebookArchive] that keep no files, a [pictureDecoder] that needs no
-/// real images, and a [googleAccount] that signs in to no one.
+/// in-memory database, a [pdfStore], [recordingStore], [imageStore],
+/// [stickerStore] and [notebookArchive] that keep no files, a
+/// [pictureDecoder] that needs no real images, and a [googleAccount] that
+/// signs in to no one.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
   RecordingStore? recordingStore,
   ImageStore? imageStore,
+  ImageStore? stickerStore,
   PictureDecoder pictureDecoder = const PictureDecoder(),
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
@@ -33,6 +36,7 @@ List<SingleChildWidget> appProviders(
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
   final images = imageStore ?? ImageStore();
+  final stickers = stickerStore ?? ImageStore.stickers();
   return [
     Provider<NotebookRepository>(create: (_) => NotebookRepository(database)),
     Provider<PageRepository>(create: (_) => PageRepository(database)),
@@ -43,6 +47,10 @@ List<SingleChildWidget> appProviders(
     ),
     Provider<ImageRepository>(
       create: (_) => ImageRepository(database, images, decoder: pictureDecoder),
+    ),
+    Provider<StickerRepository>(
+      create: (_) =>
+          StickerRepository(database, stickers, decoder: pictureDecoder),
     ),
     Provider<NotebookFileRepository>(
       create: (_) => NotebookFileRepository(

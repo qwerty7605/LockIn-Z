@@ -3766,6 +3766,1576 @@ class SettingsCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $StickersTable extends Stickers
+    with TableInfo<$StickersTable, StickerRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StickersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _widthMeta = const VerificationMeta('width');
+  @override
+  late final GeneratedColumn<double> width = GeneratedColumn<double>(
+    'width',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _heightMeta = const VerificationMeta('height');
+  @override
+  late final GeneratedColumn<double> height = GeneratedColumn<double>(
+    'height',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    width,
+    height,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stickers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StickerRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('width')) {
+      context.handle(
+        _widthMeta,
+        width.isAcceptableOrUnknown(data['width']!, _widthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_widthMeta);
+    }
+    if (data.containsKey('height')) {
+      context.handle(
+        _heightMeta,
+        height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_heightMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StickerRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StickerRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      width: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width'],
+      )!,
+      height: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}height'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $StickersTable createAlias(String alias) {
+    return $StickersTable(attachedDatabase, alias);
+  }
+}
+
+class StickerRow extends DataClass implements Insertable<StickerRow> {
+  final String id;
+
+  /// Its size in page points.
+  final double width;
+  final double height;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const StickerRow({
+    required this.id,
+    required this.width,
+    required this.height,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['width'] = Variable<double>(width);
+    map['height'] = Variable<double>(height);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  StickersCompanion toCompanion(bool nullToAbsent) {
+    return StickersCompanion(
+      id: Value(id),
+      width: Value(width),
+      height: Value(height),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory StickerRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StickerRow(
+      id: serializer.fromJson<String>(json['id']),
+      width: serializer.fromJson<double>(json['width']),
+      height: serializer.fromJson<double>(json['height']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'width': serializer.toJson<double>(width),
+      'height': serializer.toJson<double>(height),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  StickerRow copyWith({
+    String? id,
+    double? width,
+    double? height,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => StickerRow(
+    id: id ?? this.id,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  StickerRow copyWithCompanion(StickersCompanion data) {
+    return StickerRow(
+      id: data.id.present ? data.id.value : this.id,
+      width: data.width.present ? data.width.value : this.width,
+      height: data.height.present ? data.height.value : this.height,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StickerRow(')
+          ..write('id: $id, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, width, height, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StickerRow &&
+          other.id == this.id &&
+          other.width == this.width &&
+          other.height == this.height &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class StickersCompanion extends UpdateCompanion<StickerRow> {
+  final Value<String> id;
+  final Value<double> width;
+  final Value<double> height;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const StickersCompanion({
+    this.id = const Value.absent(),
+    this.width = const Value.absent(),
+    this.height = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StickersCompanion.insert({
+    required String id,
+    required double width,
+    required double height,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       width = Value(width),
+       height = Value(height),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<StickerRow> custom({
+    Expression<String>? id,
+    Expression<double>? width,
+    Expression<double>? height,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (width != null) 'width': width,
+      if (height != null) 'height': height,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StickersCompanion copyWith({
+    Value<String>? id,
+    Value<double>? width,
+    Value<double>? height,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return StickersCompanion(
+      id: id ?? this.id,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (width.present) {
+      map['width'] = Variable<double>(width.value);
+    }
+    if (height.present) {
+      map['height'] = Variable<double>(height.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StickersCompanion(')
+          ..write('id: $id, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StickerStrokesTable extends StickerStrokes
+    with TableInfo<$StickerStrokesTable, StickerStrokeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StickerStrokesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stickerIdMeta = const VerificationMeta(
+    'stickerId',
+  );
+  @override
+  late final GeneratedColumn<String> stickerId = GeneratedColumn<String>(
+    'sticker_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES stickers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<StrokeTool, String> tool =
+      GeneratedColumn<String>(
+        'tool',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<StrokeTool>($StickerStrokesTable.$convertertool);
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<int> color = GeneratedColumn<int>(
+    'color',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _widthMeta = const VerificationMeta('width');
+  @override
+  late final GeneratedColumn<double> width = GeneratedColumn<double>(
+    'width',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<StrokePoint>, Uint8List>
+  points = GeneratedColumn<Uint8List>(
+    'points',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  ).withConverter<List<StrokePoint>>($StickerStrokesTable.$converterpoints);
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    stickerId,
+    position,
+    tool,
+    color,
+    width,
+    points,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sticker_strokes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StickerStrokeRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('sticker_id')) {
+      context.handle(
+        _stickerIdMeta,
+        stickerId.isAcceptableOrUnknown(data['sticker_id']!, _stickerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stickerIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_colorMeta);
+    }
+    if (data.containsKey('width')) {
+      context.handle(
+        _widthMeta,
+        width.isAcceptableOrUnknown(data['width']!, _widthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_widthMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StickerStrokeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StickerStrokeRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      stickerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sticker_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      tool: $StickerStrokesTable.$convertertool.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}tool'],
+        )!,
+      ),
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color'],
+      )!,
+      width: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width'],
+      )!,
+      points: $StickerStrokesTable.$converterpoints.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.blob,
+          data['${effectivePrefix}points'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $StickerStrokesTable createAlias(String alias) {
+    return $StickerStrokesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<StrokeTool, String, String> $convertertool =
+      const EnumNameConverter<StrokeTool>(StrokeTool.values);
+  static TypeConverter<List<StrokePoint>, Uint8List> $converterpoints =
+      const StrokePointsConverter();
+}
+
+class StickerStrokeRow extends DataClass
+    implements Insertable<StickerStrokeRow> {
+  final String id;
+  final String stickerId;
+
+  /// Orders the sticker's ink, drawn from 0 up.
+  final int position;
+  final StrokeTool tool;
+
+  /// 32-bit ARGB.
+  final int color;
+  final double width;
+  final List<StrokePoint> points;
+  const StickerStrokeRow({
+    required this.id,
+    required this.stickerId,
+    required this.position,
+    required this.tool,
+    required this.color,
+    required this.width,
+    required this.points,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['sticker_id'] = Variable<String>(stickerId);
+    map['position'] = Variable<int>(position);
+    {
+      map['tool'] = Variable<String>(
+        $StickerStrokesTable.$convertertool.toSql(tool),
+      );
+    }
+    map['color'] = Variable<int>(color);
+    map['width'] = Variable<double>(width);
+    {
+      map['points'] = Variable<Uint8List>(
+        $StickerStrokesTable.$converterpoints.toSql(points),
+      );
+    }
+    return map;
+  }
+
+  StickerStrokesCompanion toCompanion(bool nullToAbsent) {
+    return StickerStrokesCompanion(
+      id: Value(id),
+      stickerId: Value(stickerId),
+      position: Value(position),
+      tool: Value(tool),
+      color: Value(color),
+      width: Value(width),
+      points: Value(points),
+    );
+  }
+
+  factory StickerStrokeRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StickerStrokeRow(
+      id: serializer.fromJson<String>(json['id']),
+      stickerId: serializer.fromJson<String>(json['stickerId']),
+      position: serializer.fromJson<int>(json['position']),
+      tool: $StickerStrokesTable.$convertertool.fromJson(
+        serializer.fromJson<String>(json['tool']),
+      ),
+      color: serializer.fromJson<int>(json['color']),
+      width: serializer.fromJson<double>(json['width']),
+      points: serializer.fromJson<List<StrokePoint>>(json['points']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'stickerId': serializer.toJson<String>(stickerId),
+      'position': serializer.toJson<int>(position),
+      'tool': serializer.toJson<String>(
+        $StickerStrokesTable.$convertertool.toJson(tool),
+      ),
+      'color': serializer.toJson<int>(color),
+      'width': serializer.toJson<double>(width),
+      'points': serializer.toJson<List<StrokePoint>>(points),
+    };
+  }
+
+  StickerStrokeRow copyWith({
+    String? id,
+    String? stickerId,
+    int? position,
+    StrokeTool? tool,
+    int? color,
+    double? width,
+    List<StrokePoint>? points,
+  }) => StickerStrokeRow(
+    id: id ?? this.id,
+    stickerId: stickerId ?? this.stickerId,
+    position: position ?? this.position,
+    tool: tool ?? this.tool,
+    color: color ?? this.color,
+    width: width ?? this.width,
+    points: points ?? this.points,
+  );
+  StickerStrokeRow copyWithCompanion(StickerStrokesCompanion data) {
+    return StickerStrokeRow(
+      id: data.id.present ? data.id.value : this.id,
+      stickerId: data.stickerId.present ? data.stickerId.value : this.stickerId,
+      position: data.position.present ? data.position.value : this.position,
+      tool: data.tool.present ? data.tool.value : this.tool,
+      color: data.color.present ? data.color.value : this.color,
+      width: data.width.present ? data.width.value : this.width,
+      points: data.points.present ? data.points.value : this.points,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StickerStrokeRow(')
+          ..write('id: $id, ')
+          ..write('stickerId: $stickerId, ')
+          ..write('position: $position, ')
+          ..write('tool: $tool, ')
+          ..write('color: $color, ')
+          ..write('width: $width, ')
+          ..write('points: $points')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, stickerId, position, tool, color, width, points);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StickerStrokeRow &&
+          other.id == this.id &&
+          other.stickerId == this.stickerId &&
+          other.position == this.position &&
+          other.tool == this.tool &&
+          other.color == this.color &&
+          other.width == this.width &&
+          other.points == this.points);
+}
+
+class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
+  final Value<String> id;
+  final Value<String> stickerId;
+  final Value<int> position;
+  final Value<StrokeTool> tool;
+  final Value<int> color;
+  final Value<double> width;
+  final Value<List<StrokePoint>> points;
+  final Value<int> rowid;
+  const StickerStrokesCompanion({
+    this.id = const Value.absent(),
+    this.stickerId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.tool = const Value.absent(),
+    this.color = const Value.absent(),
+    this.width = const Value.absent(),
+    this.points = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StickerStrokesCompanion.insert({
+    required String id,
+    required String stickerId,
+    required int position,
+    required StrokeTool tool,
+    required int color,
+    required double width,
+    required List<StrokePoint> points,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       stickerId = Value(stickerId),
+       position = Value(position),
+       tool = Value(tool),
+       color = Value(color),
+       width = Value(width),
+       points = Value(points);
+  static Insertable<StickerStrokeRow> custom({
+    Expression<String>? id,
+    Expression<String>? stickerId,
+    Expression<int>? position,
+    Expression<String>? tool,
+    Expression<int>? color,
+    Expression<double>? width,
+    Expression<Uint8List>? points,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (stickerId != null) 'sticker_id': stickerId,
+      if (position != null) 'position': position,
+      if (tool != null) 'tool': tool,
+      if (color != null) 'color': color,
+      if (width != null) 'width': width,
+      if (points != null) 'points': points,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StickerStrokesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? stickerId,
+    Value<int>? position,
+    Value<StrokeTool>? tool,
+    Value<int>? color,
+    Value<double>? width,
+    Value<List<StrokePoint>>? points,
+    Value<int>? rowid,
+  }) {
+    return StickerStrokesCompanion(
+      id: id ?? this.id,
+      stickerId: stickerId ?? this.stickerId,
+      position: position ?? this.position,
+      tool: tool ?? this.tool,
+      color: color ?? this.color,
+      width: width ?? this.width,
+      points: points ?? this.points,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (stickerId.present) {
+      map['sticker_id'] = Variable<String>(stickerId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (tool.present) {
+      map['tool'] = Variable<String>(
+        $StickerStrokesTable.$convertertool.toSql(tool.value),
+      );
+    }
+    if (color.present) {
+      map['color'] = Variable<int>(color.value);
+    }
+    if (width.present) {
+      map['width'] = Variable<double>(width.value);
+    }
+    if (points.present) {
+      map['points'] = Variable<Uint8List>(
+        $StickerStrokesTable.$converterpoints.toSql(points.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StickerStrokesCompanion(')
+          ..write('id: $id, ')
+          ..write('stickerId: $stickerId, ')
+          ..write('position: $position, ')
+          ..write('tool: $tool, ')
+          ..write('color: $color, ')
+          ..write('width: $width, ')
+          ..write('points: $points, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StickerImagesTable extends StickerImages
+    with TableInfo<$StickerImagesTable, StickerImageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StickerImagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stickerIdMeta = const VerificationMeta(
+    'stickerId',
+  );
+  @override
+  late final GeneratedColumn<String> stickerId = GeneratedColumn<String>(
+    'sticker_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES stickers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ImageFormat, String> format =
+      GeneratedColumn<String>(
+        'format',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<ImageFormat>($StickerImagesTable.$converterformat);
+  static const VerificationMeta _xMeta = const VerificationMeta('x');
+  @override
+  late final GeneratedColumn<double> x = GeneratedColumn<double>(
+    'x',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _yMeta = const VerificationMeta('y');
+  @override
+  late final GeneratedColumn<double> y = GeneratedColumn<double>(
+    'y',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _widthMeta = const VerificationMeta('width');
+  @override
+  late final GeneratedColumn<double> width = GeneratedColumn<double>(
+    'width',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _heightMeta = const VerificationMeta('height');
+  @override
+  late final GeneratedColumn<double> height = GeneratedColumn<double>(
+    'height',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cropLeftMeta = const VerificationMeta(
+    'cropLeft',
+  );
+  @override
+  late final GeneratedColumn<double> cropLeft = GeneratedColumn<double>(
+    'crop_left',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _cropTopMeta = const VerificationMeta(
+    'cropTop',
+  );
+  @override
+  late final GeneratedColumn<double> cropTop = GeneratedColumn<double>(
+    'crop_top',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _cropRightMeta = const VerificationMeta(
+    'cropRight',
+  );
+  @override
+  late final GeneratedColumn<double> cropRight = GeneratedColumn<double>(
+    'crop_right',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1.0),
+  );
+  static const VerificationMeta _cropBottomMeta = const VerificationMeta(
+    'cropBottom',
+  );
+  @override
+  late final GeneratedColumn<double> cropBottom = GeneratedColumn<double>(
+    'crop_bottom',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1.0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    stickerId,
+    position,
+    name,
+    format,
+    x,
+    y,
+    width,
+    height,
+    cropLeft,
+    cropTop,
+    cropRight,
+    cropBottom,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sticker_images';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StickerImageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('sticker_id')) {
+      context.handle(
+        _stickerIdMeta,
+        stickerId.isAcceptableOrUnknown(data['sticker_id']!, _stickerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stickerIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('x')) {
+      context.handle(_xMeta, x.isAcceptableOrUnknown(data['x']!, _xMeta));
+    } else if (isInserting) {
+      context.missing(_xMeta);
+    }
+    if (data.containsKey('y')) {
+      context.handle(_yMeta, y.isAcceptableOrUnknown(data['y']!, _yMeta));
+    } else if (isInserting) {
+      context.missing(_yMeta);
+    }
+    if (data.containsKey('width')) {
+      context.handle(
+        _widthMeta,
+        width.isAcceptableOrUnknown(data['width']!, _widthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_widthMeta);
+    }
+    if (data.containsKey('height')) {
+      context.handle(
+        _heightMeta,
+        height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_heightMeta);
+    }
+    if (data.containsKey('crop_left')) {
+      context.handle(
+        _cropLeftMeta,
+        cropLeft.isAcceptableOrUnknown(data['crop_left']!, _cropLeftMeta),
+      );
+    }
+    if (data.containsKey('crop_top')) {
+      context.handle(
+        _cropTopMeta,
+        cropTop.isAcceptableOrUnknown(data['crop_top']!, _cropTopMeta),
+      );
+    }
+    if (data.containsKey('crop_right')) {
+      context.handle(
+        _cropRightMeta,
+        cropRight.isAcceptableOrUnknown(data['crop_right']!, _cropRightMeta),
+      );
+    }
+    if (data.containsKey('crop_bottom')) {
+      context.handle(
+        _cropBottomMeta,
+        cropBottom.isAcceptableOrUnknown(data['crop_bottom']!, _cropBottomMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StickerImageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StickerImageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      stickerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sticker_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      format: $StickerImagesTable.$converterformat.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}format'],
+        )!,
+      ),
+      x: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}x'],
+      )!,
+      y: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}y'],
+      )!,
+      width: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width'],
+      )!,
+      height: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}height'],
+      )!,
+      cropLeft: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_left'],
+      )!,
+      cropTop: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_top'],
+      )!,
+      cropRight: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_right'],
+      )!,
+      cropBottom: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}crop_bottom'],
+      )!,
+    );
+  }
+
+  @override
+  $StickerImagesTable createAlias(String alias) {
+    return $StickerImagesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<ImageFormat, String, String> $converterformat =
+      const EnumNameConverter<ImageFormat>(ImageFormat.values);
+}
+
+class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
+  final String id;
+  final String stickerId;
+
+  /// Orders the sticker's pictures, bottom first.
+  final int position;
+
+  /// What the file was called, like `Screenshot.png`.
+  final String name;
+  final ImageFormat format;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+
+  /// The part of the picture it shows; see ImageCrop.
+  final double cropLeft;
+  final double cropTop;
+  final double cropRight;
+  final double cropBottom;
+  const StickerImageRow({
+    required this.id,
+    required this.stickerId,
+    required this.position,
+    required this.name,
+    required this.format,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    required this.cropLeft,
+    required this.cropTop,
+    required this.cropRight,
+    required this.cropBottom,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['sticker_id'] = Variable<String>(stickerId);
+    map['position'] = Variable<int>(position);
+    map['name'] = Variable<String>(name);
+    {
+      map['format'] = Variable<String>(
+        $StickerImagesTable.$converterformat.toSql(format),
+      );
+    }
+    map['x'] = Variable<double>(x);
+    map['y'] = Variable<double>(y);
+    map['width'] = Variable<double>(width);
+    map['height'] = Variable<double>(height);
+    map['crop_left'] = Variable<double>(cropLeft);
+    map['crop_top'] = Variable<double>(cropTop);
+    map['crop_right'] = Variable<double>(cropRight);
+    map['crop_bottom'] = Variable<double>(cropBottom);
+    return map;
+  }
+
+  StickerImagesCompanion toCompanion(bool nullToAbsent) {
+    return StickerImagesCompanion(
+      id: Value(id),
+      stickerId: Value(stickerId),
+      position: Value(position),
+      name: Value(name),
+      format: Value(format),
+      x: Value(x),
+      y: Value(y),
+      width: Value(width),
+      height: Value(height),
+      cropLeft: Value(cropLeft),
+      cropTop: Value(cropTop),
+      cropRight: Value(cropRight),
+      cropBottom: Value(cropBottom),
+    );
+  }
+
+  factory StickerImageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StickerImageRow(
+      id: serializer.fromJson<String>(json['id']),
+      stickerId: serializer.fromJson<String>(json['stickerId']),
+      position: serializer.fromJson<int>(json['position']),
+      name: serializer.fromJson<String>(json['name']),
+      format: $StickerImagesTable.$converterformat.fromJson(
+        serializer.fromJson<String>(json['format']),
+      ),
+      x: serializer.fromJson<double>(json['x']),
+      y: serializer.fromJson<double>(json['y']),
+      width: serializer.fromJson<double>(json['width']),
+      height: serializer.fromJson<double>(json['height']),
+      cropLeft: serializer.fromJson<double>(json['cropLeft']),
+      cropTop: serializer.fromJson<double>(json['cropTop']),
+      cropRight: serializer.fromJson<double>(json['cropRight']),
+      cropBottom: serializer.fromJson<double>(json['cropBottom']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'stickerId': serializer.toJson<String>(stickerId),
+      'position': serializer.toJson<int>(position),
+      'name': serializer.toJson<String>(name),
+      'format': serializer.toJson<String>(
+        $StickerImagesTable.$converterformat.toJson(format),
+      ),
+      'x': serializer.toJson<double>(x),
+      'y': serializer.toJson<double>(y),
+      'width': serializer.toJson<double>(width),
+      'height': serializer.toJson<double>(height),
+      'cropLeft': serializer.toJson<double>(cropLeft),
+      'cropTop': serializer.toJson<double>(cropTop),
+      'cropRight': serializer.toJson<double>(cropRight),
+      'cropBottom': serializer.toJson<double>(cropBottom),
+    };
+  }
+
+  StickerImageRow copyWith({
+    String? id,
+    String? stickerId,
+    int? position,
+    String? name,
+    ImageFormat? format,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? cropLeft,
+    double? cropTop,
+    double? cropRight,
+    double? cropBottom,
+  }) => StickerImageRow(
+    id: id ?? this.id,
+    stickerId: stickerId ?? this.stickerId,
+    position: position ?? this.position,
+    name: name ?? this.name,
+    format: format ?? this.format,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    cropLeft: cropLeft ?? this.cropLeft,
+    cropTop: cropTop ?? this.cropTop,
+    cropRight: cropRight ?? this.cropRight,
+    cropBottom: cropBottom ?? this.cropBottom,
+  );
+  StickerImageRow copyWithCompanion(StickerImagesCompanion data) {
+    return StickerImageRow(
+      id: data.id.present ? data.id.value : this.id,
+      stickerId: data.stickerId.present ? data.stickerId.value : this.stickerId,
+      position: data.position.present ? data.position.value : this.position,
+      name: data.name.present ? data.name.value : this.name,
+      format: data.format.present ? data.format.value : this.format,
+      x: data.x.present ? data.x.value : this.x,
+      y: data.y.present ? data.y.value : this.y,
+      width: data.width.present ? data.width.value : this.width,
+      height: data.height.present ? data.height.value : this.height,
+      cropLeft: data.cropLeft.present ? data.cropLeft.value : this.cropLeft,
+      cropTop: data.cropTop.present ? data.cropTop.value : this.cropTop,
+      cropRight: data.cropRight.present ? data.cropRight.value : this.cropRight,
+      cropBottom: data.cropBottom.present
+          ? data.cropBottom.value
+          : this.cropBottom,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StickerImageRow(')
+          ..write('id: $id, ')
+          ..write('stickerId: $stickerId, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('format: $format, ')
+          ..write('x: $x, ')
+          ..write('y: $y, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('cropLeft: $cropLeft, ')
+          ..write('cropTop: $cropTop, ')
+          ..write('cropRight: $cropRight, ')
+          ..write('cropBottom: $cropBottom')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    stickerId,
+    position,
+    name,
+    format,
+    x,
+    y,
+    width,
+    height,
+    cropLeft,
+    cropTop,
+    cropRight,
+    cropBottom,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StickerImageRow &&
+          other.id == this.id &&
+          other.stickerId == this.stickerId &&
+          other.position == this.position &&
+          other.name == this.name &&
+          other.format == this.format &&
+          other.x == this.x &&
+          other.y == this.y &&
+          other.width == this.width &&
+          other.height == this.height &&
+          other.cropLeft == this.cropLeft &&
+          other.cropTop == this.cropTop &&
+          other.cropRight == this.cropRight &&
+          other.cropBottom == this.cropBottom);
+}
+
+class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
+  final Value<String> id;
+  final Value<String> stickerId;
+  final Value<int> position;
+  final Value<String> name;
+  final Value<ImageFormat> format;
+  final Value<double> x;
+  final Value<double> y;
+  final Value<double> width;
+  final Value<double> height;
+  final Value<double> cropLeft;
+  final Value<double> cropTop;
+  final Value<double> cropRight;
+  final Value<double> cropBottom;
+  final Value<int> rowid;
+  const StickerImagesCompanion({
+    this.id = const Value.absent(),
+    this.stickerId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.name = const Value.absent(),
+    this.format = const Value.absent(),
+    this.x = const Value.absent(),
+    this.y = const Value.absent(),
+    this.width = const Value.absent(),
+    this.height = const Value.absent(),
+    this.cropLeft = const Value.absent(),
+    this.cropTop = const Value.absent(),
+    this.cropRight = const Value.absent(),
+    this.cropBottom = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StickerImagesCompanion.insert({
+    required String id,
+    required String stickerId,
+    required int position,
+    required String name,
+    required ImageFormat format,
+    required double x,
+    required double y,
+    required double width,
+    required double height,
+    this.cropLeft = const Value.absent(),
+    this.cropTop = const Value.absent(),
+    this.cropRight = const Value.absent(),
+    this.cropBottom = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       stickerId = Value(stickerId),
+       position = Value(position),
+       name = Value(name),
+       format = Value(format),
+       x = Value(x),
+       y = Value(y),
+       width = Value(width),
+       height = Value(height);
+  static Insertable<StickerImageRow> custom({
+    Expression<String>? id,
+    Expression<String>? stickerId,
+    Expression<int>? position,
+    Expression<String>? name,
+    Expression<String>? format,
+    Expression<double>? x,
+    Expression<double>? y,
+    Expression<double>? width,
+    Expression<double>? height,
+    Expression<double>? cropLeft,
+    Expression<double>? cropTop,
+    Expression<double>? cropRight,
+    Expression<double>? cropBottom,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (stickerId != null) 'sticker_id': stickerId,
+      if (position != null) 'position': position,
+      if (name != null) 'name': name,
+      if (format != null) 'format': format,
+      if (x != null) 'x': x,
+      if (y != null) 'y': y,
+      if (width != null) 'width': width,
+      if (height != null) 'height': height,
+      if (cropLeft != null) 'crop_left': cropLeft,
+      if (cropTop != null) 'crop_top': cropTop,
+      if (cropRight != null) 'crop_right': cropRight,
+      if (cropBottom != null) 'crop_bottom': cropBottom,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StickerImagesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? stickerId,
+    Value<int>? position,
+    Value<String>? name,
+    Value<ImageFormat>? format,
+    Value<double>? x,
+    Value<double>? y,
+    Value<double>? width,
+    Value<double>? height,
+    Value<double>? cropLeft,
+    Value<double>? cropTop,
+    Value<double>? cropRight,
+    Value<double>? cropBottom,
+    Value<int>? rowid,
+  }) {
+    return StickerImagesCompanion(
+      id: id ?? this.id,
+      stickerId: stickerId ?? this.stickerId,
+      position: position ?? this.position,
+      name: name ?? this.name,
+      format: format ?? this.format,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      cropLeft: cropLeft ?? this.cropLeft,
+      cropTop: cropTop ?? this.cropTop,
+      cropRight: cropRight ?? this.cropRight,
+      cropBottom: cropBottom ?? this.cropBottom,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (stickerId.present) {
+      map['sticker_id'] = Variable<String>(stickerId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (format.present) {
+      map['format'] = Variable<String>(
+        $StickerImagesTable.$converterformat.toSql(format.value),
+      );
+    }
+    if (x.present) {
+      map['x'] = Variable<double>(x.value);
+    }
+    if (y.present) {
+      map['y'] = Variable<double>(y.value);
+    }
+    if (width.present) {
+      map['width'] = Variable<double>(width.value);
+    }
+    if (height.present) {
+      map['height'] = Variable<double>(height.value);
+    }
+    if (cropLeft.present) {
+      map['crop_left'] = Variable<double>(cropLeft.value);
+    }
+    if (cropTop.present) {
+      map['crop_top'] = Variable<double>(cropTop.value);
+    }
+    if (cropRight.present) {
+      map['crop_right'] = Variable<double>(cropRight.value);
+    }
+    if (cropBottom.present) {
+      map['crop_bottom'] = Variable<double>(cropBottom.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StickerImagesCompanion(')
+          ..write('id: $id, ')
+          ..write('stickerId: $stickerId, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('format: $format, ')
+          ..write('x: $x, ')
+          ..write('y: $y, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('cropLeft: $cropLeft, ')
+          ..write('cropTop: $cropTop, ')
+          ..write('cropRight: $cropRight, ')
+          ..write('cropBottom: $cropBottom, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3777,6 +5347,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PageImagesTable pageImages = $PageImagesTable(this);
   late final $RecordingsTable recordings = $RecordingsTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $StickersTable stickers = $StickersTable(this);
+  late final $StickerStrokesTable stickerStrokes = $StickerStrokesTable(this);
+  late final $StickerImagesTable stickerImages = $StickerImagesTable(this);
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -3806,6 +5379,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     pageImages,
     recordings,
     settings,
+    stickers,
+    stickerStrokes,
+    stickerImages,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
@@ -3854,6 +5430,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('recordings', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'stickers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('sticker_strokes', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'stickers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('sticker_images', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -7393,6 +8983,1242 @@ typedef $$SettingsTableProcessedTableManager =
       SettingRow,
       PrefetchHooks Function()
     >;
+typedef $$StickersTableCreateCompanionBuilder = StickersCompanion Function({
+  required String id,
+  required double width,
+  required double height,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$StickersTableUpdateCompanionBuilder = StickersCompanion Function({
+  Value<String> id,
+  Value<double> width,
+  Value<double> height,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$StickersTableReferences
+    extends BaseReferences<_$AppDatabase, $StickersTable, StickerRow> {
+  $$StickersTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$StickerStrokesTable, List<StickerStrokeRow>>
+  _stickerStrokesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stickerStrokes,
+    aliasName: 'stickers__id__sticker_strokes__sticker_id',
+  );
+
+  $$StickerStrokesTableProcessedTableManager get stickerStrokesRefs {
+    final manager = $$StickerStrokesTableTableManager(
+      $_db,
+      $_db.stickerStrokes,
+    ).filter((f) => f.stickerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_stickerStrokesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$StickerImagesTable, List<StickerImageRow>>
+  _stickerImagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stickerImages,
+    aliasName: 'stickers__id__sticker_images__sticker_id',
+  );
+
+  $$StickerImagesTableProcessedTableManager get stickerImagesRefs {
+    final manager = $$StickerImagesTableTableManager(
+      $_db,
+      $_db.stickerImages,
+    ).filter((f) => f.stickerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_stickerImagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$StickersTableFilterComposer
+    extends Composer<_$AppDatabase, $StickersTable> {
+  $$StickersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> stickerStrokesRefs(
+    Expression<bool> Function($$StickerStrokesTableFilterComposer f) f,
+  ) {
+    final $$StickerStrokesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stickerStrokes,
+      getReferencedColumn: (t) => t.stickerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickerStrokesTableFilterComposer(
+            $db: $db,
+            $table: $db.stickerStrokes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> stickerImagesRefs(
+    Expression<bool> Function($$StickerImagesTableFilterComposer f) f,
+  ) {
+    final $$StickerImagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stickerImages,
+      getReferencedColumn: (t) => t.stickerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickerImagesTableFilterComposer(
+            $db: $db,
+            $table: $db.stickerImages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StickersTableOrderingComposer
+    extends Composer<_$AppDatabase, $StickersTable> {
+  $$StickersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StickersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StickersTable> {
+  $$StickersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<double> get width =>
+      $composableBuilder(column: $table.width, builder: (column) => column);
+
+  GeneratedColumn<double> get height =>
+      $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> stickerStrokesRefs<T extends Object>(
+    Expression<T> Function($$StickerStrokesTableAnnotationComposer a) f,
+  ) {
+    final $$StickerStrokesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stickerStrokes,
+      getReferencedColumn: (t) => t.stickerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickerStrokesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stickerStrokes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> stickerImagesRefs<T extends Object>(
+    Expression<T> Function($$StickerImagesTableAnnotationComposer a) f,
+  ) {
+    final $$StickerImagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stickerImages,
+      getReferencedColumn: (t) => t.stickerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickerImagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stickerImages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StickersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StickersTable,
+          StickerRow,
+          $$StickersTableFilterComposer,
+          $$StickersTableOrderingComposer,
+          $$StickersTableAnnotationComposer,
+          $$StickersTableCreateCompanionBuilder,
+          $$StickersTableUpdateCompanionBuilder,
+          (StickerRow, $$StickersTableReferences),
+          StickerRow,
+          PrefetchHooks Function({
+            bool stickerStrokesRefs,
+            bool stickerImagesRefs,
+          })
+        > {
+  $$StickersTableTableManager(_$AppDatabase db, $StickersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StickersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StickersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StickersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<double> width = const Value.absent(),
+                Value<double> height = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StickersCompanion(
+                id: id,
+                width: width,
+                height: height,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required double width,
+                required double height,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => StickersCompanion.insert(
+                id: id,
+                width: width,
+                height: height,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StickersTable, StickerRow>(table),
+                  $$StickersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({stickerStrokesRefs = false, stickerImagesRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (stickerStrokesRefs) db.stickerStrokes,
+                    if (stickerImagesRefs) db.stickerImages,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (stickerStrokesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          StickerRow,
+                          $StickersTable,
+                          StickerStrokeRow,
+                          $StickerStrokesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StickersTableReferences
+                              ._stickerStrokesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StickersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stickerStrokesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'sticker_id',
+                          typedResults: items,
+                        ),
+                      if (stickerImagesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          StickerRow,
+                          $StickersTable,
+                          StickerImageRow,
+                          $StickerImagesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StickersTableReferences
+                              ._stickerImagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StickersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stickerImagesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'sticker_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$StickersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StickersTable,
+      StickerRow,
+      $$StickersTableFilterComposer,
+      $$StickersTableOrderingComposer,
+      $$StickersTableAnnotationComposer,
+      $$StickersTableCreateCompanionBuilder,
+      $$StickersTableUpdateCompanionBuilder,
+      (StickerRow, $$StickersTableReferences),
+      StickerRow,
+      PrefetchHooks Function({bool stickerStrokesRefs, bool stickerImagesRefs})
+    >;
+typedef $$StickerStrokesTableCreateCompanionBuilder =
+    StickerStrokesCompanion Function({
+      required String id,
+      required String stickerId,
+      required int position,
+      required StrokeTool tool,
+      required int color,
+      required double width,
+      required List<StrokePoint> points,
+      Value<int> rowid,
+    });
+typedef $$StickerStrokesTableUpdateCompanionBuilder =
+    StickerStrokesCompanion Function({
+      Value<String> id,
+      Value<String> stickerId,
+      Value<int> position,
+      Value<StrokeTool> tool,
+      Value<int> color,
+      Value<double> width,
+      Value<List<StrokePoint>> points,
+      Value<int> rowid,
+    });
+
+final class $$StickerStrokesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $StickerStrokesTable, StickerStrokeRow> {
+  $$StickerStrokesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StickersTable _stickerIdTable(_$AppDatabase db) =>
+      db.stickers.createAlias('sticker_strokes__sticker_id__stickers__id');
+
+  $$StickersTableProcessedTableManager get stickerId {
+    final $_column = $_itemColumn<String>('sticker_id')!;
+
+    final manager = $$StickersTableTableManager(
+      $_db,
+      $_db.stickers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_stickerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StickerStrokesTableFilterComposer
+    extends Composer<_$AppDatabase, $StickerStrokesTable> {
+  $$StickerStrokesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<StrokeTool, StrokeTool, String> get tool =>
+      $composableBuilder(
+        column: $table.tool,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<
+    List<StrokePoint>,
+    List<StrokePoint>,
+    Uint8List
+  >
+  get points => $composableBuilder(
+    column: $table.points,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  $$StickersTableFilterComposer get stickerId {
+    final $$StickersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stickerId,
+      referencedTable: $db.stickers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickersTableFilterComposer(
+            $db: $db,
+            $table: $db.stickers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StickerStrokesTableOrderingComposer
+    extends Composer<_$AppDatabase, $StickerStrokesTable> {
+  $$StickerStrokesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tool => $composableBuilder(
+    column: $table.tool,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get points => $composableBuilder(
+    column: $table.points,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StickersTableOrderingComposer get stickerId {
+    final $$StickersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stickerId,
+      referencedTable: $db.stickers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickersTableOrderingComposer(
+            $db: $db,
+            $table: $db.stickers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StickerStrokesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StickerStrokesTable> {
+  $$StickerStrokesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<StrokeTool, String> get tool =>
+      $composableBuilder(column: $table.tool, builder: (column) => column);
+
+  GeneratedColumn<int> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<double> get width =>
+      $composableBuilder(column: $table.width, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<StrokePoint>, Uint8List> get points =>
+      $composableBuilder(column: $table.points, builder: (column) => column);
+
+  $$StickersTableAnnotationComposer get stickerId {
+    final $$StickersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stickerId,
+      referencedTable: $db.stickers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stickers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StickerStrokesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StickerStrokesTable,
+          StickerStrokeRow,
+          $$StickerStrokesTableFilterComposer,
+          $$StickerStrokesTableOrderingComposer,
+          $$StickerStrokesTableAnnotationComposer,
+          $$StickerStrokesTableCreateCompanionBuilder,
+          $$StickerStrokesTableUpdateCompanionBuilder,
+          (StickerStrokeRow, $$StickerStrokesTableReferences),
+          StickerStrokeRow,
+          PrefetchHooks Function({bool stickerId})
+        > {
+  $$StickerStrokesTableTableManager(
+    _$AppDatabase db,
+    $StickerStrokesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StickerStrokesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StickerStrokesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StickerStrokesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> stickerId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<StrokeTool> tool = const Value.absent(),
+                Value<int> color = const Value.absent(),
+                Value<double> width = const Value.absent(),
+                Value<List<StrokePoint>> points = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StickerStrokesCompanion(
+                id: id,
+                stickerId: stickerId,
+                position: position,
+                tool: tool,
+                color: color,
+                width: width,
+                points: points,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String stickerId,
+                required int position,
+                required StrokeTool tool,
+                required int color,
+                required double width,
+                required List<StrokePoint> points,
+                Value<int> rowid = const Value.absent(),
+              }) => StickerStrokesCompanion.insert(
+                id: id,
+                stickerId: stickerId,
+                position: position,
+                tool: tool,
+                color: color,
+                width: width,
+                points: points,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StickerStrokesTable, StickerStrokeRow>(table),
+                  $$StickerStrokesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stickerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (stickerId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.stickerId,
+                        referencedTable: $$StickerStrokesTableReferences
+                            ._stickerIdTable(db),
+                        referencedColumn: $$StickerStrokesTableReferences
+                            ._stickerIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StickerStrokesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StickerStrokesTable,
+      StickerStrokeRow,
+      $$StickerStrokesTableFilterComposer,
+      $$StickerStrokesTableOrderingComposer,
+      $$StickerStrokesTableAnnotationComposer,
+      $$StickerStrokesTableCreateCompanionBuilder,
+      $$StickerStrokesTableUpdateCompanionBuilder,
+      (StickerStrokeRow, $$StickerStrokesTableReferences),
+      StickerStrokeRow,
+      PrefetchHooks Function({bool stickerId})
+    >;
+typedef $$StickerImagesTableCreateCompanionBuilder =
+    StickerImagesCompanion Function({
+      required String id,
+      required String stickerId,
+      required int position,
+      required String name,
+      required ImageFormat format,
+      required double x,
+      required double y,
+      required double width,
+      required double height,
+      Value<double> cropLeft,
+      Value<double> cropTop,
+      Value<double> cropRight,
+      Value<double> cropBottom,
+      Value<int> rowid,
+    });
+typedef $$StickerImagesTableUpdateCompanionBuilder =
+    StickerImagesCompanion Function({
+      Value<String> id,
+      Value<String> stickerId,
+      Value<int> position,
+      Value<String> name,
+      Value<ImageFormat> format,
+      Value<double> x,
+      Value<double> y,
+      Value<double> width,
+      Value<double> height,
+      Value<double> cropLeft,
+      Value<double> cropTop,
+      Value<double> cropRight,
+      Value<double> cropBottom,
+      Value<int> rowid,
+    });
+
+final class $$StickerImagesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $StickerImagesTable, StickerImageRow> {
+  $$StickerImagesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StickersTable _stickerIdTable(_$AppDatabase db) =>
+      db.stickers.createAlias('sticker_images__sticker_id__stickers__id');
+
+  $$StickersTableProcessedTableManager get stickerId {
+    final $_column = $_itemColumn<String>('sticker_id')!;
+
+    final manager = $$StickersTableTableManager(
+      $_db,
+      $_db.stickers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_stickerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StickerImagesTableFilterComposer
+    extends Composer<_$AppDatabase, $StickerImagesTable> {
+  $$StickerImagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ImageFormat, ImageFormat, String> get format =>
+      $composableBuilder(
+        column: $table.format,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<double> get x => $composableBuilder(
+    column: $table.x,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get y => $composableBuilder(
+    column: $table.y,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropLeft => $composableBuilder(
+    column: $table.cropLeft,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropTop => $composableBuilder(
+    column: $table.cropTop,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropRight => $composableBuilder(
+    column: $table.cropRight,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cropBottom => $composableBuilder(
+    column: $table.cropBottom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StickersTableFilterComposer get stickerId {
+    final $$StickersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stickerId,
+      referencedTable: $db.stickers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickersTableFilterComposer(
+            $db: $db,
+            $table: $db.stickers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StickerImagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $StickerImagesTable> {
+  $$StickerImagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get format => $composableBuilder(
+    column: $table.format,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get x => $composableBuilder(
+    column: $table.x,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get y => $composableBuilder(
+    column: $table.y,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropLeft => $composableBuilder(
+    column: $table.cropLeft,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropTop => $composableBuilder(
+    column: $table.cropTop,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropRight => $composableBuilder(
+    column: $table.cropRight,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cropBottom => $composableBuilder(
+    column: $table.cropBottom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StickersTableOrderingComposer get stickerId {
+    final $$StickersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stickerId,
+      referencedTable: $db.stickers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickersTableOrderingComposer(
+            $db: $db,
+            $table: $db.stickers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StickerImagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StickerImagesTable> {
+  $$StickerImagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ImageFormat, String> get format =>
+      $composableBuilder(column: $table.format, builder: (column) => column);
+
+  GeneratedColumn<double> get x =>
+      $composableBuilder(column: $table.x, builder: (column) => column);
+
+  GeneratedColumn<double> get y =>
+      $composableBuilder(column: $table.y, builder: (column) => column);
+
+  GeneratedColumn<double> get width =>
+      $composableBuilder(column: $table.width, builder: (column) => column);
+
+  GeneratedColumn<double> get height =>
+      $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<double> get cropLeft =>
+      $composableBuilder(column: $table.cropLeft, builder: (column) => column);
+
+  GeneratedColumn<double> get cropTop =>
+      $composableBuilder(column: $table.cropTop, builder: (column) => column);
+
+  GeneratedColumn<double> get cropRight =>
+      $composableBuilder(column: $table.cropRight, builder: (column) => column);
+
+  GeneratedColumn<double> get cropBottom => $composableBuilder(
+    column: $table.cropBottom,
+    builder: (column) => column,
+  );
+
+  $$StickersTableAnnotationComposer get stickerId {
+    final $$StickersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stickerId,
+      referencedTable: $db.stickers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StickersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stickers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StickerImagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StickerImagesTable,
+          StickerImageRow,
+          $$StickerImagesTableFilterComposer,
+          $$StickerImagesTableOrderingComposer,
+          $$StickerImagesTableAnnotationComposer,
+          $$StickerImagesTableCreateCompanionBuilder,
+          $$StickerImagesTableUpdateCompanionBuilder,
+          (StickerImageRow, $$StickerImagesTableReferences),
+          StickerImageRow,
+          PrefetchHooks Function({bool stickerId})
+        > {
+  $$StickerImagesTableTableManager(_$AppDatabase db, $StickerImagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StickerImagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StickerImagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StickerImagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> stickerId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<ImageFormat> format = const Value.absent(),
+                Value<double> x = const Value.absent(),
+                Value<double> y = const Value.absent(),
+                Value<double> width = const Value.absent(),
+                Value<double> height = const Value.absent(),
+                Value<double> cropLeft = const Value.absent(),
+                Value<double> cropTop = const Value.absent(),
+                Value<double> cropRight = const Value.absent(),
+                Value<double> cropBottom = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StickerImagesCompanion(
+                id: id,
+                stickerId: stickerId,
+                position: position,
+                name: name,
+                format: format,
+                x: x,
+                y: y,
+                width: width,
+                height: height,
+                cropLeft: cropLeft,
+                cropTop: cropTop,
+                cropRight: cropRight,
+                cropBottom: cropBottom,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String stickerId,
+                required int position,
+                required String name,
+                required ImageFormat format,
+                required double x,
+                required double y,
+                required double width,
+                required double height,
+                Value<double> cropLeft = const Value.absent(),
+                Value<double> cropTop = const Value.absent(),
+                Value<double> cropRight = const Value.absent(),
+                Value<double> cropBottom = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StickerImagesCompanion.insert(
+                id: id,
+                stickerId: stickerId,
+                position: position,
+                name: name,
+                format: format,
+                x: x,
+                y: y,
+                width: width,
+                height: height,
+                cropLeft: cropLeft,
+                cropTop: cropTop,
+                cropRight: cropRight,
+                cropBottom: cropBottom,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StickerImagesTable, StickerImageRow>(table),
+                  $$StickerImagesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stickerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (stickerId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.stickerId,
+                        referencedTable: $$StickerImagesTableReferences
+                            ._stickerIdTable(db),
+                        referencedColumn: $$StickerImagesTableReferences
+                            ._stickerIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StickerImagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StickerImagesTable,
+      StickerImageRow,
+      $$StickerImagesTableFilterComposer,
+      $$StickerImagesTableOrderingComposer,
+      $$StickerImagesTableAnnotationComposer,
+      $$StickerImagesTableCreateCompanionBuilder,
+      $$StickerImagesTableUpdateCompanionBuilder,
+      (StickerImageRow, $$StickerImagesTableReferences),
+      StickerImageRow,
+      PrefetchHooks Function({bool stickerId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7413,4 +10239,10 @@ class $AppDatabaseManager {
       $$RecordingsTableTableManager(_db, _db.recordings);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$StickersTableTableManager get stickers =>
+      $$StickersTableTableManager(_db, _db.stickers);
+  $$StickerStrokesTableTableManager get stickerStrokes =>
+      $$StickerStrokesTableTableManager(_db, _db.stickerStrokes);
+  $$StickerImagesTableTableManager get stickerImages =>
+      $$StickerImagesTableTableManager(_db, _db.stickerImages);
 }

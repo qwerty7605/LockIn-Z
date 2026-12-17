@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,10 +9,12 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/crop/widgets/crop_screen.dart';
@@ -25,11 +26,13 @@ import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
 import 'package:lockin_z/ui/editor/widgets/player_bar.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
+import 'package:lockin_z/ui/stickers/widgets/sticker_painter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/files.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -44,76 +47,50 @@ Future<void> _pumpEditor(
   FakeRecordingParts? recordingParts,
   FakeDroppedImages? droppedImages,
   FakeClipboardImages? clipboardImages,
+  MemoryImageStore? stickerStore,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
     ..devicePixelRatio = pixelRatio;
   addTearDown(tester.view.reset);
+  final stickers = StickerRepository(
+    db,
+    stickerStore ?? MemoryImageStore(),
+    decoder: FakePictureDecoder(),
+  );
   await tester.pumpWidget(
-    MaterialApp(
-      home: ChangeNotifierProvider(
-        create: (_) => EditorViewModel(
-          notebookRepository: NotebookRepository(db),
-          pageRepository: PageRepository(db),
-          pdfRepository: PdfRepository(
-            db,
-            MemoryPdfStore(),
-            reader: pdfReader ?? FakePdfReader(),
-            writer: FakePdfWriter(),
+    Provider.value(
+      value: stickers,
+      child: MaterialApp(
+        home: ChangeNotifierProvider(
+          create: (_) => EditorViewModel(
+            notebookRepository: NotebookRepository(db),
+            pageRepository: PageRepository(db),
+            pdfRepository: PdfRepository(
+              db,
+              MemoryPdfStore(),
+              reader: pdfReader ?? FakePdfReader(),
+              writer: FakePdfWriter(),
+            ),
+            recordingRepository: (recordingParts ?? FakeRecordingParts())
+                .repository(db),
+            imageRepository: ImageRepository(
+              db,
+              MemoryImageStore(),
+              decoder: FakePictureDecoder(),
+              droppedImages: droppedImages,
+              clipboardImages: clipboardImages,
+            ),
+            stickerRepository: stickers,
+            settingsRepository: SettingsRepository(db),
+            notebookId: notebookId,
           ),
-          recordingRepository: (recordingParts ?? FakeRecordingParts())
-              .repository(db),
-          imageRepository: ImageRepository(
-            db,
-            MemoryImageStore(),
-            decoder: FakePictureDecoder(),
-            droppedImages: droppedImages,
-            clipboardImages: clipboardImages,
-          ),
-          settingsRepository: SettingsRepository(db),
-          notebookId: notebookId,
+          child: const EditorScreen(),
         ),
-        child: const EditorScreen(),
       ),
     ),
   );
   await tester.pumpAndSettle();
-}
-
-/// Stands in for the system's file picker, which tests can't open.
-class _FakeFileSelector extends FileSelectorPlatform {
-  _FakeFileSelector(this.files);
-
-  /// What the user picks; empty when they cancel.
-  final List<XFile> files;
-
-  List<XTypeGroup>? acceptedTypeGroups;
-
-  @override
-  Future<List<XFile>> openFiles({
-    List<XTypeGroup>? acceptedTypeGroups,
-    String? initialDirectory,
-    String? confirmButtonText,
-  }) async {
-    this.acceptedTypeGroups = acceptedTypeGroups;
-    return files;
-  }
-}
-
-_FakeFileSelector _pickFiles(List<XFile> files) {
-  final previous = FileSelectorPlatform.instance;
-  addTearDown(() => FileSelectorPlatform.instance = previous);
-  return FileSelectorPlatform.instance = _FakeFileSelector(files);
-}
-
-/// Lets real file reading, which the test clock doesn't run, finish.
-Future<void> _readFiles(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump();
-  }
 }
 
 /// A spot on the first page with room around it, on screen whatever the
@@ -630,13 +607,13 @@ void main() {
     addTearDown(() => temp.deleteSync(recursive: true));
     final capture = File('${temp.path}/capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
-    final picker = _pickFiles([XFile(capture.path)]);
+    final picker = pickFiles([XFile(capture.path)]);
     await _pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Insert image'));
-    await _readFiles(tester);
+    await readFiles(tester);
     await tester.pumpAndSettle();
 
     expect(picker.acceptedTypeGroups!.single.mimeTypes, ['image/*']);
@@ -683,7 +660,7 @@ void main() {
         files: [(path: capture.path, name: 'Capture.png')],
       ),
     );
-    await _readFiles(tester);
+    await readFiles(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('Drop on a page to add it'), findsNothing);
@@ -727,7 +704,7 @@ void main() {
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste image'));
-    await _readFiles(tester);
+    await readFiles(tester);
     await tester.pumpAndSettle();
 
     expect((await db.select(db.imageFiles).getSingle()).name, 'Capture.png');
@@ -739,7 +716,7 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await _readFiles(tester);
+    await readFiles(tester);
     await tester.pumpAndSettle();
 
     expect(await db.select(db.pageImages).get(), hasLength(2));
@@ -751,12 +728,12 @@ void main() {
     addTearDown(() => temp.deleteSync(recursive: true));
     final capture = File('${temp.path}/capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
-    _pickFiles([XFile(capture.path)]);
+    pickFiles([XFile(capture.path)]);
     await _pumpEditor(tester, db, notebook.id);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Insert image'));
-    await _readFiles(tester);
+    await readFiles(tester);
     await tester.pumpAndSettle();
     final before = await db.select(db.pageImages).getSingle();
 
@@ -782,6 +759,90 @@ void main() {
     expect(after.x, closeTo(before.x + before.width / 2, 1e-6));
     expect(after.width, closeTo(before.width / 2, 1e-6));
     expect(find.byTooltip('Crop'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('saves the selection as a sticker', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    pickFiles([XFile(capture.path)]);
+    final stickerStore = MemoryImageStore();
+    await _pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await readFiles(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Save as sticker'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Saved to your stickers. Find them in the menu.'),
+      findsOneWidget,
+    );
+    final saved = await StickerRepository(db, stickerStore).stickers();
+    expect(saved.single.images.single.name, 'capture.png');
+    expect(stickerStore.files.values.single, fakeImage(200, 100));
+  });
+
+  testWidgetsWithDatabase('puts a sticker from the collection on the page', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final stickerStore = MemoryImageStore();
+    await StickerRepository(db, stickerStore).addSticker(
+      width: 100,
+      height: 50,
+      ink: const [
+        StickerInk(
+          tool: StrokeTool.pen,
+          color: 0xFF112233,
+          width: 2,
+          points: [
+            StrokePoint(x: 10, y: 10, pressure: 0.5, time: 0),
+            StrokePoint(x: 90, y: 40, pressure: 0.5, time: 8),
+          ],
+        ),
+      ],
+      images: [
+        (
+          bytes: fakeImage(40, 20),
+          name: 'Star.png',
+          format: ImageFormat.png,
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 50,
+          crop: ImageCrop.whole,
+        ),
+      ],
+    );
+    await _pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stickers'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is StickerPainter,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stickers'), findsNothing);
+    final image = await db.select(db.pageImages).getSingle();
+    expect((image.width, image.height), (100, 50));
+    final stroke = await db.select(db.strokes).getSingle();
+    expect(stroke.color, 0xFF112233);
+    expect(find.byTooltip('Save as sticker'), findsOneWidget);
   });
 
   testWidgetsWithDatabase("says when there's no picture to paste", (
@@ -824,13 +885,13 @@ void main() {
     final temp = Directory.systemTemp.createTempSync('editor_screen_test');
     addTearDown(() => temp.deleteSync(recursive: true));
     final notes = File('${temp.path}/notes.png')..writeAsStringSync('hello');
-    _pickFiles([XFile(notes.path)]);
+    pickFiles([XFile(notes.path)]);
     await _pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Insert image'));
-    await _readFiles(tester);
+    await readFiles(tester);
     await tester.pumpAndSettle();
 
     expect(
