@@ -51,6 +51,8 @@ flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=123456789-abc123.apps.googleus
 flutter build apk --dart-define=GOOGLE_SERVER_CLIENT_ID=123456789-abc123.apps.googleusercontent.com
 ```
 
+Or keep it in a JSON file outside the repo, `{"GOOGLE_SERVER_CLIENT_ID": "..."}`, and pass `--dart-define-from-file=<path>` instead.
+
 A client ID isn't a secret, but it's kept out of the code so the public repo doesn't point at your Google Cloud project.
 
 ## 6. Publishing to everyone
