@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Lets the user change [text], and returns it, or null if they cancel.
-Future<String?> showTextEditor(BuildContext context, {required String text}) =>
+/// Lets the user change [text], or type new text if it's empty, and returns
+/// it, or null if they cancel.
+Future<String?> showTextEditor(BuildContext context, {String text = ''}) =>
     showDialog<String>(
       context: context,
       builder: (context) => _TextEditor(text: text),
@@ -27,7 +28,7 @@ class _TextEditorState extends State<_TextEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Edit text'),
+    title: Text(widget.text.isEmpty ? 'Add text' : 'Edit text'),
     content: SizedBox(
       width: 480,
       child: TextField(
@@ -47,7 +48,7 @@ class _TextEditorState extends State<_TextEditor> {
       ),
       TextButton(
         onPressed: () => Navigator.pop(context, _controller.text),
-        child: const Text('Save'),
+        child: Text(widget.text.isEmpty ? 'Add' : 'Save'),
       ),
     ],
   );

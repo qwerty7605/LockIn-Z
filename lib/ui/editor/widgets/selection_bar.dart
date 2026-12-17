@@ -52,9 +52,11 @@ class SelectionBar extends StatelessWidget {
     final text = viewModel.selectedText;
     if (text == null) return;
     final edited = await showTextEditor(context, text: text.content);
-    if (edited != null && viewModel.selectedText?.id == text.id) {
-      viewModel.editText(edited);
-    }
+    if (edited == null || viewModel.selectedText?.id != text.id) return;
+    // Text with nothing left in it goes.
+    edited.trim().isEmpty
+        ? viewModel.deleteSelection()
+        : viewModel.editText(edited);
   }
 
   Future<void> _pickFont(BuildContext context) async {

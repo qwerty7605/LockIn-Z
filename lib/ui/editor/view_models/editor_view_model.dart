@@ -368,6 +368,50 @@ class EditorViewModel extends ChangeNotifier {
   /// off, so the screen can explain why fingers stopped drawing.
   Stream<void> get onPenFirstUsed => _penFirstUsed.stream;
 
+  /// Fires when the text tool taps [page] at [at], in page points, to type
+  /// text there, or to change [text], which is then selected.
+  Stream<({PageInk page, Offset at, PageText? text})> get onTextWanted =>
+      _textWanted.stream;
+  final _textWanted =
+      StreamController<({PageInk page, Offset at, PageText? text})>.broadcast();
+
+  /// Puts text saying [content] on [page] where the text tool tapped, [at],
+  /// in its size and color, and selects it, in one undo step.
+  void addTypedText(PageInk page, Offset at, String content) {
+    final said = content.trimRight();
+    if (said.trim().isEmpty || _disposed || !_pages.contains(page)) return;
+    _cancelGesture();
+    _deselect();
+    final size = toolSize;
+    final height = size * textLineHeight;
+    var text = PageText(
+      id: _uuid.v7(),
+      pageId: page.pageId,
+      content: said,
+      font: _text.font,
+      fontSize: size,
+      color: toolColor!,
+      // The tap is in the middle of the first line.
+      x: at.dx.clamp(0, page.width),
+      y: (at.dy - height / 2).clamp(0, page.height),
+      width: 1,
+      height: height,
+      addedAt: _clock(),
+    );
+    // Moved left if the page is too narrow there for its longest line.
+    final wanted = unwrappedWidth(text) + 1;
+    if (text.x + wanted > page.width) {
+      text = text.copyWith(x: math.max(0, page.width - wanted));
+    }
+    text = _widened(text, page, text.x + 1);
+    final change = PageChange(addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    _selectionPage = page;
+    notifyListeners();
+  }
+
   /// Completes when every change made so far is saved.
   Future<void> get saved => _saving;
 
@@ -1381,6 +1425,12 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.lasso.value = List.unmodifiable(gesture.points);
       case _SelectionDrag():
         gesture.page.transformSelection(_dragTransform(gesture, pointer));
+      case _TextTap():
+        // A drag isn't a tap.
+        if ((Offset(pointer.x, pointer.y) - gesture.at).distance >
+            pointer.hitRadius) {
+          _gesture = null;
+        }
     }
   }
 
@@ -1459,6 +1509,15 @@ class EditorViewModel extends ChangeNotifier {
         notifyListeners();
       case _SelectionDrag():
         _transformSelection(gesture.page, _dragTransform(gesture, pointer));
+      case _TextTap():
+        final page = gesture.page;
+        final text = page.textAt(gesture.at);
+        if (text != null) {
+          page.select(const {}, textIds: {text.id});
+          _selectionPage = page;
+          notifyListeners();
+        }
+        _textWanted.add((page: page, at: gesture.at, text: text));
     }
   }
 
@@ -1580,6 +1639,13 @@ class EditorViewModel extends ChangeNotifier {
     _deselect();
     if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
+    } else if (tool == EditorTool.text) {
+      _gesture = _TextTap(
+        page: page,
+        pointer: pointer.pointer,
+        isPen: pointer.isPen,
+        at: Offset(pointer.x, pointer.y),
+      );
     } else if (tool == EditorTool.shapes) {
       _startShape(page, pointer, kind: _tools.shape);
     } else if (_tools.straight.contains(tool)) {
@@ -1605,6 +1671,8 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.lasso.value = const [];
       case _SelectionDrag():
         gesture.page.transformSelection(null);
+      case _TextTap():
+        break;
     }
   }
 
@@ -2376,6 +2444,7 @@ class EditorViewModel extends ChangeNotifier {
     _imagesOverSubscription.cancel();
     _notebookSubscription.cancel();
     _penFirstUsed.close();
+    _textWanted.close();
     _stopSoundChecks();
     _holdTimer?.cancel();
     _readTimer?.cancel();
@@ -2487,6 +2556,18 @@ class _ShapeDraft extends _Gesture {
   Offset to;
 
   void dragTo(Offset at) => to = levels ? levelled(from, at) : at;
+}
+
+/// A touch with the text tool, which is a tap if it stays in place.
+class _TextTap extends _Gesture {
+  _TextTap({
+    required super.page,
+    required super.pointer,
+    required super.isPen,
+    required this.at,
+  });
+
+  final Offset at;
 }
 
 /// A lasso being drawn around ink to select it.

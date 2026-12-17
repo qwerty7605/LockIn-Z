@@ -19,6 +19,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.tape => 'Tape',
     EditorTool.shapes => 'Shapes',
     EditorTool.lasso => 'Lasso',
+    EditorTool.text => 'Text',
   };
 
   IconData get icon => switch (this) {
@@ -30,6 +31,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.tape => LucideIcons.bandage,
     EditorTool.shapes => LucideIcons.shapes,
     EditorTool.lasso => LucideIcons.lasso,
+    EditorTool.text => LucideIcons.type,
   };
 }
 
@@ -64,7 +66,7 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
               if (viewModel.tool.hasSize) ...[
                 const SizedBox(width: 16),
                 SizedBox(
-                  width: 260,
+                  width: 200,
                   child: ToolSizeSlider(viewModel: viewModel),
                 ),
               ],
@@ -113,7 +115,7 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   /// What the bar is dragged by, if it floats.
   final Widget? handle;
 
-  static const _minButton = 32.0;
+  static const _minButton = 30.0;
   static const _maxButton = 48.0;
   static const _divider = 7.0;
   static const _handle = 24.0;
@@ -460,7 +462,7 @@ class AutoTextChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FilterChip(
-    label: const Text('Turn writing into text'),
+    label: const Text('Writing to text'),
     selected: viewModel.textPreferences.auto,
     onSelected: (value) async {
       viewModel.setAutoText(value);
