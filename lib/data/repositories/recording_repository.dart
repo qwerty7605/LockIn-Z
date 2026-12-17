@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/recording.dart';
 import '../database/app_database.dart';
 import '../services/background_recording.dart';
+import '../services/call_status.dart';
 import '../services/m4a_packer.dart';
 import '../services/recording_store.dart';
 import '../services/voice_player.dart';
@@ -22,6 +23,7 @@ class RecordingRepository {
     this._player = const VoicePlayer(),
     this._packer = const M4aPacker(),
     this._background = const BackgroundRecording(),
+    this._calls = const CallStatus(),
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc());
@@ -32,6 +34,7 @@ class RecordingRepository {
   final VoicePlayer _player;
   final M4aPacker _packer;
   final BackgroundRecording _background;
+  final CallStatus _calls;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
@@ -81,6 +84,7 @@ class RecordingRepository {
         Recording(id: id, notebookId: notebookId, startedAt: startedAt),
         started,
         _background,
+        _calls,
         () => _stop(id, started),
       );
     } catch (_) {
@@ -223,6 +227,7 @@ class ActiveRecording {
     this.recording,
     this._capture,
     this._background,
+    this._calls,
     this._stop,
   );
 
@@ -230,6 +235,7 @@ class ActiveRecording {
   final Recording recording;
   final VoiceCapture _capture;
   final BackgroundRecording _background;
+  final CallStatus _calls;
   final Future<Recording?> Function() _stop;
   late final Future<Recording?> _stopped = _stop();
   var _paused = false;
@@ -254,6 +260,13 @@ class ActiveRecording {
     await _capture.resume();
     _paused = false;
     await _background.resume();
+  }
+
+  /// Why the recording gets no sound right now. Null if it does, if it's
+  /// paused, or once it's stopped.
+  Future<NoSoundReason?> whyNoSound() async {
+    if (_paused || _stopping || !await _capture.isSilent()) return null;
+    return await _calls.isOnCall() ? NoSoundReason.call : NoSoundReason.unknown;
   }
 
   /// Stops recording, paused or not, and finishes the file. Returns the

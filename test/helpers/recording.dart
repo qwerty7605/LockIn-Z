@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/services/background_recording.dart';
+import 'package:lockin_z/data/services/call_status.dart';
 import 'package:lockin_z/data/services/m4a_packer.dart';
 import 'package:lockin_z/data/services/recording_store.dart';
 import 'package:lockin_z/data/services/voice_player.dart';
@@ -87,6 +88,12 @@ class FakeVoiceCapture implements VoiceCapture {
   var paused = false;
   var stopped = false;
 
+  /// Whether the microphone gives no sound.
+  var silent = false;
+
+  /// What checking for sound throws, if anything.
+  Object? silenceError;
+
   /// What resuming throws, if anything.
   Object? resumeError;
 
@@ -100,6 +107,12 @@ class FakeVoiceCapture implements VoiceCapture {
   Future<void> resume() async {
     if (resumeError case final error?) throw error;
     paused = false;
+  }
+
+  @override
+  Future<bool> isSilent() async {
+    if (silenceError case final error?) throw error;
+    return silent;
   }
 
   @override
@@ -207,6 +220,13 @@ class FakeBackgroundRecording implements BackgroundRecording {
   Future<void> stop() async => running = false;
 }
 
+class FakeCallStatus implements CallStatus {
+  var onCall = false;
+
+  @override
+  Future<bool> isOnCall() async => onCall;
+}
+
 /// Fakes of everything [RecordingRepository] uses outside the database.
 class FakeRecordingParts {
   final store = MemoryRecordingStore();
@@ -214,6 +234,7 @@ class FakeRecordingParts {
   late final packer = FakeM4aPacker(store);
   final player = FakeVoicePlayer();
   final background = FakeBackgroundRecording();
+  final calls = FakeCallStatus();
 
   RecordingRepository repository(
     AppDatabase db, {
@@ -225,6 +246,7 @@ class FakeRecordingParts {
     player: player,
     packer: packer,
     background: background,
+    calls: calls,
     clock: clock,
   );
 }

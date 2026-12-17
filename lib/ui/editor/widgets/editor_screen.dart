@@ -37,6 +37,7 @@ class EditorScreen extends StatefulWidget {
 class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<void> _penFirstUsed;
   late final StreamSubscription<ImageDrop> _imagesDropped;
+  late final StreamSubscription<NoSoundReason> _soundLost;
   final _scroller = GlobalKey<PageScrollerState>();
 
   @override
@@ -47,12 +48,14 @@ class _EditorScreenState extends State<EditorScreen> {
     _imagesDropped = viewModel.onImagesDropped.listen(
       (drop) => _addDroppedImages(viewModel, drop),
     );
+    _soundLost = viewModel.onSoundLost.listen(_explainNoSound);
   }
 
   @override
   void dispose() {
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
+    _soundLost.cancel();
     super.dispose();
   }
 
@@ -298,9 +301,34 @@ class _EditorScreenState extends State<EditorScreen> {
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
       messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't start recording.")),
+        const SnackBar(
+          content: Text(
+            "Couldn't start recording. Another app may be using the "
+            'microphone.',
+          ),
+        ),
       );
     }
+  }
+
+  void _explainNoSound(NoSoundReason reason) {
+    ScaffoldMessenger.of(context)
+      // Matters more than what's shown now.
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(switch (reason) {
+            NoSoundReason.call =>
+              "You're on a call, so your recording has no sound. Only the "
+                  'call can use the microphone until it ends.',
+            NoSoundReason.unknown =>
+              'Your recording has no sound. Another app may be using the '
+                  'microphone, or microphone access is turned off in quick '
+                  'settings.',
+          }),
+        ),
+      );
   }
 
   Future<void> _stopRecording(EditorViewModel viewModel) async {
@@ -535,6 +563,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   child: _RecordingTime(
                     recordedTime: () => viewModel.recordedTime,
                     paused: viewModel.isRecordingPaused,
+                    silent: viewModel.noSound != null,
                   ),
                 ),
               ),
@@ -872,12 +901,17 @@ class _DropHint extends StatelessWidget {
 }
 
 /// How much the recording in progress holds, such as "● 4:05", or
-/// "Paused 4:05".
+/// "Paused 4:05", or "No sound 4:05" while the microphone gives none.
 class _RecordingTime extends StatefulWidget {
-  const _RecordingTime({required this.recordedTime, required this.paused});
+  const _RecordingTime({
+    required this.recordedTime,
+    required this.paused,
+    required this.silent,
+  });
 
   final Duration Function() recordedTime;
   final bool paused;
+  final bool silent;
 
   @override
   State<_RecordingTime> createState() => _RecordingTimeState();
@@ -902,9 +936,29 @@ class _RecordingTimeState extends State<_RecordingTime> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final time = clockText(widget.recordedTime());
-    final paused = widget.paused;
+    final (icon, label, spoken) = widget.paused
+        ? (
+            Icon(
+              Symbols.pause,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            'Paused $time',
+            'Recording paused, $time',
+          )
+        : widget.silent
+        ? (
+            Icon(Symbols.mic_off, size: 14, color: theme.colorScheme.error),
+            'No sound $time',
+            'Recording without sound, $time',
+          )
+        : (
+            Icon(Icons.circle, size: 10, color: theme.colorScheme.error),
+            time,
+            'Recording, $time',
+          );
     return Semantics(
-      label: paused ? 'Recording paused, $time' : 'Recording, $time',
+      label: spoken,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
@@ -916,20 +970,10 @@ class _RecordingTimeState extends State<_RecordingTime> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              paused
-                  ? Icon(
-                      Symbols.pause,
-                      size: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )
-                  : Icon(
-                      Icons.circle,
-                      size: 10,
-                      color: theme.colorScheme.error,
-                    ),
+              icon,
               const SizedBox(width: 6),
               Text(
-                paused ? 'Paused $time' : time,
+                label,
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),

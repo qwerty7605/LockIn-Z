@@ -19,3 +19,14 @@ class Recording {
   /// the app finishes it.
   final Duration? duration;
 }
+
+/// Why a recording in progress gets no sound.
+enum NoSoundReason {
+  /// A call is on, in the phone app or another one. Only the call gets the
+  /// microphone then.
+  call,
+
+  /// Not known, such as another app using the microphone, or the microphone
+  /// turned off for every app.
+  unknown,
+}

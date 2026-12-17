@@ -3,6 +3,7 @@ package io.github.qwerty7605.lockin_z
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -61,6 +62,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "lockin_z/network").setMethodCallHandler { call, result ->
             when (call.method) {
                 "isUnmetered" -> result.success(isUnmetered())
+                else -> result.notImplemented()
+            }
+        }
+        // For call_status.dart.
+        MethodChannel(messenger, "lockin_z/calls").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isOnCall" -> result.success(isOnCall())
                 else -> result.notImplemented()
             }
         }
@@ -228,6 +236,13 @@ class MainActivity : FlutterActivity() {
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
+
+    /** Whether a call is on, in the phone app or another one, such as Messenger. */
+    private fun isOnCall(): Boolean =
+        when (getSystemService(AudioManager::class.java)?.mode) {
+            AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true
+            else -> false
+        }
 
     /** The file [intent] opens or shares with this app, if any. */
     private fun fileIn(intent: Intent?): Uri? {
