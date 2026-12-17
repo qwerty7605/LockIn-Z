@@ -51,10 +51,15 @@ const handwritingLanguages = [
   HandwritingLanguage('vi', 'Vietnamese'),
 ];
 
-/// How handwriting turns into text: the language it's read in, and the
-/// font new text gets.
+/// How handwriting turns into text: whether by itself, the language it's
+/// read in, and the font new text gets.
 class TextPreferences {
-  const TextPreferences({this.language = 'en', this.font});
+  const TextPreferences({
+    this.language = 'en',
+    this.font,
+    this.auto = false,
+    this.pause = defaultPause,
+  });
 
   /// Reads preferences saved by [toJson], keeping what's usable of damaged
   /// ones.
@@ -69,8 +74,17 @@ class TextPreferences {
         final String font => font,
         _ => null,
       },
+      auto: json['auto'] == true,
+      pause: switch (json['pause']) {
+        final int ms => _clampPause(Duration(milliseconds: ms)),
+        _ => defaultPause,
+      },
     );
   }
+
+  static const defaultPause = Duration(milliseconds: 1500);
+  static const minPause = Duration(milliseconds: 500);
+  static const maxPause = Duration(milliseconds: 4000);
 
   /// A [HandwritingLanguage]'s tag.
   final String language;
@@ -78,11 +92,36 @@ class TextPreferences {
   /// A font's key, or null for the app's own.
   final String? font;
 
-  Map<String, Object?> toJson() => {'language': language, 'font': ?font};
+  /// Whether writing turns into text by itself, and after how long a pause.
+  final bool auto;
+  final Duration pause;
+
+  static Duration _clampPause(Duration pause) => pause < minPause
+      ? minPause
+      : pause > maxPause
+      ? maxPause
+      : pause;
+
+  Map<String, Object?> toJson() => {
+    'language': language,
+    'font': ?font,
+    'auto': auto,
+    'pause': pause.inMilliseconds,
+  };
 
   TextPreferences withLanguage(String language) =>
-      TextPreferences(language: language, font: font);
+      TextPreferences(language: language, font: font, auto: auto, pause: pause);
 
   TextPreferences withFont(String? font) =>
-      TextPreferences(language: language, font: font);
+      TextPreferences(language: language, font: font, auto: auto, pause: pause);
+
+  TextPreferences withAuto(bool auto) =>
+      TextPreferences(language: language, font: font, auto: auto, pause: pause);
+
+  TextPreferences withPause(Duration pause) => TextPreferences(
+    language: language,
+    font: font,
+    auto: auto,
+    pause: _clampPause(pause),
+  );
 }

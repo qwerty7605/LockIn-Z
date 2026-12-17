@@ -23,6 +23,7 @@ import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/text_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
@@ -1040,6 +1041,161 @@ void main() {
         ..pointerUp(_finger(20, 260));
       expect(viewModel.hasSelection, isTrue);
       expect(viewModel.canConvert, isFalse);
+    });
+  });
+
+  group('writing turns into text by itself', () {
+    /// Opens the notebook with it on, with the shortest pause.
+    Future<EditorViewModel> openAuto() async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setAutoText(true)
+        ..setAutoTextPause(TextPreferences.minPause);
+      return viewModel;
+    }
+
+    Future<void> pause() =>
+        Future<void>.delayed(TextPreferences.minPause * 1.4);
+
+    /// A word as one stroke, 30 points high.
+    void write(EditorViewModel viewModel, double x, double y) =>
+        drag(viewModel, Offset(x, y), const Offset(60, 30));
+
+    test('after a pause, in one undo step', () async {
+      handwriting.answers.add('Cell');
+      final viewModel = await openAuto();
+      final page = viewModel.pages.single;
+      write(viewModel, 50, 100);
+      expect(page.allStrokes, hasLength(1));
+      await pause();
+
+      expect(page.allStrokes, isEmpty);
+      final text = page.texts.value.single;
+      expect((text.content, text.x), ('Cell', 50));
+      expect(text.y + text.height / 2, closeTo(115, 0.5));
+      expect(viewModel.hasSelection, isFalse);
+      await viewModel.saved;
+      expect(await pages.getStrokes(page.pageId), isEmpty);
+
+      // The writing comes back, and stays.
+      viewModel.undo();
+      await pause();
+      expect(page.allStrokes, hasLength(1));
+      expect(page.texts.value, isEmpty);
+    });
+
+    test('words that go on a line are added to its text', () async {
+      handwriting.answers.addAll(['Cell', 'divi', 'sion', 'Next']);
+      final viewModel = await openAuto();
+      final page = viewModel.pages.single;
+      write(viewModel, 50, 100);
+      await pause();
+      write(viewModel, 125, 102);
+      await pause();
+      // Too close to be another word.
+      write(viewModel, 187, 101);
+      await pause();
+      expect(page.texts.value.single.content, 'Cell division');
+      write(viewModel, 50, 150);
+      await pause();
+
+      expect(
+        [for (final text in page.texts.value) text.content],
+        ['Cell division', 'Next'],
+      );
+      // The last line's writing comes back, goes, and then "sion" does.
+      viewModel
+        ..undo()
+        ..undo()
+        ..undo();
+      expect(page.texts.value.single.content, 'Cell divi');
+      await viewModel.saved;
+      expect((await pages.getTexts(page.pageId)).single.content, 'Cell divi');
+    });
+
+    test('waits while the user goes on writing', () async {
+      final viewModel = await openAuto();
+      final page = viewModel.pages.single;
+      handwriting
+        ..answers.addAll(['Ce', 'Cell'])
+        ..onRead = () {
+          handwriting.onRead = null;
+          write(viewModel, 112, 100);
+        };
+      write(viewModel, 50, 100);
+      await pause();
+      expect(page.allStrokes, hasLength(2));
+      await pause();
+
+      expect(page.allStrokes, isEmpty);
+      expect(page.texts.value.single.content, 'Cell');
+      expect(handwriting.lines.last.strokes, hasLength(2));
+    });
+
+    test('leaves highlights, shapes and big drawings', () async {
+      final viewModel = await openAuto();
+      final page = viewModel.pages.single;
+      viewModel.setTool(EditorTool.highlighter);
+      write(viewModel, 50, 100);
+      viewModel.setTool(EditorTool.shapes);
+      write(viewModel, 50, 150);
+      await pause();
+      expect(handwriting.lines, isEmpty);
+      viewModel.setTool(EditorTool.pen);
+      drag(viewModel, const Offset(50, 300), const Offset(200, 200));
+      await pause();
+
+      expect(page.allStrokes, hasLength(3));
+      expect(page.texts.value, isEmpty);
+    });
+
+    test('leaves writing it cannot read, or made before it was on', () async {
+      handwriting.answers.addAll(['']);
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+      write(viewModel, 50, 100);
+      viewModel
+        ..setAutoText(true)
+        ..setAutoTextPause(TextPreferences.minPause);
+      write(viewModel, 50, 200);
+      await pause();
+      await pause();
+
+      expect(handwriting.lines, hasLength(1));
+      expect(page.allStrokes, hasLength(2));
+    });
+
+    test('turning it off leaves what was just written', () async {
+      final viewModel = await openAuto();
+      write(viewModel, 50, 100);
+      viewModel.setAutoText(false);
+      await pause();
+
+      expect(handwriting.lines, isEmpty);
+      expect(viewModel.pages.single.allStrokes, hasLength(1));
+    });
+
+    test('says once that the language is missing', () async {
+      handwriting.ready.clear();
+      final viewModel = await openAuto();
+      var told = 0;
+      final telling = viewModel.onLanguageMissing.listen((_) => told++);
+      addTearDown(telling.cancel);
+      for (final y in [100.0, 200.0]) {
+        write(viewModel, 50, y);
+        await pause();
+      }
+
+      expect(told, 1);
+      expect(viewModel.pages.single.allStrokes, hasLength(2));
+    });
+
+    test('stays on when the notebook is next opened', () async {
+      final viewModel = await openAuto();
+      await viewModel.saved;
+
+      final text = (await openEditor()).textPreferences;
+      expect((text.auto, text.pause), (true, TextPreferences.minPause));
     });
   });
 

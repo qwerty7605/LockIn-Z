@@ -35,17 +35,27 @@ class HandwritingRepository {
   Future<String> read(
     Iterable<Stroke> strokes, {
     required String language,
+  }) async => [
+    for (final (line: _, :text) in await readLines(strokes, language: language))
+      text,
+  ].join('\n');
+
+  /// Reads each line of the handwriting among [strokes] in [language],
+  /// leaving out those that can't be read.
+  Future<List<({HandwritingLine line, String text})>> readLines(
+    Iterable<Stroke> strokes, {
+    required String language,
   }) async {
-    final read = <String>[];
+    final read = <({HandwritingLine line, String text})>[];
     for (final line in handwritingLines(strokes.where(isWriting))) {
-      final before = read.join('\n');
+      final before = [for (final (line: _, :text) in read) text].join('\n');
       final text = await _reader.read(
         line,
         language: language,
         before: before.substring(math.max(0, before.length - _contextLength)),
       );
-      if (text.isNotEmpty) read.add(text);
+      if (text.isNotEmpty) read.add((line: line, text: text));
     }
-    return read.join('\n');
+    return read;
   }
 }

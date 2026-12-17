@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../core/color_labels.dart';
 import '../view_models/editor_view_model.dart';
+import 'auto_text_sheet.dart';
 import 'color_picker.dart';
 import 'shape_picker.dart';
 
@@ -267,6 +268,8 @@ class ToolButton extends StatelessWidget {
     return _ToolBarButton(
       label: tool.label,
       icon: tool.icon,
+      // So nobody is surprised when a drawing turns into letters.
+      makesText: viewModel.textPreferences.auto && _writes(tool),
       picked: picked,
       onPressed: () {
         if (picked) {
@@ -278,6 +281,11 @@ class ToolButton extends StatelessWidget {
     );
   }
 }
+
+bool _writes(EditorTool tool) => switch (tool) {
+  EditorTool.pen || EditorTool.pencil || EditorTool.brush => true,
+  _ => false,
+};
 
 /// Switches one finger between drawing and scrolling. It's picked together
 /// with a tool once there's a pen to use that tool, and instead of one until
@@ -306,11 +314,15 @@ class _ToolBarButton extends StatelessWidget {
     required this.icon,
     required this.picked,
     required this.onPressed,
+    this.makesText = false,
   });
 
   final String label;
   final IconData icon;
   final bool picked;
+
+  /// Whether it's marked as turning writing into text.
+  final bool makesText;
   final VoidCallback onPressed;
 
   @override
@@ -319,7 +331,13 @@ class _ToolBarButton extends StatelessWidget {
     return IconButton(
       tooltip: label,
       isSelected: picked,
-      icon: Icon(icon),
+      icon: Badge(
+        isLabelVisible: makesText,
+        backgroundColor: colors.primary,
+        textColor: colors.onPrimary,
+        label: const ExcludeSemantics(child: Text('T')),
+        child: Icon(icon),
+      ),
       // Leaves the icon its room where buttons are narrow.
       padding: EdgeInsets.zero,
       style: ButtonStyle(
@@ -387,6 +405,10 @@ List<Widget> _extraOptions(EditorViewModel viewModel) =>
         StraightLinesChip(viewModel: viewModel),
         AllTapeButton(viewModel: viewModel),
       ],
+      EditorTool.pen || EditorTool.pencil || EditorTool.brush => [
+        AutoTextChip(viewModel: viewModel),
+        StraightLinesChip(viewModel: viewModel),
+      ],
       final tool when tool.drawsFreely => [
         StraightLinesChip(viewModel: viewModel),
       ],
@@ -427,6 +449,28 @@ class AllTapeButton extends StatelessWidget {
           : null,
     );
   }
+}
+
+/// Switches on and off that writing turns into text by itself. If its
+/// language must be downloaded first, the settings open to do that.
+class AutoTextChip extends StatelessWidget {
+  const AutoTextChip({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) => FilterChip(
+    label: const Text('Turn writing into text'),
+    selected: viewModel.textPreferences.auto,
+    onSelected: (value) async {
+      viewModel.setAutoText(value);
+      if (!value) return;
+      final ready = await viewModel.canReadHandwriting();
+      if (!ready && context.mounted) {
+        await showAutoTextSheet(context, viewModel);
+      }
+    },
+  );
 }
 
 /// Switches the picked tool between drawing freely and drawing only

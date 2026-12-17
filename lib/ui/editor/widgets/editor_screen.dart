@@ -17,6 +17,7 @@ import '../../core/picture_files.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
+import 'auto_text_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
@@ -25,6 +26,7 @@ import 'paper_sheet.dart';
 import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
+import 'text_choices.dart';
 import 'tool_bar.dart';
 import 'tool_bar_place_dialog.dart';
 
@@ -45,6 +47,7 @@ class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<void> _penFirstUsed;
   late final StreamSubscription<ImageDrop> _imagesDropped;
   late final StreamSubscription<NoSoundReason> _soundLost;
+  late final StreamSubscription<void> _languageMissing;
   final _scroller = GlobalKey<PageScrollerState>();
 
   @override
@@ -56,6 +59,9 @@ class _EditorScreenState extends State<EditorScreen> {
       (drop) => _addDroppedImages(viewModel, drop),
     );
     _soundLost = viewModel.onSoundLost.listen(_explainNoSound);
+    _languageMissing = viewModel.onLanguageMissing.listen(
+      (_) => _offerLanguage(viewModel),
+    );
   }
 
   @override
@@ -63,7 +69,23 @@ class _EditorScreenState extends State<EditorScreen> {
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
     _soundLost.cancel();
+    _languageMissing.cancel();
     super.dispose();
+  }
+
+  /// Writing should become text, but its language isn't on this device, such
+  /// as after settings came back from a backup.
+  void _offerLanguage(EditorViewModel viewModel) {
+    final language = handwritingLanguage(viewModel).name;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('To turn writing into text, download $language first.'),
+        action: SnackBarAction(
+          label: 'Open',
+          onPressed: () => showAutoTextSheet(context, viewModel),
+        ),
+      ),
+    );
   }
 
   Future<void> _chooseToolBarPlace(
@@ -734,6 +756,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => showPaperSheet(context, viewModel),
+              _MenuItem.autoText => showAutoTextSheet(context, viewModel),
               _MenuItem.drawingSettings => showDrawingSettings(
                 context,
                 viewModel,
@@ -753,6 +776,15 @@ class _EditorScreenState extends State<EditorScreen> {
                   LucideIcons.pointer,
                   'Draw with finger',
                   checked: viewModel.drawWithFinger,
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.autoText,
+                enabled: canEdit,
+                child: MenuLabel(
+                  LucideIcons.scanText,
+                  'Writing to text',
+                  checked: viewModel.textPreferences.auto,
                 ),
               ),
               const PopupMenuItem(
@@ -898,6 +930,7 @@ class _SideToolBar extends StatelessWidget {
 
 enum _MenuItem {
   drawWithFinger,
+  autoText,
   drawingSettings,
   toolBarPlace,
   addPage,

@@ -683,6 +683,19 @@ class EditorViewModel extends ChangeNotifier {
   void setHandwritingLanguage(String language) =>
       _setTextPreferences(_text.withLanguage(language));
 
+  /// Turns on or off that writing becomes text by itself after a pause.
+  void setAutoText(bool value) {
+    if (!value) _forgetUnread();
+    _setTextPreferences(_text.withAuto(value));
+  }
+
+  void setAutoTextPause(Duration pause) =>
+      _setTextPreferences(_text.withPause(pause));
+
+  /// Fires when writing should have become text, but its language isn't on
+  /// the device; once each time the notebook is open.
+  Stream<void> get onLanguageMissing => _languageMissing.stream;
+
   void _setTextPreferences(TextPreferences value) {
     _text = value;
     notifyListeners();
@@ -745,18 +758,7 @@ class EditorViewModel extends ChangeNotifier {
       height: 1,
       addedAt: _clock(),
     );
-    // As wide as the writing, or wider if its lines need it and there's
-    // room, so they don't wrap.
-    final room = math.max(page.width - text.x, right - text.x);
-    text = fitted(
-      text.copyWith(
-        // A hair more, so rounding can't wrap the longest line.
-        width: math.min(
-          math.max(right - text.x, unwrappedWidth(text) + 1),
-          room,
-        ),
-      ),
-    );
+    text = _widened(text, page, right);
     page.deselect();
     final change = PageChange(removedStrokes: writing, addedTexts: [text]);
     _show(change);
@@ -764,6 +766,206 @@ class EditorViewModel extends ChangeNotifier {
     page.select(const {}, textIds: {text.id});
     notifyListeners();
   }
+
+  /// Notes writing that should become text after a pause.
+  void _noteWritten(Stroke stroke) {
+    if (!_text.auto || !HandwritingRepository.isWriting(stroke)) return;
+    _unread.add(stroke.id);
+    _readSoon();
+  }
+
+  void _readSoon() {
+    _readTimer?.cancel();
+    _readTimer = Timer(_text.pause, () => unawaited(_readUnread()));
+  }
+
+  void _forgetUnread() {
+    _readTimer?.cancel();
+    _unread.clear();
+  }
+
+  /// The writing on [page] to turn into text, as it is now.
+  List<Stroke> _unreadOn(PageInk page) => [
+    for (final rendered in page.strokes.value)
+      if (_unread.contains(rendered.stroke.id)) rendered.stroke,
+  ];
+
+  /// Turns what was written since the last pause into text. If the user goes
+  /// on writing meanwhile, it waits for the next pause.
+  Future<void> _readUnread() async {
+    if (_disposed || _unread.isEmpty) return;
+    if (_gesture != null || hasSelection || _reading) return _readSoon();
+    final language = _text.language;
+    final ids = {..._unread};
+    final writing = {for (final page in _pages) page: _unreadOn(page)}
+      ..removeWhere((page, strokes) => strokes.isEmpty);
+    final read = <PageInk, List<({HandwritingLine line, String text})>>{};
+    _reading = true;
+    try {
+      if (!await _handwritingRepository.isReady(language)) {
+        if (_disposed) return;
+        _forgetUnread();
+        if (!_toldLanguageMissing) _languageMissing.add(null);
+        _toldLanguageMissing = true;
+        return;
+      }
+      for (final MapEntry(key: page, value: strokes) in writing.entries) {
+        read[page] = await _handwritingRepository.readLines(
+          strokes,
+          language: language,
+        );
+      }
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      // It stays as it was written.
+      _unread.removeAll(ids);
+      return;
+    } finally {
+      _reading = false;
+    }
+    // Turned off meanwhile.
+    if (_disposed || _unread.isEmpty) return;
+    final changed =
+        !setEquals(ids, _unread) ||
+        writing.entries.any(
+          (entry) =>
+              _pages.contains(entry.key) &&
+              !listEquals(_unreadOn(entry.key), entry.value),
+        );
+    if (changed || _gesture != null || hasSelection) return _readSoon();
+    _unread.clear();
+    for (final MapEntry(key: page, value: lines) in read.entries) {
+      if (_pages.contains(page)) _typeLines(page, lines, language);
+    }
+  }
+
+  /// Puts text in place of each of [lines] on [page], in one undo step. A
+  /// line that goes on after text made this way is added to that text.
+  void _typeLines(
+    PageInk page,
+    List<({HandwritingLine line, String text})> lines,
+    String language,
+  ) {
+    final removedStrokes = <Stroke>[];
+    final removedTexts = <PageText>[];
+    final added = <PageText>[];
+    for (final (:line, text: said) in lines) {
+      // Too big to be writing: a drawing.
+      if (line.height > _maxWritingHeight) continue;
+      removedStrokes.addAll(line.strokes);
+      final earlier = added.where((text) => _continues(text, line, language));
+      final before =
+          earlier.firstOrNull ??
+          page.texts.value
+              .where(
+                (text) =>
+                    !removedTexts.contains(text) &&
+                    _continues(text, line, language),
+              )
+              .firstOrNull;
+      PageText text;
+      if (before != null) {
+        if (!added.remove(before)) removedTexts.add(before);
+        final gap = line.left - _typedInkEnds[before.id]!;
+        final space =
+            _unspaced.contains(language.split('-').first) ||
+                gap < line.height * _letterGap
+            ? ''
+            : ' ';
+        text = before.copyWith(content: '${before.content}$space$said');
+      } else {
+        final own = (line.height * _typedShare).clamp(
+          _minConvertedSize,
+          _maxConvertedSize,
+        );
+        // Lines without tall letters measure small. Ones near the size of
+        // the last line are meant to be the same.
+        final last = _lastTypedSize;
+        final size = last != null && own > last * 0.4 && own < last * 1.6
+            ? last
+            : own;
+        _lastTypedSize = size;
+        final height = size * textLineHeight;
+        text = PageText(
+          id: _uuid.v7(),
+          pageId: page.pageId,
+          content: said,
+          font: _text.font,
+          fontSize: size,
+          color: line.strokes.first.color,
+          x: math.max(0, line.left),
+          y: math.max(0, (line.top + line.bottom - height) / 2),
+          width: 1,
+          height: height,
+          addedAt: _clock(),
+        );
+      }
+      text = _widened(text, page, line.right);
+      _typedInkEnds[text.id] = line.right;
+      added.add(text);
+    }
+    if (added.isEmpty) return;
+    final change = PageChange(
+      removedStrokes: removedStrokes,
+      addedTexts: added,
+      removedTexts: removedTexts,
+    );
+    _show(change);
+    _commit(change);
+    notifyListeners();
+  }
+
+  /// Whether [line] goes on where [text], made from writing since the
+  /// notebook was opened, ended.
+  bool _continues(PageText text, HandwritingLine line, String language) {
+    final end = _typedInkEnds[text.id];
+    if (end == null ||
+        text.rotation != 0 ||
+        text.height > text.fontSize * textLineHeight * 1.5 ||
+        text.color != line.strokes.first.color ||
+        _leftwards.contains(language.split('-').first)) {
+      return false;
+    }
+    final middle = (line.top + line.bottom) / 2;
+    final gap = line.left - end;
+    return (middle - (text.y + text.height / 2)).abs() < text.height * 0.5 &&
+        gap > -text.fontSize &&
+        gap < text.fontSize * 3;
+  }
+
+  /// [text] wide enough to reach [right], where its writing ended, and not
+  /// to wrap if the page has room.
+  PageText _widened(PageText text, PageInk page, double right) => fitted(
+    text.copyWith(
+      // A hair more, so rounding can't wrap the longest line.
+      width: math.min(
+        math.max(right - text.x, unwrappedWidth(text) + 1),
+        math.max(page.width - text.x, right - text.x),
+      ),
+    ),
+  );
+
+  /// The writing to turn into text at the next pause, by stroke.
+  final _unread = <String>{};
+  Timer? _readTimer;
+  bool _reading = false;
+  bool _toldLanguageMissing = false;
+  final _languageMissing = StreamController<void>.broadcast();
+
+  /// Where the writing ended that each text was made from by itself.
+  final _typedInkEnds = <String, double>{};
+  double? _lastTypedSize;
+
+  /// Lines higher than this, in page points, are drawings.
+  static const _maxWritingHeight = 120.0;
+
+  /// Less space than this before a letter, as a share of its line's height,
+  /// means it belongs to the word before.
+  static const _letterGap = 0.2;
+
+  /// Languages written without spaces, and from right to left.
+  static const _unspaced = {'ja', 'zh', 'th'};
+  static const _leftwards = {'ar', 'fa', 'he', 'ur'};
 
   /// The size of typed letters next to handwriting, from the top of its
   /// tall letters to the bottom of its tails.
@@ -1214,6 +1416,7 @@ class EditorViewModel extends ChangeNotifier {
         final change = PageChange(addedStrokes: [stroke]);
         _show(change);
         _commit(change);
+        _noteWritten(stroke);
       case _ShapeDraft():
         gesture.dragTo(Offset(pointer.x, pointer.y));
         gesture.page.active.value = const [];
@@ -1316,6 +1519,16 @@ class EditorViewModel extends ChangeNotifier {
   /// Makes [change], already shown on the page, undoable and saves it.
   void _commit(PageChange change) {
     final before = (canUndo, canRedo);
+    final unread = _unread.length;
+    for (final stroke in change.removedStrokes) {
+      _unread.remove(stroke.id);
+    }
+    if (_unread.length < unread) {
+      // What's left of erased writing is still to be read.
+      for (final stroke in change.addedStrokes) {
+        if (HandwritingRepository.isWriting(stroke)) _unread.add(stroke.id);
+      }
+    }
     _history.record(change);
     _save(change);
     // Rebuild only when the undo and redo buttons change.
@@ -2165,6 +2378,8 @@ class EditorViewModel extends ChangeNotifier {
     _penFirstUsed.close();
     _stopSoundChecks();
     _holdTimer?.cancel();
+    _readTimer?.cancel();
+    _languageMissing.close();
     _soundLost.close();
     // Closing the notebook ends its recording.
     if (_recording case final recording?) _stopWithoutWaiting(recording);
