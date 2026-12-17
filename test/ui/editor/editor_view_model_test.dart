@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
@@ -18,16 +19,20 @@ import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
+import 'package:lockin_z/ui/editor/ink/text_layout.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
+import '../../helpers/fonts.dart';
 import '../../helpers/geometry.dart';
+import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -59,6 +64,9 @@ InkPointer _pen(
 );
 
 void main() {
+  // For the app's font.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late AppDatabase db;
   late PageRepository pages;
   late ImageRepository images;
@@ -69,10 +77,14 @@ void main() {
   late FakeDroppedImages droppedImages;
   late SettingsRepository settings;
   late String notebookId;
+  late List<String> registeredFonts;
+  late FakeHandwritingReader handwriting;
   late FakeRecordingParts recordingParts;
 
   setUp(() async {
     recordingParts = FakeRecordingParts();
+    registeredFonts = [];
+    handwriting = FakeHandwritingReader();
     db = AppDatabase(NativeDatabase.memory());
     pages = PageRepository(db);
     imageStore = MemoryImageStore();
@@ -109,6 +121,8 @@ void main() {
     recordingRepository: recordingParts.repository(db),
     imageRepository: images,
     stickerRepository: stickers,
+    fontRepository: fakeFonts(registered: registeredFonts),
+    handwritingRepository: HandwritingRepository(reader: handwriting),
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
     clock: clock,
@@ -180,7 +194,7 @@ void main() {
   test('exports pages as they look', () async {
     final writer = FakePdfWriter();
     final viewModel = await openEditor(pdfWriter: writer);
-    viewModel.setPaper(PaperStyle.lined);
+    viewModel.setPaper(const PagePaper(style: PaperStyle.lined));
     drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
 
     final exporting = viewModel.exportPdf();
@@ -771,6 +785,264 @@ void main() {
     });
   });
 
+  group('typed text', () {
+    /// Opens a page with "Mitosis" at (50, 100), as wide as 200 points.
+    Future<EditorViewModel> openWithText({
+      String content = 'Mitosis',
+      String? font,
+      FakePdfWriter? pdfWriter,
+    }) async {
+      final page = (await pages.getPages(notebookId)).single;
+      final text = fitted(
+        PageText(
+          id: 'text',
+          pageId: page.id,
+          content: content,
+          font: font,
+          fontSize: 20,
+          color: 0xFF000000,
+          x: 50,
+          y: 100,
+          width: 200,
+          height: 1,
+          addedAt: DateTime.utc(2026, 12, 17),
+        ),
+      );
+      await pages.applyChange(PageChange(addedTexts: [text]));
+      final viewModel = await openEditor(pdfWriter: pdfWriter);
+      viewModel.setTool(EditorTool.lasso);
+      return viewModel;
+    }
+
+    void tapText(EditorViewModel viewModel) => viewModel
+      ..pointerDown(viewModel.pages.single, _finger(60, 110))
+      ..pointerUp(_finger(60, 110));
+
+    PageText textOf(EditorViewModel viewModel) =>
+        viewModel.pages.single.texts.value.single;
+
+    test('a tap or a lasso around it selects it', () async {
+      final viewModel = await openWithText();
+      expect(textOf(viewModel).height, 26);
+
+      tapText(viewModel);
+      expect(viewModel.selectedText?.content, 'Mitosis');
+      expect(viewModel.selectedImage, isNull);
+      expect(viewModel.canSaveSticker, isFalse);
+      viewModel.clearSelection();
+      expect(viewModel.selectedText, isNull);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(40, 90))
+        ..pointerMove(_finger(260, 90))
+        ..pointerMove(_finger(260, 140))
+        ..pointerUp(_finger(40, 140));
+      expect(viewModel.selectedText?.content, 'Mitosis');
+    });
+
+    test('is edited, recolored and resized, each undone alone', () async {
+      final viewModel = await openWithText();
+      tapText(viewModel);
+
+      viewModel
+        ..editText('Mitosis\nMeiosis')
+        ..recolorSelection(0xFFD32F2F)
+        ..resizeText(4);
+
+      final text = textOf(viewModel);
+      expect(
+        (text.content, text.color, text.fontSize, text.y),
+        ('Mitosis\nMeiosis', 0xFFD32F2F, 24, 100),
+      );
+      expect(text.height, moreOrLessEquals(2 * 24 * 1.3, epsilon: 0.5));
+      viewModel.undo();
+      expect(textOf(viewModel).fontSize, 20);
+      viewModel.undo();
+      expect(textOf(viewModel).color, 0xFF000000);
+      viewModel.undo();
+      expect(textOf(viewModel).content, 'Mitosis');
+      await viewModel.saved;
+      final page = viewModel.pages.single.pageId;
+      expect((await pages.getTexts(page)).single.content, 'Mitosis');
+    });
+
+    test('emptied text is deleted', () async {
+      final viewModel = await openWithText();
+      tapText(viewModel);
+      viewModel.editText('  ');
+      expect(viewModel.pages.single.texts.value, isEmpty);
+      expect(viewModel.hasSelection, isFalse);
+    });
+
+    test('a side wraps its lines elsewhere, and leaves its letters', () async {
+      // Every letter is as wide as the font size in tests.
+      final viewModel = await openWithText(content: 'abcd efgh');
+      tapText(viewModel);
+
+      viewModel
+        ..pointerDown(viewModel.pages.single, _finger(254, 113))
+        ..pointerUp(_finger(154, 113));
+
+      final text = textOf(viewModel);
+      expect(text.width, closeTo(100, 1));
+      expect((text.fontSize, text.x), (20, 50));
+      expect(text.height, 52);
+      expect(text.y, closeTo(100, 0.01));
+    });
+
+    test('a font is loaded when it opens, and when it is picked', () async {
+      final viewModel = await openWithText(font: 'google:Kalam');
+      await pumpEventQueue();
+      expect(registeredFonts, ['google:Kalam']);
+
+      tapText(viewModel);
+      viewModel.setTextFont('google:Caveat');
+      await pumpEventQueue();
+
+      expect(registeredFonts, ['google:Kalam', 'google:Caveat']);
+      expect(textOf(viewModel).font, 'google:Caveat');
+      viewModel.setTextFont(null);
+      expect(textOf(viewModel).font, isNull);
+    });
+
+    test('is exported as text, each word where it shows', () async {
+      final writer = FakePdfWriter();
+      final viewModel = await openWithText(
+        content: 'to be\nornottobeornot',
+        pdfWriter: writer,
+      );
+
+      await viewModel.exportPdf();
+
+      final page = writer.writes.single.pages.single;
+      final text = page.texts.single;
+      expect(page.images, isEmpty);
+      final [to, be, ...letters] = text.words;
+      expect((to.text, to.x), ('to', 50));
+      expect((be.text, be.x), ('be', 110));
+      expect(to.baseline, be.baseline);
+      expect(to.baseline, inInclusiveRange(110, 126));
+      // Too long for a line, so letter by letter.
+      expect(letters.map((word) => word.text).join(), 'ornottobeornot');
+      expect({for (final word in letters) word.baseline}, hasLength(2));
+    });
+
+    test('text its font can\'t show is exported as a picture', () async {
+      final writer = FakePdfWriter();
+      final viewModel = await openWithText(content: '有丝分裂', pdfWriter: writer);
+
+      await viewModel.exportPdf();
+
+      final page = writer.writes.single.pages.single;
+      expect(page.texts, isEmpty);
+      expect(page.images.single.bytes, isNotEmpty);
+    });
+  });
+
+  group('handwriting to text', () {
+    /// Writes two lines, a highlight and a shape, and selects them all.
+    Future<EditorViewModel> openWritten() async {
+      final viewModel = await openEditor();
+      viewModel.setToolColor(0xFF1565C0);
+      for (final y in [100.0, 150.0]) {
+        for (final x in [50.0, 80.0]) {
+          drag(viewModel, Offset(x, y), const Offset(20, 30));
+        }
+      }
+      viewModel.setTool(EditorTool.highlighter);
+      drag(viewModel, const Offset(50, 115), const Offset(50, 0));
+      viewModel.setTool(EditorTool.shapes);
+      drag(viewModel, const Offset(50, 190), const Offset(50, 10));
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _finger(20, 60))
+        ..pointerMove(_finger(300, 60))
+        ..pointerMove(_finger(300, 260))
+        ..pointerMove(_finger(20, 260))
+        ..pointerUp(_finger(20, 260));
+      return viewModel;
+    }
+
+    test('reads only the writing, line by line', () async {
+      handwriting.answers.addAll(['Cell', 'division']);
+      final viewModel = await openWritten();
+
+      expect(viewModel.canConvert, isTrue);
+      expect(await viewModel.readHandwriting(), 'Cell\ndivision');
+
+      expect(
+        [for (final line in handwriting.lines) line.strokes.length],
+        [2, 2],
+      );
+      expect(handwriting.before, ['', 'Cell']);
+      expect(handwriting.languages, {'en'});
+    });
+
+    test('puts text where the writing was, in one undo step', () async {
+      final viewModel = await openWritten();
+      viewModel
+        ..setDefaultFont('google:Caveat')
+        ..convertHandwriting('Cell\ndivision ');
+
+      final page = viewModel.pages.single;
+      final text = page.texts.value.single;
+      expect(viewModel.selectedText?.id, text.id);
+      expect(
+        (text.content, text.font, text.color),
+        ('Cell\ndivision', 'google:Caveat', 0xFF1565C0),
+      );
+      expect((text.x, text.y), (50, 100));
+      expect(text.fontSize, closeTo(24, 0.01));
+      // Wider than the writing, so "division" doesn't wrap.
+      expect(text.width, closeTo(8 * 24 + 1, 0.1));
+      expect(text.height, closeTo(2 * 24 * 1.3, 0.5));
+      // The highlight and the shape stay.
+      expect(
+        {for (final stroke in page.allStrokes) stroke.stroke.tool},
+        {StrokeTool.highlighter, StrokeTool.line},
+      );
+      await viewModel.saved;
+      expect(await pages.getStrokes(page.pageId), hasLength(2));
+      expect(await pages.getTexts(page.pageId), hasLength(1));
+
+      viewModel.undo();
+      expect(page.texts.value, isEmpty);
+      expect(page.allStrokes, hasLength(6));
+      await viewModel.saved;
+      expect(await pages.getStrokes(page.pageId), hasLength(6));
+    });
+
+    test('remembers the language and the font', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setHandwritingLanguage('fil-Latn')
+        ..setDefaultFont('google:Kalam');
+      await viewModel.saved;
+
+      final reopened = await openEditor();
+      expect(reopened.textPreferences.language, 'fil-Latn');
+      expect(reopened.textPreferences.font, 'google:Kalam');
+      await reopened.downloadHandwriting();
+      expect(await reopened.canReadHandwriting(), isTrue);
+      expect(handwriting.ready, contains('fil-Latn'));
+    });
+
+    test('only handwriting can be read', () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.highlighter);
+      drag(viewModel, const Offset(50, 100), const Offset(50, 0));
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _finger(20, 60))
+        ..pointerMove(_finger(300, 60))
+        ..pointerMove(_finger(300, 260))
+        ..pointerMove(_finger(20, 260))
+        ..pointerUp(_finger(20, 260));
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.canConvert, isFalse);
+    });
+  });
+
   group('tape', () {
     /// Puts tape from (20, 100) to (220, 100) on the first page.
     Future<EditorViewModel> openTaped() async {
@@ -1044,14 +1316,20 @@ void main() {
   test('rules the page with the chosen paper', () async {
     final viewModel = await openEditor();
 
-    viewModel.setPaper(PaperStyle.dotted);
+    viewModel.setPaper(const PagePaper(style: PaperStyle.dotted));
     await viewModel.saved;
 
-    expect(viewModel.paper, PaperStyle.dotted);
-    expect(viewModel.pages.single.paper, PaperStyle.dotted);
-    expect((await pages.getPages(notebookId)).single.paper, PaperStyle.dotted);
+    expect(viewModel.paper, const PagePaper(style: PaperStyle.dotted));
+    expect(
+      viewModel.pages.single.paper,
+      const PagePaper(style: PaperStyle.dotted),
+    );
+    expect(
+      (await pages.getPages(notebookId)).single.paper,
+      const PagePaper(style: PaperStyle.dotted),
+    );
     final reopened = await openEditor();
-    expect(reopened.paper, PaperStyle.dotted);
+    expect(reopened.paper, const PagePaper(style: PaperStyle.dotted));
   });
 
   group('pages', () {
@@ -1062,7 +1340,7 @@ void main() {
 
     test('adds pages after the one being viewed, with its paper', () async {
       final viewModel = await openEditor();
-      viewModel.setPaper(PaperStyle.grid);
+      viewModel.setPaper(const PagePaper(style: PaperStyle.grid));
 
       expect(viewModel.addPage(), 1);
       expect(viewModel.addPage(), 2);
@@ -1074,7 +1352,7 @@ void main() {
       expect(viewModel.pages, hasLength(4));
       expect(
         viewModel.pages.map((page) => page.paper),
-        everyElement(PaperStyle.grid),
+        everyElement(const PagePaper(style: PaperStyle.grid)),
       );
       expect(
         [for (final page in await pages.getPages(notebookId)) page.id],
@@ -1109,13 +1387,33 @@ void main() {
       viewModel
         ..addPage()
         ..setCurrentPage(0)
-        ..setPaper(PaperStyle.lined);
+        ..setPaper(const PagePaper(style: PaperStyle.lined));
       await viewModel.saved;
 
       expect(viewModel.pages.map((page) => page.paper), [
-        PaperStyle.lined,
-        PaperStyle.blank,
+        const PagePaper(style: PaperStyle.lined),
+        const PagePaper(style: PaperStyle.blank),
       ]);
+    });
+
+    test('changes the paper of every page', () async {
+      const cream = PagePaper(
+        style: PaperStyle.dotted,
+        spacing: 7,
+        color: 0xFFFFF8E7,
+      );
+      final viewModel = await openEditor();
+      viewModel
+        ..addPage()
+        ..addPage()
+        ..setPaper(cream, everyPage: true);
+      await viewModel.saved;
+
+      expect(viewModel.pages.map((page) => page.paper), everyElement(cream));
+      expect(
+        [for (final page in await pages.getPages(notebookId)) page.paper],
+        [cream, cream, cream],
+      );
     });
 
     test('deleting a page deletes its ink and its undo steps', () async {
@@ -1752,7 +2050,7 @@ void main() {
       final viewModel = await selectImage();
 
       expect(viewModel.hasSelection, isTrue);
-      expect(viewModel.selectionHasInk, isFalse);
+      expect(viewModel.selectionHasColor, isFalse);
       expect(viewModel.pages.single.selection.value!.images.single.id, 'a');
     });
 

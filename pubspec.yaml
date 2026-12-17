@@ -58,6 +58,7 @@ dependencies:
   extension_google_sign_in_as_googleapis_auth: ^3.0.0
   http: ^1.7.0
   image: ^4.13.1
+  google_mlkit_digital_ink_recognition: ^1.0.3
 
 dev_dependencies:
   flutter_test:
@@ -87,6 +88,15 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # The app's own font for typed text. Its license is shown with the app's
+  # other licenses.
+  assets:
+    - assets/fonts/
+  fonts:
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

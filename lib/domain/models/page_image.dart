@@ -1,3 +1,5 @@
+import 'page_item.dart';
+
 /// How a kept image file is stored. Stored by name, so values can be added
 /// but never renamed.
 enum ImageFormat {
@@ -71,7 +73,7 @@ class ImageCrop {
 
 /// An image on a page. Its frame is in page points, from the top left of
 /// the page as it shows, like ink.
-class PageImage {
+class PageImage implements PageItem {
   const PageImage({
     required this.id,
     required this.pageId,
@@ -93,9 +95,13 @@ class PageImage {
 
   /// Where the part of the picture it shows is, in page points, before
   /// it's turned by [rotation].
+  @override
   final double x;
+  @override
   final double y;
+  @override
   final double width;
+  @override
   final double height;
 
   /// The part of the picture it shows.
@@ -103,6 +109,7 @@ class PageImage {
 
   /// How far it's turned clockwise about its middle, in radians, from 0 up
   /// to a full turn.
+  @override
   final double rotation;
 
   /// When it was put on the page. Images added later lie on top.

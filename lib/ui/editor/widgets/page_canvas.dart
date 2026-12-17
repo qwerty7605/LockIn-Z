@@ -1,17 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/page_paper.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
+import '../ink/text_layer_painter.dart';
 import '../view_models/page_ink.dart';
 import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
+import 'paper_ruling.dart';
 import 'pdf_page_layer.dart';
 
-/// One page filling the space it's given, showing its paper, images and ink
-/// and passing pointer input on in page coordinates. The page scroller gives it
+/// One page filling the space it's given, showing its paper, images, text and
+/// ink and passing pointer input on in page coordinates. The page scroller gives it
 /// the page's proportions at the current zoom.
 class PageCanvas extends StatelessWidget {
   const PageCanvas({
@@ -38,9 +41,11 @@ class PageCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    // Paper stays white in dark mode, like a real page.
+    final paperColor = ink.pdf == null ? ink.paper.color : PagePaper.white;
+    final onDark = isDarkPaper(paperColor);
+    // Paper keeps its color in dark mode, like a real page.
     return Material(
-      color: Colors.white,
+      color: Color(paperColor),
       elevation: 2,
       clipBehavior: Clip.hardEdge,
       child: LayoutBuilder(
@@ -79,6 +84,15 @@ class PageCanvas extends StatelessWidget {
                     ),
                   ),
                 ),
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: TextLayerPainter(
+                      texts: ink.texts,
+                      selection: ink.selection,
+                      pageWidth: ink.width,
+                    ),
+                  ),
+                ),
                 // Separate layers: drawing repaints only the stroke in
                 // progress, not every finished stroke.
                 RepaintBoundary(
@@ -86,6 +100,7 @@ class PageCanvas extends StatelessWidget {
                     painter: InkLayerPainter(
                       ink.strokes,
                       shownThrough: ink.shownThrough,
+                      onDark: onDark,
                       pageWidth: ink.width,
                     ),
                   ),
@@ -95,6 +110,7 @@ class PageCanvas extends StatelessWidget {
                     painter: SelectionPainter(
                       ink.selection,
                       color: colors.primary,
+                      onDark: onDark,
                       pageWidth: ink.width,
                     ),
                     foregroundPainter: LassoPainter(
@@ -106,7 +122,11 @@ class PageCanvas extends StatelessWidget {
                 ),
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: InkLayerPainter(ink.active, pageWidth: ink.width),
+                    painter: InkLayerPainter(
+                      ink.active,
+                      onDark: onDark,
+                      pageWidth: ink.width,
+                    ),
                     foregroundPainter: EraserCursorPainter(
                       ink.eraser,
                       pageWidth: ink.width,

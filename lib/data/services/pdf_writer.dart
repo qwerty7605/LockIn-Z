@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
@@ -72,6 +73,11 @@ void _writePdf(_Job job) {
       throw const PdfWriteException("Couldn't start a PDF");
     }
     final sources = <String, pdfium.FPDF_DOCUMENT>{};
+    // One copy of each font, however much text is in it. The same file is
+    // the same object here too.
+    final fonts = HashMap<Uint8List, pdfium.FPDF_FONT>.identity();
+    pdfium.FPDF_FONT font(Uint8List bytes) =>
+        fonts[bytes] ??= _loadFont(lib, document, bytes);
     pdfium.FPDF_DOCUMENT source(String fileId) =>
         sources[fileId] ??= _openSource(lib, arena, job.pdfPaths[fileId]);
     try {
@@ -85,6 +91,9 @@ void _writePdf(_Job job) {
           for (final image in page.images) {
             _addImage(lib, arena, document, handle, image, toPdf);
           }
+          for (final text in page.texts) {
+            _addText(lib, arena, document, handle, text, font, toPdf);
+          }
           for (final shape in page.ink) {
             _addShape(lib, arena, handle, shape, toPdf);
           }
@@ -97,6 +106,7 @@ void _writePdf(_Job job) {
       }
       _save(lib, arena, document, job.path);
     } finally {
+      fonts.values.forEach(lib.FPDFFont_Close);
       for (final source in sources.values) {
         lib.FPDF_CloseDocument(source);
       }
@@ -255,7 +265,7 @@ void _addImage(
 ) {
   final Uint8List bytes;
   try {
-    bytes = File(image.path).readAsBytesSync();
+    bytes = image.bytes ?? File(image.path!).readAsBytesSync();
   } on FileSystemException catch (error) {
     throw PdfWriteException("Couldn't read an image: ${error.message}");
   }
@@ -294,6 +304,92 @@ void _addImage(
   } finally {
     // Once inserted, the page owns the image.
     if (!inserted) lib.FPDFPageObj_Destroy(object);
+  }
+}
+
+const _trueType = 2;
+
+pdfium.FPDF_FONT _loadFont(
+  pdfium.PDFium lib,
+  pdfium.FPDF_DOCUMENT document,
+  Uint8List bytes,
+) {
+  final data = malloc<Uint8>(bytes.length);
+  try {
+    data.asTypedList(bytes.length).setAll(0, bytes);
+    // By glyph rather than by a small set of characters, so any letter in
+    // the font works. PDFium copies the file into the PDF.
+    final font = lib.FPDFText_LoadFont(
+      document,
+      data,
+      bytes.length,
+      _trueType,
+      1,
+    );
+    if (font == nullptr) throw const PdfWriteException("Couldn't use a font");
+    return font;
+  } finally {
+    malloc.free(data);
+  }
+}
+
+void _addText(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_DOCUMENT document,
+  pdfium.FPDF_PAGE page,
+  TextExport text,
+  pdfium.FPDF_FONT Function(Uint8List bytes) font,
+  _ToPdf toPdf,
+) {
+  final cos = math.cos(text.rotation);
+  final sin = math.sin(text.rotation);
+  (double, double) place(double x, double y) => toPdf(
+    text.middleX + (x - text.middleX) * cos - (y - text.middleY) * sin,
+    text.middleY + (x - text.middleX) * sin + (y - text.middleY) * cos,
+  );
+  for (final word in text.words) {
+    final object = lib.FPDFPageObj_CreateTextObj(
+      document,
+      font(text.font),
+      text.fontSize,
+    );
+    if (object == nullptr) {
+      throw const PdfWriteException("Couldn't make text");
+    }
+    // Letters start at the origin, with x to the right and y up.
+    final (e, f) = place(word.x, word.baseline);
+    final (rightX, rightY) = place(word.x + 1, word.baseline);
+    final (upX, upY) = place(word.x, word.baseline - 1);
+    final matrix = arena<pdfium.FS_MATRIX>();
+    matrix.ref
+      ..a = rightX - e
+      ..b = rightY - f
+      ..c = upX - e
+      ..d = upY - f
+      ..e = e
+      ..f = f;
+    final color = text.color;
+    final done =
+        lib.FPDFText_SetText(
+              object,
+              word.text.toNativeUtf16(allocator: arena).cast(),
+            ) !=
+            0 &&
+        lib.FPDFPageObj_SetFillColor(
+              object,
+              (color >> 16) & 0xFF,
+              (color >> 8) & 0xFF,
+              color & 0xFF,
+              (color >> 24) & 0xFF,
+            ) !=
+            0 &&
+        lib.FPDFPageObj_SetMatrix(object, matrix) != 0;
+    if (!done) {
+      lib.FPDFPageObj_Destroy(object);
+      throw const PdfWriteException("Couldn't write text");
+    }
+    lib.FPDFPage_InsertObject(page, object);
   }
 }
 

@@ -3,6 +3,8 @@ import 'package:provider/single_child_widget.dart';
 
 import '../data/database/app_database.dart';
 import '../data/repositories/drive_backup_repository.dart';
+import '../data/repositories/font_repository.dart';
+import '../data/repositories/handwriting_repository.dart';
 import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
@@ -12,6 +14,7 @@ import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
+import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
@@ -73,6 +76,10 @@ List<SingleChildWidget> appProviders(
         stickerStore: stickers,
       ),
     ),
+    Provider<HandwritingRepository>(
+      create: (_) => const HandwritingRepository(),
+    ),
+    Provider<FontRepository>(create: (_) => FontRepository(FontStore())),
     Provider<PhoneFolderRepository>(
       create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
     ),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../domain/models/color_preferences.dart';
+import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
@@ -18,6 +19,7 @@ class SettingsRepository {
   static const _tools = 'tools';
   static const _colors = 'colors';
   static const _toolBar = 'tool_bar';
+  static const _text = 'text';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -57,6 +59,13 @@ class SettingsRepository {
   Future<void> setColorPreferences(ColorPreferences value) =>
       _write(_colors, value.toJson());
 
+  /// The language handwriting is read in, and the font new text gets.
+  Future<TextPreferences> textPreferences() async =>
+      TextPreferences.fromJson(await _read(_text));
+
+  Future<void> setTextPreferences(TextPreferences value) =>
+      _write(_text, value.toJson());
+
   /// Where the tool bar is.
   Future<ToolBarPreferences> toolBarPreferences() async =>
       ToolBarPreferences.fromJson(await _read(_toolBar));
@@ -65,11 +74,12 @@ class SettingsRepository {
       _write(_toolBar, value.toJson());
 
   /// The settings that belong to the user rather than to this device, for
-  /// backups: the tools and colors. Finger drawing and where the tool bar
+  /// backups: the tools, colors, language and font. Finger drawing and where the tool bar
   /// is depend on the device.
   Future<Map<String, Object?>> userSettings() async => {
     _tools: (await toolPreferences()).toJson(),
     _colors: (await colorPreferences()).toJson(),
+    _text: (await textPreferences()).toJson(),
   };
 
   /// Restores [settings] from [userSettings] in a backup. Leaves out
@@ -80,6 +90,9 @@ class SettingsRepository {
     }
     if (settings.containsKey(_colors)) {
       await setColorPreferences(ColorPreferences.fromJson(settings[_colors]));
+    }
+    if (settings.containsKey(_text)) {
+      await setTextPreferences(TextPreferences.fromJson(settings[_text]));
     }
   }
 

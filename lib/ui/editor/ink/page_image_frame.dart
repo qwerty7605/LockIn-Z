@@ -2,14 +2,15 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_item.dart';
 
-extension PageImageFrame on PageImage {
-  /// Where the image is on its page, in page points, before it's turned:
-  /// the part of the picture it shows. It turns about this frame's middle.
+extension PageItemFrame on PageItem {
+  /// Where it is on its page, in page points, before it's turned: for an
+  /// image, the part of the picture it shows. It turns about this frame's middle.
   Rect get frame => Rect.fromLTWH(x, y, width, height);
 
   /// Its corners on the page, turned: top left, top right, bottom right,
-  /// then bottom left of the picture.
+  /// then bottom left of the image.
   List<Offset> get corners {
     final frame = this.frame;
     return [
@@ -37,15 +38,20 @@ extension PageImageFrame on PageImage {
     );
   }
 
-  /// Whether [point], on the page, is on the image.
+  /// Whether [point], on the page, is on it.
   bool covers(Offset point) =>
       frame.contains(turnedAbout(frame.center, point, -rotation));
 
-  /// The spot [across] of the way across the image and [down] of the way
+  /// The spot [across] of the way across it and [down] of the way
   /// down it, on the page: (0, 0) is its top left as it shows.
   Offset pointAt(double across, double down) =>
       _turned(Offset(x + width * across, y + height * down));
 
+  /// [point] in the unturned frame, where it is on the page.
+  Offset _turned(Offset point) => turnedAbout(frame.center, point, rotation);
+}
+
+extension PageImageFrame on PageImage {
   /// Where the whole picture would be, uncropped, in page points, before
   /// it's turned with the image.
   Rect get wholeFrame {
@@ -79,9 +85,6 @@ extension PageImageFrame on PageImage {
       crop: crop,
     );
   }
-
-  /// [point] in the image's unturned frame, where it is on the page.
-  Offset _turned(Offset point) => turnedAbout(frame.center, point, rotation);
 }
 
 /// [angle] as images keep it: from 0 up to a full turn, with quarter turns

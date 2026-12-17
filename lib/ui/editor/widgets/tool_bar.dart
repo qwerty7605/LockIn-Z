@@ -5,6 +5,7 @@ import '../../../domain/models/tool_preferences.dart';
 import '../../core/color_labels.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
+import 'shape_picker.dart';
 
 /// Names and icons for the tools.
 extension EditorToolLabels on EditorTool {
@@ -65,6 +66,10 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
                   width: 260,
                   child: ToolSizeSlider(viewModel: viewModel),
                 ),
+              ],
+              if (viewModel.tool == EditorTool.shapes) ...[
+                const SizedBox(width: 8),
+                ShapePicker(viewModel: viewModel),
               ],
               for (final option in _extraOptions(viewModel)) ...[
                 const SizedBox(width: 8),
@@ -208,12 +213,14 @@ Future<void> _showToolOptions(
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     // The sheet is outside the editor's provider, so it listens to the
     // view model directly.
     builder: (context) => ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -227,6 +234,8 @@ Future<void> _showToolOptions(
                 const SizedBox(height: 8),
                 ToolSizeSlider(viewModel: viewModel),
               ],
+              if (viewModel.tool == EditorTool.shapes)
+                ShapeGrid(viewModel: viewModel),
               for (final option in _extraOptions(viewModel)) ...[
                 const SizedBox(height: 8),
                 option,
@@ -374,7 +383,6 @@ class ToolColorButton extends StatelessWidget {
 List<Widget> _extraOptions(EditorViewModel viewModel) =>
     switch (viewModel.tool) {
       EditorTool.eraser => [EraseWholeStrokesChip(viewModel: viewModel)],
-      EditorTool.shapes => [ShapePicker(viewModel: viewModel)],
       EditorTool.tape => [
         StraightLinesChip(viewModel: viewModel),
         AllTapeButton(viewModel: viewModel),
@@ -384,47 +392,6 @@ List<Widget> _extraOptions(EditorViewModel viewModel) =>
       ],
       _ => const [],
     };
-
-/// Names and icons for the shapes.
-extension ShapeKindLabels on ShapeKind {
-  String get label => switch (this) {
-    ShapeKind.line => 'Line',
-    ShapeKind.arrow => 'Arrow',
-    ShapeKind.rectangle => 'Rectangle',
-    ShapeKind.ellipse => 'Ellipse',
-  };
-
-  IconData get icon => switch (this) {
-    ShapeKind.line => LucideIcons.slash,
-    ShapeKind.arrow => LucideIcons.moveUpRight,
-    ShapeKind.rectangle => LucideIcons.rectangleHorizontal,
-    ShapeKind.ellipse => LucideIcons.circle,
-  };
-}
-
-/// Picks the shape the shapes tool draws.
-class ShapePicker extends StatelessWidget {
-  const ShapePicker({super.key, required this.viewModel});
-
-  final EditorViewModel viewModel;
-
-  @override
-  Widget build(BuildContext context) {
-    return SegmentedButton<ShapeKind>(
-      showSelectedIcon: false,
-      segments: [
-        for (final kind in ShapeKind.values)
-          ButtonSegment(
-            value: kind,
-            icon: Icon(kind.icon),
-            tooltip: kind.label,
-          ),
-      ],
-      selected: {viewModel.shape},
-      onSelectionChanged: (selection) => viewModel.setShape(selection.single),
-    );
-  }
-}
 
 /// Switches the eraser between removing whole strokes and only the parts
 /// it passes over.

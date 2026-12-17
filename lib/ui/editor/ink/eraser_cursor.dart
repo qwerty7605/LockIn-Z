@@ -29,6 +29,15 @@ class EraserCursorPainter extends CustomPainter {
     final radius = eraser.radius * scale;
     canvas
       ..drawCircle(center, radius, Paint()..color = const Color(0x14000000))
+      // Light around dark, to show on any paper.
+      ..drawCircle(
+        center,
+        radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.5
+          ..color = const Color(0x80FFFFFF),
+      )
       ..drawCircle(
         center,
         radius,

@@ -775,6 +775,39 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
         requiredDuringInsert: false,
         defaultValue: Constant(PaperStyle.blank.name),
       ).withConverter<PaperStyle>($PagesTable.$converterpaper);
+  static const VerificationMeta _paperSpacingMeta = const VerificationMeta(
+    'paperSpacing',
+  );
+  @override
+  late final GeneratedColumn<double> paperSpacing = GeneratedColumn<double>(
+    'paper_spacing',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paperColorMeta = const VerificationMeta(
+    'paperColor',
+  );
+  @override
+  late final GeneratedColumn<int> paperColor = GeneratedColumn<int>(
+    'paper_color',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paperLineColorMeta = const VerificationMeta(
+    'paperLineColor',
+  );
+  @override
+  late final GeneratedColumn<int> paperLineColor = GeneratedColumn<int>(
+    'paper_line_color',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _widthMeta = const VerificationMeta('width');
   @override
   late final GeneratedColumn<double> width = GeneratedColumn<double>(
@@ -848,6 +881,9 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     notebookId,
     position,
     paper,
+    paperSpacing,
+    paperColor,
+    paperLineColor,
     width,
     height,
     pdfFileId,
@@ -887,6 +923,30 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
       );
     } else if (isInserting) {
       context.missing(_positionMeta);
+    }
+    if (data.containsKey('paper_spacing')) {
+      context.handle(
+        _paperSpacingMeta,
+        paperSpacing.isAcceptableOrUnknown(
+          data['paper_spacing']!,
+          _paperSpacingMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paper_color')) {
+      context.handle(
+        _paperColorMeta,
+        paperColor.isAcceptableOrUnknown(data['paper_color']!, _paperColorMeta),
+      );
+    }
+    if (data.containsKey('paper_line_color')) {
+      context.handle(
+        _paperLineColorMeta,
+        paperLineColor.isAcceptableOrUnknown(
+          data['paper_line_color']!,
+          _paperLineColorMeta,
+        ),
+      );
     }
     if (data.containsKey('width')) {
       context.handle(
@@ -958,6 +1018,18 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
           data['${effectivePrefix}paper'],
         )!,
       ),
+      paperSpacing: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}paper_spacing'],
+      ),
+      paperColor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}paper_color'],
+      ),
+      paperLineColor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}paper_line_color'],
+      ),
       width: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}width'],
@@ -1002,6 +1074,14 @@ class PageRow extends DataClass implements Insertable<PageRow> {
   final int position;
   final PaperStyle paper;
 
+  /// The space between lines or dots in millimeters, if not the usual one.
+  final double? paperSpacing;
+
+  /// 32-bit ARGB: the paper's color, if not white, and its lines', if not
+  /// picked by the app.
+  final int? paperColor;
+  final int? paperLineColor;
+
   /// Size in PDF points.
   final double width;
   final double height;
@@ -1018,6 +1098,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     required this.notebookId,
     required this.position,
     required this.paper,
+    this.paperSpacing,
+    this.paperColor,
+    this.paperLineColor,
     required this.width,
     required this.height,
     this.pdfFileId,
@@ -1033,6 +1116,15 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     map['position'] = Variable<int>(position);
     {
       map['paper'] = Variable<String>($PagesTable.$converterpaper.toSql(paper));
+    }
+    if (!nullToAbsent || paperSpacing != null) {
+      map['paper_spacing'] = Variable<double>(paperSpacing);
+    }
+    if (!nullToAbsent || paperColor != null) {
+      map['paper_color'] = Variable<int>(paperColor);
+    }
+    if (!nullToAbsent || paperLineColor != null) {
+      map['paper_line_color'] = Variable<int>(paperLineColor);
     }
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
@@ -1053,6 +1145,15 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       notebookId: Value(notebookId),
       position: Value(position),
       paper: Value(paper),
+      paperSpacing: paperSpacing == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paperSpacing),
+      paperColor: paperColor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paperColor),
+      paperLineColor: paperLineColor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paperLineColor),
       width: Value(width),
       height: Value(height),
       pdfFileId: pdfFileId == null && nullToAbsent
@@ -1078,6 +1179,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paper: $PagesTable.$converterpaper.fromJson(
         serializer.fromJson<String>(json['paper']),
       ),
+      paperSpacing: serializer.fromJson<double?>(json['paperSpacing']),
+      paperColor: serializer.fromJson<int?>(json['paperColor']),
+      paperLineColor: serializer.fromJson<int?>(json['paperLineColor']),
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       pdfFileId: serializer.fromJson<String?>(json['pdfFileId']),
@@ -1096,6 +1200,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       'paper': serializer.toJson<String>(
         $PagesTable.$converterpaper.toJson(paper),
       ),
+      'paperSpacing': serializer.toJson<double?>(paperSpacing),
+      'paperColor': serializer.toJson<int?>(paperColor),
+      'paperLineColor': serializer.toJson<int?>(paperLineColor),
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'pdfFileId': serializer.toJson<String?>(pdfFileId),
@@ -1110,6 +1217,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     String? notebookId,
     int? position,
     PaperStyle? paper,
+    Value<double?> paperSpacing = const Value.absent(),
+    Value<int?> paperColor = const Value.absent(),
+    Value<int?> paperLineColor = const Value.absent(),
     double? width,
     double? height,
     Value<String?> pdfFileId = const Value.absent(),
@@ -1121,6 +1231,11 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     notebookId: notebookId ?? this.notebookId,
     position: position ?? this.position,
     paper: paper ?? this.paper,
+    paperSpacing: paperSpacing.present ? paperSpacing.value : this.paperSpacing,
+    paperColor: paperColor.present ? paperColor.value : this.paperColor,
+    paperLineColor: paperLineColor.present
+        ? paperLineColor.value
+        : this.paperLineColor,
     width: width ?? this.width,
     height: height ?? this.height,
     pdfFileId: pdfFileId.present ? pdfFileId.value : this.pdfFileId,
@@ -1136,6 +1251,15 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           : this.notebookId,
       position: data.position.present ? data.position.value : this.position,
       paper: data.paper.present ? data.paper.value : this.paper,
+      paperSpacing: data.paperSpacing.present
+          ? data.paperSpacing.value
+          : this.paperSpacing,
+      paperColor: data.paperColor.present
+          ? data.paperColor.value
+          : this.paperColor,
+      paperLineColor: data.paperLineColor.present
+          ? data.paperLineColor.value
+          : this.paperLineColor,
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
@@ -1154,6 +1278,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           ..write('notebookId: $notebookId, ')
           ..write('position: $position, ')
           ..write('paper: $paper, ')
+          ..write('paperSpacing: $paperSpacing, ')
+          ..write('paperColor: $paperColor, ')
+          ..write('paperLineColor: $paperLineColor, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('pdfFileId: $pdfFileId, ')
@@ -1170,6 +1297,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     notebookId,
     position,
     paper,
+    paperSpacing,
+    paperColor,
+    paperLineColor,
     width,
     height,
     pdfFileId,
@@ -1185,6 +1315,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           other.notebookId == this.notebookId &&
           other.position == this.position &&
           other.paper == this.paper &&
+          other.paperSpacing == this.paperSpacing &&
+          other.paperColor == this.paperColor &&
+          other.paperLineColor == this.paperLineColor &&
           other.width == this.width &&
           other.height == this.height &&
           other.pdfFileId == this.pdfFileId &&
@@ -1198,6 +1331,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
   final Value<String> notebookId;
   final Value<int> position;
   final Value<PaperStyle> paper;
+  final Value<double?> paperSpacing;
+  final Value<int?> paperColor;
+  final Value<int?> paperLineColor;
   final Value<double> width;
   final Value<double> height;
   final Value<String?> pdfFileId;
@@ -1210,6 +1346,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.notebookId = const Value.absent(),
     this.position = const Value.absent(),
     this.paper = const Value.absent(),
+    this.paperSpacing = const Value.absent(),
+    this.paperColor = const Value.absent(),
+    this.paperLineColor = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.pdfFileId = const Value.absent(),
@@ -1223,6 +1362,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     required String notebookId,
     required int position,
     this.paper = const Value.absent(),
+    this.paperSpacing = const Value.absent(),
+    this.paperColor = const Value.absent(),
+    this.paperLineColor = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.pdfFileId = const Value.absent(),
@@ -1240,6 +1382,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Expression<String>? notebookId,
     Expression<int>? position,
     Expression<String>? paper,
+    Expression<double>? paperSpacing,
+    Expression<int>? paperColor,
+    Expression<int>? paperLineColor,
     Expression<double>? width,
     Expression<double>? height,
     Expression<String>? pdfFileId,
@@ -1253,6 +1398,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       if (notebookId != null) 'notebook_id': notebookId,
       if (position != null) 'position': position,
       if (paper != null) 'paper': paper,
+      if (paperSpacing != null) 'paper_spacing': paperSpacing,
+      if (paperColor != null) 'paper_color': paperColor,
+      if (paperLineColor != null) 'paper_line_color': paperLineColor,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (pdfFileId != null) 'pdf_file_id': pdfFileId,
@@ -1268,6 +1416,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Value<String>? notebookId,
     Value<int>? position,
     Value<PaperStyle>? paper,
+    Value<double?>? paperSpacing,
+    Value<int?>? paperColor,
+    Value<int?>? paperLineColor,
     Value<double>? width,
     Value<double>? height,
     Value<String?>? pdfFileId,
@@ -1281,6 +1432,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       notebookId: notebookId ?? this.notebookId,
       position: position ?? this.position,
       paper: paper ?? this.paper,
+      paperSpacing: paperSpacing ?? this.paperSpacing,
+      paperColor: paperColor ?? this.paperColor,
+      paperLineColor: paperLineColor ?? this.paperLineColor,
       width: width ?? this.width,
       height: height ?? this.height,
       pdfFileId: pdfFileId ?? this.pdfFileId,
@@ -1307,6 +1461,15 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       map['paper'] = Variable<String>(
         $PagesTable.$converterpaper.toSql(paper.value),
       );
+    }
+    if (paperSpacing.present) {
+      map['paper_spacing'] = Variable<double>(paperSpacing.value);
+    }
+    if (paperColor.present) {
+      map['paper_color'] = Variable<int>(paperColor.value);
+    }
+    if (paperLineColor.present) {
+      map['paper_line_color'] = Variable<int>(paperLineColor.value);
     }
     if (width.present) {
       map['width'] = Variable<double>(width.value);
@@ -1339,6 +1502,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
           ..write('notebookId: $notebookId, ')
           ..write('position: $position, ')
           ..write('paper: $paper, ')
+          ..write('paperSpacing: $paperSpacing, ')
+          ..write('paperColor: $paperColor, ')
+          ..write('paperLineColor: $paperLineColor, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('pdfFileId: $pdfFileId, ')
@@ -3172,6 +3338,800 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
           ..write('cropTop: $cropTop, ')
           ..write('cropRight: $cropRight, ')
           ..write('cropBottom: $cropBottom, ')
+          ..write('rotation: $rotation, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PageTextsTable extends PageTexts
+    with TableInfo<$PageTextsTable, PageTextRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PageTextsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageIdMeta = const VerificationMeta('pageId');
+  @override
+  late final GeneratedColumn<String> pageId = GeneratedColumn<String>(
+    'page_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES pages (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fontMeta = const VerificationMeta('font');
+  @override
+  late final GeneratedColumn<String> font = GeneratedColumn<String>(
+    'font',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fontSizeMeta = const VerificationMeta(
+    'fontSize',
+  );
+  @override
+  late final GeneratedColumn<double> fontSize = GeneratedColumn<double>(
+    'font_size',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<int> color = GeneratedColumn<int>(
+    'color',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _xMeta = const VerificationMeta('x');
+  @override
+  late final GeneratedColumn<double> x = GeneratedColumn<double>(
+    'x',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _yMeta = const VerificationMeta('y');
+  @override
+  late final GeneratedColumn<double> y = GeneratedColumn<double>(
+    'y',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _widthMeta = const VerificationMeta('width');
+  @override
+  late final GeneratedColumn<double> width = GeneratedColumn<double>(
+    'width',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _heightMeta = const VerificationMeta('height');
+  @override
+  late final GeneratedColumn<double> height = GeneratedColumn<double>(
+    'height',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rotationMeta = const VerificationMeta(
+    'rotation',
+  );
+  @override
+  late final GeneratedColumn<double> rotation = GeneratedColumn<double>(
+    'rotation',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> addedAt = GeneratedColumn<DateTime>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    pageId,
+    content,
+    font,
+    fontSize,
+    color,
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    addedAt,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'page_texts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PageTextRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('page_id')) {
+      context.handle(
+        _pageIdMeta,
+        pageId.isAcceptableOrUnknown(data['page_id']!, _pageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIdMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('font')) {
+      context.handle(
+        _fontMeta,
+        font.isAcceptableOrUnknown(data['font']!, _fontMeta),
+      );
+    }
+    if (data.containsKey('font_size')) {
+      context.handle(
+        _fontSizeMeta,
+        fontSize.isAcceptableOrUnknown(data['font_size']!, _fontSizeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fontSizeMeta);
+    }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_colorMeta);
+    }
+    if (data.containsKey('x')) {
+      context.handle(_xMeta, x.isAcceptableOrUnknown(data['x']!, _xMeta));
+    } else if (isInserting) {
+      context.missing(_xMeta);
+    }
+    if (data.containsKey('y')) {
+      context.handle(_yMeta, y.isAcceptableOrUnknown(data['y']!, _yMeta));
+    } else if (isInserting) {
+      context.missing(_yMeta);
+    }
+    if (data.containsKey('width')) {
+      context.handle(
+        _widthMeta,
+        width.isAcceptableOrUnknown(data['width']!, _widthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_widthMeta);
+    }
+    if (data.containsKey('height')) {
+      context.handle(
+        _heightMeta,
+        height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_heightMeta);
+    }
+    if (data.containsKey('rotation')) {
+      context.handle(
+        _rotationMeta,
+        rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
+      );
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PageTextRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PageTextRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      pageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}page_id'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+      font: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}font'],
+      ),
+      fontSize: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}font_size'],
+      )!,
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color'],
+      )!,
+      x: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}x'],
+      )!,
+      y: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}y'],
+      )!,
+      width: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width'],
+      )!,
+      height: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}height'],
+      )!,
+      rotation: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}rotation'],
+      )!,
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}added_at'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PageTextsTable createAlias(String alias) {
+    return $PageTextsTable(attachedDatabase, alias);
+  }
+}
+
+class PageTextRow extends DataClass implements Insertable<PageTextRow> {
+  final String id;
+  final String pageId;
+  final String content;
+
+  /// The font's key; see FontStore. Null for the app's own font.
+  final String? font;
+
+  /// In page points.
+  final double fontSize;
+
+  /// 32-bit ARGB.
+  final int color;
+
+  /// The text's frame, in page points from the page's top left, before
+  /// it's turned.
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+
+  /// How far it's turned clockwise about its middle, in radians.
+  final double rotation;
+
+  /// When it was put on the page. Orders the text on a page: later ones
+  /// lie on top.
+  final DateTime addedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const PageTextRow({
+    required this.id,
+    required this.pageId,
+    required this.content,
+    this.font,
+    required this.fontSize,
+    required this.color,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    required this.rotation,
+    required this.addedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['page_id'] = Variable<String>(pageId);
+    map['content'] = Variable<String>(content);
+    if (!nullToAbsent || font != null) {
+      map['font'] = Variable<String>(font);
+    }
+    map['font_size'] = Variable<double>(fontSize);
+    map['color'] = Variable<int>(color);
+    map['x'] = Variable<double>(x);
+    map['y'] = Variable<double>(y);
+    map['width'] = Variable<double>(width);
+    map['height'] = Variable<double>(height);
+    map['rotation'] = Variable<double>(rotation);
+    map['added_at'] = Variable<DateTime>(addedAt);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PageTextsCompanion toCompanion(bool nullToAbsent) {
+    return PageTextsCompanion(
+      id: Value(id),
+      pageId: Value(pageId),
+      content: Value(content),
+      font: font == null && nullToAbsent ? const Value.absent() : Value(font),
+      fontSize: Value(fontSize),
+      color: Value(color),
+      x: Value(x),
+      y: Value(y),
+      width: Value(width),
+      height: Value(height),
+      rotation: Value(rotation),
+      addedAt: Value(addedAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PageTextRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PageTextRow(
+      id: serializer.fromJson<String>(json['id']),
+      pageId: serializer.fromJson<String>(json['pageId']),
+      content: serializer.fromJson<String>(json['content']),
+      font: serializer.fromJson<String?>(json['font']),
+      fontSize: serializer.fromJson<double>(json['fontSize']),
+      color: serializer.fromJson<int>(json['color']),
+      x: serializer.fromJson<double>(json['x']),
+      y: serializer.fromJson<double>(json['y']),
+      width: serializer.fromJson<double>(json['width']),
+      height: serializer.fromJson<double>(json['height']),
+      rotation: serializer.fromJson<double>(json['rotation']),
+      addedAt: serializer.fromJson<DateTime>(json['addedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'pageId': serializer.toJson<String>(pageId),
+      'content': serializer.toJson<String>(content),
+      'font': serializer.toJson<String?>(font),
+      'fontSize': serializer.toJson<double>(fontSize),
+      'color': serializer.toJson<int>(color),
+      'x': serializer.toJson<double>(x),
+      'y': serializer.toJson<double>(y),
+      'width': serializer.toJson<double>(width),
+      'height': serializer.toJson<double>(height),
+      'rotation': serializer.toJson<double>(rotation),
+      'addedAt': serializer.toJson<DateTime>(addedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PageTextRow copyWith({
+    String? id,
+    String? pageId,
+    String? content,
+    Value<String?> font = const Value.absent(),
+    double? fontSize,
+    int? color,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? rotation,
+    DateTime? addedAt,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => PageTextRow(
+    id: id ?? this.id,
+    pageId: pageId ?? this.pageId,
+    content: content ?? this.content,
+    font: font.present ? font.value : this.font,
+    fontSize: fontSize ?? this.fontSize,
+    color: color ?? this.color,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    rotation: rotation ?? this.rotation,
+    addedAt: addedAt ?? this.addedAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PageTextRow copyWithCompanion(PageTextsCompanion data) {
+    return PageTextRow(
+      id: data.id.present ? data.id.value : this.id,
+      pageId: data.pageId.present ? data.pageId.value : this.pageId,
+      content: data.content.present ? data.content.value : this.content,
+      font: data.font.present ? data.font.value : this.font,
+      fontSize: data.fontSize.present ? data.fontSize.value : this.fontSize,
+      color: data.color.present ? data.color.value : this.color,
+      x: data.x.present ? data.x.value : this.x,
+      y: data.y.present ? data.y.value : this.y,
+      width: data.width.present ? data.width.value : this.width,
+      height: data.height.present ? data.height.value : this.height,
+      rotation: data.rotation.present ? data.rotation.value : this.rotation,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PageTextRow(')
+          ..write('id: $id, ')
+          ..write('pageId: $pageId, ')
+          ..write('content: $content, ')
+          ..write('font: $font, ')
+          ..write('fontSize: $fontSize, ')
+          ..write('color: $color, ')
+          ..write('x: $x, ')
+          ..write('y: $y, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
+          ..write('rotation: $rotation, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    pageId,
+    content,
+    font,
+    fontSize,
+    color,
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    addedAt,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PageTextRow &&
+          other.id == this.id &&
+          other.pageId == this.pageId &&
+          other.content == this.content &&
+          other.font == this.font &&
+          other.fontSize == this.fontSize &&
+          other.color == this.color &&
+          other.x == this.x &&
+          other.y == this.y &&
+          other.width == this.width &&
+          other.height == this.height &&
+          other.rotation == this.rotation &&
+          other.addedAt == this.addedAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
+  final Value<String> id;
+  final Value<String> pageId;
+  final Value<String> content;
+  final Value<String?> font;
+  final Value<double> fontSize;
+  final Value<int> color;
+  final Value<double> x;
+  final Value<double> y;
+  final Value<double> width;
+  final Value<double> height;
+  final Value<double> rotation;
+  final Value<DateTime> addedAt;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const PageTextsCompanion({
+    this.id = const Value.absent(),
+    this.pageId = const Value.absent(),
+    this.content = const Value.absent(),
+    this.font = const Value.absent(),
+    this.fontSize = const Value.absent(),
+    this.color = const Value.absent(),
+    this.x = const Value.absent(),
+    this.y = const Value.absent(),
+    this.width = const Value.absent(),
+    this.height = const Value.absent(),
+    this.rotation = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PageTextsCompanion.insert({
+    required String id,
+    required String pageId,
+    required String content,
+    this.font = const Value.absent(),
+    required double fontSize,
+    required int color,
+    required double x,
+    required double y,
+    required double width,
+    required double height,
+    this.rotation = const Value.absent(),
+    required DateTime addedAt,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       pageId = Value(pageId),
+       content = Value(content),
+       fontSize = Value(fontSize),
+       color = Value(color),
+       x = Value(x),
+       y = Value(y),
+       width = Value(width),
+       height = Value(height),
+       addedAt = Value(addedAt),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<PageTextRow> custom({
+    Expression<String>? id,
+    Expression<String>? pageId,
+    Expression<String>? content,
+    Expression<String>? font,
+    Expression<double>? fontSize,
+    Expression<int>? color,
+    Expression<double>? x,
+    Expression<double>? y,
+    Expression<double>? width,
+    Expression<double>? height,
+    Expression<double>? rotation,
+    Expression<DateTime>? addedAt,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (pageId != null) 'page_id': pageId,
+      if (content != null) 'content': content,
+      if (font != null) 'font': font,
+      if (fontSize != null) 'font_size': fontSize,
+      if (color != null) 'color': color,
+      if (x != null) 'x': x,
+      if (y != null) 'y': y,
+      if (width != null) 'width': width,
+      if (height != null) 'height': height,
+      if (rotation != null) 'rotation': rotation,
+      if (addedAt != null) 'added_at': addedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PageTextsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? pageId,
+    Value<String>? content,
+    Value<String?>? font,
+    Value<double>? fontSize,
+    Value<int>? color,
+    Value<double>? x,
+    Value<double>? y,
+    Value<double>? width,
+    Value<double>? height,
+    Value<double>? rotation,
+    Value<DateTime>? addedAt,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PageTextsCompanion(
+      id: id ?? this.id,
+      pageId: pageId ?? this.pageId,
+      content: content ?? this.content,
+      font: font ?? this.font,
+      fontSize: fontSize ?? this.fontSize,
+      color: color ?? this.color,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      rotation: rotation ?? this.rotation,
+      addedAt: addedAt ?? this.addedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (pageId.present) {
+      map['page_id'] = Variable<String>(pageId.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (font.present) {
+      map['font'] = Variable<String>(font.value);
+    }
+    if (fontSize.present) {
+      map['font_size'] = Variable<double>(fontSize.value);
+    }
+    if (color.present) {
+      map['color'] = Variable<int>(color.value);
+    }
+    if (x.present) {
+      map['x'] = Variable<double>(x.value);
+    }
+    if (y.present) {
+      map['y'] = Variable<double>(y.value);
+    }
+    if (width.present) {
+      map['width'] = Variable<double>(width.value);
+    }
+    if (height.present) {
+      map['height'] = Variable<double>(height.value);
+    }
+    if (rotation.present) {
+      map['rotation'] = Variable<double>(rotation.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<DateTime>(addedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PageTextsCompanion(')
+          ..write('id: $id, ')
+          ..write('pageId: $pageId, ')
+          ..write('content: $content, ')
+          ..write('font: $font, ')
+          ..write('fontSize: $fontSize, ')
+          ..write('color: $color, ')
+          ..write('x: $x, ')
+          ..write('y: $y, ')
+          ..write('width: $width, ')
+          ..write('height: $height, ')
           ..write('rotation: $rotation, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -5441,6 +6401,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StrokesTable strokes = $StrokesTable(this);
   late final $ImageFilesTable imageFiles = $ImageFilesTable(this);
   late final $PageImagesTable pageImages = $PageImagesTable(this);
+  late final $PageTextsTable pageTexts = $PageTextsTable(this);
   late final $RecordingsTable recordings = $RecordingsTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
   late final $StickersTable stickers = $StickersTable(this);
@@ -5473,6 +6434,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     strokes,
     imageFiles,
     pageImages,
+    pageTexts,
     recordings,
     settings,
     stickers,
@@ -5519,6 +6481,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('page_images', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'pages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('page_texts', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -6537,6 +7506,9 @@ typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   required String notebookId,
   required int position,
   Value<PaperStyle> paper,
+  Value<double?> paperSpacing,
+  Value<int?> paperColor,
+  Value<int?> paperLineColor,
   Value<double> width,
   Value<double> height,
   Value<String?> pdfFileId,
@@ -6550,6 +7522,9 @@ typedef $$PagesTableUpdateCompanionBuilder = PagesCompanion Function({
   Value<String> notebookId,
   Value<int> position,
   Value<PaperStyle> paper,
+  Value<double?> paperSpacing,
+  Value<int?> paperColor,
+  Value<int?> paperLineColor,
   Value<double> width,
   Value<double> height,
   Value<String?> pdfFileId,
@@ -6633,6 +7608,24 @@ final class $$PagesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$PageTextsTable, List<PageTextRow>>
+  _pageTextsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.pageTexts,
+    aliasName: 'pages__id__page_texts__page_id',
+  );
+
+  $$PageTextsTableProcessedTableManager get pageTextsRefs {
+    final manager = $$PageTextsTableTableManager(
+      $_db,
+      $_db.pageTexts,
+    ).filter((f) => f.pageId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pageTextsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
@@ -6658,6 +7651,21 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
         column: $table.paper,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<double> get paperSpacing => $composableBuilder(
+    column: $table.paperSpacing,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paperColor => $composableBuilder(
+    column: $table.paperColor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get paperLineColor => $composableBuilder(
+    column: $table.paperLineColor,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<double> get width => $composableBuilder(
     column: $table.width,
@@ -6779,6 +7787,31 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
     );
     return f(composer);
   }
+
+  Expression<bool> pageTextsRefs(
+    Expression<bool> Function($$PageTextsTableFilterComposer f) f,
+  ) {
+    final $$PageTextsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pageTexts,
+      getReferencedColumn: (t) => t.pageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PageTextsTableFilterComposer(
+            $db: $db,
+            $table: $db.pageTexts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PagesTableOrderingComposer
@@ -6802,6 +7835,21 @@ class $$PagesTableOrderingComposer
 
   ColumnOrderings<String> get paper => $composableBuilder(
     column: $table.paper,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get paperSpacing => $composableBuilder(
+    column: $table.paperSpacing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paperColor => $composableBuilder(
+    column: $table.paperColor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get paperLineColor => $composableBuilder(
+    column: $table.paperLineColor,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -6894,6 +7942,21 @@ class $$PagesTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<PaperStyle, String> get paper =>
       $composableBuilder(column: $table.paper, builder: (column) => column);
+
+  GeneratedColumn<double> get paperSpacing => $composableBuilder(
+    column: $table.paperSpacing,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paperColor => $composableBuilder(
+    column: $table.paperColor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get paperLineColor => $composableBuilder(
+    column: $table.paperLineColor,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<double> get width =>
       $composableBuilder(column: $table.width, builder: (column) => column);
@@ -7007,6 +8070,31 @@ class $$PagesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> pageTextsRefs<T extends Object>(
+    Expression<T> Function($$PageTextsTableAnnotationComposer a) f,
+  ) {
+    final $$PageTextsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pageTexts,
+      getReferencedColumn: (t) => t.pageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PageTextsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pageTexts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PagesTableTableManager
@@ -7027,6 +8115,7 @@ class $$PagesTableTableManager
             bool pdfFileId,
             bool strokesRefs,
             bool pageImagesRefs,
+            bool pageTextsRefs,
           })
         > {
   $$PagesTableTableManager(_$AppDatabase db, $PagesTable table)
@@ -7046,6 +8135,9 @@ class $$PagesTableTableManager
                 Value<String> notebookId = const Value.absent(),
                 Value<int> position = const Value.absent(),
                 Value<PaperStyle> paper = const Value.absent(),
+                Value<double?> paperSpacing = const Value.absent(),
+                Value<int?> paperColor = const Value.absent(),
+                Value<int?> paperLineColor = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<String?> pdfFileId = const Value.absent(),
@@ -7058,6 +8150,9 @@ class $$PagesTableTableManager
                 notebookId: notebookId,
                 position: position,
                 paper: paper,
+                paperSpacing: paperSpacing,
+                paperColor: paperColor,
+                paperLineColor: paperLineColor,
                 width: width,
                 height: height,
                 pdfFileId: pdfFileId,
@@ -7072,6 +8167,9 @@ class $$PagesTableTableManager
                 required String notebookId,
                 required int position,
                 Value<PaperStyle> paper = const Value.absent(),
+                Value<double?> paperSpacing = const Value.absent(),
+                Value<int?> paperColor = const Value.absent(),
+                Value<int?> paperLineColor = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<String?> pdfFileId = const Value.absent(),
@@ -7084,6 +8182,9 @@ class $$PagesTableTableManager
                 notebookId: notebookId,
                 position: position,
                 paper: paper,
+                paperSpacing: paperSpacing,
+                paperColor: paperColor,
+                paperLineColor: paperLineColor,
                 width: width,
                 height: height,
                 pdfFileId: pdfFileId,
@@ -7106,12 +8207,14 @@ class $$PagesTableTableManager
                 pdfFileId = false,
                 strokesRefs = false,
                 pageImagesRefs = false,
+                pageTextsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (strokesRefs) db.strokes,
                     if (pageImagesRefs) db.pageImages,
+                    if (pageTextsRefs) db.pageTexts,
                   ],
                   addJoins:
                       <
@@ -7192,6 +8295,26 @@ class $$PagesTableTableManager
                           referencedColumn: 'page_id',
                           typedResults: items,
                         ),
+                      if (pageTextsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PageRow,
+                          $PagesTable,
+                          PageTextRow,
+                          $PageTextsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PagesTableReferences
+                              ._pageTextsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pageTextsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'page_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -7217,6 +8340,7 @@ typedef $$PagesTableProcessedTableManager =
         bool pdfFileId,
         bool strokesRefs,
         bool pageImagesRefs,
+        bool pageTextsRefs,
       })
     >;
 typedef $$StrokesTableCreateCompanionBuilder = StrokesCompanion Function({
@@ -8626,6 +9750,490 @@ typedef $$PageImagesTableProcessedTableManager =
       (PageImageRow, $$PageImagesTableReferences),
       PageImageRow,
       PrefetchHooks Function({bool pageId, bool imageFileId})
+    >;
+typedef $$PageTextsTableCreateCompanionBuilder = PageTextsCompanion Function({
+  required String id,
+  required String pageId,
+  required String content,
+  Value<String?> font,
+  required double fontSize,
+  required int color,
+  required double x,
+  required double y,
+  required double width,
+  required double height,
+  Value<double> rotation,
+  required DateTime addedAt,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$PageTextsTableUpdateCompanionBuilder = PageTextsCompanion Function({
+  Value<String> id,
+  Value<String> pageId,
+  Value<String> content,
+  Value<String?> font,
+  Value<double> fontSize,
+  Value<int> color,
+  Value<double> x,
+  Value<double> y,
+  Value<double> width,
+  Value<double> height,
+  Value<double> rotation,
+  Value<DateTime> addedAt,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$PageTextsTableReferences
+    extends BaseReferences<_$AppDatabase, $PageTextsTable, PageTextRow> {
+  $$PageTextsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PagesTable _pageIdTable(_$AppDatabase db) =>
+      db.pages.createAlias('page_texts__page_id__pages__id');
+
+  $$PagesTableProcessedTableManager get pageId {
+    final $_column = $_itemColumn<String>('page_id')!;
+
+    final manager = $$PagesTableTableManager(
+      $_db,
+      $_db.pages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_pageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PageTextsTableFilterComposer
+    extends Composer<_$AppDatabase, $PageTextsTable> {
+  $$PageTextsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get font => $composableBuilder(
+    column: $table.font,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get fontSize => $composableBuilder(
+    column: $table.fontSize,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get x => $composableBuilder(
+    column: $table.x,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get y => $composableBuilder(
+    column: $table.y,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get rotation => $composableBuilder(
+    column: $table.rotation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PagesTableFilterComposer get pageId {
+    final $$PagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableFilterComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PageTextsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PageTextsTable> {
+  $$PageTextsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get font => $composableBuilder(
+    column: $table.font,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get fontSize => $composableBuilder(
+    column: $table.fontSize,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get x => $composableBuilder(
+    column: $table.x,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get y => $composableBuilder(
+    column: $table.y,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width => $composableBuilder(
+    column: $table.width,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get rotation => $composableBuilder(
+    column: $table.rotation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PagesTableOrderingComposer get pageId {
+    final $$PagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PageTextsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PageTextsTable> {
+  $$PageTextsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get font =>
+      $composableBuilder(column: $table.font, builder: (column) => column);
+
+  GeneratedColumn<double> get fontSize =>
+      $composableBuilder(column: $table.fontSize, builder: (column) => column);
+
+  GeneratedColumn<int> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<double> get x =>
+      $composableBuilder(column: $table.x, builder: (column) => column);
+
+  GeneratedColumn<double> get y =>
+      $composableBuilder(column: $table.y, builder: (column) => column);
+
+  GeneratedColumn<double> get width =>
+      $composableBuilder(column: $table.width, builder: (column) => column);
+
+  GeneratedColumn<double> get height =>
+      $composableBuilder(column: $table.height, builder: (column) => column);
+
+  GeneratedColumn<double> get rotation =>
+      $composableBuilder(column: $table.rotation, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$PagesTableAnnotationComposer get pageId {
+    final $$PagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PageTextsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PageTextsTable,
+          PageTextRow,
+          $$PageTextsTableFilterComposer,
+          $$PageTextsTableOrderingComposer,
+          $$PageTextsTableAnnotationComposer,
+          $$PageTextsTableCreateCompanionBuilder,
+          $$PageTextsTableUpdateCompanionBuilder,
+          (PageTextRow, $$PageTextsTableReferences),
+          PageTextRow,
+          PrefetchHooks Function({bool pageId})
+        > {
+  $$PageTextsTableTableManager(_$AppDatabase db, $PageTextsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PageTextsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PageTextsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PageTextsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> pageId = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<String?> font = const Value.absent(),
+                Value<double> fontSize = const Value.absent(),
+                Value<int> color = const Value.absent(),
+                Value<double> x = const Value.absent(),
+                Value<double> y = const Value.absent(),
+                Value<double> width = const Value.absent(),
+                Value<double> height = const Value.absent(),
+                Value<double> rotation = const Value.absent(),
+                Value<DateTime> addedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PageTextsCompanion(
+                id: id,
+                pageId: pageId,
+                content: content,
+                font: font,
+                fontSize: fontSize,
+                color: color,
+                x: x,
+                y: y,
+                width: width,
+                height: height,
+                rotation: rotation,
+                addedAt: addedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String pageId,
+                required String content,
+                Value<String?> font = const Value.absent(),
+                required double fontSize,
+                required int color,
+                required double x,
+                required double y,
+                required double width,
+                required double height,
+                Value<double> rotation = const Value.absent(),
+                required DateTime addedAt,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PageTextsCompanion.insert(
+                id: id,
+                pageId: pageId,
+                content: content,
+                font: font,
+                fontSize: fontSize,
+                color: color,
+                x: x,
+                y: y,
+                width: width,
+                height: height,
+                rotation: rotation,
+                addedAt: addedAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PageTextsTable, PageTextRow>(table),
+                  $$PageTextsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({pageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (pageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.pageId,
+                        referencedTable: $$PageTextsTableReferences
+                            ._pageIdTable(db),
+                        referencedColumn: $$PageTextsTableReferences
+                            ._pageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PageTextsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PageTextsTable,
+      PageTextRow,
+      $$PageTextsTableFilterComposer,
+      $$PageTextsTableOrderingComposer,
+      $$PageTextsTableAnnotationComposer,
+      $$PageTextsTableCreateCompanionBuilder,
+      $$PageTextsTableUpdateCompanionBuilder,
+      (PageTextRow, $$PageTextsTableReferences),
+      PageTextRow,
+      PrefetchHooks Function({bool pageId})
     >;
 typedef $$RecordingsTableCreateCompanionBuilder = RecordingsCompanion Function({
   required String id,
@@ -10369,6 +11977,8 @@ class $AppDatabaseManager {
       $$ImageFilesTableTableManager(_db, _db.imageFiles);
   $$PageImagesTableTableManager get pageImages =>
       $$PageImagesTableTableManager(_db, _db.pageImages);
+  $$PageTextsTableTableManager get pageTexts =>
+      $$PageTextsTableTableManager(_db, _db.pageTexts);
   $$RecordingsTableTableManager get recordings =>
       $$RecordingsTableTableManager(_db, _db.recordings);
   $$SettingsTableTableManager get settings =>

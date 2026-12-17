@@ -2,8 +2,10 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_text.dart';
 import '../../../domain/models/stroke.dart';
 import 'page_image_frame.dart';
+import 'text_layout.dart';
 
 /// Moves, resizes, stretches and turns selected ink and images: points
 /// scale by [scaleX] and [scaleY] along [axis], and turn clockwise by
@@ -181,6 +183,37 @@ class SelectionTransform {
       rotation: rotation == 0
           ? image.rotation
           : normalizedTurn(image.rotation + rotation),
+    );
+  }
+
+  /// [text] moved, resized and turned like an image, but a stretch leaves
+  /// its letters as big: it makes the lines longer or shorter, so they
+  /// wrap elsewhere.
+  PageText applyToText(PageText text) {
+    final middle = apply(text.frame.center);
+    final slant = text.rotation - axis;
+    final width = math.max(
+      text.width *
+          (stretches
+              ? Offset(
+                  scaleX * math.cos(slant),
+                  scaleY * math.sin(slant),
+                ).distance
+              : scaleX),
+      text.fontSize,
+    );
+    final height = text.height * (stretches ? 1 : scaleX);
+    return fitted(
+      text.copyWith(
+        x: middle.dx - width / 2,
+        y: middle.dy - height / 2,
+        width: width,
+        height: height,
+        fontSize: stretches ? text.fontSize : text.fontSize * scaleX,
+        rotation: rotation == 0
+            ? text.rotation
+            : normalizedTurn(text.rotation + rotation),
+      ),
     );
   }
 }

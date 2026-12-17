@@ -20,6 +20,7 @@ class NotebookData {
     required this.strokes,
     this.imageFiles = const [],
     this.pageImages = const [],
+    this.pageTexts = const [],
     required this.recordings,
     Map<String, String>? sourceIds,
   }) : sourceIds =
@@ -67,6 +68,14 @@ class NotebookData {
                 (row) => OrderingTerm(expression: row.id),
               ]))
             .get();
+    final pageTexts =
+        await (db.select(db.pageTexts)
+              ..where((row) => row.pageId.isInQuery(pageIds))
+              ..orderBy([
+                (row) => OrderingTerm(expression: row.addedAt),
+                (row) => OrderingTerm(expression: row.id),
+              ]))
+            .get();
     final imageFiles = await shownImageFiles(db, id);
     final finished =
         await (db.select(db.recordings)
@@ -83,6 +92,7 @@ class NotebookData {
       strokes: strokes,
       imageFiles: imageFiles,
       pageImages: pageImages,
+      pageTexts: pageTexts,
       recordings: [
         for (final recording in finished)
           if (withAudio.contains(recording.id)) recording,
@@ -144,6 +154,7 @@ class NotebookData {
     final pages = <PageRow>[];
     final strokes = <StrokeRow>[];
     final pageImages = <PageImageRow>[];
+    final pageTexts = <PageTextRow>[];
     // Pages are numbered by their order, whatever gaps the file has.
     final pageObjects = json.objects('pages')
       ..sort((a, b) => a.integer('position').compareTo(b.integer('position')));
@@ -163,6 +174,9 @@ class NotebookData {
           notebookId: id,
           position: position,
           paper: _byName(PaperStyle.values, page.string('paper')),
+          paperSpacing: page.sizeOrNull('paperSpacing'),
+          paperColor: page.colorOrNull('paperColor'),
+          paperLineColor: page.colorOrNull('paperLineColor'),
           width: page.size('width'),
           height: page.size('height'),
           pdfFileId: pdfFileId,
@@ -217,6 +231,28 @@ class NotebookData {
           ),
         );
       }
+      // Files written before text was added have none.
+      for (final text in page.objectsOrNone('texts')) {
+        pageTexts.add(
+          PageTextRow(
+            id: text.id('id'),
+            pageId: pageId,
+            content: text.string('content'),
+            font: text.stringOrNull('font'),
+            fontSize: text.size('fontSize'),
+            color: text.color('color'),
+            x: text.number('x'),
+            y: text.number('y'),
+            width: text.size('width'),
+            height: text.size('height'),
+            // Text not turned has none.
+            rotation: text.angle('rotation'),
+            addedAt: text.time('addedAt'),
+            createdAt: text.time('createdAt'),
+            updatedAt: text.time('updatedAt'),
+          ),
+        );
+      }
     }
     final recordings = [
       for (final recording in json.objects('recordings'))
@@ -241,6 +277,7 @@ class NotebookData {
       strokes: strokes,
       imageFiles: imageFiles,
       pageImages: pageImages,
+      pageTexts: pageTexts,
       recordings: recordings,
     );
   }
@@ -255,6 +292,9 @@ class NotebookData {
 
   /// The images on its pages, with their places.
   final List<PageImageRow> pageImages;
+
+  /// The typed text on its pages.
+  final List<PageTextRow> pageTexts;
   final List<RecordingRow> recordings;
 
   /// The ID each PDF, image file and recording has where it came from, by
@@ -271,6 +311,10 @@ class NotebookData {
     final imagesByPage = <String, List<PageImageRow>>{};
     for (final image in pageImages) {
       (imagesByPage[image.pageId] ??= []).add(image);
+    }
+    final textsByPage = <String, List<PageTextRow>>{};
+    for (final text in pageTexts) {
+      (textsByPage[text.pageId] ??= []).add(text);
     }
     return utf8.encode(
       jsonEncode({
@@ -304,6 +348,9 @@ class NotebookData {
               'id': page.id,
               'position': page.position,
               'paper': page.paper.name,
+              'paperSpacing': ?page.paperSpacing,
+              'paperColor': ?page.paperColor,
+              'paperLineColor': ?page.paperLineColor,
               'width': page.width,
               'height': page.height,
               'pdfFileId': page.pdfFileId,
@@ -349,6 +396,25 @@ class NotebookData {
                     'updatedAt': jsonTime(image.updatedAt),
                   },
               ],
+              'texts': [
+                for (final text
+                    in textsByPage[page.id] ?? const <PageTextRow>[])
+                  {
+                    'id': text.id,
+                    'content': text.content,
+                    'font': ?text.font,
+                    'fontSize': text.fontSize,
+                    'color': text.color,
+                    'x': text.x,
+                    'y': text.y,
+                    'width': text.width,
+                    'height': text.height,
+                    if (text.rotation != 0) 'rotation': text.rotation,
+                    'addedAt': jsonTime(text.addedAt),
+                    'createdAt': jsonTime(text.createdAt),
+                    'updatedAt': jsonTime(text.updatedAt),
+                  },
+              ],
             },
         ],
         'recordings': [
@@ -377,6 +443,7 @@ class NotebookData {
           ..insertAll(db.strokes, strokes)
           ..insertAll(db.imageFiles, imageFiles)
           ..insertAll(db.pageImages, pageImages)
+          ..insertAll(db.pageTexts, pageTexts)
           ..insertAll(db.recordings, [
             for (final recording in recordings)
               if (withAudio.contains(recording.id)) recording,
@@ -433,6 +500,10 @@ class NotebookData {
             imageFileId: renamed(image.imageFileId),
           ),
       ],
+      pageTexts: [
+        for (final text in pageTexts)
+          text.copyWith(id: renamed(text.id), pageId: renamed(text.pageId)),
+      ],
       recordings: [
         for (final recording in recordings)
           recording.copyWith(id: renamed(recording.id), notebookId: copyId),
@@ -486,6 +557,10 @@ extension type const CheckedJson(Map<String, Object?> _map) {
   int count(String key) => _check(key, integer(key), (value) => value >= 0);
 
   int? countOrNull(String key) => _map[key] == null ? null : count(key);
+
+  double? sizeOrNull(String key) => _map[key] == null ? null : size(key);
+
+  int? colorOrNull(String key) => _map[key] == null ? null : color(key);
 
   /// A finite number above 0.
   double size(String key) => _check(

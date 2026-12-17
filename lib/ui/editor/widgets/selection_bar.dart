@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/color_palettes.dart';
 import '../../core/color_labels.dart';
 import '../../crop/widgets/crop_screen.dart';
+import '../../fonts/widgets/font_sheet.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
+import 'convert_sheet.dart';
+import 'text_editor_dialog.dart';
 
-/// Actions for the selected ink and images, floating over the page: a few
-/// colors to change the ink to and the color picker for any other, when
-/// ink is selected, cropping when one image is, then saving as a sticker,
+/// Actions for what's selected, floating over the page: turning handwriting
+/// into text, or changing text selected alone, a few colors to change ink
+/// and text to and the color picker for any other, when either is selected, cropping when one image is, then saving as a sticker,
 /// delete and deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
@@ -43,6 +46,24 @@ class SelectionBar extends StatelessWidget {
       loadPicture: () => viewModel.loadPicture(image.fileId),
     );
     if (crop != null) viewModel.cropImage(image.id, crop);
+  }
+
+  Future<void> _editText(BuildContext context) async {
+    final text = viewModel.selectedText;
+    if (text == null) return;
+    final edited = await showTextEditor(context, text: text.content);
+    if (edited != null && viewModel.selectedText?.id == text.id) {
+      viewModel.editText(edited);
+    }
+  }
+
+  Future<void> _pickFont(BuildContext context) async {
+    final text = viewModel.selectedText;
+    if (text == null) return;
+    final picked = await showFontSheet(context, current: text.font);
+    if (picked != null && viewModel.selectedText?.id == text.id) {
+      viewModel.setTextFont(picked.key);
+    }
   }
 
   Future<void> _saveSticker(BuildContext context) async {
@@ -83,7 +104,35 @@ class SelectionBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (viewModel.selectionHasInk) ...[
+            if (viewModel.canConvert)
+              IconButton(
+                tooltip: 'Convert to text',
+                icon: const Icon(LucideIcons.scanText),
+                onPressed: () => showConvertSheet(context, viewModel),
+              ),
+            if (viewModel.selectedText != null) ...[
+              IconButton(
+                tooltip: 'Edit text',
+                icon: const Icon(LucideIcons.squarePen),
+                onPressed: () => _editText(context),
+              ),
+              IconButton(
+                tooltip: 'Font',
+                icon: const Icon(LucideIcons.type),
+                onPressed: () => _pickFont(context),
+              ),
+              IconButton(
+                tooltip: 'Smaller text',
+                icon: const Icon(LucideIcons.aArrowDown),
+                onPressed: () => viewModel.resizeText(-2),
+              ),
+              IconButton(
+                tooltip: 'Larger text',
+                icon: const Icon(LucideIcons.aArrowUp),
+                onPressed: () => viewModel.resizeText(2),
+              ),
+            ],
+            if (viewModel.selectionHasColor) ...[
               for (final color in _quickColors)
                 IconButton(
                   tooltip: colorName(color),
@@ -117,11 +166,12 @@ class SelectionBar extends StatelessWidget {
                 icon: const Icon(LucideIcons.crop),
                 onPressed: () => _crop(context),
               ),
-            IconButton(
-              tooltip: 'Save as sticker',
-              icon: const Icon(LucideIcons.sticker),
-              onPressed: () => _saveSticker(context),
-            ),
+            if (viewModel.canSaveSticker)
+              IconButton(
+                tooltip: 'Save as sticker',
+                icon: const Icon(LucideIcons.sticker),
+                onPressed: () => _saveSticker(context),
+              ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(LucideIcons.trash2),

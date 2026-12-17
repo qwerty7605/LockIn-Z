@@ -7,6 +7,7 @@ import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 
 void main() {
@@ -92,12 +93,18 @@ void main() {
   });
 
   test('pages start blank and remember their paper', () async {
-    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.blank);
+    expect(
+      (await pages.getPages(notebook.id)).single.paper,
+      const PagePaper(style: PaperStyle.blank),
+    );
 
     now = now.add(const Duration(minutes: 5));
-    await pages.setPaper(pageId, PaperStyle.grid);
+    await pages.setPaper({pageId}, const PagePaper(style: PaperStyle.grid));
 
-    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.grid);
+    expect(
+      (await pages.getPages(notebook.id)).single.paper,
+      const PagePaper(style: PaperStyle.grid),
+    );
     final saved = await db.select(db.notebooks).getSingle();
     expect(saved.updatedAt, now);
   });
@@ -228,12 +235,60 @@ void main() {
     });
   });
 
+  group('text', () {
+    PageText text({String content = 'Mitosis', double y = 5}) => PageText(
+      id: 'text',
+      pageId: pageId,
+      content: content,
+      font: 'google:Caveat',
+      fontSize: 18,
+      color: 0xFF1565C0,
+      x: 10,
+      y: y,
+      width: 200,
+      height: 24,
+      rotation: 0.5,
+      addedAt: now,
+    );
+
+    test('is saved, changed, and brought back by undo', () async {
+      final before = text();
+      final after = text(content: 'Meiosis', y: 60);
+      await pages.applyChange(PageChange(addedTexts: [before]));
+      final edit = PageChange(addedTexts: [after], removedTexts: [before]);
+
+      await pages.applyChange(edit);
+      final edited = (await pages.getTexts(pageId)).single;
+      await pages.applyChange(edit.inverse);
+      final undone = (await pages.getTexts(pageId)).single;
+
+      expect((edited.content, edited.y), ('Meiosis', 60));
+      expect((undone.content, undone.y), ('Mitosis', 5));
+      expect(
+        (undone.font, undone.fontSize, undone.color, undone.rotation),
+        ('google:Caveat', 18, 0xFF1565C0, 0.5),
+      );
+    });
+
+    test('goes with its notebook, and marks it as edited', () async {
+      now = now.add(const Duration(hours: 1));
+      await pages.applyChange(PageChange(addedTexts: [text()]));
+      expect(
+        (await notebooks.watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
+
+      await notebooks.deleteNotebook(notebook.id);
+      expect(await db.select(db.pageTexts).get(), isEmpty);
+    });
+  });
+
   group('pages', () {
     NotebookPage page(String id, int position) => NotebookPage(
       id: id,
       notebookId: notebook.id,
       position: position,
-      paper: PaperStyle.lined,
+      paper: const PagePaper(style: PaperStyle.lined),
     );
 
     Future<List<(String, int)>> order() async => [
@@ -246,7 +301,10 @@ void main() {
       await pages.insertPage(page('c', 1));
 
       expect(await order(), [(pageId, 0), ('c', 1), ('b', 2)]);
-      expect((await pages.getPages(notebook.id)).last.paper, PaperStyle.lined);
+      expect(
+        (await pages.getPages(notebook.id)).last.paper,
+        const PagePaper(style: PaperStyle.lined),
+      );
     });
 
     test('deleting a page removes its ink and moves later pages up', () async {

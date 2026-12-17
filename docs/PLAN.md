@@ -9,7 +9,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
 | 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
 | 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
-| 5 | Handwriting to text, with user fonts | Not started |
+| 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `feature/images`; waiting for the owner's tests |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
 | 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
@@ -28,10 +28,14 @@ Seven steps, each pushed as its own branches. The owner tests them together late
 10. Stretch selected ink, shapes and images from any side, and resize them from any corner. Branch `feature/stretch-selection`. Done (2026-12-17)
 11. Perfect shapes: holding still at the end of a stroke turns it into the line, circle, ellipse, box or triangle it looks like; and tools can be set to draw only straight lines. Branch `feature/perfect-shapes`. Done (2026-12-17)
 12. Tape: strips that hide what's under them until tapped, for learning by heart. Branch `feature/tape`. Done (2026-12-17)
+13. Paper to the user's liking: space between lines or dots, paper color and line color, for a page or all of them. Branch `feature/custom-paper`. Done (2026-12-18)
+14. Many more shapes, in six groups: lines and arrows, basic, 3D, graphs and math, symbols, science and diagrams. Branch `feature/more-shapes`. Done (2026-12-18)
 
 Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
-- Paper: blank, lined, grid, dotted.
+- Paper: blank, lined, grid, dotted; 2 to 15 mm apart, in half millimeters. Colors from presets or the wheel; line colors suit the paper unless picked. New pages copy the page they're added after; new notebooks start white and blank. Pages from PDFs keep the PDF's color, and "Use on all pages" leaves them alone. Changing paper can't be undone with the undo button.
+- Dark paper: highlights are drawn without multiplying, so they show, and the paper sheet says to pick a light ink. Ink already on the page keeps its color.
+- Shapes: each is one line that goes back over itself where it branches (`shapes.dart`), so it's selected and erased as one. To add one: a value in `ShapeKind` and its lines in `shapes.dart`; the picker draws its own icon from them.
 - Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
 - Fingers: two always scroll and zoom. One draws, or scrolls while the hand in the tool bar is picked. Picking a tool takes over from the hand until a pen has been used; from then on the hand stays picked with any tool, so fingers scroll while the pen writes. "Draw with finger" in the editor's menu is the same setting.
 - Separate phone and tablet layouts.
@@ -160,6 +164,19 @@ Notes:
 - Not built: ready-made sticker packs.
 
 ## 5. Handwriting to text
+Steps:
+1. Typed text on pages: saved, in notebook files and backups, selected with the lasso, moved, resized, turned, recolored, edited, and exported. Branch `feature/page-text`. Done (2026-12-17)
+2. Fonts: the app's own (Noto Sans), downloads from Google Fonts, and the user's files. Branches `feature/page-text` and `feature/handwriting-to-text`. Done (2026-12-17)
+3. Convert to text: select handwriting with the lasso, correct what was read, replace it. Branch `feature/handwriting-to-text`. Done (2026-12-17); read real words on the emulator
+
+Notes:
+- Writing is split into lines by `handwriting_lines.dart` and read a line at a time. Only pen, pencil and brush strokes are read; highlights and shapes stay on the page.
+- Text lies over images and under ink. Pulling a side changes where lines wrap; letters change size with a corner or the bar's buttons.
+- PDFs keep the text as text with its font. Text the font can't show, scripts whose letters join, and .otf fonts with PostScript outlines go in as pictures.
+- A font from Google Fonts that's missing, such as after restoring a backup, downloads again by itself. The user's own font files aren't in notebook files or Drive backups yet; such text shows in Noto Sans until the font is added again.
+- The `page_texts` table is made when an older database opens, so testers needn't reinstall.
+- Not built: typing text without handwriting, and text in stickers.
+
 - ML Kit digital ink. It downloads a model per language on first use. No math equations.
 - Converted text appears in the user's chosen font: a default font plus a per-text-box choice. PDF export embeds the font.
 - Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into LockIn Z only, because Android doesn't let apps install fonts for the whole phone.

@@ -3,10 +3,11 @@ import 'package:drift/drift.dart';
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
 
-/// Reads and writes pages and the ink and images on them.
+/// Reads and writes pages and the ink, images and text on them.
 class PageRepository {
   PageRepository(this._db, {DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
@@ -25,7 +26,12 @@ class PageRepository {
           id: row.id,
           notebookId: row.notebookId,
           position: row.position,
-          paper: row.paper,
+          paper: PagePaper(
+            style: row.paper,
+            spacing: row.paperSpacing,
+            color: row.paperColor ?? PagePaper.white,
+            lineColor: row.paperLineColor,
+          ),
           width: row.width,
           height: row.height,
           pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
@@ -60,7 +66,10 @@ class PageRepository {
               id: page.id,
               notebookId: page.notebookId,
               position: page.position,
-              paper: page.paper,
+              paper: page.paper.style,
+              paperSpacing: page.paper.spacing,
+              paperColor: _savedColor(page.paper),
+              paperLineColor: page.paper.lineColor,
               width: page.width,
               height: page.height,
               pdfFileId: page.pdf?.fileId,
@@ -97,14 +106,24 @@ class PageRepository {
     });
   }
 
-  /// Changes the paper of the page with [pageId].
-  Future<void> setPaper(String pageId, PaperStyle paper) async {
+  /// The color to save for [paper]: null if it's white.
+  static int? _savedColor(PagePaper paper) =>
+      paper.color == PagePaper.white ? null : paper.color;
+
+  /// Changes the paper of the pages with [pageIds].
+  Future<void> setPaper(Set<String> pageIds, PagePaper paper) async {
     final now = _clock();
     await _db.transaction(() async {
-      await (_db.update(_db.pages)..where((p) => p.id.equals(pageId))).write(
-        PagesCompanion(paper: Value(paper), updatedAt: Value(now)),
+      await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
+        PagesCompanion(
+          paper: Value(paper.style),
+          paperSpacing: Value(paper.spacing),
+          paperColor: Value(_savedColor(paper)),
+          paperLineColor: Value(paper.lineColor),
+          updatedAt: Value(now),
+        ),
       );
-      await _touchNotebooksOf({pageId}, now);
+      await _touchNotebooksOf(pageIds, now);
     });
   }
 
@@ -130,6 +149,17 @@ class PageRepository {
     return [for (final row in await query.get()) _toImage(row)];
   }
 
+  /// The page's text, bottom first.
+  Future<List<PageText>> getTexts(String pageId) async {
+    final query = _db.select(_db.pageTexts)
+      ..where((t) => t.pageId.equals(pageId))
+      ..orderBy([
+        (t) => OrderingTerm.asc(t.addedAt),
+        (t) => OrderingTerm.asc(t.id),
+      ]);
+    return [for (final row in await query.get()) _toText(row)];
+  }
+
   /// Saves [change] in one transaction, and marks the pages and notebooks it
   /// touches as edited. The files of the images it adds must be kept
   /// already; see ImageRepository.
@@ -141,6 +171,8 @@ class PageRepository {
         stroke.pageId,
       for (final image in [...change.removedImages, ...change.addedImages])
         image.pageId,
+      for (final text in [...change.removedTexts, ...change.addedTexts])
+        text.pageId,
     };
     await _db.transaction(() async {
       if (change.removedStrokes.isNotEmpty) {
@@ -151,7 +183,13 @@ class PageRepository {
         final ids = [for (final image in change.removedImages) image.id];
         await (_db.delete(_db.pageImages)..where((i) => i.id.isIn(ids))).go();
       }
-      if (change.addedStrokes.isNotEmpty || change.addedImages.isNotEmpty) {
+      if (change.removedTexts.isNotEmpty) {
+        final ids = [for (final text in change.removedTexts) text.id];
+        await (_db.delete(_db.pageTexts)..where((t) => t.id.isIn(ids))).go();
+      }
+      if (change.addedStrokes.isNotEmpty ||
+          change.addedImages.isNotEmpty ||
+          change.addedTexts.isNotEmpty) {
         await _db.batch((batch) {
           batch
             ..insertAll(_db.strokes, [
@@ -159,6 +197,9 @@ class PageRepository {
             ], mode: InsertMode.insertOrReplace)
             ..insertAll(_db.pageImages, [
               for (final image in change.addedImages) _toImageRow(image, now),
+            ], mode: InsertMode.insertOrReplace)
+            ..insertAll(_db.pageTexts, [
+              for (final text in change.addedTexts) _toTextRow(text, now),
             ], mode: InsertMode.insertOrReplace);
         });
       }
@@ -201,6 +242,38 @@ class PageRepository {
     width: stroke.width,
     points: stroke.points,
     startedAt: stroke.startedAt,
+    createdAt: now,
+    updatedAt: now,
+  );
+
+  PageText _toText(PageTextRow row) => PageText(
+    id: row.id,
+    pageId: row.pageId,
+    content: row.content,
+    font: row.font,
+    fontSize: row.fontSize,
+    color: row.color,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    rotation: row.rotation,
+    addedAt: row.addedAt,
+  );
+
+  PageTextRow _toTextRow(PageText text, DateTime now) => PageTextRow(
+    id: text.id,
+    pageId: text.pageId,
+    content: text.content,
+    font: text.font,
+    fontSize: text.fontSize,
+    color: text.color,
+    x: text.x,
+    y: text.y,
+    width: text.width,
+    height: text.height,
+    rotation: text.rotation,
+    addedAt: text.addedAt,
     createdAt: now,
     updatedAt: now,
   );

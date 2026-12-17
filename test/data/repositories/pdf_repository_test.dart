@@ -66,7 +66,10 @@ void main() {
         PdfPageRef(fileId: fileId, index: 1),
       ],
     );
-    expect(pages.map((page) => page.paper), everyElement(PaperStyle.blank));
+    expect(
+      pages.map((page) => page.paper),
+      everyElement(const PagePaper(style: PaperStyle.blank)),
+    );
   });
 
   test('keeps its own copy of the PDF and leaves the original alone', () async {

@@ -1,0 +1,93 @@
+/// The ruling printed on a page. Stored by name, so values can be added but
+/// never renamed.
+enum PaperStyle {
+  blank,
+
+  /// 22 points, between college and wide rule.
+  lined(22 / _pointsPerMm),
+  grid(5),
+  dotted(5);
+
+  const PaperStyle([this.defaultSpacing = 0]);
+
+  /// The space between lines or dots unless the user picks another, in
+  /// millimeters.
+  final double defaultSpacing;
+}
+
+const _pointsPerMm = 72 / 25.4;
+
+/// What a page looks like before anything is written on it.
+class PagePaper {
+  const PagePaper({
+    this.style = PaperStyle.blank,
+    this.spacing,
+    this.color = white,
+    this.lineColor,
+  });
+
+  static const white = 0xFFFFFFFF;
+
+  /// The least and most space between lines or dots, in millimeters.
+  static const minSpacing = 2.0;
+  static const maxSpacing = 15.0;
+
+  final PaperStyle style;
+
+  /// The space between lines or dots in millimeters, or null for the
+  /// style's usual one.
+  final double? spacing;
+
+  /// The paper's own color, as opaque 32-bit ARGB. Pages from PDFs keep the
+  /// PDF's.
+  final int color;
+
+  /// The color of lines and dots, or null for one that suits the paper.
+  final int? lineColor;
+
+  /// The space between lines or dots, in millimeters.
+  double get spacingMm =>
+      (spacing ?? style.defaultSpacing).clamp(minSpacing, maxSpacing);
+
+  /// The space between lines or dots, in points.
+  double get spacingPoints => spacingMm * _pointsPerMm;
+
+  /// Other lines, as far apart as is usual for them.
+  PagePaper withStyle(PaperStyle style) =>
+      PagePaper(style: style, color: color, lineColor: lineColor);
+
+  PagePaper withSpacing(double spacing) => PagePaper(
+    style: style,
+    spacing: spacing,
+    color: color,
+    lineColor: lineColor,
+  );
+
+  PagePaper withColor(int color) => PagePaper(
+    style: style,
+    spacing: spacing,
+    color: color,
+    lineColor: lineColor,
+  );
+
+  PagePaper withLineColor(int? lineColor) => PagePaper(
+    style: style,
+    spacing: spacing,
+    color: color,
+    lineColor: lineColor,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PagePaper &&
+      other.style == style &&
+      other.spacing == spacing &&
+      other.color == color &&
+      other.lineColor == lineColor;
+
+  @override
+  int get hashCode => Object.hash(style, spacing, color, lineColor);
+
+  @override
+  String toString() => 'PagePaper($style, $spacing mm, $color, $lineColor)';
+}
