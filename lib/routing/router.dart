@@ -26,6 +26,7 @@ GoRouter createRouter() => GoRouter(
           notebookFileRepository: context.read(),
           settingsRepository: context.read(),
           driveBackupRepository: context.read(),
+          phoneFolderRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),

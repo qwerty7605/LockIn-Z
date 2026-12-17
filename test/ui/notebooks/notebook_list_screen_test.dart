@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
@@ -24,6 +25,7 @@ import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
 
 /// Pixel 9 and Pixel Tablet (landscape) screen sizes, in logical pixels.
@@ -73,6 +75,13 @@ Future<void> _pumpScreen(
                   account: FakeGoogleAccount(isAvailable: false),
                   network: FakeNetworkStatus(),
                 ),
+            phoneFolderRepository: PhoneFolderRepository(
+              db,
+              pdfStore,
+              recordingParts.store,
+              MemoryImageStore(),
+              folder: FakePhoneFolder(),
+            ),
             notebookFileRepository: NotebookFileRepository(
               db,
               pdfStore,
