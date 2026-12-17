@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
@@ -41,6 +42,7 @@ Future<void> _pumpEditor(
   FakePdfReader? pdfReader,
   FakeRecordingParts? recordingParts,
   FakeDroppedImages? droppedImages,
+  FakeClipboardImages? clipboardImages,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -65,6 +67,7 @@ Future<void> _pumpEditor(
             MemoryImageStore(),
             decoder: FakePictureDecoder(),
             droppedImages: droppedImages,
+            clipboardImages: clipboardImages,
           ),
           settingsRepository: SettingsRepository(db),
           notebookId: notebookId,
@@ -707,6 +710,70 @@ void main() {
       find.text("Couldn't add 2 images. They may be too big, or not pictures."),
       findsOneWidget,
     );
+  });
+
+  testWidgetsWithDatabase('pastes the picture on the clipboard in the middle '
+      'of the page in view', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/Capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    final clipboard = FakeClipboardImages()
+      ..image = (path: capture.path, name: 'Capture.png');
+    await _pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste image'));
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect((await db.select(db.imageFiles).getSingle()).name, 'Capture.png');
+    final image = (await db.select(db.pageImages).get()).single;
+    expect(image.x + image.width / 2, closeTo(NotebookPage.a4Width / 2, 1e-6));
+    expect(find.byTooltip('Delete'), findsOneWidget);
+
+    // Ctrl+V pastes it again.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await _readFiles(tester);
+    await tester.pumpAndSettle();
+
+    expect(await db.select(db.pageImages).get(), hasLength(2));
+  });
+
+  testWidgetsWithDatabase("says when there's no picture to paste", (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final clipboard = FakeClipboardImages();
+    await _pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste image'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No picture to paste. Copy one first, then paste it.'),
+      findsOneWidget,
+    );
+
+    // Messages wait for the one before to go.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    clipboard.error = PlatformException(code: 'not_pasted');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isA<PlatformException>());
+    expect(find.text("Couldn't paste the picture."), findsOneWidget);
+    expect(await db.select(db.pageImages).get(), isEmpty);
   });
 
   testWidgetsWithDatabase('says when a picked file is no image', (

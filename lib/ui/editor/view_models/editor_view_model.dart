@@ -203,6 +203,11 @@ class EditorViewModel extends ChangeNotifier {
   /// Images dropped on the editor from other apps, once its pages are
   /// shown. Add them with [addImages].
   Stream<ImageDrop> get onImagesDropped => _imageRepository.imagesDropped;
+
+  /// A copy of the picture on the clipboard, to add with [addImages]; null
+  /// if the clipboard holds none.
+  Future<({String path, String name})?> clipboardImage() =>
+      _imageRepository.clipboardImage();
   bool get hasError => _hasError;
   List<PageInk> get pages => _pages;
   bool get drawWithFinger => _drawWithFinger;
