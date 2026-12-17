@@ -76,13 +76,13 @@ Notes:
 - Import: "Open notebook file" in the list's menu, or open a `.lockinz` file from another app (Files, Gmail, Drive, Quick Share), which `MainActivity.kt` copies into the app. Android doesn't know the extension, so the app offers to open ZIP and unknown files, and says so when one isn't a notebook file.
 - Every ID in a file is checked as a UUID before it names a file, and the whole notebook is checked before anything is saved; a damaged file imports nothing. Files are copied out to a temporary folder first and moved in only once the database has their records, so a cleanup can't take them for leftovers.
 - "Keep both" gives the copy new IDs throughout and a number after its title, like "Biology (2)". "Replace" deletes the notebook here and saves the file's copy with the same IDs.
-- Backup: "Back up everything" in the list's menu shares `Lock In Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
+- Backup: "Back up everything" in the list's menu shares `LockIn Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
 - Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
 - Page image: "Share page as image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
 - Drive backup: "Google Drive backup" in the list's menu opens its screen, where the user connects a Google account, picks when to back up (only when they tap "Back up now", ask first, or automatically on Wi-Fi), and sees when the last backup was. It needs the owner's one-time Google Cloud setup in `docs/GOOGLE_DRIVE.md`; until then the screen says the app can't connect to Google yet.
 - Ask first: when notebooks changed since the last backup, the list shows a banner offering to back up. "Not now" hides it until the app starts again.
 - Automatic: backs up a minute after the last change, and when the user leaves the app, only on a network that isn't metered, such as Wi-Fi (`MainActivity.kt` asks Android). Failed automatic backups are tried again after the next change; the backup screen shows when the last one worked.
-- In Drive: `Lock In Z/<notebook>/` holds the notebook's PDFs under their names, `Images/` with the images on its pages (Part 8), and `Recordings/` with date-time names. The hidden app folder holds `backup.json` (every notebook backed up, with its Drive file IDs), `notebook-<id>.json` (the same JSON as in notebook files) and `settings.json`.
+- In Drive: `LockIn Z/<notebook>/` holds the notebook's PDFs under their names, `Images/` with the images on its pages (Part 8), and `Recordings/` with date-time names. The hidden app folder holds `backup.json` (every notebook backed up, with its Drive file IDs), `notebook-<id>.json` (the same JSON as in notebook files) and `settings.json`.
 - Only what changed uploads: PDFs and recordings once, a notebook's data after it changes, and a renamed notebook renames its folder. A file deleted in Drive is uploaded again. A notebook deleted on the phone goes to Drive's trash; notebooks other phones backed up stay, and a notebook changed on another phone since isn't overwritten.
 - Not built: the readable PDF of the handwritten notes in Drive. It can come later.
 - Restore: "Restore from Google Drive" on the backup screen lists the backup's notebooks, newest first, each marked as not on this phone, or newer, older or the same as the copy here. Those not here or newer are picked to start with, and the pen and color settings too when none of the notebooks are here, as on a new phone. Notebooks already here ask, as for notebook files, whether to replace them or keep both.
@@ -99,7 +99,7 @@ Export and import:
 
 Google Drive sync and backup (optional for users):
 - The user connects their own Google account and approves Google's consent screen. A setting picks Off, Ask each time, or Automatic on Wi-Fi only.
-- Visible folder, easy to browse in Drive (`drive.file` scope): `My Drive/Lock In Z/<Notebook>/` holds the imported PDFs under their original names, an `Images/` subfolder with the images on its pages, a `Recordings/` subfolder with date-time names, and an optional readable PDF of the handwritten notes.
+- Visible folder, easy to browse in Drive (`drive.file` scope): `My Drive/LockIn Z/<Notebook>/` holds the imported PDFs under their original names, an `Images/` subfolder with the images on its pages, a `Recordings/` subfolder with date-time names, and an optional readable PDF of the handwritten notes.
 - Hidden app folder, invisible in Drive (`drive.appdata` scope): drawing data, settings, font choices, flashcards and review history.
 - Both scopes are non-sensitive, so Google's security assessment for full-Drive access doesn't apply.
 - Files are tracked by Drive file ID: renaming or moving them in Drive breaks nothing, and a deleted file shows as missing and can be re-uploaded from the phone. Renaming a notebook in the app renames its folder.
@@ -120,7 +120,7 @@ Steps, each pushed as its own branch, stacked from `main`:
 8. Stickers in "Back up everything" files and Google Drive backups. Branch `feature/sticker-backup`. Done (2026-12-17)
 9. Turn pictures: a handle above the selection turns it freely, standing it straight near quarter turns, and "Turn right" in the selection bar turns it a quarter turn. Branch `feature/image-rotate`. Done (2026-12-17)
 
-All nine steps are merged together, in order, in `feature/images`, which goes into `main` once the owner has tried it.
+All nine steps are merged together, in order, in `feature/images`, which goes into `main` once the owner has tried it. The rename to LockIn Z (branch `chore/rename-to-lockin-z`) is merged in after them.
 
 Notes:
 - An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
@@ -134,13 +134,13 @@ Notes:
 - Files: each image is kept by ID in the app's storage, like PDFs (`images/<id>.png` or `.jpg`). PNG and JPEG files are kept byte for byte, so cut-outs keep their see-through parts; other formats become PNG, and PNG images over 16 megapixels are made smaller. An image deleted from a page keeps its file until the notebook is opened again, so undo still works.
 - Exports: exported PDFs and shared page images show the images, under the ink, as on screen.
 - Moving notebooks: notebook files and Drive backups carry the images on pages (not deleted ones kept for undo), byte for byte, as format version 2. In Drive they go in an `Images/` folder in the notebook's folder, under their names, uploaded once. Version 1 files and backups still open; an app that knows only version 1 asks to be updated.
-- Stickers in backups: a "Back up everything" file holds the sticker collection (`stickers.json`) and the stickers' pictures (`stickers/`); a single notebook's file doesn't. Opening the backup adds the stickers that aren't here and leaves the rest, so nothing is doubled, and the message after it says the stickers came back. In Google Drive, the stickers go to the hidden app folder (`stickers.json`) and their pictures to a `Stickers` folder in `Lock In Z`, each uploaded once. Stickers from other phones on the same account stay in the backup, and one deleted here leaves it. Restoring from Drive always adds the stickers that aren't here, along with the notebooks picked.
+- Stickers in backups: a "Back up everything" file holds the sticker collection (`stickers.json`) and the stickers' pictures (`stickers/`); a single notebook's file doesn't. Opening the backup adds the stickers that aren't here and leaves the rest, so nothing is doubled, and the message after it says the stickers came back. In Google Drive, the stickers go to the hidden app folder (`stickers.json`) and their pictures to a `Stickers` folder in `LockIn Z`, each uploaded once. Stickers from other phones on the same account stay in the backup, and one deleted here leaves it. Restoring from Drive always adds the stickers that aren't here, along with the notebooks picked.
 - Not built: ready-made sticker packs.
 
 ## 5. Handwriting to text
 - ML Kit digital ink. It downloads a model per language on first use. No math equations.
 - Converted text appears in the user's chosen font: a default font plus a per-text-box choice. PDF export embeds the font.
-- Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into Lock In Z only, because Android doesn't let apps install fonts for the whole phone.
+- Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into LockIn Z only, because Android doesn't let apps install fonts for the whole phone.
 
 ## 6. Study tools (on hold)
 - Summaries, quizzes, flashcards, FSRS review scheduling. The AI option is the owner's call. An API key must never be committed or built into the app; for example, the user pastes their own key into the app's settings.

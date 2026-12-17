@@ -1,4 +1,4 @@
-# AGENTS.md: Lock In Z
+# AGENTS.md: LockIn Z
 
 Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, then cropped or turned, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
@@ -23,7 +23,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
-| Sync and backup | Optional, user's own Google Drive: visible `Lock In Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
+| Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 
 ## Commands
 `flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation)
