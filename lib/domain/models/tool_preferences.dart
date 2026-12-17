@@ -1,4 +1,7 @@
+import 'shape_kind.dart';
 import 'stroke.dart';
+
+export 'shape_kind.dart';
 
 /// The tools the user picks from in the editor. Sizes are in page points.
 /// Stored by name, so values can be added but never renamed.
@@ -79,10 +82,6 @@ enum EditorTool {
   /// Whether it draws freely, so it can be set to draw only straight lines.
   bool get drawsFreely => strokeTool != null && this != shapes;
 }
-
-/// The shapes the shapes tool draws. Stored by name, so values can be added
-/// but never renamed.
-enum ShapeKind { line, arrow, rectangle, ellipse }
 
 /// The picked tool and each tool's size and color, remembered between
 /// sessions. Only what the user changed is stored; the rest are defaults.

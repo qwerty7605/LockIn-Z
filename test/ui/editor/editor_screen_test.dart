@@ -632,6 +632,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Shapes'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Choose a shape'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Rectangle'));
     await tester.pumpAndSettle();
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
