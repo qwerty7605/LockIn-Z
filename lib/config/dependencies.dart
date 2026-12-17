@@ -69,6 +69,7 @@ List<SingleChildWidget> appProviders(
         recordings,
         account: googleAccount ?? GoogleAccount(),
         imageStore: images,
+        stickerStore: stickers,
       ),
     ),
   ];

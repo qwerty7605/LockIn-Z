@@ -38,16 +38,19 @@ class DriveRestoreScreen extends StatelessWidget {
     }
     try {
       final restored = await viewModel.restore(existing: existing);
-      final count = restored.notebooks == 1
-          ? '1 notebook'
-          : '${restored.notebooks} notebooks';
-      tell(switch (restored) {
-        (notebooks: 0, settings: true) =>
-          'Restored your pen and color settings.',
-        (notebooks: _, settings: true) =>
-          'Restored $count and your pen and color settings.',
-        _ => 'Restored $count.',
-      });
+      final (:notebooks, :settings, :stickers) = restored;
+      final parts = [
+        if (notebooks > 0 || !settings && stickers == 0)
+          notebooks == 1 ? '1 notebook' : '$notebooks notebooks',
+        if (stickers > 0) stickers == 1 ? '1 sticker' : '$stickers stickers',
+        if (settings) 'your pen and color settings',
+      ];
+      final last = parts.removeLast();
+      tell(
+        parts.isEmpty
+            ? 'Restored $last.'
+            : 'Restored ${parts.join(', ')} and $last.',
+      );
       router.go(Routes.notebooks);
     } on DriveBackupException catch (error) {
       tell(driveRestoreProblemText(error.problem));
