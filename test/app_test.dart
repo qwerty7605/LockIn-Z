@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +17,9 @@ Future<void> _pumpApp(
   WidgetTester tester,
   AppDatabase db, {
   FakeGoogleAccount? googleAccount,
+  bool isFirstTime = false,
 }) async {
+  if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   await tester.pumpWidget(
     MultiProvider(
       providers: appProviders(
@@ -39,6 +42,16 @@ void main() {
 
     expect(find.text('LockIn Z'), findsOneWidget);
     expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says what it uses the first time it opens', (
+    tester,
+    db,
+  ) async {
+    await _pumpApp(tester, db, isFirstTime: true);
+
+    expect(find.text('What it uses on your tablet'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('asks about Google Drive first, then signs in', (

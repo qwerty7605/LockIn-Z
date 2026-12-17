@@ -15,6 +15,7 @@ import '../database/app_database.dart';
 import '../database/notebook_data.dart';
 import '../database/sticker_data.dart';
 import '../services/drive_files.dart';
+import '../services/file_names.dart';
 import '../services/google_account.dart';
 import '../services/image_store.dart';
 import '../services/network_status.dart';
@@ -854,15 +855,6 @@ class DriveBackupRepository {
       images: images,
       recordings: recordings,
     );
-  }
-
-  /// The name of the file of a recording started at [startedAt], in local
-  /// time, such as `2026-12-16 09-30-05.m4a`.
-  static String recordingFileName(DateTime startedAt) {
-    final time = startedAt.toLocal();
-    String two(int number) => '$number'.padLeft(2, '0');
-    return '${time.year}-${two(time.month)}-${two(time.day)} '
-        '${two(time.hour)}-${two(time.minute)}-${two(time.second)}.m4a';
   }
 
   Future<_State?> _readState() async {

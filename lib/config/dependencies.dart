@@ -8,6 +8,7 @@ import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
+import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
@@ -71,6 +72,9 @@ List<SingleChildWidget> appProviders(
         imageStore: images,
         stickerStore: stickers,
       ),
+    ),
+    Provider<PhoneFolderRepository>(
+      create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
     ),
   ];
 }

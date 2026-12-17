@@ -7,6 +7,7 @@ import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
@@ -24,11 +25,13 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._notebookFileRepository,
     required this._settingsRepository,
     required this._driveBackupRepository,
+    required this._phoneFolderRepository,
   }) {
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
         // The first load checks at once for what changed while away.
         _scheduleBackupCheck(_isLoading ? Duration.zero : backupDelay);
+        _scheduleFolderUpdate(_isLoading ? Duration.zero : folderDelay);
         _notebooks = notebooks;
         _isLoading = false;
         _hasError = false;
@@ -56,6 +59,9 @@ class NotebookListViewModel extends ChangeNotifier {
   /// doesn't run while the user writes.
   static const backupDelay = Duration(minutes: 1);
 
+  /// How long the copies in the phone's folder wait after the last change.
+  static const folderDelay = Duration(seconds: 3);
+
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
@@ -63,10 +69,12 @@ class NotebookListViewModel extends ChangeNotifier {
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
   final DriveBackupRepository _driveBackupRepository;
+  final PhoneFolderRepository _phoneFolderRepository;
   late final StreamSubscription<List<Notebook>> _subscription;
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
   Timer? _backupTimer;
+  Timer? _folderTimer;
   bool _offersBackup = false;
   bool _backupOfferDismissed = false;
 
@@ -158,6 +166,17 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether the user still has to be asked for what the app uses on their
+  /// device.
+  Future<bool> needsPermissions() async {
+    try {
+      return !await _settingsRepository.askedForPermissions();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
+
   /// Whether to ask now if the user wants Google Drive backup at all. True
   /// only once, and only if this build of the app can sign in to Google and
   /// no account is connected yet.
@@ -197,11 +216,29 @@ class NotebookListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The user left the app: backs up at once what changed, if backups are
-  /// automatic.
-  Future<void> appPaused() {
+  /// The user left the app: copies what changed to the phone's folder at
+  /// once, and backs it up if backups are automatic.
+  Future<void> appPaused() async {
     _backupTimer?.cancel();
-    return _checkBackup();
+    await updatePhoneFolder();
+    await _checkBackup();
+  }
+
+  void _scheduleFolderUpdate(Duration delay) {
+    _folderTimer?.cancel();
+    _folderTimer = Timer(delay, updatePhoneFolder);
+  }
+
+  /// Brings the copies in the phone's folder up to date.
+  Future<void> updatePhoneFolder() async {
+    _folderTimer?.cancel();
+    if (_isDisposed) return;
+    try {
+      await _phoneFolderRepository.update();
+    } catch (error, stackTrace) {
+      // Tried again after the next change.
+      _report(error, stackTrace);
+    }
   }
 
   void _scheduleBackupCheck(Duration delay) {
@@ -325,6 +362,7 @@ class NotebookListViewModel extends ChangeNotifier {
     _openedSubscription.cancel();
     _backupSubscription.cancel();
     _backupTimer?.cancel();
+    _folderTimer?.cancel();
     super.dispose();
   }
 }

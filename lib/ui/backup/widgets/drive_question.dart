@@ -1,6 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/window_size.dart';
+
 /// Asks whether to back up to Google Drive: why, and what happens if the
 /// user agrees. Shown before they sign in, so they know what they agree to.
 class DriveQuestion extends StatelessWidget {
@@ -9,6 +11,7 @@ class DriveQuestion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final device = deviceName(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -19,12 +22,12 @@ class DriveQuestion extends StatelessWidget {
             style: textTheme.headlineSmall,
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            'Phones get lost and broken. With a copy in your own Google '
-            'Drive, you can bring your notebooks back on this phone or a new '
-            'one.',
+            'Your notes are saved on this $device either way. But a $device '
+            'can get lost or broken. With a copy in your own Google Drive, '
+            'you can bring your notebooks back on this $device or a new one.',
           ),
         ),
         Padding(
@@ -56,10 +59,12 @@ class DriveQuestion extends StatelessWidget {
               "LockIn Z can't see your other files in Drive, and its makers "
               "can't see your notes.",
         ),
-        const _Point(
+        _Point(
           icon: Symbols.cloud_off,
           title: 'You can stop any time',
-          text: "What's already in your Drive stays there until you delete it.",
+          text:
+              "Your notes stay on this $device, and what's already in your "
+              'Drive stays there until you delete it.',
         ),
       ],
     );

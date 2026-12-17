@@ -9,6 +9,8 @@ import '../ui/editor/view_models/editor_view_model.dart';
 import '../ui/editor/widgets/editor_screen.dart';
 import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
+import '../ui/permissions/view_models/permissions_view_model.dart';
+import '../ui/permissions/widgets/permissions_screen.dart';
 import 'routes.dart';
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
@@ -26,6 +28,7 @@ GoRouter createRouter() => GoRouter(
           notebookFileRepository: context.read(),
           settingsRepository: context.read(),
           driveBackupRepository: context.read(),
+          phoneFolderRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),
@@ -44,6 +47,17 @@ GoRouter createRouter() => GoRouter(
               notebookId: state.pathParameters['id']!,
             ),
             child: const EditorScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.permissions,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => PermissionsViewModel(
+              recordingRepository: context.read(),
+              phoneFolderRepository: context.read(),
+              settingsRepository: context.read(),
+            ),
+            child: const PermissionsScreen(),
           ),
         ),
         GoRoute(

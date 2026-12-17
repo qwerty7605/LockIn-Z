@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
@@ -24,6 +25,7 @@ import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
 
 /// Pixel 9 and Pixel Tablet (landscape) screen sizes, in logical pixels.
@@ -38,12 +40,16 @@ Future<void> _pumpScreen(
   FakeNotebookArchive? archive,
   FakeOpenedFiles? openedFiles,
   DriveBackupRepository? backups,
+  MemoryPdfStore? pdfs,
+  FakePhoneFolder? phoneFolder,
+  bool isFirstTime = false,
 }) async {
+  if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final pdfStore = MemoryPdfStore();
+  final pdfStore = pdfs ?? MemoryPdfStore();
   final recordingParts = FakeRecordingParts();
   final router = GoRouter(
     routes: [
@@ -73,6 +79,13 @@ Future<void> _pumpScreen(
                   account: FakeGoogleAccount(isAvailable: false),
                   network: FakeNetworkStatus(),
                 ),
+            phoneFolderRepository: PhoneFolderRepository(
+              db,
+              pdfStore,
+              recordingParts.store,
+              MemoryImageStore(),
+              folder: phoneFolder ?? FakePhoneFolder(),
+            ),
             notebookFileRepository: NotebookFileRepository(
               db,
               pdfStore,
@@ -89,6 +102,13 @@ Future<void> _pumpScreen(
             path: Routes.editor,
             builder: (context, state) =>
                 Text('Editor for ${state.pathParameters['id']}'),
+          ),
+          GoRoute(
+            path: Routes.permissions,
+            builder: (context, state) => TextButton(
+              onPressed: context.pop,
+              child: const Text('Permissions screen'),
+            ),
           ),
           GoRoute(
             path: Routes.driveBackup,
@@ -415,6 +435,40 @@ void main() {
 
     await _chooseFromMenu(tester, 'Google Drive backup', menu: 'Menu');
 
+    expect(find.text('Drive backup screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks for what it uses the first time it opens, '
+      'then about Google Drive', (tester, db) async {
+    final pdfs = MemoryPdfStore();
+    await PdfRepository(
+      db,
+      pdfs,
+      reader: FakePdfReader(),
+    ).importPdf('/Download/Week 1.pdf', fileName: 'Week 1.pdf');
+    final phoneFolder = FakePhoneFolder()..isAllowed = false;
+    await _pumpScreen(
+      tester,
+      db,
+      pdfs: pdfs,
+      phoneFolder: phoneFolder,
+      backups: DriveBackupRepository(
+        db,
+        pdfs,
+        MemoryRecordingStore(),
+        account: FakeGoogleAccount(),
+        network: FakeNetworkStatus(),
+      ),
+      isFirstTime: true,
+    );
+    expect(phoneFolder.files, isEmpty);
+
+    // The user allows it there.
+    phoneFolder.isAllowed = true;
+    await tester.tap(find.text('Permissions screen'));
+    await tester.pumpAndSettle();
+
+    expect(phoneFolder.files, {'Week 1/Week 1.pdf'});
     expect(find.text('Drive backup screen'), findsOneWidget);
   });
 

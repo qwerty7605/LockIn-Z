@@ -1,15 +1,20 @@
 package io.github.qwerty7605.lockin_z
 
+import android.Manifest
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.DragEvent
 import android.view.View
 import io.flutter.embedding.android.FlutterActivity
@@ -31,6 +36,9 @@ class MainActivity : FlutterActivity() {
 
     /** Whether Flutter takes images dragged in from other apps now. */
     private var acceptingDrops = false
+
+    /** Waits for the user to answer Android's question for a permission. */
+    private var askingUser: MethodChannel.Result? = null
 
     private val copying: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -62,6 +70,43 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "lockin_z/network").setMethodCallHandler { call, result ->
             when (call.method) {
                 "isUnmetered" -> result.success(isUnmetered())
+                else -> result.notImplemented()
+            }
+        }
+        // For device_permissions.dart.
+        MethodChannel(messenger, "lockin_z/permissions").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestNotifications" ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        request(Manifest.permission.POST_NOTIFICATIONS, result)
+                    } else {
+                        result.success(null)
+                    }
+                "requestFiles" ->
+                    if (maySaveFiles()) {
+                        result.success(null)
+                    } else {
+                        request(Manifest.permission.WRITE_EXTERNAL_STORAGE, result)
+                    }
+                "openSettings" -> {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ),
+                    )
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // For phone_folder.dart.
+        MethodChannel(messenger, "lockin_z/phone_folder").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "documents" -> result.success(documentsFolder())
+                "freeBytes" -> result.success(
+                    StatFs(Environment.getExternalStorageDirectory().path).availableBytes,
+                )
                 else -> result.notImplemented()
             }
         }
@@ -107,6 +152,27 @@ class MainActivity : FlutterActivity() {
         val file = fileIn(intent) ?: return
         openedFile = file
         openedFiles?.invokeMethod("opened", null)
+    }
+
+    /**
+     * Has Android ask the user for [permission], unless they already
+     * answered, and answers [result] when they have.
+     */
+    private fun request(permission: String, result: MethodChannel.Result) {
+        askingUser = result
+        requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        // Plugins ask too, with their own numbers.
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != PERMISSION_REQUEST) return
+        askingUser?.success(null)
+        askingUser = null
     }
 
     override fun onDestroy() {
@@ -237,6 +303,28 @@ class MainActivity : FlutterActivity() {
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
+    /**
+     * The device's own Documents folder; null while the app may not keep
+     * files there, or the storage isn't there.
+     */
+    private fun documentsFolder(): String? {
+        if (!maySaveFiles() ||
+            Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED
+        ) {
+            return null
+        }
+        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).path
+    }
+
+    /**
+     * Whether the app may keep files in the device's own folders. Since
+     * Android 11 any app may, for files it makes itself.
+     */
+    private fun maySaveFiles(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ||
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+
     /** Whether a call is on, in the phone app or another one, such as Messenger. */
     private fun isOnCall(): Boolean =
         when (getSystemService(AudioManager::class.java)?.mode) {
@@ -312,4 +400,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun recordingService() = Intent(this, RecordingService::class.java)
+
+    private companion object {
+        const val PERMISSION_REQUEST = 1
+    }
 }

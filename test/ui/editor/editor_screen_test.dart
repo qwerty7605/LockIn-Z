@@ -413,6 +413,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('Stop recording'), findsNothing);
+
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    expect(parts.permissions.calls, ['settings']);
   });
 
   testWidgetsWithDatabase('says so when the notebook no longer exists', (

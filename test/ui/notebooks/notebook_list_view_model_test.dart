@@ -11,6 +11,7 @@ import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
@@ -21,6 +22,7 @@ import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
 
 void main() {
@@ -33,6 +35,7 @@ void main() {
   late FakeGoogleAccount googleAccount;
   late FakeNetworkStatus network;
   late DriveBackupRepository backups;
+  late FakePhoneFolder phoneFolder;
   late NotebookListViewModel viewModel;
 
   NotebookListViewModel open({PdfRepository? pdfRepository}) =>
@@ -49,6 +52,13 @@ void main() {
         ),
         settingsRepository: SettingsRepository(db),
         driveBackupRepository: backups,
+        phoneFolderRepository: PhoneFolderRepository(
+          db,
+          pdfStore,
+          recordingParts.store,
+          imageStore,
+          folder: phoneFolder,
+        ),
         notebookFileRepository: NotebookFileRepository(
           db,
           pdfStore,
@@ -74,6 +84,7 @@ void main() {
       account: googleAccount,
       network: network,
     );
+    phoneFolder = FakePhoneFolder();
     viewModel = open();
   });
 
@@ -248,6 +259,33 @@ void main() {
     final manifest = googleAccount.drive.appJson('backup.json');
     expect(manifest['notebooks'], hasLength(1));
     expect(viewModel.offersBackup, isFalse);
+  });
+
+  test(
+    "copies new files to the phone's folder, and deletes old ones",
+    () async {
+      final notebook = await viewModel.importPdf(
+        '/Download/Week 1.pdf',
+        fileName: 'Week 1.pdf',
+      );
+
+      await viewModel.appPaused();
+      expect(phoneFolder.files, {'Week 1/Week 1.pdf'});
+
+      await viewModel.deleteNotebook(notebook!.id);
+      await viewModel.appPaused();
+      expect(phoneFolder.files, isEmpty);
+    },
+  );
+
+  test("copies by itself what's new when the app opens", () async {
+    await viewModel.importPdf('/Download/Week 1.pdf', fileName: 'Week 1.pdf');
+
+    viewModel.dispose();
+    viewModel = open();
+    await phoneFolder.saved;
+
+    expect(phoneFolder.files, {'Week 1/Week 1.pdf'});
   });
 
   test('asks about Google Drive backup only once', () async {

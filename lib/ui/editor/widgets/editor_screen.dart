@@ -290,10 +290,15 @@ class _EditorScreenState extends State<EditorScreen> {
     try {
       if (!await viewModel.startRecording()) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'To record, allow LockIn Z to use the microphone in '
-              'Settings.',
+          SnackBar(
+            persist: false,
+            duration: const Duration(seconds: 8),
+            content: const Text(
+              'To record, allow LockIn Z to use the microphone.',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: viewModel.openPermissionSettings,
             ),
           ),
         );

@@ -10,6 +10,8 @@ import 'package:lockin_z/data/services/voice_player.dart';
 import 'package:lockin_z/data/services/voice_recorder.dart';
 import 'package:path/path.dart' as p;
 
+import 'device_permissions.dart';
+
 /// Keeps the recordings' files as paths only.
 class MemoryRecordingStore implements RecordingStore {
   final files = <String>{};
@@ -67,8 +69,18 @@ class FakeVoiceRecorder implements VoiceRecorder {
 
   final captures = <FakeVoiceCapture>[];
 
+  /// How often the user was asked, or would have been.
+  var timesAsked = 0;
+
+  /// What asking throws, if anything.
+  Object? askError;
+
   @override
-  Future<bool> requestPermission() async => allowed;
+  Future<bool> requestPermission() async {
+    timesAsked++;
+    if (askError case final error?) throw error;
+    return allowed;
+  }
 
   @override
   Future<VoiceCapture> start(String path) async {
@@ -235,6 +247,7 @@ class FakeRecordingParts {
   final player = FakeVoicePlayer();
   final background = FakeBackgroundRecording();
   final calls = FakeCallStatus();
+  final permissions = FakeDevicePermissions();
 
   RecordingRepository repository(
     AppDatabase db, {
@@ -247,6 +260,7 @@ class FakeRecordingParts {
     packer: packer,
     background: background,
     calls: calls,
+    permissions: permissions,
     clock: clock,
   );
 }

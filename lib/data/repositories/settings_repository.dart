@@ -12,6 +12,7 @@ class SettingsRepository {
 
   static const _drawWithFinger = 'draw_with_finger';
   static const _penDetected = 'pen_detected';
+  static const _askedForPermissions = 'asked_for_permissions';
   static const _askedAboutDrive = 'asked_about_drive';
   static const _tools = 'tools';
   static const _colors = 'colors';
@@ -27,6 +28,12 @@ class SettingsRepository {
       (await _read(_penDetected)) as bool? ?? false;
 
   Future<void> setPenDetected() => _write(_penDetected, true);
+
+  /// Whether the user has been asked for what the app uses on their device.
+  Future<bool> askedForPermissions() async =>
+      (await _read(_askedForPermissions)) as bool? ?? false;
+
+  Future<void> setAskedForPermissions() => _write(_askedForPermissions, true);
 
   /// Whether the user has been asked about backing up to Google Drive.
   Future<bool> askedAboutDrive() async =>
