@@ -12,7 +12,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
-| 8 | Images: drop them from other apps or insert them, move and resize | Done (2026-12-17); waiting for the owner's tests |
+| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, stickers | In progress (2026-12-17): steps 1–4 done, waiting for the owner's tests |
 
 ## 1. Canvas, drawing tools, colors
 Six steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
@@ -114,6 +114,10 @@ Steps, each pushed as its own branch, stacked from `main`:
 2. Drop images from other apps onto a page. Branch `feature/image-drop`. Done (2026-12-17)
 3. Images in exported PDFs and page images. Branch `feature/image-export`. Done (2026-12-17)
 4. Images in notebook files and Google Drive backups. Branch `feature/image-backup`. Done (2026-12-17)
+5. Paste images: "Paste image" in the editor's menu, or Ctrl+V, puts a picture copied in another app, such as with Smart Select's Copy, in the middle of the page in view. Branch `feature/image-paste`.
+6. Crop images: "Crop" in the selection bar shows the whole picture with a frame to drag; what's outside it is hidden, not deleted, so it can be widened again later. Branch `feature/image-crop`.
+7. Sticker collection: save what's selected (ink and pictures) as a sticker, add pictures to the collection from files or the clipboard, and tap a sticker to put a copy on the page. Stickers belong to the app, not to one notebook. Branch `feature/stickers`.
+8. Stickers in "Back up everything" files and Google Drive backups. Branch `feature/sticker-backup`.
 
 Notes:
 - An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
@@ -123,7 +127,7 @@ Notes:
 - Files: each image is kept by ID in the app's storage, like PDFs (`images/<id>.png` or `.jpg`). PNG and JPEG files are kept byte for byte, so cut-outs keep their see-through parts; other formats become PNG, and PNG images over 16 megapixels are made smaller. An image deleted from a page keeps its file until the notebook is opened again, so undo still works.
 - Exports: exported PDFs and shared page images show the images, under the ink, as on screen.
 - Moving notebooks: notebook files and Drive backups carry the images on pages (not deleted ones kept for undo), byte for byte, as format version 2. In Drive they go in an `Images/` folder in the notebook's folder, under their names, uploaded once. Version 1 files and backups still open; an app that knows only version 1 asks to be updated.
-- Not built: rotating, cropping, pasting from the clipboard, and a sticker library.
+- Not built: rotating images, and ready-made sticker packs.
 
 ## 5. Handwriting to text
 - ML Kit digital ink. It downloads a model per language on first use. No math equations.
