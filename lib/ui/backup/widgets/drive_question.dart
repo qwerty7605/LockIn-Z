@@ -1,4 +1,4 @@
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/window_size.dart';
@@ -35,12 +35,12 @@ class DriveQuestion extends StatelessWidget {
           child: Text('If you agree', style: textTheme.titleSmall),
         ),
         const _Point(
-          icon: Symbols.account_circle,
+          icon: LucideIcons.circleUserRound,
           title: 'You sign in with Google',
           text: 'Google asks you to let LockIn Z save files in your Drive.',
         ),
         const _Point(
-          icon: Symbols.folder,
+          icon: LucideIcons.folder,
           title: 'Your notes are copied to your Drive',
           text:
               'PDFs, images and recordings go in a "LockIn Z" folder. Your ink '
@@ -48,19 +48,19 @@ class DriveQuestion extends StatelessWidget {
               'count toward your Google storage.',
         ),
         const _Point(
-          icon: Symbols.backup,
+          icon: LucideIcons.cloudUpload,
           title: 'It asks before backing up',
           text: 'You can make it automatic on Wi-Fi instead.',
         ),
         const _Point(
-          icon: Symbols.lock,
+          icon: LucideIcons.lock,
           title: 'Everything else stays private',
           text:
               "LockIn Z can't see your other files in Drive, and its makers "
               "can't see your notes.",
         ),
         _Point(
-          icon: Symbols.cloud_off,
+          icon: LucideIcons.cloudOff,
           title: 'You can stop any time',
           text:
               "Your notes stay on this $device, and what's already in your "

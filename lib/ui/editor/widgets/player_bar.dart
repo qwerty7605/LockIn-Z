@@ -1,4 +1,4 @@
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock_text.dart';
@@ -33,7 +33,7 @@ class PlayerBar extends StatelessWidget {
                   const Spacer(),
                   IconButton(
                     tooltip: 'Back 10 seconds',
-                    icon: const Icon(Symbols.replay_10),
+                    icon: const Icon(Icons.replay_10),
                     onPressed: () => viewModel.skipPlayback(-_skip),
                   ),
                   const SizedBox(width: 8),
@@ -41,21 +41,20 @@ class PlayerBar extends StatelessWidget {
                     tooltip: viewModel.isPlaying ? 'Pause' : 'Play',
                     iconSize: 32,
                     icon: Icon(
-                      viewModel.isPlaying ? Symbols.pause : Symbols.play_arrow,
-                      fill: 1,
+                      viewModel.isPlaying ? Icons.pause : Icons.play_arrow,
                     ),
                     onPressed: viewModel.togglePlaying,
                   ),
                   const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'Forward 10 seconds',
-                    icon: const Icon(Symbols.forward_10),
+                    icon: const Icon(Icons.forward_10),
                     onPressed: () => viewModel.skipPlayback(_skip),
                   ),
                   const Spacer(),
                   IconButton(
                     tooltip: 'Close player',
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(LucideIcons.x),
                     onPressed: viewModel.closePlayer,
                   ),
                 ],

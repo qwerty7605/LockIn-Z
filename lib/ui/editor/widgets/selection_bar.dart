@@ -1,4 +1,4 @@
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
@@ -101,35 +101,35 @@ class SelectionBar extends StatelessWidget {
                 ),
               IconButton(
                 tooltip: 'More colors',
-                icon: const Icon(Symbols.palette),
+                icon: const Icon(LucideIcons.palette),
                 onPressed: () => _pickColor(context),
               ),
               const SizedBox(height: 24, child: VerticalDivider(width: 16)),
             ],
             IconButton(
               tooltip: 'Turn right',
-              icon: const Icon(Symbols.rotate_right),
+              icon: const Icon(LucideIcons.rotateCwSquare),
               onPressed: viewModel.turnSelection,
             ),
             if (viewModel.selectedImage != null)
               IconButton(
                 tooltip: 'Crop',
-                icon: const Icon(Symbols.crop),
+                icon: const Icon(LucideIcons.crop),
                 onPressed: () => _crop(context),
               ),
             IconButton(
               tooltip: 'Save as sticker',
-              icon: const Icon(Symbols.sticker),
+              icon: const Icon(LucideIcons.sticker),
               onPressed: () => _saveSticker(context),
             ),
             IconButton(
               tooltip: 'Delete',
-              icon: const Icon(Symbols.delete),
+              icon: const Icon(LucideIcons.trash2),
               onPressed: viewModel.deleteSelection,
             ),
             IconButton(
               tooltip: 'Deselect',
-              icon: const Icon(Symbols.deselect),
+              icon: const Icon(LucideIcons.x),
               onPressed: viewModel.clearSelection,
             ),
           ],

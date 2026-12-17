@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,6 +11,7 @@ import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/menu_label.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../view_models/notebook_list_view_model.dart';
@@ -97,12 +99,12 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       body = const Center(child: CircularProgressIndicator());
     } else if (viewModel.hasError) {
       body = const _Message(
-        icon: Icons.error_outline,
+        icon: LucideIcons.circleAlert,
         title: "Couldn't load your notebooks",
       );
     } else if (viewModel.notebooks.isEmpty) {
       body = const _Message(
-        icon: Icons.menu_book_outlined,
+        icon: LucideIcons.notebook,
         title: 'No notebooks yet',
         subtitle:
             'Tap New notebook to start writing, or import a PDF to write '
@@ -122,14 +124,14 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               onPressed: viewModel.isImporting
                   ? null
                   : () => _importPdf(context),
-              icon: const Icon(Icons.picture_as_pdf_outlined),
+              icon: const Icon(LucideIcons.fileText),
             )
           else
             TextButton.icon(
               onPressed: viewModel.isImporting
                   ? null
                   : () => _importPdf(context),
-              icon: const Icon(Icons.picture_as_pdf_outlined),
+              icon: const Icon(LucideIcons.fileText),
               label: const Text('Import PDF'),
             ),
           Builder(
@@ -147,17 +149,26 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               itemBuilder: (context) => [
                 const PopupMenuItem(
                   value: _ListAction.openNotebookFile,
-                  child: Text('Open notebook file'),
+                  child: MenuLabel(
+                    LucideIcons.folderOpen,
+                    'Open notebook file',
+                  ),
                 ),
                 PopupMenuItem(
                   value: _ListAction.backUpEverything,
                   enabled:
                       viewModel.notebooks.isNotEmpty && !viewModel.isExporting,
-                  child: const Text('Back up everything'),
+                  child: const MenuLabel(
+                    LucideIcons.archive,
+                    'Back up everything',
+                  ),
                 ),
                 const PopupMenuItem(
                   value: _ListAction.driveBackup,
-                  child: Text('Google Drive backup'),
+                  child: MenuLabel(
+                    LucideIcons.cloudUpload,
+                    'Google Drive backup',
+                  ),
                 ),
               ],
             ),
@@ -187,11 +198,11 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
           ? FloatingActionButton(
               tooltip: 'New notebook',
               onPressed: () => _createNotebook(context),
-              child: const Icon(Icons.add),
+              child: const Icon(LucideIcons.plus),
             )
           : FloatingActionButton.extended(
               onPressed: () => _createNotebook(context),
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
               label: const Text('New notebook'),
             ),
     );
@@ -225,7 +236,7 @@ class _BackupOffer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialBanner(
-      leading: const Icon(Icons.backup_outlined),
+      leading: const Icon(LucideIcons.cloudUpload),
       content: const Text(
         "Some of your changes aren't in your Google Drive backup yet.",
       ),

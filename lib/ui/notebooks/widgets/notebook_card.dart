@@ -1,6 +1,8 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook.dart';
+import '../../core/menu_label.dart';
 
 /// One notebook in the grid: a cover, the name, and when it was last edited.
 class NotebookCard extends StatelessWidget {
@@ -41,7 +43,7 @@ class NotebookCard extends StatelessWidget {
                 color: colors.primaryContainer,
                 child: Center(
                   child: Icon(
-                    Icons.menu_book_rounded,
+                    LucideIcons.notebook,
                     size: 48,
                     color: colors.onPrimaryContainer,
                   ),
@@ -89,15 +91,15 @@ class NotebookCard extends StatelessWidget {
                     itemBuilder: (context) => const [
                       PopupMenuItem(
                         value: _CardAction.share,
-                        child: Text('Share'),
+                        child: MenuLabel(LucideIcons.share2, 'Share'),
                       ),
                       PopupMenuItem(
                         value: _CardAction.rename,
-                        child: Text('Rename'),
+                        child: MenuLabel(LucideIcons.pencil, 'Rename'),
                       ),
                       PopupMenuItem(
                         value: _CardAction.delete,
-                        child: Text('Delete'),
+                        child: MenuLabel(LucideIcons.trash2, 'Delete'),
                       ),
                     ],
                   ),
