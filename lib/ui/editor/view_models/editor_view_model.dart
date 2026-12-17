@@ -1340,6 +1340,11 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  /// Opens the device's settings where the user can let the app use the
+  /// microphone, after they said no.
+  Future<void> openPermissionSettings() =>
+      _recordingRepository.openPermissionSettings();
+
   /// Stops recording, and returns the saved recording, or null if nothing
   /// was recorded.
   Future<Recording?> stopRecording() async {
