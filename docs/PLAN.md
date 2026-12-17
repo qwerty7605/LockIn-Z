@@ -114,7 +114,7 @@ Steps, each pushed as its own branch, stacked from `main`:
 2. Drop images from other apps onto a page. Branch `feature/image-drop`. Done (2026-12-17)
 3. Images in exported PDFs and page images. Branch `feature/image-export`. Done (2026-12-17)
 4. Images in notebook files and Google Drive backups. Branch `feature/image-backup`. Done (2026-12-17)
-5. Paste images: "Paste image" in the editor's menu, or Ctrl+V, puts a picture copied in another app, such as with Smart Select's Copy, in the middle of the page in view. Branch `feature/image-paste`.
+5. Paste images: "Paste image" in the editor's menu, or Ctrl+V, puts a picture copied in another app, such as with Smart Select's Copy, in the middle of the page in view. Branch `feature/image-paste`. Done (2026-12-17)
 6. Crop images: "Crop" in the selection bar shows the whole picture with a frame to drag; what's outside it is hidden, not deleted, so it can be widened again later. Branch `feature/image-crop`.
 7. Sticker collection: save what's selected (ink and pictures) as a sticker, add pictures to the collection from files or the clipboard, and tap a sticker to put a copy on the page. Stickers belong to the app, not to one notebook. Branch `feature/stickers`.
 8. Stickers in "Back up everything" files and Google Drive backups. Branch `feature/sticker-backup`.
@@ -123,6 +123,7 @@ Notes:
 - An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
 - Selecting: the lasso selects images it mostly encloses, along with ink, and a tap with the lasso on an image selects it. A new image starts selected. While something is selected, the pen (or a finger) moves it by dragging inside its frame and resizes it by its corner handle, whatever the tool; touching elsewhere lets go of it. In pen mode a finger on a selection moves it instead of scrolling.
 - Dropping: while a notebook is open, an image dragged over the app (from Smart Select, Gallery, Files, a browser) shows a frame and "Drop on a page to add it". It lands centered where it's let go, or in the middle of the page in view when let go off the pages. Android only for now.
+- Pasting: "Paste image" in the editor's menu, or Ctrl+V on a keyboard, adds the picture on the clipboard, such as one copied with Smart Select, a browser's "Copy image", or Gallery, in the middle of the page in view, selected. With no picture on the clipboard it says so. The clipboard is read only when the user pastes, and only if it holds a picture, so text there is never read; Android may show a short notice that the app pasted from the clipboard. Android only for now.
 - Size: an image starts at the size it had on screen in the other app (its pixels at the screen's density), made smaller if it doesn't fit on the page, and never off the page.
 - Files: each image is kept by ID in the app's storage, like PDFs (`images/<id>.png` or `.jpg`). PNG and JPEG files are kept byte for byte, so cut-outs keep their see-through parts; other formats become PNG, and PNG images over 16 megapixels are made smaller. An image deleted from a page keeps its file until the notebook is opened again, so undo still works.
 - Exports: exported PDFs and shared page images show the images, under the ink, as on screen.
