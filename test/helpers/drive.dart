@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:lockin_z/data/services/drive_files.dart';
@@ -119,6 +120,11 @@ class FakeDrive implements DriveFiles {
     _failFor(id);
     if (!files.containsKey(id)) return false;
     downloads[path] = id;
+    // Files uploaded from real ones, in tests that keep files.
+    if (files[id]!.source case final source? when File(source).existsSync()) {
+      File(path).parent.createSync(recursive: true);
+      File(source).copySync(path);
+    }
     return true;
   }
 

@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
+import '../../helpers/fonts.dart';
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
@@ -76,6 +77,7 @@ Future<void> _pumpScreen(
                   db,
                   pdfStore,
                   recordingParts.store,
+                  fontStore: MemoryFontStore(),
                   account: FakeGoogleAccount(isAvailable: false),
                   network: FakeNetworkStatus(),
                 ),
@@ -90,6 +92,7 @@ Future<void> _pumpScreen(
               db,
               pdfStore,
               recordingParts.store,
+              fontStore: MemoryFontStore(),
               archive: archive ?? FakeNotebookArchive(),
               openedFiles: openedFiles ?? FakeOpenedFiles(),
             ),
@@ -173,6 +176,7 @@ Future<String> _notebookFile(
   db,
   MemoryPdfStore(),
   MemoryRecordingStore(),
+  fontStore: MemoryFontStore(),
   archive: archive,
 ).exportNotebook(id);
 
@@ -410,6 +414,7 @@ void main() {
       db,
       MemoryPdfStore(),
       MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
       archive: archive,
     ).exportEverything(settings: const {});
     await notebooks.deleteNotebook(biology.id);
@@ -456,6 +461,7 @@ void main() {
         db,
         pdfs,
         MemoryRecordingStore(),
+        fontStore: MemoryFontStore(),
         account: FakeGoogleAccount(),
         network: FakeNetworkStatus(),
       ),
@@ -478,6 +484,7 @@ void main() {
       db,
       MemoryPdfStore(),
       MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
       account: FakeGoogleAccount(),
       network: FakeNetworkStatus(),
     );
@@ -496,6 +503,7 @@ void main() {
       db,
       MemoryPdfStore(),
       MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
       account: FakeGoogleAccount(),
       network: FakeNetworkStatus(),
     );
@@ -529,6 +537,7 @@ void main() {
       db,
       MemoryPdfStore(),
       MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
       account: account,
       network: FakeNetworkStatus(),
     );

@@ -18,6 +18,7 @@ import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
+import '../../helpers/fonts.dart';
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
@@ -63,6 +64,7 @@ void main() {
           db,
           pdfStore,
           recordingParts.store,
+          fontStore: MemoryFontStore(),
           archive: archive,
           openedFiles: openedFiles,
         ),
@@ -81,6 +83,7 @@ void main() {
       db,
       pdfStore,
       recordingParts.store,
+      fontStore: MemoryFontStore(),
       account: googleAccount,
       network: network,
     );

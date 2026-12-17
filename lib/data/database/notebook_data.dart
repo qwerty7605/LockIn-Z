@@ -618,6 +618,16 @@ extension type const CheckedJson(Map<String, Object?> _map) {
           (value) => value >= 0 && value < 2 * math.pi,
         );
 
+  /// The text listed at [key], or none if it's missing.
+  List<String> stringsOrNone(String key) => [
+    if (_map[key] != null)
+      for (final item in _value<List<Object?>>(key))
+        switch (item) {
+          final String text => text,
+          _ => throw FormatException('$key: $item'),
+        },
+  ];
+
   /// The objects listed at [key], or none if it's missing.
   List<CheckedJson> objectsOrNone(String key) =>
       _map[key] == null ? const [] : objects(key);
