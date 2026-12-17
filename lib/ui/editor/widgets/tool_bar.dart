@@ -30,14 +30,14 @@ extension EditorToolLabels on EditorTool {
 }
 
 /// The hand, the tools, and the picked tool's color and size in one row,
-/// under the app bar on tablets.
-class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
-  const TabletToolBar({super.key, required this.viewModel});
+/// along the top or bottom of tablets.
+class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
+  const WideToolBar({super.key, required this.viewModel});
 
   final EditorViewModel viewModel;
 
   @override
-  Size get preferredSize => const Size.fromHeight(56);
+  Size get preferredSize => const Size.fromHeight(toolBarThickness);
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +51,8 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
             children: [
               HandButton(viewModel: viewModel),
               const SizedBox(height: 24, child: VerticalDivider(width: 17)),
-              ToolPicker(viewModel: viewModel),
+              for (final tool in EditorTool.values)
+                ToolButton(viewModel: viewModel, tool: tool),
               if (viewModel.toolColor != null) ...[
                 const SizedBox(width: 8),
                 ToolColorButton(viewModel: viewModel),
@@ -75,111 +76,194 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// The hand, the tools and the picked tool's color along the bottom of
-/// phones, where thumbs reach. Phones have no room for more, so tapping the
-/// picked tool again opens its options. The buttons share the width, so
-/// every one fits on narrow phones too.
-class PhoneToolBar extends StatelessWidget {
-  const PhoneToolBar({super.key, required this.viewModel});
+/// How high tool bars along the top and bottom are, and how wide those
+/// along the sides.
+const toolBarThickness = 56.0;
+
+/// The hand, the tools and the picked tool's color, for phones, for the
+/// sides of the screen, and for floating. There's no room for more, so
+/// tapping the picked tool again opens its options. The buttons share the
+/// length of the bar, so every one fits on narrow phones too; where even
+/// that is too long, such as beside the pages of a phone on its side, the
+/// bar scrolls.
+class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
+  const CompactToolBar({
+    super.key,
+    required this.viewModel,
+    this.axis = Axis.horizontal,
+    this.optionsButton = false,
+    this.handle,
+  });
 
   final EditorViewModel viewModel;
+  final Axis axis;
+
+  /// Whether to show a button for the picked tool's options too, where
+  /// there's room for one.
+  final bool optionsButton;
+
+  /// What the bar is dragged by, if it floats.
+  final Widget? handle;
+
+  static const _minButton = 34.0;
+  static const _maxButton = 48.0;
+  static const _divider = 7.0;
+  static const _handle = 28.0;
+  static const _padding = 4.0;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(toolBarThickness);
 
   @override
   Widget build(BuildContext context) {
-    return BottomAppBar(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Flexible(child: HandButton(viewModel: viewModel)),
-          const SizedBox(height: 24, child: VerticalDivider(width: 7)),
-          Flexible(
-            flex: EditorTool.values.length,
-            child: ToolPicker(
-              viewModel: viewModel,
-              onShowOptions: () => _showToolOptions(context),
-            ),
-          ),
-          // Kept free for tools without a color, so the buttons stay put.
-          Flexible(
-            child: SizedBox(
-              width: 48,
-              child: Center(child: ToolColorButton(viewModel: viewModel)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showToolOptions(BuildContext context) async {
-    if (!viewModel.tool.hasSize && _extraOptions(viewModel).isEmpty) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      // The sheet is outside the editor's provider, so it listens to the
-      // view model directly.
-      builder: (context) => ListenableBuilder(
-        listenable: viewModel,
-        builder: (context, _) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  viewModel.tool.label,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (viewModel.tool.hasSize) ...[
-                  const SizedBox(height: 8),
-                  ToolSizeSlider(viewModel: viewModel),
-                ],
-                for (final option in _extraOptions(viewModel)) ...[
-                  const SizedBox(height: 8),
-                  option,
-                ],
-              ],
-            ),
-          ),
+    final vertical = axis == Axis.vertical;
+    final buttons = [
+      for (final tool in EditorTool.values)
+        ToolButton(
+          viewModel: viewModel,
+          tool: tool,
+          onShowOptions: () => _showToolOptions(context, viewModel),
         ),
-      ),
+      // Kept free for tools without a color or options, so the buttons
+      // stay put.
+      Center(child: ToolColorButton(viewModel: viewModel)),
+      if (optionsButton)
+        _hasOptions(viewModel)
+            ? IconButton(
+                tooltip: '${viewModel.tool.label} options',
+                padding: EdgeInsets.zero,
+                icon: const Icon(LucideIcons.slidersHorizontal),
+                onPressed: () => _showToolOptions(context, viewModel),
+              )
+            : const SizedBox.shrink(),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room =
+            (vertical ? constraints.maxHeight : constraints.maxWidth) -
+            2 * _padding -
+            _divider -
+            (handle == null ? 0 : _handle);
+        final length = (room / (buttons.length + 1)).clamp(
+          _minButton,
+          _maxButton,
+        );
+        Widget slot(Widget child) => SizedBox(
+          width: vertical ? _maxButton : length,
+          height: vertical ? length : _maxButton,
+          child: child,
+        );
+        return Padding(
+          padding: const EdgeInsets.all(_padding),
+          child: Flex(
+            direction: axis,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (handle case final handle?)
+                SizedBox(
+                  width: vertical ? _maxButton : _handle,
+                  height: vertical ? _handle : _maxButton,
+                  child: handle,
+                ),
+              Flexible(
+                child: SingleChildScrollView(
+                  scrollDirection: axis,
+                  child: Flex(
+                    direction: axis,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      slot(HandButton(viewModel: viewModel)),
+                      vertical
+                          ? const SizedBox(
+                              width: 24,
+                              child: Divider(height: _divider),
+                            )
+                          : const SizedBox(
+                              height: 24,
+                              child: VerticalDivider(width: _divider),
+                            ),
+                      ...buttons.map(slot),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-/// A button for each tool. Tapping the picked tool again calls
-/// [onShowOptions].
-class ToolPicker extends StatelessWidget {
-  const ToolPicker({super.key, required this.viewModel, this.onShowOptions});
+bool _hasOptions(EditorViewModel viewModel) =>
+    viewModel.tool.hasSize || _extraOptions(viewModel).isNotEmpty;
+
+Future<void> _showToolOptions(
+  BuildContext context,
+  EditorViewModel viewModel,
+) async {
+  if (!_hasOptions(viewModel)) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    // The sheet is outside the editor's provider, so it listens to the
+    // view model directly.
+    builder: (context) => ListenableBuilder(
+      listenable: viewModel,
+      builder: (context, _) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                viewModel.tool.label,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (viewModel.tool.hasSize) ...[
+                const SizedBox(height: 8),
+                ToolSizeSlider(viewModel: viewModel),
+              ],
+              for (final option in _extraOptions(viewModel)) ...[
+                const SizedBox(height: 8),
+                option,
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Picks [tool]. Tapping it again while it's picked calls [onShowOptions].
+class ToolButton extends StatelessWidget {
+  const ToolButton({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+    this.onShowOptions,
+  });
 
   final EditorViewModel viewModel;
+  final EditorTool tool;
   final VoidCallback? onShowOptions;
 
   @override
   Widget build(BuildContext context) {
-    final picked = viewModel.handPicked ? null : viewModel.tool;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final tool in EditorTool.values)
-          Flexible(
-            child: _ToolBarButton(
-              label: tool.label,
-              icon: tool.icon,
-              picked: tool == picked,
-              onPressed: () {
-                if (tool == picked) {
-                  onShowOptions?.call();
-                } else {
-                  viewModel.setTool(tool);
-                }
-              },
-            ),
-          ),
-      ],
+    final picked = !viewModel.handPicked && tool == viewModel.tool;
+    return _ToolBarButton(
+      label: tool.label,
+      icon: tool.icon,
+      picked: picked,
+      onPressed: () {
+        if (picked) {
+          onShowOptions?.call();
+        } else {
+          viewModel.setTool(tool);
+        }
+      },
     );
   }
 }

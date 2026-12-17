@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/tool_bar_preferences.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
@@ -17,17 +18,21 @@ import '../../core/picture_files.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
+import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
 import 'page_scroller.dart';
 import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
 import 'tool_bar.dart';
+import 'tool_bar_place_dialog.dart';
 
 /// Where the user writes: the open notebook's pages in a column on a desk
 /// background, which scrolls and zooms. Phones give the pages nearly the
-/// whole width and keep the tools at the bottom; tablets leave a wider
-/// margin and show the tools at the top.
+/// whole width and tablets leave a wider margin. The tools are where the
+/// user put them: along a side, or floating over the pages. Until then
+/// phones have them at the bottom, where thumbs reach, and tablets at the
+/// top.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
 
@@ -86,6 +91,15 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
     if (picked != null) viewModel.setPaper(picked);
+  }
+
+  Future<void> _chooseToolBarPlace(
+    EditorViewModel viewModel,
+    ToolBarPlace current,
+  ) async {
+    final picked = await showToolBarPlaceDialog(context, current: current);
+    if (picked == null || !mounted) return;
+    viewModel.setToolBar(viewModel.toolBar.copyWith(place: picked));
   }
 
   /// Lets the user pick images, and puts them in the middle of the page in
@@ -521,6 +535,9 @@ class _EditorScreenState extends State<EditorScreen> {
     final viewModel = context.watch<EditorViewModel>();
     final notebook = viewModel.notebook;
     final isPhone = WindowSize.of(context) == WindowSize.compact;
+    final place =
+        viewModel.toolBar.place ??
+        (isPhone ? ToolBarPlace.bottom : ToolBarPlace.top);
 
     final Widget body;
     var canEdit = false;
@@ -535,74 +552,101 @@ class _EditorScreenState extends State<EditorScreen> {
     } else {
       canEdit = true;
       final pages = viewModel.pages;
-      body = SafeArea(
-        top: false,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: PageScroller(
-                key: _scroller,
-                pageAspectRatios: [
-                  for (final page in pages) page.width / page.height,
-                ],
-                pageKey: (index) => ValueKey(pages[index].pageId),
-                margin: isPhone ? 12 : 32,
-                panWithOneFinger: !viewModel.drawWithFinger,
-                holdsFingers: () => viewModel.dragsWithFinger,
-                onCurrentPageChanged: viewModel.setCurrentPage,
-                pageBuilder: (context, index) =>
-                    _pageCanvas(viewModel, pages[index]),
-              ),
+      final overPages = Stack(
+        children: [
+          Positioned.fill(
+            child: PageScroller(
+              key: _scroller,
+              pageAspectRatios: [
+                for (final page in pages) page.width / page.height,
+              ],
+              pageKey: (index) => ValueKey(pages[index].pageId),
+              margin: isPhone ? 12 : 32,
+              panWithOneFinger: !viewModel.drawWithFinger,
+              holdsFingers: () => viewModel.dragsWithFinger,
+              onCurrentPageChanged: viewModel.setCurrentPage,
+              pageBuilder: (context, index) =>
+                  _pageCanvas(viewModel, pages[index]),
             ),
-            if (viewModel.isExporting)
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: LinearProgressIndicator(),
-              ),
-            if (viewModel.isRecording)
-              Positioned(
-                top: 8,
-                left: 12,
-                child: IgnorePointer(
-                  child: _RecordingTime(
-                    recordedTime: () => viewModel.recordedTime,
-                    paused: viewModel.isRecordingPaused,
-                    silent: viewModel.noSound != null,
-                  ),
-                ),
-              ),
+          ),
+          if (viewModel.isExporting)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(),
+            ),
+          if (viewModel.isRecording)
             Positioned(
               top: 8,
-              right: 12,
+              left: 12,
               child: IgnorePointer(
-                child: _PageNumber(
-                  current: viewModel.currentPage + 1,
-                  count: pages.length,
+                child: _RecordingTime(
+                  recordedTime: () => viewModel.recordedTime,
+                  paused: viewModel.isRecordingPaused,
+                  silent: viewModel.noSound != null,
                 ),
               ),
             ),
-            if (viewModel.imagesDraggedOver)
-              const Positioned.fill(child: IgnorePointer(child: _DropHint())),
-            if (viewModel.pickingColor)
-              Positioned(
-                top: 8,
-                left: 12,
-                right: 12,
-                child: Center(
-                  child: _PickColorHint(onCancel: viewModel.cancelPickingColor),
-                ),
+          Positioned(
+            top: 8,
+            right: 12,
+            child: IgnorePointer(
+              child: _PageNumber(
+                current: viewModel.currentPage + 1,
+                count: pages.length,
               ),
-            if (viewModel.hasSelection)
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 16,
-                child: Center(child: SelectionBar(viewModel: viewModel)),
+            ),
+          ),
+          if (place == ToolBarPlace.floating)
+            Positioned.fill(
+              child: FloatingToolBar(
+                viewModel: viewModel,
+                optionsButton: !isPhone,
               ),
-          ],
-        ),
+            ),
+          if (viewModel.imagesDraggedOver)
+            const Positioned.fill(child: IgnorePointer(child: _DropHint())),
+          if (viewModel.pickingColor)
+            Positioned(
+              top: 8,
+              left: 12,
+              right: 12,
+              child: Center(
+                child: _PickColorHint(onCancel: viewModel.cancelPickingColor),
+              ),
+            ),
+          if (viewModel.hasSelection)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 16,
+              child: Center(child: SelectionBar(viewModel: viewModel)),
+            ),
+        ],
+      );
+      final onLeft = place == ToolBarPlace.left;
+      final onRight = place == ToolBarPlace.right;
+      final sideBar = _SideToolBar(
+        viewModel: viewModel,
+        optionsButton: !isPhone,
+        onLeft: onLeft,
+      );
+      body = Row(
+        // Left is left in right-to-left languages too.
+        textDirection: TextDirection.ltr,
+        children: [
+          if (onLeft) sideBar,
+          Expanded(
+            child: SafeArea(
+              top: false,
+              left: !onLeft,
+              right: !onRight,
+              child: overPages,
+            ),
+          ),
+          if (onRight) sideBar,
+        ],
       );
     }
 
@@ -641,7 +685,7 @@ class _EditorScreenState extends State<EditorScreen> {
       },
       child: Focus(
         autofocus: true,
-        child: _scaffold(context, viewModel, body, canEdit, isPhone),
+        child: _scaffold(context, viewModel, body, canEdit, isPhone, place),
       ),
     );
   }
@@ -661,8 +705,12 @@ class _EditorScreenState extends State<EditorScreen> {
     Widget body,
     bool canEdit,
     bool isPhone,
+    ToolBarPlace place,
   ) {
     final notebook = viewModel.notebook;
+    final PreferredSizeWidget levelBar = isPhone
+        ? CompactToolBar(viewModel: viewModel)
+        : WideToolBar(viewModel: viewModel);
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: AppBar(
@@ -713,6 +761,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.toolBarPlace => _chooseToolBarPlace(viewModel, place),
               _MenuItem.insertImage => _insertImages(viewModel),
               _MenuItem.pasteImage => _pasteImage(viewModel),
               _MenuItem.stickers => _addSticker(viewModel),
@@ -728,6 +777,11 @@ class _EditorScreenState extends State<EditorScreen> {
                   'Draw with finger',
                   checked: viewModel.drawWithFinger,
                 ),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.toolBarPlace,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.move, 'Toolbar position'),
               ),
               PopupMenuItem(
                 value: _MenuItem.addPage,
@@ -786,36 +840,84 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
         ],
-        bottom: canEdit && !isPhone
-            ? TabletToolBar(viewModel: viewModel)
+        bottom: canEdit && place == ToolBarPlace.top
+            ? PreferredSize(
+                preferredSize: levelBar.preferredSize,
+                child: Center(child: levelBar),
+              )
             : null,
       ),
       body: body,
-      bottomNavigationBar: !canEdit
+      // None rather than an empty one, which would let the pages reach
+      // under the system's own bar.
+      bottomNavigationBar:
+          !canEdit || (place != ToolBarPlace.bottom && !viewModel.isListening)
           ? null
-          : isPhone
-          ? Column(
+          : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Above the tools, which keep the bottom inset.
                 if (viewModel.isListening)
+                  // Above the tools, which keep the bottom inset.
                   MediaQuery.removePadding(
                     context: context,
-                    removeBottom: true,
+                    removeBottom: place == ToolBarPlace.bottom,
                     child: PlayerBar(viewModel: viewModel),
                   ),
-                PhoneToolBar(viewModel: viewModel),
+                if (place == ToolBarPlace.bottom)
+                  Material(
+                    color: Theme.of(context).colorScheme.surfaceContainer,
+                    child: SafeArea(
+                      top: false,
+                      child: SizedBox(
+                        height: levelBar.preferredSize.height,
+                        child: Center(child: levelBar),
+                      ),
+                    ),
+                  ),
               ],
-            )
-          : viewModel.isListening
-          ? PlayerBar(viewModel: viewModel)
-          : null,
+            ),
+    );
+  }
+}
+
+/// The tools along the left or right side of the pages.
+class _SideToolBar extends StatelessWidget {
+  const _SideToolBar({
+    required this.viewModel,
+    required this.optionsButton,
+    required this.onLeft,
+  });
+
+  final EditorViewModel viewModel;
+  final bool optionsButton;
+  final bool onLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        left: onLeft,
+        right: !onLeft,
+        child: SizedBox(
+          width: toolBarThickness,
+          child: Center(
+            child: CompactToolBar(
+              viewModel: viewModel,
+              axis: Axis.vertical,
+              optionsButton: optionsButton,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
 enum _MenuItem {
   drawWithFinger,
+  toolBarPlace,
   addPage,
   deletePage,
   paper,

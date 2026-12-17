@@ -26,6 +26,7 @@ import '../../../domain/models/recording.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
+import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
@@ -215,6 +216,7 @@ class EditorViewModel extends ChangeNotifier {
 
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
+  ToolBarPreferences _toolBar = const ToolBarPreferences();
   ColorPreferences _colors = const ColorPreferences();
   bool _colorsSaveQueued = false;
   bool _pickingColor = false;
@@ -283,6 +285,9 @@ class EditorViewModel extends ChangeNotifier {
   /// several. Null if nothing is selected.
   int? get selectionColor =>
       _selectionPage?.selection.value?.strokes.firstOrNull?.stroke.color;
+
+  /// Where the tool bar is.
+  ToolBarPreferences get toolBar => _toolBar;
 
   EditorTool get tool => _tools.tool;
 
@@ -373,6 +378,12 @@ class EditorViewModel extends ChangeNotifier {
     _tools = _tools.withSize(tool, size);
     notifyListeners();
     _saveTools();
+  }
+
+  void setToolBar(ToolBarPreferences value) {
+    _toolBar = value;
+    notifyListeners();
+    _enqueue(() => _settings.setToolBarPreferences(value));
   }
 
   void setShape(ShapeKind shape) {
@@ -1273,6 +1284,7 @@ class EditorViewModel extends ChangeNotifier {
       _drawWithFinger = await _settings.drawWithFinger();
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
+      _toolBar = await _settings.toolBarPreferences();
       _colors = await _settings.colorPreferences();
       for (final page in await _pageRepository.getPages(notebookId)) {
         pages.add(

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../domain/models/color_preferences.dart';
+import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
 
@@ -16,6 +17,7 @@ class SettingsRepository {
   static const _askedAboutDrive = 'asked_about_drive';
   static const _tools = 'tools';
   static const _colors = 'colors';
+  static const _toolBar = 'tool_bar';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -55,8 +57,16 @@ class SettingsRepository {
   Future<void> setColorPreferences(ColorPreferences value) =>
       _write(_colors, value.toJson());
 
+  /// Where the tool bar is.
+  Future<ToolBarPreferences> toolBarPreferences() async =>
+      ToolBarPreferences.fromJson(await _read(_toolBar));
+
+  Future<void> setToolBarPreferences(ToolBarPreferences value) =>
+      _write(_toolBar, value.toJson());
+
   /// The settings that belong to the user rather than to this device, for
-  /// backups: the tools and colors. Finger drawing depends on the device.
+  /// backups: the tools and colors. Finger drawing and where the tool bar
+  /// is depend on the device.
   Future<Map<String, Object?>> userSettings() async => {
     _tools: (await toolPreferences()).toJson(),
     _colors: (await colorPreferences()).toJson(),

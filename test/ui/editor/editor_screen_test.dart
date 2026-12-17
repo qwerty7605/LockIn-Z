@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
-import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
@@ -19,9 +18,7 @@ import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/crop/widgets/crop_screen.dart';
-import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
-import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
@@ -30,70 +27,14 @@ import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:lockin_z/ui/stickers/widgets/sticker_painter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
-
-Future<void> _pumpEditor(
-  WidgetTester tester,
-  AppDatabase db,
-  String notebookId, {
-  Size size = const Size(412, 915),
-  double pixelRatio = 1,
-  FakePdfReader? pdfReader,
-  FakeRecordingParts? recordingParts,
-  FakeDroppedImages? droppedImages,
-  FakeClipboardImages? clipboardImages,
-  MemoryImageStore? stickerStore,
-}) async {
-  tester.view
-    ..physicalSize = size * pixelRatio
-    ..devicePixelRatio = pixelRatio;
-  addTearDown(tester.view.reset);
-  final stickers = StickerRepository(
-    db,
-    stickerStore ?? MemoryImageStore(),
-    decoder: FakePictureDecoder(),
-  );
-  await tester.pumpWidget(
-    Provider.value(
-      value: stickers,
-      child: MaterialApp(
-        home: ChangeNotifierProvider(
-          create: (_) => EditorViewModel(
-            notebookRepository: NotebookRepository(db),
-            pageRepository: PageRepository(db),
-            pdfRepository: PdfRepository(
-              db,
-              MemoryPdfStore(),
-              reader: pdfReader ?? FakePdfReader(),
-              writer: FakePdfWriter(),
-            ),
-            recordingRepository: (recordingParts ?? FakeRecordingParts())
-                .repository(db),
-            imageRepository: ImageRepository(
-              db,
-              MemoryImageStore(),
-              decoder: FakePictureDecoder(),
-              droppedImages: droppedImages,
-              clipboardImages: clipboardImages,
-            ),
-            stickerRepository: stickers,
-            settingsRepository: SettingsRepository(db),
-            notebookId: notebookId,
-          ),
-          child: const EditorScreen(),
-        ),
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
 
 /// A spot on the first page with room around it, on screen whatever the
 /// page's size: pages fill the width, so on tablets they reach below the
@@ -108,7 +49,7 @@ Future<int> _strokeCount(AppDatabase db) async =>
 List<String?> _picked(WidgetTester tester) => [
   for (final button in tester.widgetList<IconButton>(
     find.descendant(
-      of: find.byType(PhoneToolBar),
+      of: find.byType(CompactToolBar),
       matching: find.byType(IconButton),
     ),
   ))
@@ -139,7 +80,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
 
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     expect(find.text('Biology'), findsOneWidget);
     expect(find.byType(PageCanvas), findsOneWidget);
@@ -156,7 +97,7 @@ void main() {
       reader: reader,
     ).importPdf('/Slides.pdf', fileName: 'Slides.pdf');
 
-    await _pumpEditor(tester, db, notebook.id, pdfReader: reader);
+    await pumpEditor(tester, db, notebook.id, pdfReader: reader);
 
     expect(
       find.descendant(
@@ -173,7 +114,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -188,7 +129,7 @@ void main() {
 
   testWidgetsWithDatabase('shares the page as an image', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -203,7 +144,7 @@ void main() {
   testWidgetsWithDatabase('records audio from the app bar', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
 
     await tester.tap(find.byTooltip('Record'));
     await tester.pumpAndSettle();
@@ -225,7 +166,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     await tester.tap(find.byTooltip('Record'));
     await tester.pumpAndSettle();
 
@@ -239,7 +180,7 @@ void main() {
 
   testWidgetsWithDatabase('only offers that for a moment', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     await tester.tap(find.byTooltip('Record'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Stop recording'));
@@ -260,7 +201,7 @@ void main() {
     final parts = FakeRecordingParts();
     final recording = await parts.repository(db).startRecording(notebook.id);
     await recording.stop();
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -274,14 +215,14 @@ void main() {
       '/recordings/${recording.recording.id}.m4a',
     );
     expect(find.byType(PlayerBar), findsOneWidget);
-    expect(find.byType(PhoneToolBar), findsOneWidget);
+    expect(find.byType(CompactToolBar), findsOneWidget);
     expect(find.byTooltip('Pause'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close player'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PlayerBar), findsNothing);
-    expect(find.byType(PhoneToolBar), findsOneWidget);
+    expect(find.byType(CompactToolBar), findsOneWidget);
   });
 
   testWidgetsWithDatabase('deletes recordings from the list', (
@@ -291,7 +232,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
     await (await parts.repository(db).startRecording(notebook.id)).stop();
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recordings'));
@@ -309,7 +250,7 @@ void main() {
   testWidgetsWithDatabase('pauses and resumes recording', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
     await tester.tap(find.byTooltip('Record'));
     await tester.pumpAndSettle();
 
@@ -338,7 +279,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
     // An earlier recording, whose message still shows.
     await tester.tap(find.byTooltip('Record'));
     await tester.pumpAndSettle();
@@ -380,7 +321,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
     await tester.tap(find.byTooltip('Record'));
     await tester.pumpAndSettle();
     parts.recorder.captures.single.silent = true;
@@ -404,7 +345,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
     parts.recorder.allowed = false;
-    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await pumpEditor(tester, db, notebook.id, recordingParts: parts);
 
     await tester.tap(find.byTooltip('Record'));
     await tester.pump();
@@ -424,7 +365,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpEditor(tester, db, 'deleted-id');
+    await pumpEditor(tester, db, 'deleted-id');
 
     expect(find.text('This notebook no longer exists.'), findsOneWidget);
     expect(find.byType(PageCanvas), findsNothing);
@@ -441,7 +382,7 @@ void main() {
     );
 
     for (final size in const [Size(412, 915), Size(1280, 800)]) {
-      await _pumpEditor(tester, db, notebook.id, size: size);
+      await pumpEditor(tester, db, notebook.id, size: size);
       final pageSize = tester.getSize(page);
       expect(pageSize.width / pageSize.height, closeTo(210 / 297, 0.001));
     }
@@ -452,7 +393,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
@@ -465,7 +406,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -480,7 +421,7 @@ void main() {
   testWidgetsWithDatabase('the hand switches one finger between drawing and '
       'scrolling', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
     double pageTop() => tester.getTopLeft(find.byType(PageCanvas).first).dy;
     final top = pageTop();
 
@@ -505,7 +446,7 @@ void main() {
   testWidgetsWithDatabase('without a pen, the hand is picked instead of a '
       'tool', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     expect(_picked(tester), ['Pen']);
 
     await tester.tap(find.byTooltip('Scroll with finger'));
@@ -528,7 +469,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     final pen = await tester.startGesture(
       _onPage(tester),
@@ -549,7 +490,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     final pen = await tester.startGesture(
       _onPage(tester),
@@ -565,7 +506,7 @@ void main() {
 
   testWidgetsWithDatabase('undo and redo buttons', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     IconButton button(IconData icon) =>
         tester.widget(find.widgetWithIcon(IconButton, icon));
     expect(button(LucideIcons.undo2).onPressed, isNull);
@@ -589,7 +530,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('Highlighter'));
     await tester.pumpAndSettle();
@@ -604,7 +545,7 @@ void main() {
     'phones show the size when the tool is tapped again',
     (tester, db) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      await _pumpEditor(tester, db, notebook.id);
+      await pumpEditor(tester, db, notebook.id);
       expect(find.byType(Slider), findsNothing);
 
       await tester.tap(find.byTooltip('Pen'));
@@ -620,12 +561,12 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final buttons = find.descendant(
-      of: find.byType(PhoneToolBar),
+      of: find.byType(CompactToolBar),
       matching: find.byType(IconButton),
     );
 
     for (final width in const [360.0, 375.0, 412.0, 599.0]) {
-      await _pumpEditor(tester, db, notebook.id, size: Size(width, 800));
+      await pumpEditor(tester, db, notebook.id, size: Size(width, 800));
       expect(find.byTooltip('Scroll with finger').hitTestable(), findsOne);
       expect(find.byTooltip('Color').hitTestable(), findsOne);
       for (final button in buttons.evaluate()) {
@@ -640,7 +581,7 @@ void main() {
   testWidgetsWithDatabase('the tools stay put on phones when one has no '
       'color', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     final eraser = tester.getCenter(find.byTooltip('Eraser'));
 
     await tester.tap(find.byTooltip('Eraser'));
@@ -656,7 +597,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
 
-    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
     expect(find.byTooltip('Pen'), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
@@ -667,7 +608,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
     final center = _onPage(tester);
     await tester.dragFrom(center - const Offset(100, 0), const Offset(200, 0));
     await tester.pumpAndSettle();
@@ -687,7 +628,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
     await tester.tap(find.byTooltip('Shapes'));
     await tester.pumpAndSettle();
@@ -703,7 +644,7 @@ void main() {
 
   testWidgetsWithDatabase('the lasso has no size to pick', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('Lasso'));
     await tester.pumpAndSettle();
@@ -719,7 +660,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
     final center = _onPage(tester);
     await tester.dragFrom(center - const Offset(40, 0), const Offset(80, 0));
     await tester.pumpAndSettle();
@@ -781,7 +722,7 @@ void main() {
         ],
       ),
     );
-    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
     final page = tester.getRect(find.byType(PageCanvas).first);
     final scale = page.width / NotebookPage.a4Width;
     Offset onPage(double x, double y) => page.topLeft + Offset(x, y) * scale;
@@ -811,7 +752,7 @@ void main() {
     final capture = File('${temp.path}/capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
     final picker = pickFiles([XFile(capture.path)]);
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -840,7 +781,7 @@ void main() {
     final capture = File('${temp.path}/capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
     final dropped = FakeDroppedImages();
-    await _pumpEditor(
+    await pumpEditor(
       tester,
       db,
       notebook.id,
@@ -882,7 +823,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final dropped = FakeDroppedImages();
-    await _pumpEditor(tester, db, notebook.id, droppedImages: dropped);
+    await pumpEditor(tester, db, notebook.id, droppedImages: dropped);
 
     dropped.drop(const ImageDrop(x: 100, y: 300, files: [], failed: 2));
     await tester.pumpAndSettle();
@@ -902,7 +843,7 @@ void main() {
       ..writeAsBytesSync(fakeImage(200, 100));
     final clipboard = FakeClipboardImages()
       ..image = (path: capture.path, name: 'Capture.png');
-    await _pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+    await pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -932,7 +873,7 @@ void main() {
     final capture = File('${temp.path}/capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
     pickFiles([XFile(capture.path)]);
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Insert image'));
@@ -974,7 +915,7 @@ void main() {
     final capture = File('${temp.path}/capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
     pickFiles([XFile(capture.path)]);
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Insert image'));
@@ -1008,7 +949,7 @@ void main() {
       ..writeAsBytesSync(fakeImage(200, 100));
     pickFiles([XFile(capture.path)]);
     final stickerStore = MemoryImageStore();
-    await _pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
+    await pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Insert image'));
@@ -1061,7 +1002,7 @@ void main() {
         ),
       ],
     );
-    await _pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
+    await pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -1088,7 +1029,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final clipboard = FakeClipboardImages();
-    await _pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+    await pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -1123,7 +1064,7 @@ void main() {
     addTearDown(() => temp.deleteSync(recursive: true));
     final notes = File('${temp.path}/notes.png')..writeAsStringSync('hello');
     pickFiles([XFile(notes.path)]);
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
@@ -1140,7 +1081,7 @@ void main() {
 
   testWidgetsWithDatabase('the menu changes the paper', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     PaperStyle shownPaper() => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.painter)
@@ -1165,7 +1106,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await _pumpEditor(tester, db, notebook.id);
+    await pumpEditor(tester, db, notebook.id);
     expect(find.text('1 / 1'), findsOneWidget);
 
     await tester.tap(find.byTooltip('More options'));
@@ -1194,7 +1135,7 @@ void main() {
       db,
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
       // Swatches are found by name, as screen readers announce them.
       final semantics = tester.ensureSemantics();
 
@@ -1221,7 +1162,7 @@ void main() {
       db,
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      await _pumpEditor(tester, db, notebook.id);
+      await pumpEditor(tester, db, notebook.id);
 
       await tester.tap(find.byTooltip('Color'));
       await tester.pumpAndSettle();
@@ -1242,7 +1183,7 @@ void main() {
       db,
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
       final favorite = find.byWidgetPredicate(
         (widget) => widget is InkWell && widget.onLongPress != null,
       );
@@ -1267,7 +1208,7 @@ void main() {
       db,
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
       final start = _onPage(tester);
       await tester.dragFrom(start, const Offset(80, 40));
       await tester.pumpAndSettle();
@@ -1291,7 +1232,7 @@ void main() {
       db,
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+      await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
       final semantics = tester.ensureSemantics();
       final start = _onPage(tester);
       await tester.dragFrom(start, const Offset(80, 0));

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
 void main() {
@@ -98,5 +99,35 @@ void main() {
 
     expect((await settings.toolPreferences()).tool, EditorTool.pen);
     expect((await settings.colorPreferences()).favorites, [0xFF445566]);
+  });
+
+  test('remembers where the tool bar is, on this device only', () async {
+    expect((await settings.toolBarPreferences()).place, isNull);
+
+    await settings.setToolBarPreferences(
+      const ToolBarPreferences(
+        place: ToolBarPlace.floating,
+        x: 0.25,
+        y: 0.75,
+        vertical: false,
+      ),
+    );
+
+    final saved = await SettingsRepository(db).toolBarPreferences();
+    expect(saved.place, ToolBarPlace.floating);
+    expect((saved.x, saved.y, saved.vertical), (0.25, 0.75, false));
+    expect((await settings.userSettings()).keys, isNot(contains('tool_bar')));
+  });
+
+  test('a damaged tool bar place falls back to the default', () {
+    final read = ToolBarPreferences.fromJson(const {
+      'place': 'ceiling',
+      'x': 7,
+      'y': 'high',
+      'vertical': 'yes',
+    });
+
+    expect(read.place, isNull);
+    expect((read.x, read.y, read.vertical), (1, 0.5, true));
   });
 }
