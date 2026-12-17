@@ -28,10 +28,14 @@ Seven steps, each pushed as its own branches. The owner tests them together late
 10. Stretch selected ink, shapes and images from any side, and resize them from any corner. Branch `feature/stretch-selection`. Done (2026-12-17)
 11. Perfect shapes: holding still at the end of a stroke turns it into the line, circle, ellipse, box or triangle it looks like; and tools can be set to draw only straight lines. Branch `feature/perfect-shapes`. Done (2026-12-17)
 12. Tape: strips that hide what's under them until tapped, for learning by heart. Branch `feature/tape`. Done (2026-12-17)
+13. Paper to the user's liking: space between lines or dots, paper color and line color, for a page or all of them. Branch `feature/custom-paper`. Done (2026-12-18)
+14. Many more shapes, in six groups: lines and arrows, basic, 3D, graphs and math, symbols, science and diagrams. Branch `feature/more-shapes`. Done (2026-12-18)
 
 Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
-- Paper: blank, lined, grid, dotted.
+- Paper: blank, lined, grid, dotted; 2 to 15 mm apart, in half millimeters. Colors from presets or the wheel; line colors suit the paper unless picked. New pages copy the page they're added after; new notebooks start white and blank. Pages from PDFs keep the PDF's color, and "Use on all pages" leaves them alone. Changing paper can't be undone with the undo button.
+- Dark paper: highlights are drawn without multiplying, so they show, and the paper sheet says to pick a light ink. Ink already on the page keeps its color.
+- Shapes: each is one line that goes back over itself where it branches (`shapes.dart`), so it's selected and erased as one. To add one: a value in `ShapeKind` and its lines in `shapes.dart`; the picker draws its own icon from them.
 - Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
 - Fingers: two always scroll and zoom. One draws, or scrolls while the hand in the tool bar is picked. Picking a tool takes over from the hand until a pen has been used; from then on the hand stays picked with any tool, so fingers scroll while the pen writes. "Draw with finger" in the editor's menu is the same setting.
 - Separate phone and tablet layouts.
