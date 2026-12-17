@@ -83,7 +83,7 @@ void main() {
     final account = FakeGoogleAccount();
     await _pumpScreen(tester, db, account);
 
-    await _tap(tester, 'Connect Google account');
+    await _tap(tester, 'Agree and sign in');
 
     expect(find.text('Student'), findsOneWidget);
     expect(find.text('student@example.com'), findsOneWidget);
@@ -103,6 +103,40 @@ void main() {
     expect(account.drive.appJson('backup.json')['type'], 'lockinz-drive');
   });
 
+  testWidgetsWithDatabase('explains what agreeing means before signing in', (
+    tester,
+    db,
+  ) async {
+    final account = FakeGoogleAccount();
+    await _pumpScreen(tester, db, account);
+
+    expect(
+      find.text('Keep a copy of your notes in your Google Drive?'),
+      findsOneWidget,
+    );
+    expect(find.text('You sign in with Google'), findsOneWidget);
+    expect(find.text('Your notes are copied to your Drive'), findsOneWidget);
+    expect(find.text('You can stop any time'), findsOneWidget);
+
+    await _tap(tester, 'Not now');
+
+    expect(find.text('Notebook list'), findsOneWidget);
+    expect(account.signedIn, isNull);
+  });
+
+  testWidgetsWithDatabase('asks again when the user picks no account', (
+    tester,
+    db,
+  ) async {
+    final account = FakeGoogleAccount()..picks = null;
+    await _pumpScreen(tester, db, account);
+
+    await _tap(tester, 'Agree and sign in');
+
+    expect(find.text('Agree and sign in').hitTestable(), findsOneWidget);
+    expect(await _backups(db, account).mode(), DriveBackupMode.off);
+  });
+
   testWidgetsWithDatabase('offers to restore what the backup holds', (
     tester,
     db,
@@ -118,7 +152,7 @@ void main() {
     await backups.disconnect();
     await _pumpScreen(tester, db, account);
 
-    await _tap(tester, 'Connect Google account');
+    await _tap(tester, 'Agree and sign in');
     expect(
       find.text(
         "Your Google Drive backup has a notebook that isn't on this phone. "
@@ -150,7 +184,7 @@ void main() {
     // The dialog's button.
     await _tap(tester, 'Disconnect');
 
-    expect(find.text('Connect Google account'), findsOneWidget);
+    expect(find.text('Agree and sign in'), findsOneWidget);
     expect(account.signedIn, isNull);
   });
 
@@ -204,6 +238,6 @@ void main() {
       find.text("This version of the app can't connect to Google yet."),
       findsOneWidget,
     );
-    expect(find.text('Connect Google account'), findsNothing);
+    expect(find.text('Agree and sign in'), findsNothing);
   });
 }
