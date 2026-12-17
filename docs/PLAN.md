@@ -15,18 +15,20 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
 
 ## 1. Canvas, drawing tools, colors
-Six steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
+Seven steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
 1. Setup: Flutter project, MVVM folders, SQLite database, notebook list and a blank page, for phone and tablet. Done (2026-12-16)
 2. Pen: smooth pressure-sensitive writing, palm rejection, undo/redo, autosave. Done (2026-12-16)
 3. Tools: pencil, brush, highlighter, stroke and partial erasers, sizes. Done (2026-12-16)
 4. Shapes and lasso: draw shapes; select, move, resize and recolor ink. Done (2026-12-16)
 5. Paper and pages: blank, lined, grid and dotted paper, multiple pages, zoom and scroll. Done (2026-12-16)
 6. Colors: palettes, color wheel, hex input, eyedropper, recents, favorites. Done (2026-12-16)
+7. Hand button in the tool bar, so one finger scrolls instead of drawing. Branch `feature/hand-button`, on top of Part 8. Done (2026-12-17)
 
 Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
 - Paper: blank, lined, grid, dotted.
 - Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
+- Fingers: two always scroll and zoom. One draws, or scrolls while the hand in the tool bar is picked. Picking a tool takes over from the hand until a pen has been used; from then on the hand stays picked with any tool, so fingers scroll while the pen writes. "Draw with finger" in the editor's menu is the same setting.
 - Separate phone and tablet layouts.
 - Pressure, tilt and palm rejection need a real stylus device; the emulator can't test them.
 - The colorblind-safe palette is Okabe and Ito's. The eyedropper picks the color of the ink under the touch, not of screen pixels.
