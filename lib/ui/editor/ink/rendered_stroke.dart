@@ -15,6 +15,10 @@ class RenderedStroke {
   final Path path;
   final Paint paint;
 
+  /// For tape that shows what's under it: only a hint of where it is.
+  late final Paint shownThroughPaint = _paintFor(stroke)
+    ..color = paint.color.withValues(alpha: 0.25);
+
   /// The area the stroke covers, in page coordinates.
   late final Rect bounds = isPolyline(stroke)
       ? path.getBounds().inflate(stroke.width / 2)
@@ -26,7 +30,8 @@ class RenderedStroke {
 ({double opacity, bool multiply}) inkLook(StrokeTool tool) => switch (tool) {
   StrokeTool.pen ||
   StrokeTool.brush ||
-  StrokeTool.line => (opacity: 1, multiply: false),
+  StrokeTool.line ||
+  StrokeTool.tape => (opacity: 1, multiply: false),
   // Graphite: slightly see-through, so crossing lines look darker.
   StrokeTool.pencil || StrokeTool.pencilLine => (opacity: 0.8, multiply: false),
   // See-through, and multiplied so ink underneath stays dark, as with a
@@ -34,6 +39,10 @@ class RenderedStroke {
   StrokeTool.highlighter ||
   StrokeTool.highlighterLine => (opacity: 0.4, multiply: true),
 };
+
+/// Whether even lines in [tool]'s ink end round, rather than cut straight
+/// like tape.
+bool hasRoundEnds(StrokeTool tool) => tool != StrokeTool.tape;
 
 /// Whether [stroke] is drawn as an even polyline, so shapes keep sharp
 /// corners. Everything else is a filled outline whose width follows the
@@ -67,7 +76,7 @@ Paint _paintFor(Stroke stroke) {
     paint
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke.width
-      ..strokeCap = StrokeCap.round
+      ..strokeCap = hasRoundEnds(stroke.tool) ? StrokeCap.round : StrokeCap.butt
       ..strokeJoin = StrokeJoin.round;
   }
   if (look.multiply) paint.blendMode = BlendMode.multiply;

@@ -27,6 +27,7 @@ Seven steps, each pushed as its own branches. The owner tests them together late
 9. Toolbar position: top, bottom, left, right or floating. Branch `feature/toolbar-position`. Done (2026-12-17)
 10. Stretch selected ink, shapes and images from any side, and resize them from any corner. Branch `feature/stretch-selection`. Done (2026-12-17)
 11. Perfect shapes: holding still at the end of a stroke turns it into the line, circle, ellipse, box or triangle it looks like; and tools can be set to draw only straight lines. Branch `feature/perfect-shapes`. Done (2026-12-17)
+12. Tape: strips that hide what's under them until tapped, for learning by heart. Branch `feature/tape`. Done (2026-12-17)
 
 Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
@@ -37,6 +38,7 @@ Notes:
 - Resizing: corners keep the proportions and scale line widths; sides stretch one way and leave line widths alone. The frame of an image selected alone is tilted with it, so it stretches along its own sides. Small selections show fewer handles, so there's room to move them.
 - Perfect shapes: on by default after 0.6 seconds; "Drawing settings" in the editor's menu turns it off or sets 0.2 to 2 seconds. Works with every drawing tool. Dragging on without lifting moves the end of a line or resizes a closed shape. Anything else, such as handwriting, stays as drawn. Lines within 4 degrees of level or upright become exactly so.
 - Straight lines: a switch for each tool, in its options and in "Drawing settings". Straight pencil and highlighter strokes keep those tools' look (`pencilLine`, `highlighterLine`), which is why notebook files and Drive backups are now format version 3. Versions 1 and 2 still open.
+- Tape: drawn like ink (straight strips unless "Straight lines" is off), and covers everything put on the page before it. A tap shows what's under it, and another covers it again, with any tool but the eraser, which removes it. The tape tool's options show or cover all the notebook's tape at once. Which tape is showing isn't saved, so it all covers again when the notebook is next opened. Exports hide what's covered and leave out tape that's showing what's under it.
 - Toolbar: "Toolbar position" in the editor's menu puts it along any side, or floating over the pages, dragged by its handle and turned by tapping the handle. Remembered on this device and left out of backups. Until the user picks, phones have it at the bottom and tablets at the top. Only tablets' top and bottom bars have room for the size slider; elsewhere, tapping the picked tool again (or its options button, on tablets) shows its options.
 - Pressure, tilt and palm rejection need a real stylus device; the emulator can't test them.
 - The colorblind-safe palette is Okabe and Ito's. The eyedropper picks the color of the ink under the touch, not of screen pixels.

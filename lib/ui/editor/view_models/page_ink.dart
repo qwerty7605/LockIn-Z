@@ -8,6 +8,7 @@ import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
 import '../../../domain/models/page_image.dart';
 import '../ink/eraser_cursor.dart';
+import '../ink/erasing.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_painter.dart';
@@ -53,6 +54,10 @@ class PageInk {
   /// The images, bottom first, under all the ink. Selected images stay
   /// here, and the [selection] says how a drag moves them.
   final ValueNotifier<List<PageImage>> images;
+
+  /// The ids of the tape that shows what's under it, since it was tapped.
+  /// Not saved: all tape covers again when the notebook is next opened.
+  final ValueNotifier<Set<String>> shownThrough = ValueNotifier(const {});
 
   /// The stroke being drawn: empty, or one stroke.
   final ValueNotifier<List<RenderedStroke>> active = ValueNotifier(const []);
@@ -108,6 +113,25 @@ class PageInk {
     final selected = selection.value?.strokes ?? const [];
     if (selected.isEmpty) return strokes.value;
     return [...strokes.value, ...selected]..sort(_byDrawingOrder);
+  }
+
+  /// The page's tape.
+  Iterable<Stroke> get tape => [
+    for (final rendered in allStrokes)
+      if (rendered.stroke.tool == StrokeTool.tape) rendered.stroke,
+  ];
+
+  /// The top tape under [point], in page coordinates, if any.
+  Stroke? tapeAt(Offset point) {
+    final touch = EraserSweep(point, point, 1);
+    for (final rendered in strokes.value.reversed) {
+      if (rendered.stroke.tool == StrokeTool.tape &&
+          rendered.bounds.contains(point) &&
+          touchesStroke(rendered.stroke, touch)) {
+        return rendered.stroke;
+      }
+    }
+    return null;
   }
 
   /// The top image under [point], in page coordinates, if any.
@@ -171,6 +195,7 @@ class PageInk {
   void dispose() {
     strokes.dispose();
     images.dispose();
+    shownThrough.dispose();
     active.dispose();
     eraser.dispose();
     lasso.dispose();

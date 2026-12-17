@@ -771,6 +771,110 @@ void main() {
     });
   });
 
+  group('tape', () {
+    /// Puts tape from (20, 100) to (220, 100) on the first page.
+    Future<EditorViewModel> openTaped() async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.tape);
+      drag(viewModel, const Offset(20, 100), const Offset(200, 3));
+      return viewModel;
+    }
+
+    void tap(
+      EditorViewModel viewModel,
+      Offset at, {
+      InkPointer Function(double x, double y, {int pointer, int ms}) pointer =
+          _finger,
+      int ms = 80,
+    }) => viewModel
+      ..pointerDown(viewModel.pages.single, pointer(at.dx, at.dy))
+      ..pointerUp(pointer(at.dx + 1, at.dy, ms: ms));
+
+    test('goes on as a straight, level strip', () async {
+      final viewModel = await openTaped();
+
+      final tape = viewModel.pages.single.strokes.value.single;
+      expect(tape.stroke.tool, StrokeTool.tape);
+      expect(tape.stroke.points, hasLength(2));
+      expect(tape.stroke.points.last.y, 100);
+      expect(tape.paint.color.a, 1);
+      expect(await savedStrokeCount(viewModel), 1);
+    });
+
+    test('a tap shows what it hides, and another covers it, with any '
+        'tool', () async {
+      final viewModel = await openTaped();
+      final page = viewModel.pages.single;
+      final id = page.strokes.value.single.stroke.id;
+
+      for (final tool in [EditorTool.tape, EditorTool.pen, EditorTool.lasso]) {
+        viewModel.setTool(tool);
+        tap(viewModel, const Offset(100, 105));
+        expect(page.shownThrough.value, {id});
+        tap(viewModel, const Offset(100, 105));
+        expect(page.shownThrough.value, isEmpty);
+      }
+      // No dots, and nothing to undo but the tape itself.
+      expect(await savedStrokeCount(viewModel), 1);
+      viewModel.undo();
+      expect(viewModel.canUndo, isFalse);
+    });
+
+    test('a finger that only scrolls can tap it too', () async {
+      final viewModel = await openTaped();
+      await viewModel.setDrawWithFinger(false);
+
+      tap(viewModel, const Offset(100, 100));
+
+      expect(viewModel.anyTapeShownThrough, isTrue);
+    });
+
+    test('writing over it, resting on it or pinching is no tap', () async {
+      final viewModel = await openTaped();
+      final page = viewModel.pages.single;
+      viewModel.setTool(EditorTool.pen);
+
+      drag(viewModel, const Offset(50, 100), const Offset(60, 0));
+      tap(viewModel, const Offset(100, 100), ms: 900);
+      viewModel
+        ..pointerDown(page, _finger(100, 100))
+        ..pointerDown(page, _finger(140, 100, pointer: 2))
+        ..pointerUp(_finger(100, 100, ms: 50))
+        ..pointerUp(_finger(140, 100, pointer: 2, ms: 50));
+
+      expect(page.shownThrough.value, isEmpty);
+    });
+
+    test('the eraser takes it off', () async {
+      final viewModel = await openTaped();
+      viewModel
+        ..setEraseWholeStrokes(true)
+        ..setTool(EditorTool.eraser);
+
+      tap(viewModel, const Offset(100, 100));
+
+      expect(viewModel.pages.single.strokes.value, isEmpty);
+    });
+
+    test('a tap where there is none puts none on', () async {
+      final viewModel = await openTaped();
+      tap(viewModel, const Offset(100, 300));
+      viewModel.setDrawsStraight(EditorTool.tape, false);
+      tap(viewModel, const Offset(100, 300));
+      expect(await savedStrokeCount(viewModel), 1);
+    });
+
+    test('all of it can be shown and covered at once', () async {
+      final viewModel = await openTaped();
+      drag(viewModel, const Offset(20, 200), const Offset(100, 0));
+
+      viewModel.showThroughAllTape(true);
+      expect(viewModel.pages.single.shownThrough.value, hasLength(2));
+      viewModel.showThroughAllTape(false);
+      expect(viewModel.anyTapeShownThrough, isFalse);
+    });
+  });
+
   group('lasso', () {
     /// Draws a short dash from ([x], [y]) to ([x] + 20, [y]).
     void drawDash(EditorViewModel viewModel, double x, double y) {

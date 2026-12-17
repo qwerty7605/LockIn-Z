@@ -210,6 +210,9 @@ class EditorViewModel extends ChangeNotifier {
   Future<void> _saving = Future.value();
   _Gesture? _gesture;
 
+  /// The touch that may be a tap on tape.
+  _TapeTap? _tapeTap;
+
   /// Runs while the pointer drawing a stroke holds still.
   Timer? _holdTimer;
 
@@ -872,6 +875,7 @@ class EditorViewModel extends ChangeNotifier {
       _pickColorAt(page, pointer);
       return;
     }
+    _watchForTapeTap(page, pointer);
     final gesture = _gesture;
     if (pointer.isPen) {
       _notePenUsed();
@@ -894,7 +898,59 @@ class EditorViewModel extends ChangeNotifier {
     _startGesture(page, pointer);
   }
 
+  /// The longest and furthest a touch lasts and moves as a tap.
+  static const _tapTime = Duration(milliseconds: 400);
+  static const _tapWobble = 10.0;
+
+  /// Notes if [pointer] landed on tape, which a tap shows through or covers
+  /// again, whatever the tool. Not with the eraser, which takes tape off,
+  /// nor with more than one finger.
+  void _watchForTapeTap(PageInk page, InkPointer pointer) {
+    final touching = _tapeTap != null || _gesture != null;
+    _tapeTap = null;
+    if (touching && !pointer.isPen) return;
+    if (_gesture?.isPen ?? false) return;
+    if (tool == EditorTool.eraser || pointer.wantsEraser) return;
+    final at = Offset(pointer.x, pointer.y);
+    if (page.selection.value?.covers(at) ?? false) return;
+    final tape = page.tapeAt(at);
+    if (tape == null) return;
+    _tapeTap = _TapeTap(
+      page: page,
+      tapeId: tape.id,
+      pointer: pointer.pointer,
+      at: at,
+      time: pointer.timeStamp,
+    );
+  }
+
+  /// Whether any tape in the notebook shows what's under it.
+  bool get anyTapeShownThrough => _pages.any(
+    (page) =>
+        page.tape.any((tape) => page.shownThrough.value.contains(tape.id)),
+  );
+
+  /// Whether the notebook has tape.
+  bool get hasTape => _pages.any((page) => page.tape.isNotEmpty);
+
+  /// Shows what's under all the notebook's tape, or covers it again.
+  void showThroughAllTape(bool show) {
+    for (final page in _pages) {
+      page.shownThrough.value = {
+        if (show)
+          for (final tape in page.tape) tape.id,
+      };
+    }
+    notifyListeners();
+  }
+
   void pointerMove(InkPointer pointer) {
+    if (_tapeTap case final tap?
+        when tap.pointer == pointer.pointer &&
+            (Offset(pointer.x, pointer.y) - tap.at).distance >
+                _tapWobble * pointer.pixel) {
+      _tapeTap = null;
+    }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     switch (gesture) {
@@ -919,6 +975,19 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerUp(InkPointer pointer) {
+    if (_tapeTap case final tap? when tap.pointer == pointer.pointer) {
+      _tapeTap = null;
+      if (pointer.timeStamp - tap.time <= _tapTime) {
+        // Not a dot.
+        _cancelGesture();
+        final shown = tap.page.shownThrough;
+        shown.value = shown.value.contains(tap.tapeId)
+            ? ({...shown.value}..remove(tap.tapeId))
+            : {...shown.value, tap.tapeId};
+        notifyListeners();
+        return;
+      }
+    }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
@@ -932,7 +1001,9 @@ class EditorViewModel extends ChangeNotifier {
           _dragNeat(gesture, pointer);
         }
         gesture.page.active.value = const [];
-        final change = PageChange(addedStrokes: [_strokeFrom(gesture)]);
+        final stroke = _strokeFrom(gesture);
+        if (_isSpeckOfTape(stroke)) return;
+        final change = PageChange(addedStrokes: [stroke]);
         _show(change);
         _commit(change);
       case _ShapeDraft():
@@ -940,7 +1011,9 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         // A tap isn't a shape.
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
-        final change = PageChange(addedStrokes: [_shapeFrom(gesture)]);
+        final shape = _shapeFrom(gesture);
+        if (_isSpeckOfTape(shape)) return;
+        final change = PageChange(addedStrokes: [shape]);
         _show(change);
         _commit(change);
       case _Erase():
@@ -974,6 +1047,19 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether [stroke] is tape too short to cover anything, left by a tap
+  /// that wobbled.
+  static bool _isSpeckOfTape(Stroke stroke) {
+    if (stroke.tool != StrokeTool.tape) return false;
+    final from = Offset(stroke.points.first.x, stroke.points.first.y);
+    return stroke.points.every(
+      (point) => (Offset(point.x, point.y) - from).distance < _minTapeLength,
+    );
+  }
+
+  /// In page points.
+  static const _minTapeLength = 5.0;
+
   /// Moves, resizes or turns the selection on [page] by [transform], in
   /// one undo step.
   void _transformSelection(PageInk page, SelectionTransform transform) {
@@ -1002,6 +1088,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerCancel(int pointer) {
+    if (_tapeTap?.pointer == pointer) _tapeTap = null;
     if (_gesture?.pointer == pointer) _cancelGesture();
   }
 
@@ -1129,7 +1216,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_gesture != draft) return;
     final neat = recognizeShape([
       for (final point in draft.points) Offset(point.x, point.y),
-    ]);
+    ], onlyLines: draft.tool == StrokeTool.tape);
     if (neat == null) return;
     draft
       ..neat = neat
@@ -1735,7 +1822,10 @@ class EditorViewModel extends ChangeNotifier {
   Future<PageExport> _exportOf(PageInk page) async {
     final images = page.images.value;
     final ink = [
-      for (final rendered in page.allStrokes) ?strokeShape(rendered.stroke),
+      for (final rendered in page.allStrokes)
+        // Tape that shows what's under it would hide it.
+        if (!page.shownThrough.value.contains(rendered.stroke.id))
+          ?strokeShape(rendered.stroke),
     ];
     final files = await _imageRepository.filesOf({
       for (final image in images) image.fileId,
@@ -1834,6 +1924,23 @@ class EditorViewModel extends ChangeNotifier {
     pictures.dispose();
     super.dispose();
   }
+}
+
+/// A touch on tape, which is a tap if it lifts soon and stays in place.
+class _TapeTap {
+  const _TapeTap({
+    required this.page,
+    required this.tapeId,
+    required this.pointer,
+    required this.at,
+    required this.time,
+  });
+
+  final PageInk page;
+  final String tapeId;
+  final int pointer;
+  final Offset at;
+  final Duration time;
 }
 
 /// What one pointer is doing on a page, from down to up.

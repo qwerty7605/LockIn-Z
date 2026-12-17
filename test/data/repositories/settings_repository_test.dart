@@ -134,7 +134,7 @@ void main() {
   test('remembers straight lines and how long to hold for shapes', () async {
     const defaults = ToolPreferences();
     expect(defaults.holdForShapes, isTrue);
-    expect(defaults.straight, isEmpty);
+    expect(defaults.straight, {EditorTool.tape});
 
     await settings.setToolPreferences(
       defaults
@@ -144,7 +144,7 @@ void main() {
     );
 
     final saved = await settings.toolPreferences();
-    expect(saved.straight, {EditorTool.highlighter});
+    expect(saved.straight, {EditorTool.tape, EditorTool.highlighter});
     expect(saved.holdForShapes, isFalse);
     expect(saved.holdTime, const Duration(milliseconds: 900));
     expect(
