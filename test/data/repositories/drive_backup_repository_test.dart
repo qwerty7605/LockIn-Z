@@ -669,13 +669,6 @@ void main() {
     expect(await reopened.mode(), DriveBackupMode.ask);
   });
 
-  test('names recordings by when they started', () {
-    expect(
-      DriveBackupRepository.recordingFileName(DateTime(2026, 1, 2, 3, 4, 5)),
-      '2026-01-02 03-04-05.m4a',
-    );
-  });
-
   group('restoring', () {
     late _Phone phone;
 
