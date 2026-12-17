@@ -102,6 +102,31 @@ class _EditorScreenState extends State<EditorScreen> {
     ]);
   }
 
+  /// Puts the picture on the clipboard in the middle of the page in view.
+  Future<void> _pasteImage(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ({String path, String name})? file;
+    try {
+      file = await viewModel.clipboardImage();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't paste the picture.")),
+      );
+      return;
+    }
+    if (!mounted) return;
+    if (file == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No picture to paste. Copy one first, then paste it.'),
+        ),
+      );
+      return;
+    }
+    await _addImages(viewModel, [file]);
+  }
+
   /// Puts images dropped from another app where they were dropped, or in
   /// the middle of the page in view when that's off the pages.
   Future<void> _addDroppedImages(EditorViewModel viewModel, ImageDrop drop) {
@@ -502,10 +527,16 @@ class _EditorScreenState extends State<EditorScreen> {
     }
 
     // Keyboard shortcuts for tablets with keyboards: Ctrl+Z, Ctrl+Y and
-    // Ctrl+Shift+Z, or Cmd on Apple devices, and Delete or Backspace for
-    // selected ink.
+    // Ctrl+Shift+Z, and Ctrl+V to paste, or Cmd on Apple devices, and
+    // Delete or Backspace for what's selected.
+    void paste() {
+      if (canEdit) _pasteImage(viewModel);
+    }
+
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyV, control: true): paste,
+        const SingleActivator(LogicalKeyboardKey.keyV, meta: true): paste,
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             viewModel.pickingColor
             ? viewModel.cancelPickingColor()
@@ -604,6 +635,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
               _MenuItem.insertImage => _insertImages(viewModel),
+              _MenuItem.pasteImage => _pasteImage(viewModel),
               _MenuItem.recordings => _showRecordings(viewModel),
               _MenuItem.exportPdf => _exportPdf(viewModel),
               _MenuItem.sharePageImage => _sharePageImage(viewModel),
@@ -633,6 +665,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.insertImage,
                 enabled: canEdit,
                 child: const Text('Insert image'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.pasteImage,
+                enabled: canEdit,
+                child: const Text('Paste image'),
               ),
               PopupMenuItem(
                 value: _MenuItem.recordings,
@@ -689,6 +726,7 @@ enum _MenuItem {
   deletePage,
   paper,
   insertImage,
+  pasteImage,
   recordings,
   exportPdf,
   sharePageImage,

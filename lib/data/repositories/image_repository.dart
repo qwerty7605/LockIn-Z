@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/image_drop.dart';
 import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
+import '../services/clipboard_images.dart';
 import '../services/dropped_images.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
@@ -24,17 +25,19 @@ class ImageImportException implements Exception {
 }
 
 /// Keeps the images notebooks show: brings image files in, including ones
-/// dropped from other apps, and finds them to draw. Pages place them
-/// through PageRepository.
+/// dropped from other apps or pasted, and finds them to draw. Pages place
+/// them through PageRepository.
 class ImageRepository {
   ImageRepository(
     this._db,
     this._store, {
     this._decoder = const PictureDecoder(),
     DroppedImages? droppedImages,
+    ClipboardImages? clipboardImages,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _dropped = droppedImages ?? DroppedImages(),
+       _clipboard = clipboardImages ?? ClipboardImages(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The biggest file taken, in bytes.
@@ -54,6 +57,7 @@ class ImageRepository {
   final ImageStore _store;
   final PictureDecoder _decoder;
   final DroppedImages _dropped;
+  final ClipboardImages _clipboard;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
@@ -80,6 +84,10 @@ class ImageRepository {
   }
 
   int _dropTakers = 0;
+
+  /// A copy of the picture on the clipboard, to keep with [importImage];
+  /// null if the clipboard holds none.
+  Future<({String path, String name})?> clipboardImage() => _clipboard.read();
 
   /// Keeps a copy of the image file at [path], called [name] where it came
   /// from, for notebook [notebookId], and returns it. PNG and JPEG files

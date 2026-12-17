@@ -232,6 +232,16 @@ void main() {
     },
   );
 
+  test('reads the picture on the clipboard', () async {
+    final clipboard = FakeClipboardImages();
+    final repository = ImageRepository(db, store, clipboardImages: clipboard);
+    expect(await repository.clipboardImage(), isNull);
+
+    clipboard.image = (path: '/cache/pasted/Capture.png', name: 'Capture.png');
+
+    expect(await repository.clipboardImage(), clipboard.image);
+  });
+
   test('finds where image files are kept, and their formats', () async {
     final png = await import(notebook.id, 'a.png');
     final jpeg = await images.importImage(

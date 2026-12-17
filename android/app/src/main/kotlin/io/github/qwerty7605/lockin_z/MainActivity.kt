@@ -1,5 +1,7 @@
 package io.github.qwerty7605.lockin_z
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -74,6 +76,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        // For clipboard_images.dart.
+        MethodChannel(messenger, "lockin_z/clipboard_images").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "read" -> readClipboardImage(result)
+                else -> result.notImplemented()
+            }
+        }
         openedFiles =
             MethodChannel(messenger, "lockin_z/opened_files").apply {
                 setMethodCallHandler { call, result ->
@@ -164,6 +173,51 @@ class MainActivity : FlutterActivity() {
             }
         }
         return true
+    }
+
+    /**
+     * Copies the picture on the clipboard, such as one copied with Smart
+     * Select, into the app's cache, where Flutter can read it, and answers
+     * its path and name; null if the clipboard holds no picture.
+     */
+    private fun readClipboardImage(result: MethodChannel.Result) {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return result.success(null)
+        // Reading what's on the clipboard shows a notice, so text isn't read.
+        val description = clipboard.primaryClipDescription ?: return result.success(null)
+        if (!description.hasMimeType("image/*") &&
+            !description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
+        ) {
+            return result.success(null)
+        }
+        val clip = clipboard.primaryClip ?: return result.success(null)
+        val uri =
+            (0 until clip.itemCount)
+                .mapNotNull { clip.getItemAt(it).uri }
+                .firstOrNull { uri ->
+                    if (uri.scheme != "content") return@firstOrNull false
+                    val type = try {
+                        contentResolver.getType(uri)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    type?.startsWith("image/") ?: description.hasMimeType("image/*")
+                }
+                ?: return result.success(null)
+        copying.execute {
+            try {
+                val name = displayName(uri, fallback = "Pasted image")
+                val folder = File(cacheDir, "pasted").apply {
+                    deleteRecursively()
+                    mkdirs()
+                }
+                val copy = File(folder, name)
+                val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
+                input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+                runOnUiThread { result.success(mapOf("path" to copy.path, "name" to name)) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("not_pasted", e.message, null) }
+            }
+        }
     }
 
     /** Whether the device is online on a network that doesn't charge by the megabyte. */

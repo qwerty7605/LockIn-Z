@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:lockin_z/data/services/clipboard_images.dart';
 import 'package:lockin_z/data/services/dropped_images.dart';
 import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/picture_decoder.dart';
@@ -106,6 +107,21 @@ class MemoryImageStore implements ImageStore {
   Future<Set<String>> fileIds() async => {
     for (final name in files.keys) name.substring(0, name.indexOf('.')),
   };
+}
+
+/// Stands in for the clipboard.
+class FakeClipboardImages implements ClipboardImages {
+  /// A copy of the picture copied, if any.
+  ({String path, String name})? image;
+
+  /// What reading it throws, if anything.
+  Object? error;
+
+  @override
+  Future<({String path, String name})?> read() async {
+    if (error case final error?) throw error;
+    return image;
+  }
 }
 
 /// Stands in for Android passing on images dragged in from other apps.
