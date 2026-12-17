@@ -1,14 +1,18 @@
 package io.github.qwerty7605.lockin_z
 
+import android.Manifest
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
 import android.provider.OpenableColumns
 import android.view.DragEvent
 import android.view.View
@@ -62,6 +66,16 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "lockin_z/network").setMethodCallHandler { call, result ->
             when (call.method) {
                 "isUnmetered" -> result.success(isUnmetered())
+                else -> result.notImplemented()
+            }
+        }
+        // For phone_folder.dart.
+        MethodChannel(messenger, "lockin_z/phone_folder").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "documents" -> result.success(documentsFolder())
+                "freeBytes" -> result.success(
+                    StatFs(Environment.getExternalStorageDirectory().path).availableBytes,
+                )
                 else -> result.notImplemented()
             }
         }
@@ -236,6 +250,28 @@ class MainActivity : FlutterActivity() {
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
+
+    /**
+     * The device's own Documents folder; null while the app may not keep
+     * files there, or the storage isn't there.
+     */
+    private fun documentsFolder(): String? {
+        if (!maySaveFiles() ||
+            Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED
+        ) {
+            return null
+        }
+        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).path
+    }
+
+    /**
+     * Whether the app may keep files in the device's own folders. Since
+     * Android 11 any app may, for files it makes itself.
+     */
+    private fun maySaveFiles(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ||
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
 
     /** Whether a call is on, in the phone app or another one, such as Messenger. */
     private fun isOnCall(): Boolean =
