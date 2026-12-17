@@ -39,7 +39,7 @@ extension PageImageFrame on PageImage {
 
   /// Whether [point], on the page, is on the image.
   bool covers(Offset point) =>
-      frame.contains(_turn(point, frame.center, -rotation));
+      frame.contains(turnedAbout(frame.center, point, -rotation));
 
   /// The spot [across] of the way across the image and [down] of the way
   /// down it, on the page: (0, 0) is its top left as it shows.
@@ -81,7 +81,7 @@ extension PageImageFrame on PageImage {
   }
 
   /// [point] in the image's unturned frame, where it is on the page.
-  Offset _turned(Offset point) => _turn(point, frame.center, rotation);
+  Offset _turned(Offset point) => turnedAbout(frame.center, point, rotation);
 }
 
 /// [angle] as images keep it: from 0 up to a full turn, with quarter turns
@@ -97,7 +97,7 @@ double normalizedTurn(double angle) {
 }
 
 /// [point] turned clockwise by [angle] about [center].
-Offset _turn(Offset point, Offset center, double angle) {
+Offset turnedAbout(Offset center, Offset point, double angle) {
   if (angle == 0) return point;
   final cos = math.cos(angle);
   final sin = math.sin(angle);

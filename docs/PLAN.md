@@ -25,6 +25,7 @@ Seven steps, each pushed as its own branches. The owner tests them together late
 7. Hand button in the tool bar, so one finger scrolls instead of drawing. Branch `feature/hand-button`, on top of Part 8. Done (2026-12-17)
 8. Familiar icons, from Lucide, for the tools, bars and menus. Branch `feature/standard-icons`, on top of `feature/phone-folder`. Done (2026-12-17)
 9. Toolbar position: top, bottom, left, right or floating. Branch `feature/toolbar-position`. Done (2026-12-17)
+10. Stretch selected ink, shapes and images from any side, and resize them from any corner. Branch `feature/stretch-selection`. Done (2026-12-17)
 
 Notes:
 - Tools: pen, pencil, brush, translucent highlighter, stroke eraser, partial eraser, sizes, shapes, lasso, undo/redo.
@@ -32,6 +33,7 @@ Notes:
 - Colors: preset palettes (pastel, highlighter, Material, colorblind-safe, dark), color wheel, hex input, eyedropper, recents, favorites.
 - Fingers: two always scroll and zoom. One draws, or scrolls while the hand in the tool bar is picked. Picking a tool takes over from the hand until a pen has been used; from then on the hand stays picked with any tool, so fingers scroll while the pen writes. "Draw with finger" in the editor's menu is the same setting.
 - Separate phone and tablet layouts.
+- Resizing: corners keep the proportions and scale line widths; sides stretch one way and leave line widths alone. The frame of an image selected alone is tilted with it, so it stretches along its own sides. Small selections show fewer handles, so there's room to move them.
 - Toolbar: "Toolbar position" in the editor's menu puts it along any side, or floating over the pages, dragged by its handle and turned by tapping the handle. Remembered on this device and left out of backups. Until the user picks, phones have it at the bottom and tablets at the top. Only tablets' top and bottom bars have room for the size slider; elsewhere, tapping the picked tool again (or its options button, on tablets) shows its options.
 - Pressure, tilt and palm rejection need a real stylus device; the emulator can't test them.
 - The colorblind-safe palette is Okabe and Ito's. The eyedropper picks the color of the ink under the touch, not of screen pixels.

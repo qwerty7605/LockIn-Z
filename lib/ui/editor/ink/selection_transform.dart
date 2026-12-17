@@ -5,42 +5,75 @@ import '../../../domain/models/page_image.dart';
 import '../../../domain/models/stroke.dart';
 import 'page_image_frame.dart';
 
-/// Moves, resizes and turns selected ink and images: points scale by
-/// [scale] and turn clockwise by [rotation] about [origin], then move by
-/// [offset]. Line widths scale too, so ink keeps its look.
+/// Moves, resizes, stretches and turns selected ink and images: points
+/// scale by [scaleX] and [scaleY] along [axis], and turn clockwise by
+/// [rotation], about [origin], then move by [offset]. Resizing scales line
+/// widths too, so ink keeps its look; stretching leaves them.
 class SelectionTransform {
   const SelectionTransform({
     required this.origin,
     this.offset = Offset.zero,
-    this.scale = 1,
+    double scale = 1,
     this.rotation = 0,
-  });
+  }) : scaleX = scale,
+       scaleY = scale,
+       axis = 0;
+
+  const SelectionTransform._stretch({
+    required this.origin,
+    required this.scaleX,
+    required this.scaleY,
+    required this.axis,
+  }) : offset = Offset.zero,
+       rotation = 0;
 
   /// Moves [bounds] by [delta].
   factory SelectionTransform.move(Rect bounds, Offset delta) =>
       SelectionTransform(origin: bounds.topLeft, offset: delta);
 
-  /// Resizes [bounds] as if its bottom-right corner were dragged by [delta],
-  /// keeping its top-left corner and its proportions. It can't shrink below
-  /// [minSize] page points across, or grow past [maxScale] times its size.
+  /// Resizes [box] as if [handle] on its edge were dragged by [delta],
+  /// keeping the opposite corner or side where it is. A corner keeps the
+  /// box's proportions; a side stretches it. It can't shrink below [minSize]
+  /// page points across, or grow past [maxScale] times its size. The box is
+  /// turned clockwise by [axis] about its middle.
   factory SelectionTransform.resize(
-    Rect bounds,
+    Rect box,
     Offset delta, {
+    SelectionHandle handle = SelectionHandle.bottomRight,
+    double axis = 0,
     double minSize = 4,
     double maxScale = 20,
   }) {
-    final diagonal = bounds.bottomRight - bounds.topLeft;
-    final lengthSquared = diagonal.distanceSquared;
-    if (lengthSquared == 0) return SelectionTransform(origin: bounds.topLeft);
-    // How far along the diagonal the dragged corner is now.
-    final corner = diagonal + delta;
-    final scale =
-        (corner.dx * diagonal.dx + corner.dy * diagonal.dy) / lengthSquared;
-    final longest = math.max(diagonal.dx, diagonal.dy);
-    final smallest = math.min(1.0, minSize / longest);
-    return SelectionTransform(
-      origin: bounds.topLeft,
-      scale: scale.clamp(smallest, maxScale),
+    final side = handle.side;
+    final origin = turnedAbout(
+      box.center,
+      SelectionHandle.on(box, -side),
+      axis,
+    );
+    final pull = turnedAbout(Offset.zero, delta, -axis);
+    double limited(double scale, double length) =>
+        scale.clamp(math.min(1.0, minSize / length), maxScale);
+    if (handle.isCorner) {
+      final diagonal = Offset(side.dx * box.width, side.dy * box.height);
+      final lengthSquared = diagonal.distanceSquared;
+      if (lengthSquared == 0) return SelectionTransform(origin: origin);
+      // How far along the diagonal the dragged corner is now.
+      final corner = diagonal + pull;
+      return SelectionTransform(
+        origin: origin,
+        scale: limited(
+          (corner.dx * diagonal.dx + corner.dy * diagonal.dy) / lengthSquared,
+          box.longestSide,
+        ),
+      );
+    }
+    double stretch(double length, double pull) =>
+        length == 0 ? 1 : limited((length + pull) / length, length);
+    return SelectionTransform._stretch(
+      origin: origin,
+      scaleX: side.dx == 0 ? 1 : stretch(box.width, side.dx * pull.dx),
+      scaleY: side.dy == 0 ? 1 : stretch(box.height, side.dy * pull.dy),
+      axis: axis,
     );
   }
 
@@ -71,22 +104,38 @@ class SelectionTransform {
 
   final Offset origin;
   final Offset offset;
-  final double scale;
+  final double scaleX;
+  final double scaleY;
+
+  /// How far the directions it scales along are turned clockwise, in
+  /// radians.
+  final double axis;
 
   /// How far it turns clockwise, in radians.
   final double rotation;
 
+  /// Whether it changes the proportions.
+  bool get stretches => scaleX != scaleY;
+
   bool get isIdentity =>
-      offset == Offset.zero && scale == 1 && rotation % (2 * math.pi) == 0;
+      offset == Offset.zero &&
+      scaleX == 1 &&
+      scaleY == 1 &&
+      rotation % (2 * math.pi) == 0;
 
   Offset apply(Offset point) {
-    final from = (point - origin) * scale;
-    if (rotation == 0) return origin + from + offset;
-    final cos = math.cos(rotation);
-    final sin = math.sin(rotation);
-    return origin +
-        Offset(from.dx * cos - from.dy * sin, from.dx * sin + from.dy * cos) +
-        offset;
+    var from = point - origin;
+    if (stretches) {
+      final along = turnedAbout(Offset.zero, from, -axis);
+      from = turnedAbout(
+        Offset.zero,
+        Offset(along.dx * scaleX, along.dy * scaleY),
+        axis,
+      );
+    } else {
+      from *= scaleX;
+    }
+    return origin + turnedAbout(Offset.zero, from, rotation) + offset;
   }
 
   /// [rect] moved and resized. For transforms that don't turn.
@@ -94,7 +143,7 @@ class SelectionTransform {
       Rect.fromPoints(apply(rect.topLeft), apply(rect.bottomRight));
 
   Stroke applyToStroke(Stroke stroke) => stroke.copyWith(
-    width: stroke.width * scale,
+    width: stretches ? stroke.width : stroke.width * scaleX,
     points: List.unmodifiable([
       for (final point in stroke.points)
         if (apply(Offset(point.x, point.y)) case final moved)
@@ -110,11 +159,20 @@ class SelectionTransform {
   );
 
   /// [image] moved, resized and turned: its middle goes where the
-  /// transform takes it, and it turns with the rest.
+  /// transform takes it, and it turns with the rest. Images stay
+  /// rectangles, so one at an angle to a stretch gets as much wider and
+  /// taller as its sides do.
   PageImage applyToImage(PageImage image) {
     final middle = apply(image.frame.center);
-    final width = image.width * scale;
-    final height = image.height * scale;
+    final slant = image.rotation - axis;
+    final cos = math.cos(slant);
+    final sin = math.sin(slant);
+    final width =
+        image.width *
+        (stretches ? Offset(scaleX * cos, scaleY * sin).distance : scaleX);
+    final height =
+        image.height *
+        (stretches ? Offset(scaleX * sin, scaleY * cos).distance : scaleX);
     return image.copyWith(
       x: middle.dx - width / 2,
       y: middle.dy - height / 2,
@@ -125,4 +183,28 @@ class SelectionTransform {
           : normalizedTurn(image.rotation + rotation),
     );
   }
+}
+
+/// Where a selection's frame can be dragged to resize it: a corner, which
+/// keeps its proportions, or the middle of a side, which stretches it.
+enum SelectionHandle {
+  topLeft(Offset(-1, -1)),
+  top(Offset(0, -1)),
+  topRight(Offset(1, -1)),
+  right(Offset(1, 0)),
+  bottomRight(Offset(1, 1)),
+  bottom(Offset(0, 1)),
+  bottomLeft(Offset(-1, 1)),
+  left(Offset(-1, 0));
+
+  const SelectionHandle(this.side);
+
+  /// Which way it is from the middle: -1, 0 or 1 across and down.
+  final Offset side;
+
+  bool get isCorner => side.dx != 0 && side.dy != 0;
+
+  /// Where a handle to [side] is on [box].
+  static Offset on(Rect box, Offset side) =>
+      box.center + Offset(side.dx * box.width / 2, side.dy * box.height / 2);
 }

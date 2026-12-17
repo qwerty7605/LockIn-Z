@@ -43,7 +43,7 @@ void main() {
   test('resizing keeps the top-left corner and scales widths', () {
     final transform = SelectionTransform.resize(_bounds, const Offset(20, 10));
 
-    expect(transform.scale, 2);
+    expect(transform.scaleX, 2);
     final resized = transform.applyToStroke(_stroke);
     expect(resized.width, 4);
     expect(resized.points.map((p) => (p.x, p.y)), [(10, 10), (50, 30)]);
@@ -54,7 +54,7 @@ void main() {
     final transform = SelectionTransform.resize(_bounds, const Offset(20, 0));
 
     // Dragging right by the width alone is 80% of the way to double size.
-    expect(transform.scale, closeTo(1.8, 1e-9));
+    expect(transform.scaleX, closeTo(1.8, 1e-9));
   });
 
   test("resizing can't shrink the selection to nothing", () {
@@ -63,7 +63,7 @@ void main() {
       const Offset(-100, -100),
     );
 
-    expect(transform.scale, closeTo(4 / 20, 1e-9));
+    expect(transform.scaleX, closeTo(4 / 20, 1e-9));
   });
 
   test('a still transform changes nothing', () {
@@ -205,6 +205,131 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('handles', () {
+    Rect resized(SelectionHandle handle, Offset delta) =>
+        SelectionTransform.resize(
+          _bounds,
+          delta,
+          handle: handle,
+        ).applyToRect(_bounds);
+
+    test('sides stretch it, keeping the opposite side', () {
+      // _bounds is 20 wide and 10 high, at (10, 10).
+      expect(
+        resized(SelectionHandle.right, const Offset(20, 7)),
+        rectNear(const Rect.fromLTRB(10, 10, 50, 20)),
+      );
+      expect(
+        resized(SelectionHandle.left, const Offset(-20, 7)),
+        rectNear(const Rect.fromLTRB(-10, 10, 30, 20)),
+      );
+      expect(
+        resized(SelectionHandle.top, const Offset(3, -10)),
+        rectNear(const Rect.fromLTRB(10, 0, 30, 20)),
+      );
+      expect(
+        resized(SelectionHandle.bottom, const Offset(3, 10)),
+        rectNear(const Rect.fromLTRB(10, 10, 30, 30)),
+      );
+    });
+
+    test('every corner keeps the proportions and the opposite corner', () {
+      expect(
+        resized(SelectionHandle.topLeft, const Offset(-20, -10)),
+        rectNear(const Rect.fromLTRB(-10, 0, 30, 20)),
+      );
+      expect(
+        resized(SelectionHandle.topRight, const Offset(20, -10)),
+        rectNear(const Rect.fromLTRB(10, 0, 50, 20)),
+      );
+      expect(
+        resized(SelectionHandle.bottomLeft, const Offset(-20, 10)),
+        rectNear(const Rect.fromLTRB(-10, 10, 30, 30)),
+      );
+    });
+
+    test("stretching can't turn it inside out", () {
+      final thin = resized(SelectionHandle.right, const Offset(-500, 0));
+      expect(thin.left, closeTo(10, 1e-9));
+      expect(thin.width, closeTo(4, 1e-9));
+    });
+
+    test('stretching leaves line widths alone; resizing scales them', () {
+      final stroke = Stroke(
+        id: 'stroke',
+        pageId: 'page',
+        tool: StrokeTool.line,
+        color: 0xFF000000,
+        width: 2,
+        points: const [StrokePoint(x: 10, y: 10), StrokePoint(x: 30, y: 20)],
+        startedAt: DateTime.utc(2026),
+      );
+      final stretched = SelectionTransform.resize(
+        _bounds,
+        const Offset(20, 0),
+        handle: SelectionHandle.right,
+      ).applyToStroke(stroke);
+      expect(stretched.width, 2);
+      expect((stretched.points.last.x, stretched.points.last.y), (50, 20));
+      expect(
+        SelectionTransform.resize(
+          _bounds,
+          const Offset(20, 10),
+        ).applyToStroke(stroke).width,
+        closeTo(4, 1e-9),
+      );
+    });
+
+    test('a tilted image stretches along its own side', () {
+      const tilt = math.pi / 6;
+      final image = PageImage(
+        id: 'image',
+        pageId: 'page',
+        fileId: 'file',
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 20,
+        rotation: tilt,
+        addedAt: DateTime.utc(2026),
+      );
+      final stretched = SelectionTransform.resize(
+        image.frame,
+        Offset.fromDirection(tilt, 40),
+        handle: SelectionHandle.right,
+        axis: tilt,
+      ).applyToImage(image);
+
+      expect(stretched.width, closeTo(80, 1e-9));
+      expect(stretched.height, closeTo(20, 1e-9));
+      expect(stretched.rotation, tilt);
+      // Its left side stayed.
+      expect(stretched.corners.first, offsetNear(image.corners.first));
+    });
+
+    test('a quarter-turned image gets wider when stretched sideways', () {
+      final image = PageImage(
+        id: 'image',
+        pageId: 'page',
+        fileId: 'file',
+        x: 0,
+        y: 0,
+        width: 40,
+        height: 20,
+        rotation: math.pi / 2,
+        addedAt: DateTime.utc(2026),
+      );
+      final stretched = SelectionTransform.resize(
+        image.bounds,
+        const Offset(20, 0),
+        handle: SelectionHandle.right,
+      ).applyToImage(image);
+
+      expect(stretched.bounds.width, closeTo(40, 1e-9));
+      expect(stretched.bounds.height, closeTo(40, 1e-9));
     });
   });
 }

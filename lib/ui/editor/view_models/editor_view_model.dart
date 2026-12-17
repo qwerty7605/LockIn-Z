@@ -1111,22 +1111,26 @@ class EditorViewModel extends ChangeNotifier {
   );
 
   /// Starts dragging the selection if [pointer] is on it, resizing it if
-  /// it's on the resize handle, or turning it if it's on the turning
+  /// it's on a resize handle, or turning it if it's on the turning
   /// handle. Returns whether it did.
   bool _startSelectionDrag(PageInk page, InkPointer pointer) {
     final selected = page.selection.value;
     if (selected == null) return false;
     final at = Offset(pointer.x, pointer.y);
-    final frame = selected.frame;
+    final resizeHandle = selected.handleAt(
+      at,
+      reach: pointer.hitRadius,
+      pixel: pointer.pixel,
+    );
     final turnHandle = selected
         .turnHandle(pixel: pointer.pixel, pageHeight: page.height)
         .handle;
     final _DragKind kind;
-    if ((at - frame.bottomRight).distance <= pointer.hitRadius) {
+    if (resizeHandle != null) {
       kind = _DragKind.resize;
     } else if ((at - turnHandle).distance <= pointer.hitRadius) {
       kind = _DragKind.turn;
-    } else if (frame.contains(at)) {
+    } else if (selected.covers(at)) {
       kind = _DragKind.move;
     } else {
       return false;
@@ -1137,7 +1141,9 @@ class EditorViewModel extends ChangeNotifier {
       isPen: pointer.isPen,
       start: at,
       kind: kind,
-      bounds: selected.bounds,
+      handle: resizeHandle,
+      box: selected.box,
+      tilt: selected.tilt,
       turned: selected.turned,
     );
     return true;
@@ -1163,13 +1169,15 @@ class EditorViewModel extends ChangeNotifier {
   SelectionTransform _dragTransform(_SelectionDrag drag, InkPointer pointer) {
     final at = Offset(pointer.x, pointer.y);
     return switch (drag.kind) {
-      _DragKind.move => SelectionTransform.move(drag.bounds, at - drag.start),
+      _DragKind.move => SelectionTransform.move(drag.box, at - drag.start),
       _DragKind.resize => SelectionTransform.resize(
-        drag.bounds,
+        drag.box,
         at - drag.start,
+        handle: drag.handle!,
+        axis: drag.tilt,
       ),
       _DragKind.turn => SelectionTransform.rotate(
-        drag.bounds,
+        drag.box,
         drag.start,
         at,
         turned: drag.turned,
@@ -1788,15 +1796,22 @@ class _SelectionDrag extends _Gesture {
     required super.isPen,
     required this.start,
     required this.kind,
-    required this.bounds,
+    required this.handle,
+    required this.box,
+    required this.tilt,
     required this.turned,
   });
 
   final Offset start;
   final _DragKind kind;
 
-  /// The selection's bounds when the drag started.
-  final Rect bounds;
+  /// The handle that resizes it, when [kind] is [_DragKind.resize].
+  final SelectionHandle? handle;
+
+  /// What the selection's frame went around when the drag started, and how
+  /// far it was tilted.
+  final Rect box;
+  final double tilt;
 
   /// How far its images were turned when the drag started, if alike.
   final double turned;
