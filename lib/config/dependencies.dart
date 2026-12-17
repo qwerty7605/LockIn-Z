@@ -58,6 +58,7 @@ List<SingleChildWidget> appProviders(
         pdfs,
         recordings,
         imageStore: images,
+        stickerStore: stickers,
         archive: notebookArchive,
       ),
     ),
