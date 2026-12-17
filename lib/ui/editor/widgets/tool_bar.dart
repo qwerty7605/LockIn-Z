@@ -333,7 +333,9 @@ class _ToolBarButton extends StatelessWidget {
       isSelected: picked,
       icon: Badge(
         isLabelVisible: makesText,
-        label: const Text('T'),
+        backgroundColor: colors.primary,
+        textColor: colors.onPrimary,
+        label: const ExcludeSemantics(child: Text('T')),
         child: Icon(icon),
       ),
       // Leaves the icon its room where buttons are narrow.

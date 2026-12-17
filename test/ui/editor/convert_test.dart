@@ -123,6 +123,7 @@ void main() {
     await tester.tapAt(const Offset(200, 20));
     await tester.pumpAndSettle();
     expect(find.text('T'), findsNWidgets(3));
+    expect(find.bySemanticsLabel('T'), findsNothing);
 
     await tester.dragFrom(const Offset(150, 400), const Offset(80, 40));
     await tester.pump(TextPreferences.defaultPause);

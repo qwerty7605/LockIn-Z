@@ -168,9 +168,11 @@ Steps:
 1. Typed text on pages: saved, in notebook files and backups, selected with the lasso, moved, resized, turned, recolored, edited, and exported. Branch `feature/page-text`. Done (2026-12-17)
 2. Fonts: the app's own (Noto Sans), downloads from Google Fonts, and the user's files. Branches `feature/page-text` and `feature/handwriting-to-text`. Done (2026-12-17)
 3. Convert to text: select handwriting with the lasso, correct what was read, replace it. Branch `feature/handwriting-to-text`. Done (2026-12-17); read real words on the emulator
+4. Writing turns into text by itself after a pause, with a switch. Asked for by the owner, who doesn't want to select everything first. Branch `feature/auto-text`. Done (2026-12-18)
 
 Notes:
 - Writing is split into lines by `handwriting_lines.dart` and read a line at a time. Only pen, pencil and brush strokes are read; highlights and shapes stay on the page.
+- By itself: off at first; the switch is in the pen's, pencil's and brush's options and in the menu under "Writing to text", with the language, font and pause (0.5 to 4 seconds). A "T" marks those tools while it's on. Each line becomes its own text where it was written; words that go on a line made since the notebook was opened are added to it, except in languages written from right to left. Lines over 120 points high count as drawings and stay. Smaller drawings do get read; undo brings them back for good. Writing from before it was on, or from just before the notebook closes, stays as ink.
 - Text lies over images and under ink. Pulling a side changes where lines wrap; letters change size with a corner or the bar's buttons.
 - PDFs keep the text as text with its font. Text the font can't show, scripts whose letters join, and .otf fonts with PostScript outlines go in as pictures.
 - A font from Google Fonts that's missing, such as after restoring a backup, downloads again by itself. The user's own font files aren't in notebook files or Drive backups yet; such text shows in Noto Sans until the font is added again.
