@@ -82,6 +82,7 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
             handle: Tooltip(
               message: 'Move toolbar',
               child: Semantics(
+                container: true,
                 button: true,
                 label: 'Move toolbar',
                 hint: 'Tap to turn it',
