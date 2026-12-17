@@ -9,7 +9,8 @@ import 'color_picker.dart';
 
 /// Actions for the selected ink and images, floating over the page: a few
 /// colors to change the ink to and the color picker for any other, when
-/// ink is selected, cropping when one image is, then delete and deselect.
+/// ink is selected, cropping when one image is, then saving as a sticker,
+/// delete and deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
 
@@ -42,6 +43,30 @@ class SelectionBar extends StatelessWidget {
       loadPicture: () => viewModel.loadPicture(image.fileId),
     );
     if (crop != null) viewModel.cropImage(image.id, crop);
+  }
+
+  Future<void> _saveSticker(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await viewModel.saveSticker();
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'editor',
+        ),
+      );
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't save the sticker.")),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Saved to your stickers. Find them in the menu.'),
+      ),
+    );
   }
 
   @override
@@ -87,6 +112,11 @@ class SelectionBar extends StatelessWidget {
                 icon: const Icon(Symbols.crop),
                 onPressed: () => _crop(context),
               ),
+            IconButton(
+              tooltip: 'Save as sticker',
+              icon: const Icon(Symbols.sticker),
+              onPressed: () => _saveSticker(context),
+            ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(Symbols.delete),

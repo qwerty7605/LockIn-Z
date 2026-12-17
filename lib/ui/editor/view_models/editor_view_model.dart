@@ -13,6 +13,7 @@ import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/sticker_repository.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
@@ -22,6 +23,7 @@ import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
 import '../../../domain/models/tool_preferences.dart';
@@ -54,6 +56,7 @@ class EditorViewModel extends ChangeNotifier {
     required this._pdfRepository,
     required this._recordingRepository,
     required this._imageRepository,
+    required this._stickerRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
@@ -87,6 +90,7 @@ class EditorViewModel extends ChangeNotifier {
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
+  final StickerRepository _stickerRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -596,6 +600,155 @@ class EditorViewModel extends ChangeNotifier {
     _show(change);
     _commit(change);
     page.select(const {}, imageIds: {for (final image in images) image.id});
+    _selectionPage = page;
+    notifyListeners();
+    return failed;
+  }
+
+  /// Saves the selected ink and images to the sticker collection, to put
+  /// on pages again. Their pictures are copied, so the sticker keeps them
+  /// if the notebook goes.
+  Future<void> saveSticker() async {
+    _cancelGesture();
+    final selected = _selectionPage?.selection.value;
+    if (selected == null) return;
+    final bounds = selected.bounds;
+    // From the sticker's top left.
+    final shift = SelectionTransform(
+      origin: Offset.zero,
+      offset: -bounds.topLeft,
+    );
+    final images = <NewStickerImage>[];
+    for (final image in selected.images) {
+      final file = await _imageRepository.readFile(image.fileId);
+      final frame = shift.applyToRect(image.frame);
+      images.add((
+        bytes: file.bytes,
+        name: file.name,
+        format: file.format,
+        x: frame.left,
+        y: frame.top,
+        width: frame.width,
+        height: frame.height,
+        crop: image.crop,
+      ));
+    }
+    await _stickerRepository.addSticker(
+      width: bounds.width,
+      height: bounds.height,
+      ink: [
+        for (final rendered in selected.strokes)
+          _stickerInk(shift.applyToStroke(rendered.stroke)),
+      ],
+      images: images,
+    );
+  }
+
+  static StickerInk _stickerInk(Stroke stroke) => StickerInk(
+    tool: stroke.tool,
+    color: stroke.color,
+    width: stroke.width,
+    points: stroke.points,
+  );
+
+  /// Puts a copy of [sticker] on [page], centered on [center] in page
+  /// points, and selects it, in one undo step. It's made smaller if it
+  /// doesn't fit the page. Its pictures are kept with the notebook, once
+  /// however often it's put in. Returns how many of them couldn't be read
+  /// and were left out.
+  Future<int> addSticker(
+    PageInk page,
+    Sticker sticker, {
+    required Offset center,
+  }) async {
+    final kept = <(StickerImage, String)>[];
+    var failed = 0;
+    for (final image in sticker.images) {
+      try {
+        final file = await _imageRepository.importBytes(
+          notebookId,
+          await _stickerRepository.readImage(image),
+          name: image.name,
+          sourceId: image.fileId,
+        );
+        kept.add((image, file.id));
+      } on Exception {
+        failed++;
+      }
+    }
+    // The page may have been deleted, or the editor closed, meanwhile. The
+    // kept files go when the notebook is next opened.
+    if (kept.isEmpty && sticker.ink.isEmpty ||
+        _disposed ||
+        !_pages.contains(page)) {
+      return failed;
+    }
+
+    _cancelGesture();
+    _deselect();
+    final scale = math.min(
+      1.0,
+      math.min(
+        page.width * _maxImageShare / sticker.width,
+        page.height * _maxImageShare / sticker.height,
+      ),
+    );
+    final width = sticker.width * scale;
+    final height = sticker.height * scale;
+    final place = SelectionTransform(
+      origin: Offset.zero,
+      scale: scale,
+      offset: Offset(
+        (center.dx - width / 2).clamp(0, page.width - width),
+        (center.dy - height / 2).clamp(0, page.height - height),
+      ),
+    );
+    final now = _clock();
+    // In order, so the sticker's ink and pictures stack as they did.
+    final strokeIds = [for (final _ in sticker.ink) _uuid.v7()]..sort();
+    final imageIds = [for (final _ in kept) _uuid.v7()]..sort();
+    final images = <PageImage>[];
+    for (final (i, (image, fileId)) in kept.indexed) {
+      final frame = place.applyToRect(
+        Rect.fromLTWH(image.x, image.y, image.width, image.height),
+      );
+      images.add(
+        PageImage(
+          id: imageIds[i],
+          pageId: page.pageId,
+          fileId: fileId,
+          x: frame.left,
+          y: frame.top,
+          width: frame.width,
+          height: frame.height,
+          crop: image.crop,
+          addedAt: now,
+        ),
+      );
+    }
+    final change = PageChange(
+      addedStrokes: [
+        for (final (i, ink) in sticker.ink.indexed)
+          place.applyToStroke(
+            Stroke(
+              id: strokeIds[i],
+              pageId: page.pageId,
+              tool: ink.tool,
+              color: ink.color,
+              width: ink.width,
+              points: ink.points,
+              startedAt: now,
+            ),
+          ),
+      ],
+      addedImages: images,
+    );
+    _show(change);
+    _commit(change);
+    page.select(
+      {for (final stroke in change.addedStrokes) stroke.id},
+      imageIds: {for (final image in change.addedImages) image.id},
+    );
     _selectionPage = page;
     notifyListeners();
     return failed;

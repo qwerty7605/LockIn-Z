@@ -1,0 +1,261 @@
+import 'package:file_selector/file_selector.dart' show XFile, openFiles;
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../data/repositories/sticker_repository.dart';
+import '../../../domain/models/sticker.dart';
+import '../../core/picture_files.dart';
+import '../view_models/stickers_view_model.dart';
+import 'sticker_painter.dart';
+
+/// Opens the sticker collection, and returns the sticker the user picks to
+/// put on the page, if any.
+Future<Sticker?> showStickerSheet(BuildContext context) =>
+    showModalBottomSheet<Sticker>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => ChangeNotifierProvider(
+        create: (context) =>
+            StickersViewModel(context.read<StickerRepository>()),
+        child: const StickerSheet(),
+      ),
+    );
+
+/// The sticker collection, newest first: tap one to put it on the page,
+/// touch and hold one to delete it, or add pictures as stickers.
+class StickerSheet extends StatefulWidget {
+  const StickerSheet({super.key});
+
+  @override
+  State<StickerSheet> createState() => _StickerSheetState();
+}
+
+class _StickerSheetState extends State<StickerSheet> {
+  /// What went wrong last, shown under the title: snack bars would be
+  /// hidden behind the sheet.
+  String? _problem;
+
+  StickersViewModel get _viewModel => context.read<StickersViewModel>();
+
+  void _say(String? problem) {
+    if (mounted) setState(() => _problem = problem);
+  }
+
+  Future<void> _addPictures() async {
+    final List<XFile> files;
+    try {
+      files = await openFiles(acceptedTypeGroups: const [pictureFiles]);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      _say("Couldn't open the file picker.");
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+    await _add([for (final file in files) (path: file.path, name: file.name)]);
+  }
+
+  Future<void> _paste() async {
+    final ({String path, String name})? file;
+    try {
+      file = await _viewModel.clipboardImage();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      _say("Couldn't paste the picture.");
+      return;
+    }
+    if (!mounted) return;
+    if (file == null) {
+      _say('No picture to paste. Copy one first, then paste it.');
+      return;
+    }
+    await _add([file]);
+  }
+
+  Future<void> _add(List<({String path, String name})> files) async {
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    int failed;
+    try {
+      failed = await _viewModel.addPictures(
+        files,
+        pointsPerPixel: 1 / pixelRatio,
+      );
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      failed = files.length;
+    }
+    _say(switch (failed) {
+      0 => null,
+      1 when files.length == 1 =>
+        "Couldn't add the picture. It may be too big, or not a picture.",
+      1 => "Couldn't add a picture. It may be too big, or not a picture.",
+      _ =>
+        "Couldn't add $failed pictures. They may be too big, or not "
+            'pictures.',
+    });
+  }
+
+  Future<void> _delete(Sticker sticker) async {
+    final viewModel = _viewModel;
+    final delete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this sticker?'),
+        content: const Text('Copies of it already on pages stay.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (delete != true) return;
+    try {
+      await viewModel.delete(sticker);
+      _say(null);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      _say("Couldn't delete the sticker.");
+    }
+  }
+
+  void _report(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'stickers',
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<StickersViewModel>();
+    final stickers = viewModel.stickers;
+    final theme = Theme.of(context);
+    Widget note(String text, {Color? color}) => Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      child: Text(
+        text,
+        style: theme.textTheme.bodyMedium?.copyWith(color: color),
+      ),
+    );
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Stickers', style: theme.textTheme.titleLarge),
+                ),
+                IconButton(
+                  tooltip: 'Paste a picture',
+                  icon: const Icon(Symbols.content_paste),
+                  onPressed: _paste,
+                ),
+                IconButton(
+                  tooltip: 'Add pictures',
+                  icon: const Icon(Symbols.add_photo_alternate),
+                  onPressed: _addPictures,
+                ),
+              ],
+            ),
+          ),
+          if (_problem case final problem?)
+            note(problem, color: theme.colorScheme.error),
+          if (viewModel.failed)
+            note("Couldn't load your stickers.")
+          else if (stickers == null)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (stickers.isEmpty)
+            note(
+              'No stickers yet. Select ink or pictures on a page and tap '
+              '"Save as sticker", or add a picture with the buttons above.',
+            )
+          else ...[
+            note(
+              'Tap a sticker to put it on the page. Touch and hold one to '
+              'delete it.',
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 112,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                ),
+                itemCount: stickers.length,
+                itemBuilder: (context, index) {
+                  final sticker = stickers[index];
+                  return _StickerTile(
+                    sticker: sticker,
+                    viewModel: viewModel,
+                    onTap: () => Navigator.pop(context, sticker),
+                    onLongPress: () => _delete(sticker),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StickerTile extends StatelessWidget {
+  const _StickerTile({
+    required this.sticker,
+    required this.viewModel,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final Sticker sticker;
+  final StickersViewModel viewModel;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Sticker',
+    onLongPressHint: 'Delete',
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: StickerPainter(
+              sticker: sticker,
+              ink: viewModel.inkOf(sticker),
+              pictures: viewModel.pictures,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

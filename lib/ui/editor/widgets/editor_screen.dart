@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:file_selector/file_selector.dart' show XTypeGroup, openFiles;
+import 'package:file_selector/file_selector.dart' show openFiles;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +12,8 @@ import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/recording.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/picture_files.dart';
+import '../../stickers/widgets/sticker_sheet.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'page_canvas.dart';
@@ -88,7 +90,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final List<XFile> files;
     try {
-      files = await openFiles(acceptedTypeGroups: const [_imageFiles]);
+      files = await openFiles(acceptedTypeGroups: const [pictureFiles]);
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
       messenger.showSnackBar(
@@ -125,6 +127,44 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
     await _addImages(viewModel, [file]);
+  }
+
+  /// Opens the sticker collection, and puts the sticker picked in the
+  /// middle of the page in view, selected.
+  Future<void> _addSticker(EditorViewModel viewModel) async {
+    final sticker = await showStickerSheet(context);
+    if (sticker == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    // Page points to a logical pixel.
+    final scale = page.width / point.pageSize.width;
+    final int failed;
+    try {
+      failed = await viewModel.addSticker(
+        page,
+        sticker,
+        center: point.offset * scale,
+      );
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't add the sticker.")),
+      );
+      return;
+    }
+    if (failed == 0) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          failed == sticker.images.length && sticker.ink.isEmpty
+              ? "Couldn't add the sticker. Its pictures can't be read."
+              : "Some of the sticker's pictures can't be read, so they're "
+                    'left out.',
+        ),
+      ),
+    );
   }
 
   /// Puts images dropped from another app where they were dropped, or in
@@ -636,6 +676,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.paper => _choosePaper(viewModel),
               _MenuItem.insertImage => _insertImages(viewModel),
               _MenuItem.pasteImage => _pasteImage(viewModel),
+              _MenuItem.stickers => _addSticker(viewModel),
               _MenuItem.recordings => _showRecordings(viewModel),
               _MenuItem.exportPdf => _exportPdf(viewModel),
               _MenuItem.sharePageImage => _sharePageImage(viewModel),
@@ -670,6 +711,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.pasteImage,
                 enabled: canEdit,
                 child: const Text('Paste image'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.stickers,
+                enabled: canEdit,
+                child: const Text('Stickers'),
               ),
               PopupMenuItem(
                 value: _MenuItem.recordings,
@@ -727,17 +773,11 @@ enum _MenuItem {
   paper,
   insertImage,
   pasteImage,
+  stickers,
   recordings,
   exportPdf,
   sharePageImage,
 }
-
-/// Images the file picker offers.
-const _imageFiles = XTypeGroup(
-  label: 'Images',
-  mimeTypes: ['image/*'],
-  uniformTypeIdentifiers: ['public.image'],
-);
 
 /// Tells the user to tap ink to pick its color, with a way out.
 class _PickColorHint extends StatelessWidget {
