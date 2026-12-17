@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook.dart';
 import '../../core/menu_label.dart';
+import '../../core/themes/app_theme.dart';
 
 /// One notebook in the grid: a cover, the name, and when it was last edited.
 class NotebookCard extends StatelessWidget {
@@ -38,18 +39,7 @@ class NotebookCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ColoredBox(
-                color: colors.primaryContainer,
-                child: Center(
-                  child: Icon(
-                    LucideIcons.notebook,
-                    size: 48,
-                    color: colors.onPrimaryContainer,
-                  ),
-                ),
-              ),
-            ),
+            Expanded(child: NotebookCover(notebook: notebook)),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
               child: Row(
@@ -114,3 +104,79 @@ class NotebookCard extends StatelessWidget {
 }
 
 enum _CardAction { share, rename, delete }
+
+/// A notebook's cover: a soft lilac and blush gradient, picked by the
+/// notebook so neighbors differ, with a spine and the title's first letter.
+class NotebookCover extends StatelessWidget {
+  const NotebookCover({super.key, required this.notebook});
+
+  final Notebook notebook;
+
+  static const _ink = Color(0xFF3B2449);
+
+  /// Top left to bottom right.
+  static const _covers = [
+    (AppTheme.lilac, AppTheme.blush),
+    (AppTheme.blush, AppTheme.lilac),
+    (Color(0xFFE6D9EE), AppTheme.lilac),
+    (Color(0xFFFDE6EE), AppTheme.blush),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final (from, to) =
+        _covers[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
+            _covers.length];
+    final title = notebook.title.trim();
+    final letter = title.isEmpty ? '' : title.characters.first.toUpperCase();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [from, to],
+        ),
+      ),
+      child: Stack(
+        children: [
+          // The spine.
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 14,
+            child: ColoredBox(color: _ink.withValues(alpha: 0.12)),
+          ),
+          Positioned(
+            left: 18,
+            top: 0,
+            bottom: 0,
+            width: 2,
+            child: ColoredBox(color: Colors.white.withValues(alpha: 0.5)),
+          ),
+          Center(
+            child: ExcludeSemantics(
+              child: Text(
+                letter,
+                style: TextStyle(
+                  fontSize: 56,
+                  fontWeight: FontWeight.w300,
+                  color: _ink.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 12,
+            bottom: 10,
+            child: Icon(
+              LucideIcons.sparkles,
+              size: 18,
+              color: Colors.white.withValues(alpha: 0.8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
