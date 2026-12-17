@@ -28,7 +28,7 @@ PdfShape? strokeShape(Stroke stroke) {
       path.build(),
       color: color,
       lineWidth: stroke.width,
-      roundEnds: true,
+      roundEnds: hasRoundEnds(stroke.tool),
       multiply: look.multiply,
     );
   }

@@ -29,7 +29,7 @@ void main() {
     expect(find.text('2.0 seconds'), findsOne);
     final saved = await SettingsRepository(db).toolPreferences();
     expect(saved.holdTime, ToolPreferences.maxHoldTime);
-    expect(saved.straight, {EditorTool.highlighter});
+    expect(saved.straight, {EditorTool.tape, EditorTool.highlighter});
 
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();

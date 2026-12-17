@@ -35,6 +35,15 @@ enum EditorTool {
   /// Its size is the diameter it erases.
   eraser(null, defaultSize: 16, minSize: 4, maxSize: 64),
 
+  /// Covers things on the page, to show them again with a tap.
+  tape(
+    StrokeTool.tape,
+    defaultSize: 24,
+    minSize: 8,
+    maxSize: 64,
+    defaultColor: 0xFFFFCC80,
+  ),
+
   /// Draws the picked [ShapeKind] with even lines.
   shapes(
     StrokeTool.line,
@@ -84,11 +93,13 @@ class ToolPreferences {
     this.colors = const {},
     this.eraseWholeStrokes = false,
     this.shape = ShapeKind.line,
-    this.straight = const {},
+    this.straight = defaultStraight,
     this.holdForShapes = true,
     this.holdTime = defaultHoldTime,
   });
 
+  /// Tape goes on in straight strips, as it does in real life.
+  static const defaultStraight = {EditorTool.tape};
   static const defaultHoldTime = Duration(milliseconds: 600);
   static const minHoldTime = Duration(milliseconds: 200);
   static const maxHoldTime = Duration(milliseconds: 2000);
@@ -120,10 +131,12 @@ class ToolPreferences {
       },
       eraseWholeStrokes: json['eraseWholeStrokes'] == true,
       shape: ShapeKind.values.asNameMap()[json['shape']] ?? ShapeKind.line,
-      straight: {
-        if (json['straight'] case final List<Object?> names)
+      straight: switch (json['straight']) {
+        final List<Object?> names => {
           for (final name in names)
             if (tools[name] case final tool? when tool.drawsFreely) tool,
+        },
+        _ => defaultStraight,
       },
       holdForShapes: json['holdForShapes'] != false,
       holdTime: switch (json['holdTime']) {

@@ -573,7 +573,7 @@ void main() {
         final box = tester.getRect(find.byWidget(button.widget));
         expect(box.left, greaterThanOrEqualTo(0));
         expect(box.right, lessThanOrEqualTo(width));
-        expect(box.width, inInclusiveRange(38, 48));
+        expect(box.width, inInclusiveRange(34, 48));
       }
     }
   });

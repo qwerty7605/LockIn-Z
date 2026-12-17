@@ -14,6 +14,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.brush => 'Brush',
     EditorTool.highlighter => 'Highlighter',
     EditorTool.eraser => 'Eraser',
+    EditorTool.tape => 'Tape',
     EditorTool.shapes => 'Shapes',
     EditorTool.lasso => 'Lasso',
   };
@@ -24,6 +25,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.brush => LucideIcons.brush,
     EditorTool.highlighter => LucideIcons.highlighter,
     EditorTool.eraser => LucideIcons.eraser,
+    EditorTool.tape => LucideIcons.bandage,
     EditorTool.shapes => LucideIcons.shapes,
     EditorTool.lasso => LucideIcons.lasso,
   };
@@ -105,10 +107,10 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   /// What the bar is dragged by, if it floats.
   final Widget? handle;
 
-  static const _minButton = 34.0;
+  static const _minButton = 32.0;
   static const _maxButton = 48.0;
   static const _divider = 7.0;
-  static const _handle = 28.0;
+  static const _handle = 24.0;
   static const _padding = 4.0;
 
   @override
@@ -373,6 +375,10 @@ List<Widget> _extraOptions(EditorViewModel viewModel) =>
     switch (viewModel.tool) {
       EditorTool.eraser => [EraseWholeStrokesChip(viewModel: viewModel)],
       EditorTool.shapes => [ShapePicker(viewModel: viewModel)],
+      EditorTool.tape => [
+        StraightLinesChip(viewModel: viewModel),
+        AllTapeButton(viewModel: viewModel),
+      ],
       final tool when tool.drawsFreely => [
         StraightLinesChip(viewModel: viewModel),
       ],
@@ -433,6 +439,25 @@ class EraseWholeStrokesChip extends StatelessWidget {
       label: const Text('Erase whole strokes'),
       selected: viewModel.eraseWholeStrokes,
       onSelected: viewModel.setEraseWholeStrokes,
+    );
+  }
+}
+
+/// Shows what's under all the tape at once, or covers it all again.
+class AllTapeButton extends StatelessWidget {
+  const AllTapeButton({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final covers = viewModel.anyTapeShownThrough;
+    return TextButton.icon(
+      icon: Icon(covers ? LucideIcons.eyeOff : LucideIcons.eye),
+      label: Text(covers ? 'Cover all tape' : 'Show under all tape'),
+      onPressed: viewModel.hasTape
+          ? () => viewModel.showThroughAllTape(!covers)
+          : null,
     );
   }
 }

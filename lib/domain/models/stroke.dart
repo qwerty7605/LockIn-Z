@@ -12,12 +12,16 @@ enum StrokeTool {
   /// The same in pencil, and in highlighter, for strokes made straight or
   /// into a neat shape.
   pencilLine,
-  highlighterLine;
+  highlighterLine,
+
+  /// A strip that hides what's under it until it's tapped, for learning
+  /// things by heart.
+  tape;
 
   /// Whether it draws an even line through the points, corners and all,
   /// rather than one that flows and follows the pressure.
   bool get isEven => switch (this) {
-    line || pencilLine || highlighterLine => true,
+    line || pencilLine || highlighterLine || tape => true,
     pen || pencil || brush || highlighter => false,
   };
 
@@ -26,6 +30,7 @@ enum StrokeTool {
     pen || brush || line => line,
     pencil || pencilLine => pencilLine,
     highlighter || highlighterLine => highlighterLine,
+    tape => tape,
   };
 }
 
