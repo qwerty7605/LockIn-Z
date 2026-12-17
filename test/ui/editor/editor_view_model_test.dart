@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
@@ -31,6 +32,7 @@ import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 
 import '../../helpers/fonts.dart';
 import '../../helpers/geometry.dart';
+import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -76,11 +78,13 @@ void main() {
   late SettingsRepository settings;
   late String notebookId;
   late List<String> registeredFonts;
+  late FakeHandwritingReader handwriting;
   late FakeRecordingParts recordingParts;
 
   setUp(() async {
     recordingParts = FakeRecordingParts();
     registeredFonts = [];
+    handwriting = FakeHandwritingReader();
     db = AppDatabase(NativeDatabase.memory());
     pages = PageRepository(db);
     imageStore = MemoryImageStore();
@@ -118,6 +122,7 @@ void main() {
     imageRepository: images,
     stickerRepository: stickers,
     fontRepository: fakeFonts(registered: registeredFonts),
+    handwritingRepository: HandwritingRepository(reader: handwriting),
     settingsRepository: settings,
     notebookId: notebook ?? notebookId,
     clock: clock,
@@ -931,6 +936,110 @@ void main() {
       final page = writer.writes.single.pages.single;
       expect(page.texts, isEmpty);
       expect(page.images.single.bytes, isNotEmpty);
+    });
+  });
+
+  group('handwriting to text', () {
+    /// Writes two lines, a highlight and a shape, and selects them all.
+    Future<EditorViewModel> openWritten() async {
+      final viewModel = await openEditor();
+      viewModel.setToolColor(0xFF1565C0);
+      for (final y in [100.0, 150.0]) {
+        for (final x in [50.0, 80.0]) {
+          drag(viewModel, Offset(x, y), const Offset(20, 30));
+        }
+      }
+      viewModel.setTool(EditorTool.highlighter);
+      drag(viewModel, const Offset(50, 115), const Offset(50, 0));
+      viewModel.setTool(EditorTool.shapes);
+      drag(viewModel, const Offset(50, 190), const Offset(50, 10));
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _finger(20, 60))
+        ..pointerMove(_finger(300, 60))
+        ..pointerMove(_finger(300, 260))
+        ..pointerMove(_finger(20, 260))
+        ..pointerUp(_finger(20, 260));
+      return viewModel;
+    }
+
+    test('reads only the writing, line by line', () async {
+      handwriting.answers.addAll(['Cell', 'division']);
+      final viewModel = await openWritten();
+
+      expect(viewModel.canConvert, isTrue);
+      expect(await viewModel.readHandwriting(), 'Cell\ndivision');
+
+      expect(
+        [for (final line in handwriting.lines) line.strokes.length],
+        [2, 2],
+      );
+      expect(handwriting.before, ['', 'Cell']);
+      expect(handwriting.languages, {'en'});
+    });
+
+    test('puts text where the writing was, in one undo step', () async {
+      final viewModel = await openWritten();
+      viewModel
+        ..setDefaultFont('google:Caveat')
+        ..convertHandwriting('Cell\ndivision ');
+
+      final page = viewModel.pages.single;
+      final text = page.texts.value.single;
+      expect(viewModel.selectedText?.id, text.id);
+      expect(
+        (text.content, text.font, text.color),
+        ('Cell\ndivision', 'google:Caveat', 0xFF1565C0),
+      );
+      expect((text.x, text.y), (50, 100));
+      expect(text.fontSize, closeTo(24, 0.01));
+      // Wider than the writing, so "division" doesn't wrap.
+      expect(text.width, closeTo(8 * 24 + 1, 0.1));
+      expect(text.height, closeTo(2 * 24 * 1.3, 0.5));
+      // The highlight and the shape stay.
+      expect(
+        {for (final stroke in page.allStrokes) stroke.stroke.tool},
+        {StrokeTool.highlighter, StrokeTool.line},
+      );
+      await viewModel.saved;
+      expect(await pages.getStrokes(page.pageId), hasLength(2));
+      expect(await pages.getTexts(page.pageId), hasLength(1));
+
+      viewModel.undo();
+      expect(page.texts.value, isEmpty);
+      expect(page.allStrokes, hasLength(6));
+      await viewModel.saved;
+      expect(await pages.getStrokes(page.pageId), hasLength(6));
+    });
+
+    test('remembers the language and the font', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setHandwritingLanguage('fil-Latn')
+        ..setDefaultFont('google:Kalam');
+      await viewModel.saved;
+
+      final reopened = await openEditor();
+      expect(reopened.textPreferences.language, 'fil-Latn');
+      expect(reopened.textPreferences.font, 'google:Kalam');
+      await reopened.downloadHandwriting();
+      expect(await reopened.canReadHandwriting(), isTrue);
+      expect(handwriting.ready, contains('fil-Latn'));
+    });
+
+    test('only handwriting can be read', () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.highlighter);
+      drag(viewModel, const Offset(50, 100), const Offset(50, 0));
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _finger(20, 60))
+        ..pointerMove(_finger(300, 60))
+        ..pointerMove(_finger(300, 260))
+        ..pointerMove(_finger(20, 260))
+        ..pointerUp(_finger(20, 260));
+      expect(viewModel.hasSelection, isTrue);
+      expect(viewModel.canConvert, isFalse);
     });
   });
 

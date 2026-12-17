@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../data/repositories/font_repository.dart';
+import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
@@ -15,6 +16,7 @@ import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/sticker_repository.dart';
+import '../../../data/services/handwriting_lines.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
@@ -28,6 +30,7 @@ import '../../../domain/models/recording.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
+import '../../../domain/models/text_preferences.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
@@ -65,6 +68,7 @@ class EditorViewModel extends ChangeNotifier {
     required this._imageRepository,
     required this._stickerRepository,
     required this._fontRepository,
+    required this._handwritingRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._uuid = const Uuid(),
@@ -100,6 +104,7 @@ class EditorViewModel extends ChangeNotifier {
   final ImageRepository _imageRepository;
   final StickerRepository _stickerRepository;
   final FontRepository _fontRepository;
+  final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -232,6 +237,7 @@ class EditorViewModel extends ChangeNotifier {
   bool _toolsSaveQueued = false;
   ToolBarPreferences _toolBar = const ToolBarPreferences();
   ColorPreferences _colors = const ColorPreferences();
+  TextPreferences _text = const TextPreferences();
   bool _colorsSaveQueued = false;
   bool _pickingColor = false;
 
@@ -655,12 +661,111 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Puts the selected text in the font with [key], or in the app's own if
-  /// it's null.
+  /// it's null. Text made later gets it too.
   void setTextFont(String? key) {
+    setDefaultFont(key);
     if (key == selectedText?.font) return;
     _changeText((text) => text.copyWith(font: () => key));
-    _readyFonts([?key]);
   }
+
+  /// The language handwriting is read in, and the font new text gets.
+  TextPreferences get textPreferences => _text;
+
+  void setDefaultFont(String? key) {
+    _readyFonts([?key]);
+    _setTextPreferences(_text.withFont(key));
+  }
+
+  void setHandwritingLanguage(String language) =>
+      _setTextPreferences(_text.withLanguage(language));
+
+  void _setTextPreferences(TextPreferences value) {
+    _text = value;
+    notifyListeners();
+    _enqueue(() => _settings.setTextPreferences(value));
+  }
+
+  /// Whether the selection has handwriting to turn into text.
+  bool get canConvert =>
+      _selectionPage?.selection.value?.strokes.any(
+        (rendered) => HandwritingRepository.isWriting(rendered.stroke),
+      ) ??
+      false;
+
+  /// Whether the picked language is on the device, ready to read.
+  Future<bool> canReadHandwriting() =>
+      _handwritingRepository.isReady(_text.language);
+
+  /// Downloads the picked language, which needs internet.
+  Future<void> downloadHandwriting() =>
+      _handwritingRepository.download(_text.language);
+
+  /// What the selected handwriting says. Empty if it can't be read.
+  Future<String> readHandwriting() => _handwritingRepository.read([
+    for (final rendered
+        in _selectionPage?.selection.value?.strokes ?? const <RenderedStroke>[])
+      rendered.stroke,
+  ], language: _text.language);
+
+  /// Puts typed text saying [content] where the selected handwriting is, as
+  /// big as it was and in its color, and selects it, in one undo step.
+  /// Highlights, shapes and images that were selected too stay.
+  void convertHandwriting(String content) {
+    _cancelGesture();
+    final page = _selectionPage;
+    final writing = [
+      for (final rendered
+          in page?.selection.value?.strokes ?? const <RenderedStroke>[])
+        if (HandwritingRepository.isWriting(rendered.stroke)) rendered.stroke,
+    ];
+    final said = content.trim();
+    if (page == null || writing.isEmpty || said.isEmpty) return;
+    final lines = handwritingLines(writing);
+    final left = lines.map((line) => line.left).reduce(math.min);
+    final top = lines.first.top;
+    final right = lines.map((line) => line.right).reduce(math.max);
+    final heights = [for (final line in lines) line.height]..sort();
+    var text = PageText(
+      id: _uuid.v7(),
+      pageId: page.pageId,
+      content: said,
+      font: _text.font,
+      fontSize: (heights[heights.length ~/ 2] * _typedShare).clamp(
+        _minConvertedSize,
+        _maxConvertedSize,
+      ),
+      color: writing.first.color,
+      x: math.max(0, left),
+      y: math.max(0, top),
+      width: 1,
+      height: 1,
+      addedAt: _clock(),
+    );
+    // As wide as the writing, or wider if its lines need it and there's
+    // room, so they don't wrap.
+    final room = math.max(page.width - text.x, right - text.x);
+    text = fitted(
+      text.copyWith(
+        // A hair more, so rounding can't wrap the longest line.
+        width: math.min(
+          math.max(right - text.x, unwrappedWidth(text) + 1),
+          room,
+        ),
+      ),
+    );
+    page.deselect();
+    final change = PageChange(removedStrokes: writing, addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    notifyListeners();
+  }
+
+  /// The size of typed letters next to handwriting, from the top of its
+  /// tall letters to the bottom of its tails.
+  static const _typedShare = 0.8;
+  static const _minConvertedSize = 10.0;
+  static const _maxConvertedSize = 72.0;
 
   /// The sizes typed text can have, in page points.
   static const minFontSize = 6.0;
@@ -1612,6 +1717,7 @@ class EditorViewModel extends ChangeNotifier {
       _tools = await _settings.toolPreferences();
       _toolBar = await _settings.toolBarPreferences();
       _colors = await _settings.colorPreferences();
+      _text = await _settings.textPreferences();
       for (final page in await _pageRepository.getPages(notebookId)) {
         pages.add(
           PageInk(
@@ -1641,6 +1747,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     _pages = pages;
     _readyFonts([
+      ?_text.font,
       for (final page in pages)
         for (final text in page.texts.value) ?text.font,
     ]);
