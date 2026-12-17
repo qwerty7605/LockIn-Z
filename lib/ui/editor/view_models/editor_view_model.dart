@@ -36,7 +36,9 @@ import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
 import '../ink/rendered_stroke.dart';
 import '../ink/selection_transform.dart';
+import '../ink/shape_recognition.dart';
 import '../ink/shapes.dart';
+import '../ink/stroke_outline.dart';
 import 'page_ink.dart';
 import 'page_pictures.dart';
 import 'undo_history.dart';
@@ -208,6 +210,9 @@ class EditorViewModel extends ChangeNotifier {
   Future<void> _saving = Future.value();
   _Gesture? _gesture;
 
+  /// Runs while the pointer drawing a stroke holds still.
+  Timer? _holdTimer;
+
   /// The page with selected ink, if any.
   PageInk? _selectionPage;
 
@@ -309,6 +314,14 @@ class EditorViewModel extends ChangeNotifier {
   /// The shape the shapes tool draws.
   ShapeKind get shape => _tools.shape;
 
+  /// Whether [tool] draws only straight lines.
+  bool drawsStraight(EditorTool tool) => _tools.straight.contains(tool);
+
+  /// Whether holding still at the end of a stroke makes it a neat shape,
+  /// and for how long to hold.
+  bool get holdForShapes => _tools.holdForShapes;
+  Duration get holdTime => _tools.holdTime;
+
   /// Whether the eraser removes whole strokes rather than parts of them.
   bool get eraseWholeStrokes => _tools.eraseWholeStrokes;
 
@@ -388,6 +401,25 @@ class EditorViewModel extends ChangeNotifier {
 
   void setShape(ShapeKind shape) {
     _tools = _tools.withShape(shape);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Makes [tool] draw only straight lines, or freely again.
+  void setDrawsStraight(EditorTool tool, bool value) {
+    _tools = _tools.withStraight(tool, value);
+    notifyListeners();
+    _saveTools();
+  }
+
+  void setHoldForShapes(bool value) {
+    _tools = _tools.withHoldForShapes(value);
+    notifyListeners();
+    _saveTools();
+  }
+
+  void setHoldTime(Duration time) {
+    _tools = _tools.withHoldTime(time);
     notifyListeners();
     _saveTools();
   }
@@ -866,10 +898,13 @@ class EditorViewModel extends ChangeNotifier {
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     switch (gesture) {
+      case _StrokeDraft(neat: _?):
+        _dragNeat(gesture, pointer);
       case _StrokeDraft():
         if (_addPoint(gesture, pointer)) _showDraft(gesture);
+        _watchForHold(gesture, pointer);
       case _ShapeDraft():
-        gesture.to = Offset(pointer.x, pointer.y);
+        gesture.dragTo(Offset(pointer.x, pointer.y));
         _showShape(gesture);
       case _Erase():
         _eraseTo(gesture, pointer);
@@ -887,16 +922,21 @@ class EditorViewModel extends ChangeNotifier {
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
+    _holdTimer?.cancel();
     switch (gesture) {
       case _StrokeDraft():
-        // Lift-off often reports zero pressure, so keep the last pressure.
-        _addPoint(gesture, pointer, keepPressure: true);
+        if (gesture.neat == null) {
+          // Lift-off often reports zero pressure, so keep the last pressure.
+          _addPoint(gesture, pointer, keepPressure: true);
+        } else {
+          _dragNeat(gesture, pointer);
+        }
         gesture.page.active.value = const [];
         final change = PageChange(addedStrokes: [_strokeFrom(gesture)]);
         _show(change);
         _commit(change);
       case _ShapeDraft():
-        gesture.to = Offset(pointer.x, pointer.y);
+        gesture.dragTo(Offset(pointer.x, pointer.y));
         gesture.page.active.value = const [];
         // A tap isn't a shape.
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
@@ -1020,7 +1060,9 @@ class EditorViewModel extends ChangeNotifier {
     if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
     } else if (tool == EditorTool.shapes) {
-      _startShape(page, pointer);
+      _startShape(page, pointer, kind: _tools.shape);
+    } else if (_tools.straight.contains(tool)) {
+      _startShape(page, pointer, kind: ShapeKind.line, levels: true);
     } else {
       _startDraft(page, pointer);
     }
@@ -1029,6 +1071,7 @@ class EditorViewModel extends ChangeNotifier {
   void _cancelGesture() {
     final gesture = _gesture;
     _gesture = null;
+    _holdTimer?.cancel();
     switch (gesture) {
       case null:
         return;
@@ -1060,6 +1103,54 @@ class EditorViewModel extends ChangeNotifier {
     );
     _gesture = draft;
     _addPoint(draft, pointer);
+    _showDraft(draft);
+    _watchForHold(draft, pointer);
+  }
+
+  /// How far a pointer may wobble while it holds still, in pixels.
+  static const _holdWobble = 6.0;
+
+  /// Starts counting how long the pointer drawing [draft] holds still, or
+  /// starts over if it moved on.
+  void _watchForHold(_StrokeDraft draft, InkPointer pointer) {
+    if (!_tools.holdForShapes) return;
+    final at = Offset(pointer.x, pointer.y);
+    final since = draft.holdingAt;
+    if (since != null && (at - since).distance <= _holdWobble * pointer.pixel) {
+      return;
+    }
+    draft.holdingAt = at;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(_tools.holdTime, () => _makeNeat(draft));
+  }
+
+  /// Shows [draft] as the neat shape it looks like, if it does.
+  void _makeNeat(_StrokeDraft draft) {
+    if (_gesture != draft) return;
+    final neat = recognizeShape([
+      for (final point in draft.points) Offset(point.x, point.y),
+    ]);
+    if (neat == null) return;
+    draft
+      ..neat = neat
+      ..neatAsDrawn = neat
+      ..neatAt = Offset(draft.points.last.x, draft.points.last.y);
+    _showDraft(draft);
+  }
+
+  /// Moves the end of the line, or resizes the shape, that [draft] became
+  /// while the pointer was held still. Moves as small as a finger makes
+  /// when it lifts change nothing.
+  void _dragNeat(_StrokeDraft draft, InkPointer pointer) {
+    final at = Offset(pointer.x, pointer.y);
+    final from = draft.neatAt!;
+    if (!draft.draggingNeat &&
+        (at - from).distance <= 2 * _holdWobble * pointer.pixel) {
+      return;
+    }
+    draft
+      ..draggingNeat = true
+      ..neat = draft.neatAsDrawn!.draggedTo(at, from: from);
     _showDraft(draft);
   }
 
@@ -1100,15 +1191,34 @@ class EditorViewModel extends ChangeNotifier {
     ];
   }
 
-  Stroke _strokeFrom(_StrokeDraft draft) => Stroke(
-    id: draft.id,
-    pageId: draft.page.pageId,
-    tool: draft.tool,
-    color: draft.color,
-    width: draft.width,
-    points: List.unmodifiable(draft.points),
-    startedAt: draft.startedAt,
-  );
+  Stroke _strokeFrom(_StrokeDraft draft) {
+    final neat = draft.neat;
+    return Stroke(
+      id: draft.id,
+      pageId: draft.page.pageId,
+      tool: neat == null ? draft.tool : draft.tool.even,
+      color: draft.color,
+      width: neat == null ? draft.width : _averageWidth(draft),
+      points: List.unmodifiable(
+        neat == null
+            ? draft.points
+            : [
+                for (final point in neat.outline)
+                  StrokePoint(x: point.dx, y: point.dy),
+              ],
+      ),
+      startedAt: draft.startedAt,
+    );
+  }
+
+  /// How thick [draft] is on average, for an even line as bold as it.
+  static double _averageWidth(_StrokeDraft draft) {
+    var sum = 0.0;
+    for (final point in draft.points) {
+      sum += 2 * strokeHalfWidth(draft.tool, draft.width, point.pressure);
+    }
+    return sum / draft.points.length;
+  }
 
   /// Starts dragging the selection if [pointer] is on it, resizing it if
   /// it's on a resize handle, or turning it if it's on the turning
@@ -1195,13 +1305,22 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _startShape(PageInk page, InkPointer pointer) {
+  /// Starts a [kind] shape in the picked tool's ink. With [levels], a line
+  /// that's nearly level or upright becomes exactly so.
+  void _startShape(
+    PageInk page,
+    InkPointer pointer, {
+    required ShapeKind kind,
+    bool levels = false,
+  }) {
     final at = Offset(pointer.x, pointer.y);
     final draft = _ShapeDraft(
       page: page,
       pointer: pointer.pointer,
       isPen: pointer.isPen,
-      kind: _tools.shape,
+      kind: kind,
+      levels: levels,
+      tool: tool.strokeTool!.even,
       color: toolColor!,
       width: toolSize,
       id: _uuid.v7(),
@@ -1222,7 +1341,7 @@ class EditorViewModel extends ChangeNotifier {
   Stroke _shapeFrom(_ShapeDraft draft) => Stroke(
     id: draft.id,
     pageId: draft.page.pageId,
-    tool: StrokeTool.line,
+    tool: draft.tool,
     color: draft.color,
     width: draft.width,
     points: List.unmodifiable(
@@ -1701,6 +1820,7 @@ class EditorViewModel extends ChangeNotifier {
     _notebookSubscription.cancel();
     _penFirstUsed.close();
     _stopSoundChecks();
+    _holdTimer?.cancel();
     _soundLost.close();
     // Closing the notebook ends its recording.
     if (_recording case final recording?) _stopWithoutWaiting(recording);
@@ -1750,6 +1870,18 @@ class _StrokeDraft extends _Gesture {
   /// The first event's timestamp; point times count from here.
   final Duration startTime;
   final points = <StrokePoint>[];
+
+  /// Where the pointer is holding still.
+  Offset? holdingAt;
+
+  /// The neat shape it became once the pointer held still, if it did: now,
+  /// and as it was at first, when the pointer was at [neatAt].
+  NeatShape? neat;
+  NeatShape? neatAsDrawn;
+  Offset? neatAt;
+
+  /// Whether the pointer went on since, changing the shape.
+  bool draggingNeat = false;
 }
 
 /// A shape being dragged out from where the pointer went down.
@@ -1759,6 +1891,8 @@ class _ShapeDraft extends _Gesture {
     required super.pointer,
     required super.isPen,
     required this.kind,
+    required this.levels,
+    required this.tool,
     required this.color,
     required this.width,
     required this.id,
@@ -1767,12 +1901,16 @@ class _ShapeDraft extends _Gesture {
   }) : to = from;
 
   final ShapeKind kind;
+  final bool levels;
+  final StrokeTool tool;
   final int color;
   final double width;
   final String id;
   final DateTime startedAt;
   final Offset from;
   Offset to;
+
+  void dragTo(Offset at) => to = levels ? levelled(from, at) : at;
 }
 
 /// A lasso being drawn around ink to select it.

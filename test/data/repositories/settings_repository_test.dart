@@ -130,4 +130,26 @@ void main() {
     expect(read.place, isNull);
     expect((read.x, read.y, read.vertical), (1, 0.5, true));
   });
+
+  test('remembers straight lines and how long to hold for shapes', () async {
+    const defaults = ToolPreferences();
+    expect(defaults.holdForShapes, isTrue);
+    expect(defaults.straight, isEmpty);
+
+    await settings.setToolPreferences(
+      defaults
+          .withStraight(EditorTool.highlighter, true)
+          .withHoldForShapes(false)
+          .withHoldTime(const Duration(milliseconds: 900)),
+    );
+
+    final saved = await settings.toolPreferences();
+    expect(saved.straight, {EditorTool.highlighter});
+    expect(saved.holdForShapes, isFalse);
+    expect(saved.holdTime, const Duration(milliseconds: 900));
+    expect(
+      saved.withHoldTime(Duration.zero).holdTime,
+      ToolPreferences.minHoldTime,
+    );
+  });
 }

@@ -77,7 +77,8 @@ class PdfShape {
     required this.color,
     required double this.lineWidth,
     this.roundEnds = false,
-  }) : multiply = false;
+    this.multiply = false,
+  });
 
   /// Built with [PdfPathBuilder].
   final Float64List path;

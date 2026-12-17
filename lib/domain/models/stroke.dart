@@ -8,6 +8,25 @@ enum StrokeTool {
 
   /// An even line through the points, with sharp corners, for shapes.
   line,
+
+  /// The same in pencil, and in highlighter, for strokes made straight or
+  /// into a neat shape.
+  pencilLine,
+  highlighterLine;
+
+  /// Whether it draws an even line through the points, corners and all,
+  /// rather than one that flows and follows the pressure.
+  bool get isEven => switch (this) {
+    line || pencilLine || highlighterLine => true,
+    pen || pencil || brush || highlighter => false,
+  };
+
+  /// What draws even lines that look like this tool's.
+  StrokeTool get even => switch (this) {
+    pen || brush || line => line,
+    pencil || pencilLine => pencilLine,
+    highlighter || highlighterLine => highlighterLine,
+  };
 }
 
 /// One sampled point of a stroke, in page coordinates (PDF points).
