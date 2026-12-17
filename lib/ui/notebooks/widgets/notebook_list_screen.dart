@@ -12,6 +12,7 @@ import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
 import '../../core/menu_label.dart';
+import '../../core/themes/app_theme.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../view_models/notebook_list_view_model.dart';
@@ -312,12 +313,36 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 64, color: theme.colorScheme.outline),
-            const SizedBox(height: 16),
-            Text(title, style: theme.textTheme.titleLarge),
+            Container(
+              width: 112,
+              height: 112,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppTheme.blush, AppTheme.lilac],
+                ),
+              ),
+              child: Icon(icon, size: 48, color: const Color(0xFF3B2449)),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             if (subtitle case final subtitle?) ...[
               const SizedBox(height: 8),
-              Text(subtitle, textAlign: TextAlign.center),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ],
         ),
