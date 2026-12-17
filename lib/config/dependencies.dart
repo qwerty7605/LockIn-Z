@@ -49,6 +49,7 @@ List<SingleChildWidget> appProviders(
         database,
         pdfs,
         recordings,
+        imageStore: images,
         archive: notebookArchive,
       ),
     ),
@@ -58,6 +59,7 @@ List<SingleChildWidget> appProviders(
         pdfs,
         recordings,
         account: googleAccount ?? GoogleAccount(),
+        imageStore: images,
       ),
     ),
   ];

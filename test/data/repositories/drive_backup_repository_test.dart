@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -7,11 +8,14 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/services/drive_files.dart';
+import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 
 import '../../helpers/drive.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -35,6 +39,7 @@ class _Phone {
       pdfStore,
       recordingStore,
       account: account,
+      imageStore: imageStore,
       staging: staging,
       clock: clock,
     );
@@ -43,6 +48,7 @@ class _Phone {
   final db = AppDatabase(NativeDatabase.memory());
   final pdfStore = MemoryPdfStore();
   final recordingStore = MemoryRecordingStore();
+  final imageStore = MemoryImageStore();
   final staging = MemoryStagingFolder();
   final FakeGoogleAccount account;
   late final DriveBackupRepository backups;
@@ -56,6 +62,7 @@ void main() {
   late AppDatabase db;
   late MemoryPdfStore pdfStore;
   late MemoryRecordingStore recordingStore;
+  late MemoryImageStore imageStore;
   late FakeDrive drive;
   late FakeGoogleAccount account;
   late DateTime now;
@@ -65,6 +72,7 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     pdfStore = MemoryPdfStore();
     recordingStore = MemoryRecordingStore();
+    imageStore = MemoryImageStore();
     drive = FakeDrive();
     account = FakeGoogleAccount(drive: drive);
     now = DateTime.utc(2026, 12, 16, 9, 30);
@@ -73,6 +81,7 @@ void main() {
       pdfStore,
       recordingStore,
       account: account,
+      imageStore: imageStore,
       staging: MemoryStagingFolder(),
       clock: () => now,
     );
@@ -137,6 +146,42 @@ void main() {
     recordingStore.files.add('/recordings/${_id(4)}.m4a');
   }
 
+  /// Puts image 8, of file 7, "Capture.png", on page 3 of Biology, in
+  /// [store].
+  Future<void> addImage(AppDatabase db, MemoryImageStore store) async {
+    final added = DateTime.utc(2026, 12, 2);
+    await db.batch((batch) {
+      batch
+        ..insert(
+          db.imageFiles,
+          ImageFileRow(
+            id: _id(7),
+            notebookId: _id(1),
+            name: 'Capture.png',
+            format: ImageFormat.png,
+            createdAt: added,
+            updatedAt: added,
+          ),
+        )
+        ..insert(
+          db.pageImages,
+          PageImageRow(
+            id: _id(8),
+            pageId: _id(3),
+            imageFileId: _id(7),
+            x: 10,
+            y: 20,
+            width: 100,
+            height: 50,
+            addedAt: added,
+            createdAt: added,
+            updatedAt: added,
+          ),
+        );
+    });
+    store.files[ImageStore.fileName(_id(7), ImageFormat.png)] = Uint8List(0);
+  }
+
   /// Edits notebook [id] at [now], renaming it if [title] is given.
   Future<void> edit(String id, {String? title}) =>
       (db.update(db.notebooks)..where((row) => row.id.equals(id))).write(
@@ -198,6 +243,138 @@ void main() {
     expect(await backups.lastBackup(), now);
     expect(await backups.hasChanges(settings: _settings), isFalse);
     expect(drive.closed, 1);
+  });
+
+  test("puts a notebook's recordings in one folder", () async {
+    await addBiology();
+    await db
+        .into(db.recordings)
+        .insert(
+          RecordingRow(
+            id: _id(5),
+            notebookId: _id(1),
+            startedAt: DateTime(2026, 12, 1, 9),
+            durationMs: 30000,
+            createdAt: DateTime.utc(2026, 12, 1, 9),
+            updatedAt: DateTime.utc(2026, 12, 1, 9),
+          ),
+        );
+    recordingStore.files.add('/recordings/${_id(5)}.m4a');
+    await backups.connect();
+
+    await backups.backUp(settings: _settings);
+
+    final recordings = drive.idOf('Recordings');
+    expect(
+      drive.files[drive.idOf('2026-12-01 08-05-30.m4a')]!.parent,
+      recordings,
+    );
+    expect(
+      drive.files[drive.idOf('2026-12-01 09-00-00.m4a')]!.parent,
+      recordings,
+    );
+  });
+
+  test('puts images in a folder of their own, once', () async {
+    await addBiology();
+    await addImage(db, imageStore);
+    // Kept only so undo can bring it back: not backed up.
+    await db
+        .into(db.imageFiles)
+        .insert(
+          ImageFileRow(
+            id: _id(9),
+            notebookId: _id(1),
+            name: 'Old.jpg',
+            format: ImageFormat.jpeg,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    imageStore.files[ImageStore.fileName(_id(9), ImageFormat.jpeg)] = Uint8List(
+      0,
+    );
+    await backups.connect();
+
+    await backups.backUp(settings: _settings);
+
+    final images = drive.idOf('Images', parent: drive.idOf('Biology'));
+    final image = drive.files[drive.idOf('Capture.png')]!;
+    expect((image.parent, image.source), (images, '/images/${_id(7)}.png'));
+    expect(drive.uploads, isNot(contains('Old.jpg')));
+    Map<Object?, Object?> entry() =>
+        (drive.appJson('backup.json')['notebooks']! as List).single as Map;
+    expect(entry()['imagesFolderId'], images);
+    expect(entry()['images'], [
+      {'id': _id(7), 'fileId': drive.idOf('Capture.png')},
+    ]);
+    final data = NotebookData.fromJson(
+      drive.files[entry()['dataFileId']]!.bytes!,
+      _id(1),
+    );
+    expect([for (final file in data.imageFiles) file.id], [_id(7)]);
+    expect(data.pageImages.single.id, _id(8));
+
+    drive.uploads.clear();
+    await backups.backUp(settings: _settings);
+    expect(drive.uploads, isEmpty);
+
+    // Deleted in Drive: uploaded again.
+    await drive.trash(drive.idOf('Capture.png'));
+    await backups.backUp(settings: _settings);
+    expect(drive.uploads, ['Capture.png']);
+    expect(drive.files[drive.idOf('Capture.png')]!.parent, images);
+
+    // Deleted from its page: out of the backup.
+    now = now.add(const Duration(hours: 1));
+    await db.delete(db.pageImages).go();
+    await edit(_id(1));
+    drive.uploads.clear();
+    await backups.backUp(settings: _settings);
+    expect(drive.uploads, isEmpty);
+    expect(
+      drive.files.values.where(
+        (file) => file.name == 'Capture.png' && !file.trashed,
+      ),
+      isEmpty,
+    );
+    expect(entry()['images'], isEmpty);
+  });
+
+  test('backs up over a backup made before images were added', () async {
+    await addBiology();
+    await backups.connect();
+    await backups.backUp(settings: _settings);
+    final manifest = drive.appJson('backup.json');
+    await drive.writeAppFile(
+      'backup.json',
+      utf8.encode(
+        jsonEncode({
+          ...manifest,
+          'version': 1,
+          'minReaderVersion': 1,
+          'notebooks': [
+            for (final notebook in manifest['notebooks']! as List)
+              {...notebook as Map<String, Object?>}
+                ..remove('imagesFolderId')
+                ..remove('images'),
+          ],
+        }),
+      ),
+      id: drive.idOf('backup.json'),
+    );
+    expect((await backups.contents()).notebooks.single.title, 'Biology');
+    await addImage(db, imageStore);
+    now = now.add(const Duration(hours: 1));
+    await edit(_id(1));
+
+    await backups.backUp(settings: _settings);
+
+    expect(drive.appJson('backup.json')['version'], 2);
+    expect(
+      drive.files[drive.idOf('Capture.png')]!.parent,
+      drive.idOf('Images'),
+    );
   });
 
   test('uploads only what changed', () async {
@@ -322,8 +499,8 @@ void main() {
       utf8.encode(
         jsonEncode({
           'type': 'lockinz-drive',
-          'version': 2,
-          'minReaderVersion': 2,
+          'version': 99,
+          'minReaderVersion': 99,
         }),
       ),
     );
@@ -457,6 +634,48 @@ void main() {
       expect(dataFile.bytes, same(data));
     });
 
+    test('brings images back', () async {
+      await addImage(db, imageStore);
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1));
+      await backups.backUp(settings: _settings);
+
+      await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+
+      final db2 = phone.db;
+      final image = await db2.select(db2.pageImages).getSingle();
+      expect(
+        (image.id, image.pageId, image.imageFileId),
+        (_id(8), _id(3), _id(7)),
+      );
+      expect(phone.imageStore.moved, {
+        '${_id(7)}.png': '/downloads/${_id(7)}.png',
+      });
+      expect(
+        drive.downloads['/downloads/${_id(7)}.png'],
+        drive.idOf('Capture.png'),
+      );
+
+      final kept = await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.keepBoth);
+
+      // The copy's image has an ID of its own.
+      final copied =
+          await (db2.select(db2.imageFiles)..where(
+                (row) => row.notebookId.equals(kept.notebooks.single.id),
+              ))
+              .getSingle();
+      expect(copied.id, isNot(_id(7)));
+      expect(phone.imageStore.moved['${copied.id}.png'], isNotNull);
+      final copiedImage = await (db2.select(
+        db2.pageImages,
+      )..where((row) => row.imageFileId.equals(copied.id))).getSingle();
+      expect(copiedImage.id, isNot(_id(8)));
+    });
+
     test('replaces notebooks here, or keeps both', () async {
       await phone.backups.restore({
         _id(1),
@@ -550,8 +769,8 @@ void main() {
       drive.files[drive.idOf('backup.json')]!.bytes = utf8.encode(
         jsonEncode({
           'type': 'lockinz-drive',
-          'version': 2,
-          'minReaderVersion': 2,
+          'version': 99,
+          'minReaderVersion': 99,
         }),
       );
       await expectLater(

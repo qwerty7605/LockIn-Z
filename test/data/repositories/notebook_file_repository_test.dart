@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/stroke_points_converter.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
+import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/notebook_archive.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
 import 'package:lockin_z/data/services/recording_store.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:path/path.dart' as p;
 
@@ -34,6 +36,7 @@ void main() {
   late AppDatabase db;
   late PdfStore pdfStore;
   late RecordingStore recordingStore;
+  late ImageStore imageStore;
   late NotebookFileRepository notebookFiles;
 
   setUp(() async {
@@ -45,10 +48,14 @@ void main() {
     recordingStore = RecordingStore(
       directory: () async => Directory(p.join(temp.path, 'recordings')),
     );
+    imageStore = ImageStore(
+      directory: () async => Directory(p.join(temp.path, 'images')),
+    );
     notebookFiles = NotebookFileRepository(
       db,
       pdfStore,
       recordingStore,
+      imageStore: imageStore,
       archive: NotebookArchive(
         exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
         stagingDirectory: () async => Directory(p.join(temp.path, 'staging')),
@@ -68,9 +75,9 @@ void main() {
     await File(path).writeAsBytes(bytes);
   }
 
-  /// Notebook 1, "Biology": a lined page with a highlighter stroke, a page
-  /// of PDF 2, a finished recording and a cut-off one. Notebook 9 has ink
-  /// of its own.
+  /// Notebook 1, "Biology": a lined page with a highlighter stroke and
+  /// image 13 of file 12, a page of PDF 2, a finished recording and a
+  /// cut-off one. Notebook 9 has ink of its own.
   Future<void> addBiology() async {
     await db.batch((batch) {
       batch
@@ -132,6 +139,32 @@ void main() {
             updatedAt: _edited,
           ),
         )
+        ..insert(
+          db.imageFiles,
+          ImageFileRow(
+            id: _id(12),
+            notebookId: _id(1),
+            name: 'Capture.png',
+            format: ImageFormat.png,
+            createdAt: _edited,
+            updatedAt: _edited,
+          ),
+        )
+        ..insert(
+          db.pageImages,
+          PageImageRow(
+            id: _id(13),
+            pageId: _id(3),
+            imageFileId: _id(12),
+            x: -12.5,
+            y: 40,
+            width: 200,
+            height: 150.25,
+            addedAt: _edited,
+            createdAt: _edited,
+            updatedAt: _edited,
+          ),
+        )
         ..insertAll(db.recordings, [
           RecordingRow(
             id: _id(6),
@@ -187,6 +220,7 @@ void main() {
         );
     });
     await writeFile(await pdfStore.pathOf(_id(2)), minimalPdf());
+    await writeFile(await imageStore.pathOf(_id(12), ImageFormat.png), [9, 8]);
     await writeFile(await recordingStore.pathOf(_id(6)), [1, 2, 3, 4]);
     await writeFile(await recordingStore.capturePath(_id(7)), [5, 6]);
   }
@@ -198,7 +232,7 @@ void main() {
       jsonDecode(utf8.decode(zip.findFile(name)!.content))
           as Map<String, Object?>;
 
-  test('writes a notebook with its ink, PDFs and recordings', () async {
+  test('writes a notebook with its ink, PDFs, images and recordings', () async {
     await addBiology();
 
     final path = await notebookFiles.exportNotebook(_id(1));
@@ -209,12 +243,13 @@ void main() {
       'manifest.json',
       'notebooks/${_id(1)}.json',
       'pdfs/${_id(2)}.pdf',
+      'images/${_id(12)}.png',
       'recordings/${_id(6)}.m4a',
     ]);
     expect(readJson(zip, 'manifest.json'), {
       'type': 'lockinz',
-      'version': 1,
-      'minReaderVersion': 1,
+      'version': 2,
+      'minReaderVersion': 2,
       'createdAt': '2026-12-16T09:30:00.000Z',
       'notebooks': [
         {
@@ -225,6 +260,7 @@ void main() {
       ],
     });
     expect(zip.findFile('pdfs/${_id(2)}.pdf')!.content, minimalPdf());
+    expect(zip.findFile('images/${_id(12)}.png')!.content, [9, 8]);
     expect(zip.findFile('recordings/${_id(6)}.m4a')!.content, [1, 2, 3, 4]);
 
     final notebook = readJson(zip, 'notebooks/${_id(1)}.json');
@@ -257,6 +293,29 @@ void main() {
     );
     expect((pdfPage['pdfFileId'], pdfPage['pdfPageIndex']), (_id(2), 0));
     expect(pdfPage['strokes'], isEmpty);
+    expect(pdfPage['images'], isEmpty);
+    expect(notebook['imageFiles'], [
+      {
+        'id': _id(12),
+        'name': 'Capture.png',
+        'format': 'png',
+        'createdAt': '2026-12-15T17:45:12.345678Z',
+        'updatedAt': '2026-12-15T17:45:12.345678Z',
+      },
+    ]);
+    expect(lined['images'], [
+      {
+        'id': _id(13),
+        'imageFileId': _id(12),
+        'x': -12.5,
+        'y': 40.0,
+        'width': 200.0,
+        'height': 150.25,
+        'addedAt': '2026-12-15T17:45:12.345678Z',
+        'createdAt': '2026-12-15T17:45:12.345678Z',
+        'updatedAt': '2026-12-15T17:45:12.345678Z',
+      },
+    ]);
     final [stroke as Map<String, Object?>] = lined['strokes']! as List<Object?>;
     expect(
       {
@@ -286,9 +345,10 @@ void main() {
     ]);
   });
 
-  test('leaves out PDFs and recordings whose files are gone', () async {
+  test('leaves out PDFs, images and recordings whose files are gone', () async {
     await addBiology();
     await pdfStore.delete(_id(2));
+    await imageStore.delete(_id(12));
     await recordingStore.delete(_id(6));
 
     final zip = readZip(await notebookFiles.exportNotebook(_id(1)));
@@ -298,9 +358,40 @@ void main() {
       'notebooks/${_id(1)}.json',
     ]);
     final notebook = readJson(zip, 'notebooks/${_id(1)}.json');
-    // Its pages still point at the PDF.
+    // Its pages still point at the PDF and the image.
     expect(notebook['pdfFiles'], hasLength(1));
+    expect(notebook['imageFiles'], hasLength(1));
     expect(notebook['recordings'], isEmpty);
+  });
+
+  test('leaves out the files of images deleted from pages', () async {
+    await addBiology();
+    // Kept only so undo can bring the image back.
+    await db
+        .into(db.imageFiles)
+        .insert(
+          ImageFileRow(
+            id: _id(14),
+            notebookId: _id(1),
+            name: 'Old.jpg',
+            format: ImageFormat.jpeg,
+            createdAt: _created,
+            updatedAt: _created,
+          ),
+        );
+    await writeFile(await imageStore.pathOf(_id(14), ImageFormat.jpeg), [7]);
+
+    final zip = readZip(await notebookFiles.exportNotebook(_id(1)));
+
+    expect(zip.findFile('images/${_id(14)}.jpg'), isNull);
+    final notebook = readJson(zip, 'notebooks/${_id(1)}.json');
+    expect(
+      [
+        for (final image in notebook['imageFiles']! as List)
+          (image as Map)['id'],
+      ],
+      [_id(12)],
+    );
   });
 
   test('names the file after the notebook', () async {
@@ -357,6 +448,16 @@ void main() {
             ..where((row) => row.notebookId.equals(id))
             ..orderBy([(row) => OrderingTerm(expression: row.id)]))
           .get(),
+      await (db.select(db.imageFiles)
+            ..where((row) => row.notebookId.equals(id))
+            ..orderBy([(row) => OrderingTerm(expression: row.id)]))
+          .get(),
+      await (db.select(db.pageImages)
+            ..where(
+              (row) => row.pageId.isIn([for (final page in pages) page.id]),
+            )
+            ..orderBy([(row) => OrderingTerm(expression: row.id)]))
+          .get(),
     ];
   }
 
@@ -400,6 +501,7 @@ void main() {
       final path = await notebookFiles.exportNotebook(_id(1));
       await deleteNotebook(_id(1));
       await pdfStore.delete(_id(2));
+      await imageStore.delete(_id(12));
       await recordingStore.delete(_id(6));
 
       final summary = await notebookFiles.readSummary(path);
@@ -419,6 +521,11 @@ void main() {
       expect(
         File(await pdfStore.pathOf(_id(2))).readAsBytesSync(),
         minimalPdf(),
+      );
+      expect(
+        File(await imageStore.pathOf(_id(12), ImageFormat.png))
+            .readAsBytesSync(),
+        [9, 8],
       );
       expect(File(await recordingStore.pathOf(_id(6))).readAsBytesSync(), [
         1,
@@ -497,14 +604,50 @@ void main() {
         File(await recordingStore.pathOf(recording.id)).readAsBytesSync(),
         [1, 2, 3, 4],
       );
+      final [imageFile] = copied[5] as List<ImageFileRow>;
+      expect(imageFile.id, isNot(_id(12)));
+      expect(
+        File(await imageStore.pathOf(imageFile.id, ImageFormat.png))
+            .readAsBytesSync(),
+        [9, 8],
+      );
+      final [image] = copied[6] as List<PageImageRow>;
+      expect(image.id, isNot(_id(13)));
+      expect((image.pageId, image.imageFileId), (lined.id, imageFile.id));
+    });
+
+    test('opens files written before images were added', () async {
+      await addBiology();
+      final path = await notebookFiles.exportNotebook(_id(1));
+      await deleteNotebook(_id(1));
+      final notebook = readJson(readZip(path), 'notebooks/${_id(1)}.json')
+        ..remove('imageFiles');
+      final older = await writeZip({
+        'manifest.json': manifest(),
+        'notebooks/${_id(1)}.json': {
+          ...notebook,
+          'pages': [
+            for (final page in notebook['pages']! as List)
+              {...page as Map<String, Object?>}..remove('images'),
+          ],
+        },
+      }, name: 'older.lockinz');
+
+      await notebookFiles.importFile(
+        older,
+        existing: ExistingNotebooks.replace,
+      );
+
+      expect(await db.select(db.pages).get(), hasLength(3));
+      expect(await db.select(db.pageImages).get(), isEmpty);
     });
 
     test('asks for a newer app only when the file needs one', () async {
       final tooNew = await writeZip({
-        'manifest.json': manifest(version: 2, minReaderVersion: 2),
+        'manifest.json': manifest(version: 3, minReaderVersion: 3),
       }, name: 'new.lockinz');
       final readable = await writeZip({
-        'manifest.json': manifest(version: 2, minReaderVersion: 1),
+        'manifest.json': manifest(version: 3, minReaderVersion: 2),
       }, name: 'newer.lockinz');
 
       await expectLater(
@@ -561,6 +704,18 @@ void main() {
         ]),
         await damaged('c.lockinz', 'none'),
         await writeZip({'manifest.json': manifest()}, name: 'd.lockinz'),
+        // An image whose file it doesn't list.
+        await damaged('e.lockinz', [
+          {
+            ...(good['pages']! as List)[0] as Map,
+            'images': [
+              {
+                ...((good['pages']! as List)[0] as Map)['images'][0] as Map,
+                'imageFileId': _id(99),
+              },
+            ],
+          },
+        ]),
       ];
 
       for (final path in paths) {

@@ -298,8 +298,8 @@ void main() {
         'manifest.json': utf8.encode(
           jsonEncode({
             'type': 'lockinz',
-            'version': 2,
-            'minReaderVersion': 2,
+            'version': 99,
+            'minReaderVersion': 99,
             'notebooks': <Object>[],
           }),
         ),

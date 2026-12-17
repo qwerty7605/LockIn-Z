@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/page_image.dart';
 import '../../domain/models/stroke.dart';
 import 'app_database.dart';
 import 'stroke_points_converter.dart';
@@ -16,19 +17,23 @@ class NotebookData {
     required this.pdfFiles,
     required this.pages,
     required this.strokes,
+    this.imageFiles = const [],
+    this.pageImages = const [],
     required this.recordings,
     Map<String, String>? sourceIds,
   }) : sourceIds =
            sourceIds ??
            {
              for (final pdf in pdfFiles) pdf.id: pdf.id,
+             for (final image in imageFiles) image.id: image.id,
              for (final recording in recordings) recording.id: recording.id,
            };
 
   /// Reads [notebook] from [db] with all that's in it. Of its recordings,
   /// only finished ones whose IDs are in [withAudio] are read: a recording
   /// without its audio is of no use, unlike a PDF, which its pages still
-  /// point at.
+  /// point at. Of its image files, only those its pages show are read: the
+  /// others are of deleted images, kept only for undo.
   static Future<NotebookData> read(
     AppDatabase db,
     NotebookRow notebook, {
@@ -53,6 +58,15 @@ class NotebookData {
               ..where((row) => row.pageId.isInQuery(pageIds))
               ..orderBy([(row) => OrderingTerm(expression: row.startedAt)]))
             .get();
+    final pageImages =
+        await (db.select(db.pageImages)
+              ..where((row) => row.pageId.isInQuery(pageIds))
+              ..orderBy([
+                (row) => OrderingTerm(expression: row.addedAt),
+                (row) => OrderingTerm(expression: row.id),
+              ]))
+            .get();
+    final imageFiles = await shownImageFiles(db, id);
     final finished =
         await (db.select(db.recordings)
               ..where(
@@ -66,11 +80,34 @@ class NotebookData {
       pdfFiles: pdfFiles,
       pages: pages,
       strokes: strokes,
+      imageFiles: imageFiles,
+      pageImages: pageImages,
       recordings: [
         for (final recording in finished)
           if (withAudio.contains(recording.id)) recording,
       ],
     );
+  }
+
+  /// The files of the images notebook [notebookId]'s pages show. Deleted
+  /// images' files, kept only for undo, are left out.
+  static Future<List<ImageFileRow>> shownImageFiles(
+    AppDatabase db,
+    String notebookId,
+  ) {
+    final pageIds = db.selectOnly(db.pages)
+      ..addColumns([db.pages.id])
+      ..where(db.pages.notebookId.equals(notebookId));
+    final shown = db.selectOnly(db.pageImages)
+      ..addColumns([db.pageImages.imageFileId])
+      ..where(db.pageImages.pageId.isInQuery(pageIds));
+    return (db.select(db.imageFiles)
+          ..where((row) => row.id.isInQuery(shown))
+          ..orderBy([
+            (row) => OrderingTerm(expression: row.createdAt),
+            (row) => OrderingTerm(expression: row.id),
+          ]))
+        .get();
   }
 
   /// Reads and checks notebook [id] from its JSON [bytes]. Throws
@@ -90,8 +127,22 @@ class NotebookData {
         ),
     ];
     final pageCounts = {for (final pdf in pdfFiles) pdf.id: pdf.pageCount};
+    // Files written before images were added have none.
+    final imageFiles = [
+      for (final image in json.objectsOrNone('imageFiles'))
+        ImageFileRow(
+          id: image.id('id'),
+          notebookId: id,
+          name: image.string('name'),
+          format: _byName(ImageFormat.values, image.string('format')),
+          createdAt: image.time('createdAt'),
+          updatedAt: image.time('updatedAt'),
+        ),
+    ];
+    final imageFileIds = {for (final image in imageFiles) image.id};
     final pages = <PageRow>[];
     final strokes = <StrokeRow>[];
+    final pageImages = <PageImageRow>[];
     // Pages are numbered by their order, whatever gaps the file has.
     final pageObjects = json.objects('pages')
       ..sort((a, b) => a.integer('position').compareTo(b.integer('position')));
@@ -136,6 +187,27 @@ class NotebookData {
           ),
         );
       }
+      for (final image in page.objectsOrNone('images')) {
+        final imageId = image.id('id');
+        final fileId = image.id('imageFileId');
+        if (!imageFileIds.contains(fileId)) {
+          throw FormatException('Image $imageId has no file');
+        }
+        pageImages.add(
+          PageImageRow(
+            id: imageId,
+            pageId: pageId,
+            imageFileId: fileId,
+            x: image.number('x'),
+            y: image.number('y'),
+            width: image.size('width'),
+            height: image.size('height'),
+            addedAt: image.time('addedAt'),
+            createdAt: image.time('createdAt'),
+            updatedAt: image.time('updatedAt'),
+          ),
+        );
+      }
     }
     final recordings = [
       for (final recording in json.objects('recordings'))
@@ -158,6 +230,8 @@ class NotebookData {
       pdfFiles: pdfFiles,
       pages: pages,
       strokes: strokes,
+      imageFiles: imageFiles,
+      pageImages: pageImages,
       recordings: recordings,
     );
   }
@@ -166,10 +240,16 @@ class NotebookData {
   final List<PdfFileRow> pdfFiles;
   final List<PageRow> pages;
   final List<StrokeRow> strokes;
+
+  /// The files of the images on its pages.
+  final List<ImageFileRow> imageFiles;
+
+  /// The images on its pages, with their places.
+  final List<PageImageRow> pageImages;
   final List<RecordingRow> recordings;
 
-  /// The ID each PDF and recording has where it came from, by its ID here:
-  /// they differ in copies.
+  /// The ID each PDF, image file and recording has where it came from, by
+  /// its ID here: they differ in copies.
   final Map<String, String> sourceIds;
 
   /// As JSON.
@@ -178,6 +258,10 @@ class NotebookData {
     final strokesByPage = <String, List<StrokeRow>>{};
     for (final stroke in strokes) {
       (strokesByPage[stroke.pageId] ??= []).add(stroke);
+    }
+    final imagesByPage = <String, List<PageImageRow>>{};
+    for (final image in pageImages) {
+      (imagesByPage[image.pageId] ??= []).add(image);
     }
     return utf8.encode(
       jsonEncode({
@@ -193,6 +277,16 @@ class NotebookData {
               'pageCount': pdf.pageCount,
               'createdAt': jsonTime(pdf.createdAt),
               'updatedAt': jsonTime(pdf.updatedAt),
+            },
+        ],
+        'imageFiles': [
+          for (final image in imageFiles)
+            {
+              'id': image.id,
+              'name': image.name,
+              'format': image.format.name,
+              'createdAt': jsonTime(image.createdAt),
+              'updatedAt': jsonTime(image.updatedAt),
             },
         ],
         'pages': [
@@ -223,6 +317,21 @@ class NotebookData {
                     'updatedAt': jsonTime(stroke.updatedAt),
                   },
               ],
+              'images': [
+                for (final image
+                    in imagesByPage[page.id] ?? const <PageImageRow>[])
+                  {
+                    'id': image.id,
+                    'imageFileId': image.imageFileId,
+                    'x': image.x,
+                    'y': image.y,
+                    'width': image.width,
+                    'height': image.height,
+                    'addedAt': jsonTime(image.addedAt),
+                    'createdAt': jsonTime(image.createdAt),
+                    'updatedAt': jsonTime(image.updatedAt),
+                  },
+              ],
             },
         ],
         'recordings': [
@@ -249,6 +358,8 @@ class NotebookData {
           ..insertAll(db.pdfFiles, pdfFiles)
           ..insertAll(db.pages, pages)
           ..insertAll(db.strokes, strokes)
+          ..insertAll(db.imageFiles, imageFiles)
+          ..insertAll(db.pageImages, pageImages)
           ..insertAll(db.recordings, [
             for (final recording in recordings)
               if (withAudio.contains(recording.id)) recording,
@@ -291,6 +402,18 @@ class NotebookData {
           stroke.copyWith(
             id: renamed(stroke.id),
             pageId: renamed(stroke.pageId),
+          ),
+      ],
+      imageFiles: [
+        for (final image in imageFiles)
+          image.copyWith(id: renamed(image.id), notebookId: copyId),
+      ],
+      pageImages: [
+        for (final image in pageImages)
+          image.copyWith(
+            id: renamed(image.id),
+            pageId: renamed(image.pageId),
+            imageFileId: renamed(image.imageFileId),
           ),
       ],
       recordings: [
@@ -357,6 +480,14 @@ extension type const CheckedJson(Map<String, Object?> _map) {
       _check(key, string(key), (value) => _uuidPattern.hasMatch(value));
 
   String? idOrNull(String key) => _map[key] == null ? null : id(key);
+
+  /// A finite number.
+  double number(String key) =>
+      _check(key, _value<num>(key).toDouble(), (value) => value.isFinite);
+
+  /// The objects listed at [key], or none if it's missing.
+  List<CheckedJson> objectsOrNone(String key) =>
+      _map[key] == null ? const [] : objects(key);
 
   List<CheckedJson> objects(String key) => [
     for (final item in _value<List<Object?>>(key))
