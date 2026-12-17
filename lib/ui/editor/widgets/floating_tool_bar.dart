@@ -81,21 +81,26 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
             optionsButton: widget.optionsButton,
             handle: Tooltip(
               message: 'Move toolbar',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => viewModel.setToolBar(
-                  viewModel.toolBar.copyWith(vertical: !vertical),
-                ),
-                onPanUpdate: (details) => _drag(details.delta),
-                onPanEnd: (_) => _drop(),
-                onPanCancel: _drop,
-                child: Center(
-                  child: Icon(
-                    vertical
-                        ? LucideIcons.gripHorizontal
-                        : LucideIcons.gripVertical,
-                    size: 22,
-                    color: colors.onSurfaceVariant,
+              child: Semantics(
+                button: true,
+                label: 'Move toolbar',
+                hint: 'Tap to turn it',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => viewModel.setToolBar(
+                    viewModel.toolBar.copyWith(vertical: !vertical),
+                  ),
+                  onPanUpdate: (details) => _drag(details.delta),
+                  onPanEnd: (_) => _drop(),
+                  onPanCancel: _drop,
+                  child: Center(
+                    child: Icon(
+                      vertical
+                          ? LucideIcons.gripHorizontal
+                          : LucideIcons.gripVertical,
+                      size: 22,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),

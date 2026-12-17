@@ -625,21 +625,28 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
         ],
       );
+      final onLeft = place == ToolBarPlace.left;
+      final onRight = place == ToolBarPlace.right;
       final sideBar = _SideToolBar(
         viewModel: viewModel,
         optionsButton: !isPhone,
+        onLeft: onLeft,
       );
-      body = SafeArea(
-        top: false,
-        child: Row(
-          // Left is left in right-to-left languages too.
-          textDirection: TextDirection.ltr,
-          children: [
-            if (place == ToolBarPlace.left) sideBar,
-            Expanded(child: overPages),
-            if (place == ToolBarPlace.right) sideBar,
-          ],
-        ),
+      body = Row(
+        // Left is left in right-to-left languages too.
+        textDirection: TextDirection.ltr,
+        children: [
+          if (onLeft) sideBar,
+          Expanded(
+            child: SafeArea(
+              top: false,
+              left: !onLeft,
+              right: !onRight,
+              child: overPages,
+            ),
+          ),
+          if (onRight) sideBar,
+        ],
       );
     }
 
@@ -875,22 +882,32 @@ class _EditorScreenState extends State<EditorScreen> {
 
 /// The tools along the left or right side of the pages.
 class _SideToolBar extends StatelessWidget {
-  const _SideToolBar({required this.viewModel, required this.optionsButton});
+  const _SideToolBar({
+    required this.viewModel,
+    required this.optionsButton,
+    required this.onLeft,
+  });
 
   final EditorViewModel viewModel;
   final bool optionsButton;
+  final bool onLeft;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
-      child: SizedBox(
-        width: toolBarThickness,
-        child: Center(
-          child: CompactToolBar(
-            viewModel: viewModel,
-            axis: Axis.vertical,
-            optionsButton: optionsButton,
+      child: SafeArea(
+        top: false,
+        left: onLeft,
+        right: !onLeft,
+        child: SizedBox(
+          width: toolBarThickness,
+          child: Center(
+            child: CompactToolBar(
+              viewModel: viewModel,
+              axis: Axis.vertical,
+              optionsButton: optionsButton,
+            ),
           ),
         ),
       ),
