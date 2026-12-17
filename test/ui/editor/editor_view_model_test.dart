@@ -327,6 +327,41 @@ void main() {
     expect(announcements, 1);
   });
 
+  test('without a pen, picking a tool takes over from the hand', () async {
+    final viewModel = await openEditor();
+    await viewModel.setDrawWithFinger(false);
+    expect(viewModel.handPicked, isTrue);
+
+    viewModel.setTool(viewModel.tool);
+
+    expect(viewModel.handPicked, isFalse);
+    expect(viewModel.drawWithFinger, isTrue);
+    await viewModel.saved;
+    expect(await settings.drawWithFinger(), isTrue);
+  });
+
+  test('with a pen, fingers keep scrolling whatever tool is picked', () async {
+    final viewModel = await openEditor();
+    drawLine(viewModel, (x, y, ms) => _pen(x, y, ms: ms));
+
+    viewModel.setTool(EditorTool.highlighter);
+
+    expect(viewModel.drawWithFinger, isFalse);
+    expect(viewModel.handPicked, isFalse);
+  });
+
+  test('a first pen shows its tool again when the hand was picked', () async {
+    final viewModel = await openEditor();
+    await viewModel.setDrawWithFinger(false);
+    var changes = 0;
+    viewModel.addListener(() => changes++);
+
+    viewModel.pointerDown(viewModel.pages.single, _pen(10, 10));
+
+    expect(viewModel.handPicked, isFalse);
+    expect(changes, 1);
+  });
+
   test('a cancelled pointer leaves no stroke', () async {
     final viewModel = await openEditor();
     final page = viewModel.pages.single;

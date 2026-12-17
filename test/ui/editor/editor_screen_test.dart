@@ -103,6 +103,17 @@ Offset _onPage(WidgetTester tester) =>
 Future<int> _strokeCount(AppDatabase db) async =>
     (await db.select(db.strokes).get()).length;
 
+/// The buttons filled in on the phone's tool bar.
+List<String?> _picked(WidgetTester tester) => [
+  for (final button in tester.widgetList<IconButton>(
+    find.descendant(
+      of: find.byType(PhoneToolBar),
+      matching: find.byType(IconButton),
+    ),
+  ))
+    if (button.isSelected ?? false) button.tooltip,
+];
+
 /// Stands in for the system's share sheet.
 class _FakeShare extends SharePlatform {
   final shared = <ShareParams>[];
@@ -378,6 +389,73 @@ void main() {
     expect(await _strokeCount(db), 0);
   });
 
+  testWidgetsWithDatabase('the hand switches one finger between drawing and '
+      'scrolling', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    double pageTop() => tester.getTopLeft(find.byType(PageCanvas).first).dy;
+    final top = pageTop();
+
+    await tester.tap(find.byTooltip('Scroll with finger'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(_onPage(tester), const Offset(0, -100));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 0);
+    final scrolled = pageTop();
+    expect(scrolled, lessThan(top - 50));
+
+    await tester.tap(find.byTooltip('Scroll with finger'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(_onPage(tester), const Offset(0, -100));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 1);
+    expect(pageTop(), scrolled);
+  });
+
+  testWidgetsWithDatabase('without a pen, the hand is picked instead of a '
+      'tool', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    expect(_picked(tester), ['Pen']);
+
+    await tester.tap(find.byTooltip('Scroll with finger'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Scroll with finger']);
+
+    // The pen is picked again, rather than opening its options.
+    await tester.tap(find.byTooltip('Pen'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Pen']);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
+    expect(await _strokeCount(db), 1);
+  });
+
+  testWidgetsWithDatabase('with a pen, the hand stays picked with any tool', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+
+    final pen = await tester.startGesture(
+      _onPage(tester),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(40, 20));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Scroll with finger', 'Pen']);
+
+    await tester.tap(find.byTooltip('Highlighter'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['Scroll with finger', 'Highlighter']);
+  });
+
   testWidgetsWithDatabase('the first pen stroke explains the pen mode', (
     tester,
     db,
@@ -447,6 +525,42 @@ void main() {
       expect(find.byType(Slider), findsOneWidget);
     },
   );
+
+  testWidgetsWithDatabase('phones fit the hand, every tool and the color', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final buttons = find.descendant(
+      of: find.byType(PhoneToolBar),
+      matching: find.byType(IconButton),
+    );
+
+    for (final width in const [360.0, 375.0, 412.0, 599.0]) {
+      await _pumpEditor(tester, db, notebook.id, size: Size(width, 800));
+      expect(find.byTooltip('Scroll with finger').hitTestable(), findsOne);
+      expect(find.byTooltip('Color').hitTestable(), findsOne);
+      for (final button in buttons.evaluate()) {
+        final box = tester.getRect(find.byWidget(button.widget));
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(width));
+        expect(box.width, inInclusiveRange(38, 48));
+      }
+    }
+  });
+
+  testWidgetsWithDatabase('the tools stay put on phones when one has no '
+      'color', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    final eraser = tester.getCenter(find.byTooltip('Eraser'));
+
+    await tester.tap(find.byTooltip('Eraser'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Color'), findsNothing);
+    expect(tester.getCenter(find.byTooltip('Eraser')), eraser);
+  });
 
   testWidgetsWithDatabase('tablets show the size beside the tools', (
     tester,
