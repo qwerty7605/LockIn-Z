@@ -29,6 +29,7 @@ PdfShape? strokeShape(Stroke stroke) {
       color: color,
       lineWidth: stroke.width,
       roundEnds: true,
+      multiply: look.multiply,
     );
   }
   var current = Offset.zero;

@@ -18,6 +18,7 @@ import '../../core/picture_files.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
+import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
 import 'page_scroller.dart';
@@ -761,6 +762,10 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.drawingSettings => showDrawingSettings(
+                context,
+                viewModel,
+              ),
               _MenuItem.toolBarPlace => _chooseToolBarPlace(viewModel, place),
               _MenuItem.insertImage => _insertImages(viewModel),
               _MenuItem.pasteImage => _pasteImage(viewModel),
@@ -777,6 +782,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   'Draw with finger',
                   checked: viewModel.drawWithFinger,
                 ),
+              ),
+              const PopupMenuItem(
+                value: _MenuItem.drawingSettings,
+                child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
               ),
               PopupMenuItem(
                 value: _MenuItem.toolBarPlace,
@@ -917,6 +926,7 @@ class _SideToolBar extends StatelessWidget {
 
 enum _MenuItem {
   drawWithFinger,
+  drawingSettings,
   toolBarPlace,
   addPage,
   deletePage,

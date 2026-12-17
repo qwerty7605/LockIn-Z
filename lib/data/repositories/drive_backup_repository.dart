@@ -85,9 +85,9 @@ class DriveBackupRepository {
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The format backups are written in; see NotebookFileRepository.version.
-  /// Version 2 added images, and stickers.
-  static const version = 2;
-  static const minReaderVersion = 2;
+  /// Version 2 added images, and stickers, and version 3 more kinds of ink.
+  static const version = 3;
+  static const minReaderVersion = 3;
 
   /// The name of the folder the user sees.
   static const folderName = 'LockIn Z';

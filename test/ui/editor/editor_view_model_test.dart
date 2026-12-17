@@ -635,6 +635,142 @@ void main() {
     });
   });
 
+  group('perfect shapes', () {
+    const hold = ToolPreferences.minHoldTime;
+
+    /// Puts a finger down and draws through [points], without lifting.
+    void drawOn(EditorViewModel viewModel, List<Offset> points) {
+      viewModel.pointerDown(
+        viewModel.pages.single,
+        _finger(points.first.dx, points.first.dy),
+      );
+      for (final point in points.skip(1)) {
+        viewModel.pointerMove(_finger(point.dx, point.dy, ms: 8));
+      }
+    }
+
+    Future<void> holdStill() =>
+        Future<void>.delayed(hold + const Duration(milliseconds: 60));
+
+    List<Offset> shakyLine() => [
+      for (var i = 0; i <= 20; i++) Offset(20.0 + i * 10, 100.0 + i % 2),
+    ];
+
+    List<Offset> roughCircle() => [
+      for (var i = 0; i <= 40; i++)
+        const Offset(200, 200) +
+            Offset.fromDirection(i / 41 * 2 * math.pi, 50 + (i % 3) * 1.5),
+    ];
+
+    Future<EditorViewModel> openHolding() async =>
+        (await openEditor())..setHoldTime(hold);
+
+    test('holding still makes a circle perfect, in one undo step', () async {
+      final viewModel = await openHolding();
+
+      drawOn(viewModel, roughCircle());
+      await holdStill();
+      viewModel.pointerUp(_finger(251, 195, ms: 900));
+
+      final circle = viewModel.pages.single.strokes.value.single.stroke;
+      expect(circle.tool, StrokeTool.line);
+      final from = Offset(circle.points.first.x, circle.points.first.y);
+      final across = Offset(circle.points[36].x, circle.points[36].y);
+      final center = (from + across) / 2;
+      expect(center, offsetNear(const Offset(200, 200), tolerance: 3));
+      for (final point in circle.points) {
+        expect(
+          (Offset(point.x, point.y) - center).distance,
+          closeTo((from - center).distance, 1e-6),
+        );
+      }
+
+      viewModel.undo();
+      expect(await savedStrokeCount(viewModel), 0);
+    });
+
+    test('holding makes highlights straight and level, still '
+        'highlighter', () async {
+      final viewModel = await openHolding();
+      viewModel.setTool(EditorTool.highlighter);
+
+      drawOn(viewModel, shakyLine());
+      await holdStill();
+      viewModel.pointerUp(_finger(220, 100, ms: 900));
+
+      final line = viewModel.pages.single.strokes.value.single.stroke;
+      expect(line.tool, StrokeTool.highlighterLine);
+      expect(line.width, EditorTool.highlighter.defaultSize);
+      expect(line.points, hasLength(2));
+      expect(line.points.first.y, line.points.last.y);
+    });
+
+    test('dragging on after it snaps moves the end of the line', () async {
+      final viewModel = await openHolding();
+
+      drawOn(viewModel, shakyLine());
+      await holdStill();
+      viewModel
+        ..pointerMove(_finger(220, 200, ms: 800))
+        ..pointerUp(_finger(220, 260, ms: 900));
+
+      final line = viewModel.pages.single.strokes.value.single.stroke;
+      expect((line.points.last.x, line.points.last.y), (220, 260));
+    });
+
+    test('strokes stay as drawn without a hold, or with it off', () async {
+      final viewModel = await openHolding();
+
+      drawOn(viewModel, roughCircle());
+      viewModel.pointerUp(_finger(251, 195, ms: 300));
+      viewModel.setHoldForShapes(false);
+      drawOn(viewModel, roughCircle());
+      await holdStill();
+      viewModel.pointerUp(_finger(251, 195, ms: 900));
+
+      expect(
+        [
+          for (final rendered in viewModel.pages.single.strokes.value)
+            rendered.stroke.tool,
+        ],
+        [StrokeTool.pen, StrokeTool.pen],
+      );
+    });
+
+    test('a second finger while holding cancels the stroke for good', () async {
+      final viewModel = await openHolding();
+
+      drawOn(viewModel, shakyLine());
+      viewModel.pointerDown(
+        viewModel.pages.single,
+        _finger(10, 10, pointer: 2),
+      );
+      await holdStill();
+
+      expect(viewModel.pages.single.active.value, isEmpty);
+      expect(await savedStrokeCount(viewModel), 0);
+    });
+
+    test('a tool set to straight lines draws only those', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.highlighter)
+        ..setDrawsStraight(EditorTool.highlighter, true);
+
+      drawOn(viewModel, const [Offset(20, 100), Offset(90, 160)]);
+      viewModel.pointerUp(_finger(220, 104, ms: 300));
+
+      final line = viewModel.pages.single.strokes.value.single.stroke;
+      expect(line.tool, StrokeTool.highlighterLine);
+      expect(
+        [for (final p in line.points) (p.x, p.y)],
+        [(20, 100), (220, 100)],
+      );
+      // The pen still draws freely.
+      expect(viewModel.drawsStraight(EditorTool.pen), isFalse);
+    });
+  });
+
   group('lasso', () {
     /// Draws a short dash from ([x], [y]) to ([x] + 20, [y]).
     void drawDash(EditorViewModel viewModel, double x, double y) {

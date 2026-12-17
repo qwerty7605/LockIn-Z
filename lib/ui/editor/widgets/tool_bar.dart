@@ -373,6 +373,9 @@ List<Widget> _extraOptions(EditorViewModel viewModel) =>
     switch (viewModel.tool) {
       EditorTool.eraser => [EraseWholeStrokesChip(viewModel: viewModel)],
       EditorTool.shapes => [ShapePicker(viewModel: viewModel)],
+      final tool when tool.drawsFreely => [
+        StraightLinesChip(viewModel: viewModel),
+      ],
       _ => const [],
     };
 
@@ -430,6 +433,24 @@ class EraseWholeStrokesChip extends StatelessWidget {
       label: const Text('Erase whole strokes'),
       selected: viewModel.eraseWholeStrokes,
       onSelected: viewModel.setEraseWholeStrokes,
+    );
+  }
+}
+
+/// Switches the picked tool between drawing freely and drawing only
+/// straight lines.
+class StraightLinesChip extends StatelessWidget {
+  const StraightLinesChip({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tool = viewModel.tool;
+    return FilterChip(
+      label: const Text('Straight lines'),
+      selected: viewModel.drawsStraight(tool),
+      onSelected: (value) => viewModel.setDrawsStraight(tool, value),
     );
   }
 }

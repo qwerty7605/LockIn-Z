@@ -1,0 +1,59 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
+
+void main() {
+  testWidgetsWithDatabase('sets how long to hold, and straight highlights', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Drawing settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('0.6 seconds'), findsOne);
+
+    await tester.drag(find.byType(Slider), const Offset(400, 0));
+    await tester.tap(find.widgetWithText(FilterChip, 'Highlighter'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2.0 seconds'), findsOne);
+    final saved = await SettingsRepository(db).toolPreferences();
+    expect(saved.holdTime, ToolPreferences.maxHoldTime);
+    expect(saved.straight, {EditorTool.highlighter});
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+  });
+
+  testWidgetsWithDatabase("each tool's options can keep it straight", (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+
+    await tester.tap(find.text('Straight lines'));
+    await tester.pumpAndSettle();
+    final at =
+        tester.getTopLeft(find.byType(PageCanvas).first) +
+        const Offset(150, 150);
+    await tester.dragFrom(at, const Offset(200, 5));
+    await tester.pumpAndSettle();
+
+    final stroke = (await db.select(db.strokes).get()).single;
+    expect(stroke.tool, StrokeTool.line);
+    expect(stroke.points, hasLength(2));
+    expect(stroke.points.first.y, stroke.points.last.y);
+  });
+}

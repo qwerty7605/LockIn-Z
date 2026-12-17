@@ -66,6 +66,9 @@ enum EditorTool {
 
   /// Whether the tool has a size to pick.
   bool get hasSize => maxSize > 0;
+
+  /// Whether it draws freely, so it can be set to draw only straight lines.
+  bool get drawsFreely => strokeTool != null && this != shapes;
 }
 
 /// The shapes the shapes tool draws. Stored by name, so values can be added
@@ -81,7 +84,14 @@ class ToolPreferences {
     this.colors = const {},
     this.eraseWholeStrokes = false,
     this.shape = ShapeKind.line,
+    this.straight = const {},
+    this.holdForShapes = true,
+    this.holdTime = defaultHoldTime,
   });
+
+  static const defaultHoldTime = Duration(milliseconds: 600);
+  static const minHoldTime = Duration(milliseconds: 200);
+  static const maxHoldTime = Duration(milliseconds: 2000);
 
   /// Reads saved preferences. Anything missing or unknown, such as a tool
   /// from a newer version of the app, falls back to the default.
@@ -110,6 +120,16 @@ class ToolPreferences {
       },
       eraseWholeStrokes: json['eraseWholeStrokes'] == true,
       shape: ShapeKind.values.asNameMap()[json['shape']] ?? ShapeKind.line,
+      straight: {
+        if (json['straight'] case final List<Object?> names)
+          for (final name in names)
+            if (tools[name] case final tool? when tool.drawsFreely) tool,
+      },
+      holdForShapes: json['holdForShapes'] != false,
+      holdTime: switch (json['holdTime']) {
+        final int ms => _clampHold(Duration(milliseconds: ms)),
+        _ => defaultHoldTime,
+      },
     );
   }
 
@@ -123,6 +143,20 @@ class ToolPreferences {
 
   /// The shape the shapes tool draws.
   final ShapeKind shape;
+
+  /// The tools that draw only straight lines.
+  final Set<EditorTool> straight;
+
+  /// Whether holding still at the end of a stroke turns it into the line,
+  /// circle or other shape it looks like, and for how long to hold.
+  final bool holdForShapes;
+  final Duration holdTime;
+
+  static Duration _clampHold(Duration time) => time < minHoldTime
+      ? minHoldTime
+      : time > maxHoldTime
+      ? maxHoldTime
+      : time;
 
   double sizeOf(EditorTool tool) =>
       (sizes[tool] ?? tool.defaultSize).clamp(tool.minSize, tool.maxSize);
@@ -143,18 +177,38 @@ class ToolPreferences {
 
   ToolPreferences withShape(ShapeKind shape) => _copy(shape: shape);
 
+  ToolPreferences withStraight(EditorTool tool, bool value) => _copy(
+    straight: value
+        ? {...straight, tool}
+        : {
+            for (final other in straight)
+              if (other != tool) other,
+          },
+  );
+
+  ToolPreferences withHoldForShapes(bool value) => _copy(holdForShapes: value);
+
+  ToolPreferences withHoldTime(Duration time) =>
+      _copy(holdTime: _clampHold(time));
+
   ToolPreferences _copy({
     EditorTool? tool,
     Map<EditorTool, double>? sizes,
     Map<EditorTool, int>? colors,
     bool? eraseWholeStrokes,
     ShapeKind? shape,
+    Set<EditorTool>? straight,
+    bool? holdForShapes,
+    Duration? holdTime,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
     colors: colors ?? this.colors,
     eraseWholeStrokes: eraseWholeStrokes ?? this.eraseWholeStrokes,
     shape: shape ?? this.shape,
+    straight: straight ?? this.straight,
+    holdForShapes: holdForShapes ?? this.holdForShapes,
+    holdTime: holdTime ?? this.holdTime,
   );
 
   Map<String, Object> toJson() => {
@@ -167,5 +221,8 @@ class ToolPreferences {
     },
     'eraseWholeStrokes': eraseWholeStrokes,
     'shape': shape.name,
+    'straight': [for (final tool in straight) tool.name],
+    'holdForShapes': holdForShapes,
+    'holdTime': holdTime.inMilliseconds,
   };
 }

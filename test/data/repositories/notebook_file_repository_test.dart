@@ -261,8 +261,8 @@ void main() {
     ]);
     expect(readJson(zip, 'manifest.json'), {
       'type': 'lockinz',
-      'version': 2,
-      'minReaderVersion': 2,
+      'version': 3,
+      'minReaderVersion': 3,
       'createdAt': '2026-12-16T09:30:00.000Z',
       'notebooks': [
         {
@@ -659,10 +659,10 @@ void main() {
 
     test('asks for a newer app only when the file needs one', () async {
       final tooNew = await writeZip({
-        'manifest.json': manifest(version: 3, minReaderVersion: 3),
+        'manifest.json': manifest(version: 4, minReaderVersion: 4),
       }, name: 'new.lockinz');
       final readable = await writeZip({
-        'manifest.json': manifest(version: 3, minReaderVersion: 2),
+        'manifest.json': manifest(version: 4, minReaderVersion: 3),
       }, name: 'newer.lockinz');
 
       await expectLater(

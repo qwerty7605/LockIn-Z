@@ -28,17 +28,18 @@ class RenderedStroke {
   StrokeTool.brush ||
   StrokeTool.line => (opacity: 1, multiply: false),
   // Graphite: slightly see-through, so crossing lines look darker.
-  StrokeTool.pencil => (opacity: 0.8, multiply: false),
+  StrokeTool.pencil || StrokeTool.pencilLine => (opacity: 0.8, multiply: false),
   // See-through, and multiplied so ink underneath stays dark, as with a
   // real highlighter.
-  StrokeTool.highlighter => (opacity: 0.4, multiply: true),
+  StrokeTool.highlighter ||
+  StrokeTool.highlighterLine => (opacity: 0.4, multiply: true),
 };
 
 /// Whether [stroke] is drawn as an even polyline, so shapes keep sharp
 /// corners. Everything else is a filled outline whose width follows the
 /// pressure.
 bool isPolyline(Stroke stroke) =>
-    stroke.tool == StrokeTool.line && stroke.points.length > 1;
+    stroke.tool.isEven && stroke.points.length > 1;
 
 Path _pathFor(Stroke stroke, bool isComplete) {
   final points = stroke.points;
@@ -59,17 +60,16 @@ Path _pathFor(Stroke stroke, bool isComplete) {
 
 Paint _paintFor(Stroke stroke) {
   final color = Color(stroke.color);
+  final look = inkLook(stroke.tool);
+  final paint = Paint()
+    ..color = color.withValues(alpha: color.a * look.opacity);
   if (isPolyline(stroke)) {
-    return Paint()
-      ..color = color
+    paint
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke.width
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
   }
-  final look = inkLook(stroke.tool);
-  final paint = Paint()
-    ..color = color.withValues(alpha: color.a * look.opacity);
   if (look.multiply) paint.blendMode = BlendMode.multiply;
   return paint;
 }
