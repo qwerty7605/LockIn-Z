@@ -378,6 +378,31 @@ void main() {
     expect(await _strokeCount(db), 0);
   });
 
+  testWidgetsWithDatabase('the hand switches one finger between drawing and '
+      'scrolling', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    double pageTop() => tester.getTopLeft(find.byType(PageCanvas).first).dy;
+    final top = pageTop();
+
+    await tester.tap(find.byTooltip('Scroll with finger'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(_onPage(tester), const Offset(0, -100));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 0);
+    final scrolled = pageTop();
+    expect(scrolled, lessThan(top - 50));
+
+    await tester.tap(find.byTooltip('Scroll with finger'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(_onPage(tester), const Offset(0, -100));
+    await tester.pumpAndSettle();
+
+    expect(await _strokeCount(db), 1);
+    expect(pageTop(), scrolled);
+  });
+
   testWidgetsWithDatabase('the first pen stroke explains the pen mode', (
     tester,
     db,
@@ -448,7 +473,7 @@ void main() {
     },
   );
 
-  testWidgetsWithDatabase('phones fit every tool and the color', (
+  testWidgetsWithDatabase('phones fit the hand, every tool and the color', (
     tester,
     db,
   ) async {
@@ -460,7 +485,8 @@ void main() {
 
     for (final width in const [360.0, 375.0, 412.0, 599.0]) {
       await _pumpEditor(tester, db, notebook.id, size: Size(width, 800));
-      expect(find.byTooltip('Color').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Scroll with finger').hitTestable(), findsOne);
+      expect(find.byTooltip('Color').hitTestable(), findsOne);
       for (final button in buttons.evaluate()) {
         final box = tester.getRect(find.byWidget(button.widget));
         expect(box.left, greaterThanOrEqualTo(0));

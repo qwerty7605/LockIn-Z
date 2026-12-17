@@ -29,8 +29,8 @@ extension EditorToolLabels on EditorTool {
   };
 }
 
-/// The tools and the picked tool's color and size in one row, under the app
-/// bar on tablets.
+/// The hand, the tools, and the picked tool's color and size in one row,
+/// under the app bar on tablets.
 class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
   const TabletToolBar({super.key, required this.viewModel});
 
@@ -49,6 +49,8 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
+              HandButton(viewModel: viewModel),
+              const SizedBox(height: 24, child: VerticalDivider(width: 17)),
               ToolPicker(viewModel: viewModel),
               if (viewModel.toolColor != null) ...[
                 const SizedBox(width: 8),
@@ -73,10 +75,10 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// The tools and the picked tool's color along the bottom of phones, where
-/// thumbs reach. Phones have no room for more, so tapping the picked tool
-/// again opens its options. The buttons share the width, so every one fits
-/// on narrow phones too.
+/// The hand, the tools and the picked tool's color along the bottom of
+/// phones, where thumbs reach. Phones have no room for more, so tapping the
+/// picked tool again opens its options. The buttons share the width, so
+/// every one fits on narrow phones too.
 class PhoneToolBar extends StatelessWidget {
   const PhoneToolBar({super.key, required this.viewModel});
 
@@ -90,6 +92,8 @@ class PhoneToolBar extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          Flexible(child: HandButton(viewModel: viewModel)),
+          const SizedBox(height: 24, child: VerticalDivider(width: 7)),
           Flexible(
             flex: EditorTool.values.length,
             child: ToolPicker(
@@ -156,33 +160,16 @@ class ToolPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final style = ButtonStyle(
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? colors.secondaryContainer
-            : null,
-      ),
-      foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? colors.onSecondaryContainer
-            : colors.onSurfaceVariant,
-      ),
-    );
     final picked = viewModel.tool;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final tool in EditorTool.values)
           Flexible(
-            child: IconButton(
-              tooltip: tool.label,
-              isSelected: tool == picked,
-              icon: Icon(tool.icon),
-              selectedIcon: Icon(tool.icon, fill: 1),
-              // Leaves the icon its room where buttons are narrow.
-              padding: EdgeInsets.zero,
-              style: style,
+            child: _ToolBarButton(
+              label: tool.label,
+              icon: tool.icon,
+              picked: tool == picked,
               onPressed: () {
                 if (tool == picked) {
                   onShowOptions?.call();
@@ -193,6 +180,65 @@ class ToolPicker extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Switches one finger between drawing and scrolling.
+class HandButton extends StatelessWidget {
+  const HandButton({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final draws = viewModel.drawWithFinger;
+    return _ToolBarButton(
+      label: 'Scroll with finger',
+      icon: Symbols.pan_tool,
+      picked: !draws,
+      onPressed: () => viewModel.setDrawWithFinger(!draws),
+    );
+  }
+}
+
+/// A button that's filled in while it's picked.
+class _ToolBarButton extends StatelessWidget {
+  const _ToolBarButton({
+    required this.label,
+    required this.icon,
+    required this.picked,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool picked;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: label,
+      isSelected: picked,
+      icon: Icon(icon),
+      selectedIcon: Icon(icon, fill: 1),
+      // Leaves the icon its room where buttons are narrow.
+      padding: EdgeInsets.zero,
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.secondaryContainer
+              : null,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.onSecondaryContainer
+              : colors.onSurfaceVariant,
+        ),
+      ),
+      onPressed: onPressed,
     );
   }
 }
