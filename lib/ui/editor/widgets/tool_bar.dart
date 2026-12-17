@@ -75,7 +75,8 @@ class TabletToolBar extends StatelessWidget implements PreferredSizeWidget {
 
 /// The tools and the picked tool's color along the bottom of phones, where
 /// thumbs reach. Phones have no room for more, so tapping the picked tool
-/// again opens its options.
+/// again opens its options. The buttons share the width, so every one fits
+/// on narrow phones too.
 class PhoneToolBar extends StatelessWidget {
   const PhoneToolBar({super.key, required this.viewModel});
 
@@ -85,22 +86,25 @@ class PhoneToolBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return BottomAppBar(
       height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Center(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ToolPicker(
-                viewModel: viewModel,
-                onShowOptions: () => _showToolOptions(context),
-              ),
-              if (viewModel.toolColor != null)
-                ToolColorButton(viewModel: viewModel),
-            ],
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            flex: EditorTool.values.length,
+            child: ToolPicker(
+              viewModel: viewModel,
+              onShowOptions: () => _showToolOptions(context),
+            ),
           ),
-        ),
+          // Kept free for tools without a color, so the buttons stay put.
+          Flexible(
+            child: SizedBox(
+              width: 48,
+              child: Center(child: ToolColorButton(viewModel: viewModel)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -170,19 +174,23 @@ class ToolPicker extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final tool in EditorTool.values)
-          IconButton(
-            tooltip: tool.label,
-            isSelected: tool == picked,
-            icon: Icon(tool.icon),
-            selectedIcon: Icon(tool.icon, fill: 1),
-            style: style,
-            onPressed: () {
-              if (tool == picked) {
-                onShowOptions?.call();
-              } else {
-                viewModel.setTool(tool);
-              }
-            },
+          Flexible(
+            child: IconButton(
+              tooltip: tool.label,
+              isSelected: tool == picked,
+              icon: Icon(tool.icon),
+              selectedIcon: Icon(tool.icon, fill: 1),
+              // Leaves the icon its room where buttons are narrow.
+              padding: EdgeInsets.zero,
+              style: style,
+              onPressed: () {
+                if (tool == picked) {
+                  onShowOptions?.call();
+                } else {
+                  viewModel.setTool(tool);
+                }
+              },
+            ),
           ),
       ],
     );
@@ -203,6 +211,7 @@ class ToolColorButton extends StatelessWidget {
       value: colorName(color),
       child: IconButton(
         tooltip: 'Color',
+        padding: EdgeInsets.zero,
         icon: Container(
           width: 26,
           height: 26,

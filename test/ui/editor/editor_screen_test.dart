@@ -448,6 +448,41 @@ void main() {
     },
   );
 
+  testWidgetsWithDatabase('phones fit every tool and the color', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final buttons = find.descendant(
+      of: find.byType(PhoneToolBar),
+      matching: find.byType(IconButton),
+    );
+
+    for (final width in const [360.0, 375.0, 412.0, 599.0]) {
+      await _pumpEditor(tester, db, notebook.id, size: Size(width, 800));
+      expect(find.byTooltip('Color').hitTestable(), findsOneWidget);
+      for (final button in buttons.evaluate()) {
+        final box = tester.getRect(find.byWidget(button.widget));
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(width));
+        expect(box.width, inInclusiveRange(38, 48));
+      }
+    }
+  });
+
+  testWidgetsWithDatabase('the tools stay put on phones when one has no '
+      'color', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    final eraser = tester.getCenter(find.byTooltip('Eraser'));
+
+    await tester.tap(find.byTooltip('Eraser'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Color'), findsNothing);
+    expect(tester.getCenter(find.byTooltip('Eraser')), eraser);
+  });
+
   testWidgetsWithDatabase('tablets show the size beside the tools', (
     tester,
     db,
