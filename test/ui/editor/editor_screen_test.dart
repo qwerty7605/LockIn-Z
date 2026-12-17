@@ -573,7 +573,7 @@ void main() {
         final box = tester.getRect(find.byWidget(button.widget));
         expect(box.left, greaterThanOrEqualTo(0));
         expect(box.right, lessThanOrEqualTo(width));
-        expect(box.width, inInclusiveRange(34, 48));
+        expect(box.width, inInclusiveRange(30, 48));
       }
     }
   });
@@ -968,6 +968,39 @@ void main() {
     final saved = await StickerRepository(db, stickerStore).stickers();
     expect(saved.single.images.single.name, 'capture.png');
     expect(stickerStore.files.values.single, fakeImage(200, 100));
+  });
+
+  testWidgetsWithDatabase('puts a ready-made sticker on the page', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stickers'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Labels'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Important'));
+    await tester.pumpAndSettle();
+
+    expect((await db.select(db.pageTexts).getSingle()).content, 'Important');
+    expect(
+      (await db.select(db.strokes).getSingle()).tool,
+      StrokeTool.highlighterLine,
+    );
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stickers'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Marks'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Star'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.strokes).get(), hasLength(2));
   });
 
   testWidgetsWithDatabase('puts a sticker from the collection on the page', (

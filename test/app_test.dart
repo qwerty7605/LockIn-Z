@@ -7,6 +7,7 @@ import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'helpers/fonts.dart';
 import 'helpers/database.dart';
 import 'helpers/drive.dart';
 import 'helpers/images.dart';
@@ -27,6 +28,7 @@ Future<void> _pumpApp(
         pdfStore: MemoryPdfStore(),
         recordingStore: MemoryRecordingStore(),
         imageStore: MemoryImageStore(),
+        fontStore: MemoryFontStore(),
         pictureDecoder: FakePictureDecoder(),
         googleAccount: googleAccount,
       ),

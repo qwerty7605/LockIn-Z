@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/sticker_repository.dart';
 import '../../../domain/models/sticker.dart';
 import '../../core/picture_files.dart';
+import '../sticker_packs.dart';
 import '../view_models/stickers_view_model.dart';
 import 'sticker_painter.dart';
 
@@ -23,7 +24,8 @@ Future<Sticker?> showStickerSheet(BuildContext context) =>
     );
 
 /// The sticker collection, newest first: tap one to put it on the page,
-/// touch and hold one to delete it, or add pictures as stickers.
+/// touch and hold one to delete it, or add pictures as stickers. The
+/// stickers that come with the app are in packs beside it.
 class StickerSheet extends StatefulWidget {
   const StickerSheet({super.key});
 
@@ -35,6 +37,9 @@ class _StickerSheetState extends State<StickerSheet> {
   /// What went wrong last, shown under the title: snack bars would be
   /// hidden behind the sheet.
   String? _problem;
+
+  /// The pack shown, or null for the user's own stickers.
+  StickerPack? _pack;
 
   StickersViewModel get _viewModel => context.read<StickersViewModel>();
 
@@ -53,6 +58,8 @@ class _StickerSheetState extends State<StickerSheet> {
     }
     if (files.isEmpty || !mounted) return;
     await _add([for (final file in files) (path: file.path, name: file.name)]);
+    // Where the new ones are.
+    if (mounted) setState(() => _pack = null);
   }
 
   Future<void> _paste() async {
@@ -70,6 +77,7 @@ class _StickerSheetState extends State<StickerSheet> {
       return;
     }
     await _add([file]);
+    if (mounted) setState(() => _pack = null);
   }
 
   Future<void> _add(List<({String path, String name})> files) async {
@@ -171,9 +179,55 @@ class _StickerSheetState extends State<StickerSheet> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('My stickers'),
+                  selected: _pack == null,
+                  onSelected: (_) => setState(() => _pack = null),
+                ),
+                for (final pack in StickerPack.all)
+                  ChoiceChip(
+                    label: Text(pack.name),
+                    selected: _pack == pack,
+                    onSelected: (_) => setState(() => _pack = pack),
+                  ),
+              ],
+            ),
+          ),
           if (_problem case final problem?)
             note(problem, color: theme.colorScheme.error),
-          if (viewModel.failed)
+          if (_pack case final pack?) ...[
+            note(
+              'Tap a sticker to put it on the page.',
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 112,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                ),
+                itemCount: pack.stickers.length,
+                itemBuilder: (context, index) {
+                  final (:name, :sticker) = pack.stickers[index];
+                  return _StickerTile(
+                    sticker: sticker,
+                    label: name,
+                    viewModel: viewModel,
+                    onTap: () => Navigator.pop(context, sticker),
+                  );
+                },
+              ),
+            ),
+          ] else if (viewModel.failed)
             note("Couldn't load your stickers.")
           else if (stickers == null)
             const Padding(
@@ -223,20 +277,24 @@ class _StickerTile extends StatelessWidget {
   const _StickerTile({
     required this.sticker,
     required this.viewModel,
+    this.label = 'Sticker',
     required this.onTap,
-    required this.onLongPress,
+    this.onLongPress,
   });
 
   final Sticker sticker;
+  final String label;
   final StickersViewModel viewModel;
   final VoidCallback onTap;
-  final VoidCallback onLongPress;
+
+  /// Deletes it; null for stickers that can't be deleted.
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'Sticker',
-    onLongPressHint: 'Delete',
+    label: label,
+    onLongPressHint: onLongPress == null ? null : 'Delete',
     child: Material(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(12),

@@ -21,10 +21,11 @@ import '../data/services/notebook_archive.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
+import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
-/// [stickerStore] and [notebookArchive] that keep no files, a
+/// [stickerStore], [fontStore] and [notebookArchive] that keep no files, a
 /// [pictureDecoder] that needs no real images, and a [googleAccount] that
 /// signs in to no one.
 List<SingleChildWidget> appProviders(
@@ -33,6 +34,7 @@ List<SingleChildWidget> appProviders(
   RecordingStore? recordingStore,
   ImageStore? imageStore,
   ImageStore? stickerStore,
+  FontStore? fontStore,
   PictureDecoder pictureDecoder = const PictureDecoder(),
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
@@ -41,6 +43,7 @@ List<SingleChildWidget> appProviders(
   final recordings = recordingStore ?? RecordingStore();
   final images = imageStore ?? ImageStore();
   final stickers = stickerStore ?? ImageStore.stickers();
+  final fonts = fontStore ?? FontStore();
   return [
     Provider<NotebookRepository>(create: (_) => NotebookRepository(database)),
     Provider<PageRepository>(create: (_) => PageRepository(database)),
@@ -63,6 +66,7 @@ List<SingleChildWidget> appProviders(
         recordings,
         imageStore: images,
         stickerStore: stickers,
+        fontStore: fonts,
         archive: notebookArchive,
       ),
     ),
@@ -74,12 +78,19 @@ List<SingleChildWidget> appProviders(
         account: googleAccount ?? GoogleAccount(),
         imageStore: images,
         stickerStore: stickers,
+        fontStore: fonts,
+        notesPdf: (id, title) => NotebookPdf(
+          PageRepository(database),
+          ImageRepository(database, images, decoder: pictureDecoder),
+          FontRepository(fonts),
+          PdfRepository(database, pdfs),
+        ).write(id, title: title),
       ),
     ),
     Provider<HandwritingRepository>(
       create: (_) => const HandwritingRepository(),
     ),
-    Provider<FontRepository>(create: (_) => FontRepository(FontStore())),
+    Provider<FontRepository>(create: (_) => FontRepository(fonts)),
     Provider<PhoneFolderRepository>(
       create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
     ),

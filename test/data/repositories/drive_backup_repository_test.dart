@@ -1,23 +1,28 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/drive_files.dart';
+import 'package:lockin_z/data/services/font_store.dart';
 import 'package:lockin_z/data/services/image_store.dart';
+import 'package:lockin_z/data/services/staging_folder.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:path/path.dart' as p;
 
 import '../../helpers/drive.dart';
+import '../../helpers/fonts.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
@@ -44,6 +49,7 @@ class _Phone {
       account: account,
       imageStore: imageStore,
       stickerStore: stickerStore,
+      fontStore: MemoryFontStore(),
       staging: staging,
       clock: clock,
     );
@@ -61,6 +67,26 @@ class _Phone {
   Future<List<String>> titles() async => [
     for (final row in await db.select(db.notebooks).get()) row.title,
   ];
+}
+
+/// A staging folder that keeps files, in [path].
+class _TempStaging implements StagingFolder {
+  _TempStaging(this.path);
+
+  final String path;
+
+  @override
+  Future<String> create() async {
+    await Directory(path).create(recursive: true);
+    return path;
+  }
+
+  @override
+  Future<void> delete() async {
+    if (Directory(path).existsSync()) {
+      await Directory(path).delete(recursive: true);
+    }
+  }
 }
 
 void main() {
@@ -90,6 +116,7 @@ void main() {
       account: account,
       imageStore: imageStore,
       stickerStore: stickerStore,
+      fontStore: MemoryFontStore(),
       staging: MemoryStagingFolder(),
       clock: () => now,
     );
@@ -507,6 +534,59 @@ void main() {
     );
   });
 
+  test(
+    'keeps a readable PDF of each notebook, made again when it changes',
+    () async {
+      final made = <String>[];
+      var fail = false;
+      final withNotes = DriveBackupRepository(
+        db,
+        pdfStore,
+        recordingStore,
+        account: account,
+        imageStore: imageStore,
+        stickerStore: stickerStore,
+        fontStore: MemoryFontStore(),
+        notesPdf: (id, title) async {
+          if (fail) throw const FileSystemException('No room');
+          made.add(title);
+          return '/exports/$title.pdf';
+        },
+        staging: MemoryStagingFolder(),
+        clock: () => now,
+      );
+      await addBiology();
+      await withNotes.connect();
+      await withNotes.backUp(settings: _settings);
+      final first = drive.idOf('Biology notes.pdf');
+      expect(drive.files[first]!.parent, drive.idOf('Biology'));
+      expect(drive.files[first]!.source, '/exports/Biology.pdf');
+
+      await withNotes.backUp(settings: _settings);
+      expect(made, ['Biology']);
+
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1), title: 'Cells');
+      await withNotes.backUp(settings: _settings);
+      expect(made, ['Biology', 'Cells']);
+      expect(drive.files[first]!.trashed, isTrue);
+      expect(drive.idOf('Cells notes.pdf'), isNot(first));
+
+      // One that can't be made leaves the rest of the backup, and the old one.
+      fail = true;
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1), title: 'Genetics');
+      final errors = <FlutterErrorDetails>[];
+      final report = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = report);
+      await withNotes.backUp(settings: _settings);
+      expect(errors, hasLength(1));
+      expect(drive.files[drive.idOf('Cells notes.pdf')]!.trashed, isFalse);
+      expect(drive.files[drive.idOf('Genetics')]!.isFolder, isTrue);
+    },
+  );
+
   test('uploads again what was deleted in Drive', () async {
     await addBiology();
     await backups.connect();
@@ -802,6 +882,59 @@ void main() {
       await stickers.deleteSticker(line.id);
       await phone.backups.backUp(settings: _settings);
       expect(backedUpStickers(), [star.id]);
+    });
+
+    test("brings the user's own fonts, and keeps them in Drive", () async {
+      final temp = await Directory.systemTemp.createTemp('drive_fonts');
+      addTearDown(() => temp.delete(recursive: true));
+      FontStore storeIn(String name) =>
+          FontStore(directory: () async => Directory(p.join(temp.path, name)));
+      final fonts = storeIn('here');
+      await fonts.write('file:My Hand', appFont());
+      await fonts.write('google:Caveat', appFont());
+      final here = DriveBackupRepository(
+        db,
+        pdfStore,
+        recordingStore,
+        account: account,
+        imageStore: imageStore,
+        stickerStore: stickerStore,
+        fontStore: fonts,
+        staging: MemoryStagingFolder(),
+        clock: () => now,
+      );
+      await here.backUp(settings: _settings);
+      await here.backUp(settings: _settings);
+      expect(drive.uploads.where((name) => name.endsWith('.ttf')), [
+        'My Hand.ttf',
+      ]);
+      final folder = drive.idOf('Fonts', parent: drive.idOf('LockIn Z'));
+      expect(drive.files[drive.idOf('My Hand.ttf')]!.parent, folder);
+
+      // Deleted here, it stays in the backup.
+      await fonts.delete('file:My Hand');
+      await here.backUp(settings: _settings);
+      expect(
+        (drive.appJson('backup.json')['fonts']! as List).single,
+        containsPair('key', 'file:My Hand'),
+      );
+      // Where Drive's copy was uploaded from, standing in for Drive.
+      await fonts.write('file:My Hand', appFont());
+
+      final newPhone = storeIn('new');
+      final there = DriveBackupRepository(
+        phone.db,
+        phone.pdfStore,
+        phone.recordingStore,
+        account: phone.account,
+        imageStore: phone.imageStore,
+        stickerStore: phone.stickerStore,
+        fontStore: newPhone,
+        staging: _TempStaging(p.join(temp.path, 'staging')),
+      );
+      await there.restore({}, existing: ExistingNotebooks.replace);
+      expect(await newPhone.keys(), ['file:My Hand']);
+      expect(await newPhone.read('file:My Hand'), appFont());
     });
 
     test('replaces notebooks here, or keeps both', () async {

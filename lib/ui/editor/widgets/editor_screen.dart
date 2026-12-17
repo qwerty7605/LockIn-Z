@@ -26,6 +26,8 @@ import 'paper_sheet.dart';
 import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
+import 'text_editor_dialog.dart';
+import '../../../domain/models/page_text.dart';
 import 'text_choices.dart';
 import 'tool_bar.dart';
 import 'tool_bar_place_dialog.dart';
@@ -48,6 +50,8 @@ class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<ImageDrop> _imagesDropped;
   late final StreamSubscription<NoSoundReason> _soundLost;
   late final StreamSubscription<void> _languageMissing;
+  late final StreamSubscription<({PageInk page, Offset at, PageText? text})>
+  _textWanted;
   final _scroller = GlobalKey<PageScrollerState>();
 
   @override
@@ -59,6 +63,9 @@ class _EditorScreenState extends State<EditorScreen> {
       (drop) => _addDroppedImages(viewModel, drop),
     );
     _soundLost = viewModel.onSoundLost.listen(_explainNoSound);
+    _textWanted = viewModel.onTextWanted.listen(
+      (wanted) => _typeText(viewModel, wanted),
+    );
     _languageMissing = viewModel.onLanguageMissing.listen(
       (_) => _offerLanguage(viewModel),
     );
@@ -70,7 +77,29 @@ class _EditorScreenState extends State<EditorScreen> {
     _imagesDropped.cancel();
     _soundLost.cancel();
     _languageMissing.cancel();
+    _textWanted.cancel();
     super.dispose();
+  }
+
+  /// Lets the user type text where the text tool tapped, or change the
+  /// text it tapped.
+  Future<void> _typeText(
+    EditorViewModel viewModel,
+    ({PageInk page, Offset at, PageText? text}) wanted,
+  ) async {
+    final typed = await showTextEditor(
+      context,
+      text: wanted.text?.content ?? '',
+    );
+    if (typed == null || !mounted) return;
+    final text = wanted.text;
+    if (text == null) {
+      viewModel.addTypedText(wanted.page, wanted.at, typed);
+    } else if (viewModel.selectedText?.id == text.id) {
+      typed.trim().isEmpty
+          ? viewModel.deleteSelection()
+          : viewModel.editText(typed);
+    }
   }
 
   /// Writing should become text, but its language isn't on this device, such

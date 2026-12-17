@@ -57,7 +57,16 @@ enum EditorTool {
   ),
 
   /// Selects ink to move, resize, recolor or delete.
-  lasso(null);
+  lasso(null),
+
+  /// Puts typed text where the page is tapped. Its size is the letters'.
+  text(
+    null,
+    defaultSize: 16,
+    minSize: 6,
+    maxSize: 72,
+    defaultColor: 0xFF1B1B1F,
+  );
 
   const EditorTool(
     this.strokeTool, {

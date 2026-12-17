@@ -17,6 +17,7 @@ class StickerData {
     this.stickers = const [],
     this.strokes = const [],
     this.images = const [],
+    this.texts = const [],
   });
 
   /// Oldest first.
@@ -27,6 +28,9 @@ class StickerData {
 
   /// By sticker, bottom first. Each one's ID is its file's.
   final List<StickerImageRow> images;
+
+  /// By sticker, bottom first.
+  final List<StickerTextRow> texts;
 
   bool get isEmpty => stickers.isEmpty;
 
@@ -53,6 +57,12 @@ class StickerData {
               (row) => OrderingTerm(expression: row.position),
             ]))
             .get(),
+    texts:
+        await (db.select(db.stickerTexts)..orderBy([
+              (row) => OrderingTerm(expression: row.stickerId),
+              (row) => OrderingTerm(expression: row.position),
+            ]))
+            .get(),
   );
 
   /// Reads and checks stickers as [toJson] writes them. Throws
@@ -62,6 +72,7 @@ class StickerData {
     final stickers = <StickerRow>[];
     final strokes = <StickerStrokeRow>[];
     final images = <StickerImageRow>[];
+    final texts = <StickerTextRow>[];
     for (final sticker in json.objects('stickers')) {
       final id = sticker.id('id');
       stickers.add(
@@ -111,16 +122,41 @@ class StickerData {
           ),
         );
       }
+      // Stickers without text, or from before it, have none.
+      for (final (position, text) in sticker.objectsOrNone('texts').indexed) {
+        texts.add(
+          StickerTextRow(
+            id: text.id('id'),
+            stickerId: id,
+            position: position,
+            content: text.string('content'),
+            font: text.stringOrNull('font'),
+            fontSize: text.size('fontSize'),
+            color: text.color('color'),
+            x: text.number('x'),
+            y: text.number('y'),
+            width: text.size('width'),
+            height: text.size('height'),
+            rotation: text.angle('rotation'),
+          ),
+        );
+      }
     }
     final ids = [
       for (final sticker in stickers) sticker.id,
       for (final stroke in strokes) stroke.id,
       for (final image in images) image.id,
+      for (final text in texts) text.id,
     ];
     if (ids.toSet().length != ids.length) {
       throw const FormatException('An ID is used twice');
     }
-    return StickerData(stickers: stickers, strokes: strokes, images: images);
+    return StickerData(
+      stickers: stickers,
+      strokes: strokes,
+      images: images,
+      texts: texts,
+    );
   }
 
   Uint8List toJson() {
@@ -131,6 +167,10 @@ class StickerData {
     final imagesOf = <String, List<StickerImageRow>>{};
     for (final image in images) {
       (imagesOf[image.stickerId] ??= []).add(image);
+    }
+    final textsOf = <String, List<StickerTextRow>>{};
+    for (final text in texts) {
+      (textsOf[text.stickerId] ??= []).add(text);
     }
     return utf8.encode(
       jsonEncode({
@@ -176,6 +216,22 @@ class StickerData {
                     if (image.rotation != 0) 'rotation': image.rotation,
                   },
               ],
+              if (textsOf[sticker.id] case final texts?)
+                'texts': [
+                  for (final text in texts)
+                    {
+                      'id': text.id,
+                      'content': text.content,
+                      'font': ?text.font,
+                      'fontSize': text.fontSize,
+                      'color': text.color,
+                      'x': text.x,
+                      'y': text.y,
+                      'width': text.width,
+                      'height': text.height,
+                      if (text.rotation != 0) 'rotation': text.rotation,
+                    },
+                ],
             },
         ],
       }),
@@ -196,6 +252,10 @@ class StickerData {
       for (final image in images)
         if (keep(image.stickerId)) image,
     ],
+    texts: [
+      for (final text in texts)
+        if (keep(text.stickerId)) text,
+    ],
   );
 
   /// These stickers and [other]'s, oldest first.
@@ -207,6 +267,7 @@ class StickerData {
       }),
     strokes: [...strokes, ...other.strokes],
     images: [...images, ...other.images],
+    texts: [...texts, ...other.texts],
   );
 
   /// Saves in [db] those of these stickers it doesn't have, and returns
@@ -219,7 +280,8 @@ class StickerData {
       batch
         ..insertAll(db.stickers, added.stickers)
         ..insertAll(db.stickerStrokes, added.strokes)
-        ..insertAll(db.stickerImages, added.images);
+        ..insertAll(db.stickerImages, added.images)
+        ..insertAll(db.stickerTexts, added.texts);
     });
     return added;
   }

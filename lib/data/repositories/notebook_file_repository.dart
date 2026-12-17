@@ -8,11 +8,14 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
 import '../database/sticker_data.dart';
 import '../database/stroke_points_converter.dart';
 import '../services/file_names.dart';
+import '../services/font_file.dart';
+import '../services/font_store.dart';
 import '../services/image_store.dart';
 import '../services/notebook_archive.dart';
 import '../services/opened_files.dart';
@@ -46,6 +49,12 @@ import '../services/recording_store.dart';
 ///   from the sticker's top left; and `stickers/<id>.png` or `.jpg`, the
 ///   files of their images. Importing adds the stickers that aren't here.
 ///   Apps from before stickers leave them out.
+/// - `fonts/<key>.font`: the files of the user's own fonts, those not from
+///   Google Fonts, which the text in the file is in, and in backups all of
+///   them, each named by its key with characters other than letters and
+///   digits %-encoded. The manifest lists their keys as `fonts`. Importing
+///   adds those that aren't here. Apps from before leave them out, and
+///   show such text in their own font.
 ///
 /// Times are UTC ISO-8601 text, sizes are in PDF points, and colors are
 /// 32-bit ARGB.
@@ -56,12 +65,14 @@ class NotebookFileRepository {
     this._recordingStore, {
     ImageStore? imageStore,
     ImageStore? stickerStore,
+    FontStore? fontStore,
     NotebookArchive? archive,
     OpenedFiles? openedFiles,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _imageStore = imageStore ?? ImageStore(),
        _stickerStore = stickerStore ?? ImageStore.stickers(),
+       _fontStore = fontStore ?? FontStore(),
        _archive = archive ?? NotebookArchive(),
        _openedFiles = openedFiles ?? OpenedFiles(),
        _clock = clock ?? (() => DateTime.now().toUtc());
@@ -84,12 +95,14 @@ class NotebookFileRepository {
   // notebook file.
   static const _maxManifestSize = 16 << 20;
   static const _maxNotebookSize = 512 << 20;
+  static const _maxFontSize = 64 << 20;
 
   final AppDatabase _db;
   final PdfStore _pdfStore;
   final RecordingStore _recordingStore;
   final ImageStore _imageStore;
   final ImageStore _stickerStore;
+  final FontStore _fontStore;
   final NotebookArchive _archive;
   final OpenedFiles _openedFiles;
   final Uuid _uuid;
@@ -127,6 +140,7 @@ class NotebookFileRepository {
       '.${NotebookFile.extension}',
       settings: settings,
       stickers: await StickerData.read(_db),
+      allFonts: true,
     );
   }
 
@@ -151,10 +165,15 @@ class NotebookFileRepository {
     String fileName, {
     Map<String, Object?>? settings,
     StickerData stickers = const StickerData(),
+    bool allFonts = false,
   }) async {
     final path = await _archive.newExportPath(fileName);
     final files = <String, String>{};
     final staged = <String, String>{};
+    final fonts = <String>{
+      for (final text in stickers.texts) ?text.font,
+      if (allFonts) ...await _fontStore.keys(),
+    };
     if (!stickers.isEmpty) {
       final kept = await _stickerStore.fileIds();
       for (final image in stickers.images) {
@@ -169,9 +188,19 @@ class NotebookFileRepository {
         // Each notebook waits on disk, so only one is in memory at a time.
         staged[_notebookEntry(notebook.id)] = await _archive.stage(
           '${notebook.id}.json',
-          await _notebookJson(notebook, files),
+          await _notebookJson(notebook, files, fonts),
         );
       }
+      final ownFonts = <String>[];
+      for (final key in fonts) {
+        if (TextFont.fromKey(key) case final font? when !font.isGoogle) {
+          if (await _fontStore.pathOf(key) case final fontPath?) {
+            files[_fontEntry(key)] = fontPath;
+            ownFonts.add(key);
+          }
+        }
+      }
+      ownFonts.sort();
       await _archive.write(
         path,
         entries: {
@@ -188,6 +217,7 @@ class NotebookFileRepository {
                   'updatedAt': jsonTime(notebook.updatedAt),
                 },
             ],
+            if (ownFonts.isNotEmpty) 'fonts': ownFonts,
           }),
           if (settings != null) _settings: _json(settings),
           if (!stickers.isEmpty) _stickers: stickers.toJson(),
@@ -202,16 +232,19 @@ class NotebookFileRepository {
   }
 
   /// [notebook] as JSON, with all that's in it. Adds the paths of its PDFs,
-  /// images and recordings to [files].
+  /// images and recordings to [files], and the keys of its text's fonts to
+  /// [fonts].
   Future<Uint8List> _notebookJson(
     NotebookRow notebook,
     Map<String, String> files,
+    Set<String> fonts,
   ) async {
     final data = await NotebookData.read(
       _db,
       notebook,
       withAudio: await _recordingStore.fileIds(),
     );
+    fonts.addAll([for (final text in data.pageTexts) ?text.font]);
     final keptPdfs = await _pdfStore.fileIds();
     for (final pdf in data.pdfFiles) {
       if (keptPdfs.contains(pdf.id)) {
@@ -405,6 +438,7 @@ class NotebookFileRepository {
       for (final MapEntry(key: id, value: staged) in stickerImages.entries) {
         await _stickerStore.moveIn(id, staged.format, staged.path);
       }
+      await _importFonts(path);
     } finally {
       try {
         await _archive.deleteImportDirectory();
@@ -470,6 +504,49 @@ class NotebookFileRepository {
       }
       return notebooks;
     });
+  }
+
+  /// Keeps the fonts in the notebook file at [path] that aren't here. One
+  /// that can't be read is left out: its text shows in the app's font.
+  Future<void> _importFonts(String path) async {
+    final manifest = await _readEntries(path, {
+      _manifest,
+    }, maxSize: _maxManifestSize);
+    final List<String> keys;
+    try {
+      keys = [
+        for (final key in CheckedJson.decode(
+          manifest[_manifest]!,
+        ).stringsOrNone('fonts'))
+          if (TextFont.fromKey(key) case final font? when !font.isGoogle) key,
+      ];
+    } on FormatException {
+      return;
+    }
+    final here = (await _fontStore.keys()).toSet();
+    final wanted = {
+      for (final key in keys)
+        if (!here.contains(key)) _fontEntry(key): key,
+    };
+    if (wanted.isEmpty) return;
+    final Map<String, Uint8List> entries;
+    try {
+      entries = await _archive.read(
+        path,
+        wanted.keys.toSet(),
+        maxSize: _maxFontSize,
+      );
+    } on FormatException {
+      return;
+    }
+    for (final MapEntry(key: entry, value: bytes) in entries.entries) {
+      try {
+        FontFile(bytes);
+      } on FormatException {
+        continue;
+      }
+      await _fontStore.write(wanted[entry]!, bytes);
+    }
   }
 
   /// Reads and checks the stickers in the backup file at [path]: none if
@@ -546,6 +623,9 @@ class NotebookFileRepository {
       'images/${ImageStore.fileName(id, format)}';
 
   static String _audioEntry(String id) => 'recordings/$id.m4a';
+
+  static String _fontEntry(String key) =>
+      'fonts/${Uri.encodeComponent(key)}.font';
 
   static String _stickerEntry(String id, ImageFormat format) =>
       'stickers/${ImageStore.fileName(id, format)}';

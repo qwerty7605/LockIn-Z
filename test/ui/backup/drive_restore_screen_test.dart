@@ -14,6 +14,7 @@ import 'package:lockin_z/ui/backup/widgets/drive_restore_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/fonts.dart';
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
@@ -36,6 +37,7 @@ class _Phone {
     recordingParts.store,
     account: account,
     stickerStore: stickerStore,
+    fontStore: MemoryFontStore(),
     network: FakeNetworkStatus(),
     staging: MemoryStagingFolder(),
   );

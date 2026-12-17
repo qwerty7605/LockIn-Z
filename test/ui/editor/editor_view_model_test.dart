@@ -829,7 +829,7 @@ void main() {
       tapText(viewModel);
       expect(viewModel.selectedText?.content, 'Mitosis');
       expect(viewModel.selectedImage, isNull);
-      expect(viewModel.canSaveSticker, isFalse);
+      expect(viewModel.canSaveSticker, isTrue);
       viewModel.clearSelection();
       expect(viewModel.selectedText, isNull);
 
@@ -839,6 +839,31 @@ void main() {
         ..pointerMove(_finger(260, 140))
         ..pointerUp(_finger(40, 140));
       expect(viewModel.selectedText?.content, 'Mitosis');
+    });
+
+    test('goes into stickers, and back onto pages', () async {
+      final viewModel = await openWithText(font: 'google:Lora');
+      tapText(viewModel);
+      final before = textOf(viewModel);
+      await viewModel.saveSticker();
+
+      final sticker = (await stickers.stickers()).single;
+      final saved = sticker.texts.single;
+      expect(
+        (saved.content, saved.font, saved.fontSize, saved.x, saved.y),
+        ('Mitosis', 'google:Lora', 20, 0, 0),
+      );
+      expect((sticker.width, sticker.height), (before.width, before.height));
+
+      final page = viewModel.pages.single;
+      await viewModel.addSticker(page, sticker, center: const Offset(300, 400));
+      final added = page.texts.value.last;
+      expect(page.texts.value, hasLength(2));
+      expect((added.content, added.font), ('Mitosis', 'google:Lora'));
+      expect(added.frame.center.dx, closeTo(300, 0.5));
+      expect(viewModel.selectedText?.id, added.id);
+      viewModel.undo();
+      expect(page.texts.value, hasLength(1));
     });
 
     test('is edited, recolored and resized, each undone alone', () async {
@@ -1041,6 +1066,76 @@ void main() {
         ..pointerUp(_finger(20, 260));
       expect(viewModel.hasSelection, isTrue);
       expect(viewModel.canConvert, isFalse);
+    });
+  });
+
+  group('the text tool', () {
+    test('a tap asks for text, and it goes there', () async {
+      final viewModel = await openEditor();
+      final wanted = <({PageInk page, Offset at, PageText? text})>[];
+      final listening = viewModel.onTextWanted.listen(wanted.add);
+      addTearDown(listening.cancel);
+      viewModel
+        ..setTool(EditorTool.text)
+        ..setToolSize(20)
+        ..setToolColor(0xFFD32F2F);
+      final page = viewModel.pages.single;
+      viewModel
+        ..pointerDown(page, _finger(100, 200))
+        ..pointerMove(_finger(101, 200))
+        ..pointerUp(_finger(101, 200));
+      await pumpEventQueue();
+
+      expect(wanted.single.at, const Offset(100, 200));
+      expect(wanted.single.text, isNull);
+      viewModel.addTypedText(page, wanted.single.at, 'Krebs cycle\n');
+      final text = page.texts.value.single;
+      expect(
+        (text.content, text.fontSize, text.color, text.x),
+        ('Krebs cycle', 20, 0xFFD32F2F, 100),
+      );
+      expect(text.y + 20 * 1.3 / 2, closeTo(200, 0.01));
+      expect(viewModel.selectedText?.id, text.id);
+      await viewModel.saved;
+      expect(await pages.getTexts(page.pageId), hasLength(1));
+
+      // Tapping it again offers to change it.
+      viewModel
+        ..clearSelection()
+        ..pointerDown(page, _finger(110, 200))
+        ..pointerUp(_finger(110, 200));
+      await pumpEventQueue();
+      expect(wanted.last.text?.id, text.id);
+      expect(viewModel.selectedText?.id, text.id);
+    });
+
+    test('a drag is no tap, and nothing is no text', () async {
+      final viewModel = await openEditor();
+      final wanted = [];
+      final listening = viewModel.onTextWanted.listen(wanted.add);
+      addTearDown(listening.cancel);
+      viewModel.setTool(EditorTool.text);
+      final page = viewModel.pages.single;
+      viewModel
+        ..pointerDown(page, _finger(100, 200))
+        ..pointerMove(_finger(160, 260))
+        ..pointerUp(_finger(160, 260))
+        ..addTypedText(page, const Offset(10, 10), '  \n ');
+      await pumpEventQueue();
+
+      expect(wanted, isEmpty);
+      expect(page.texts.value, isEmpty);
+    });
+
+    test('text near the right edge moves left to fit', () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.text);
+      final page = viewModel.pages.single;
+      viewModel.addTypedText(page, Offset(page.width - 5, 100), 'Mitochondria');
+
+      final text = page.texts.value.single;
+      expect(text.x + text.width, lessThanOrEqualTo(page.width + 0.01));
+      expect(text.height, closeTo(16 * 1.3, 0.5));
     });
   });
 

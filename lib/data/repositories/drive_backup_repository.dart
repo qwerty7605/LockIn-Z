@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -11,11 +12,14 @@ import '../../domain/models/drive_backup.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
 import '../database/sticker_data.dart';
 import '../services/drive_files.dart';
 import '../services/file_names.dart';
+import '../services/font_file.dart';
+import '../services/font_store.dart';
 import '../services/google_account.dart';
 import '../services/image_store.dart';
 import '../services/network_status.dart';
@@ -35,18 +39,22 @@ typedef DriveRestore = ({
 ///
 /// PDFs, images and recordings go where the user can see them: a
 /// `LockIn Z` folder with a folder for each notebook, named after it,
-/// holding its PDFs under their own names, an `Images` folder with the
+/// holding its PDFs under their own names, the whole notebook as a PDF
+/// anyone can read, named after it with "notes", such as
+/// `Biology notes.pdf`, an `Images` folder with the
 /// images on its pages, and a `Recordings` folder with a file for each
-/// recording, named by when it started; and a `Stickers` folder with the
-/// pictures of the stickers. The rest goes to the app's hidden folder in
+/// recording, named by when it started; a `Stickers` folder with the
+/// pictures of the stickers; and a `Fonts` folder with the user's own font
+/// files, those not from Google Fonts. The rest goes to the app's hidden folder in
 /// Drive:
 /// - `backup.json`: `type` "lockinz-drive"; `version` and
 ///   `minReaderVersion`, as in notebook files; `updatedAt`; `folderId`, the
 ///   Drive ID of the `LockIn Z` folder; `settingsFileId`; since version 2,
 ///   `stickersFileId`, `stickersFolderId` and `stickerImages`, each with
-///   its `id` and `fileId`; and `notebooks`,
+///   its `id` and `fileId`; `fontsFolderId` and `fonts`, each with its
+///   `key` and `fileId`; and `notebooks`,
 ///   each with its `id`, `title`, `updatedAt`, `dataFileId`, `folderId`,
-///   `recordingsFolderId`, `imagesFolderId`, and its `pdfs`, `images`
+///   `recordingsFolderId`, `imagesFolderId`, `notesFileId`, and its `pdfs`, `images`
 ///   (since version 2) and `recordings`, each with its `id` and the
 ///   `fileId` of its file in Drive.
 /// - `notebook-<id>.json`: each notebook, as notebook files hold it (see
@@ -64,9 +72,11 @@ typedef DriveRestore = ({
 /// Stickers are kept the same way: those another phone backed up stay, and
 /// one deleted here leaves the backup.
 ///
+/// Fonts are only ever added: one deleted here stays in the backup.
+///
 /// Restoring brings notebooks from the backup onto this or another phone,
-/// as importing a notebook file does, and adds the stickers that aren't
-/// here.
+/// as importing a notebook file does, and adds the stickers and fonts that
+/// aren't here.
 class DriveBackupRepository {
   DriveBackupRepository(
     this._db,
@@ -75,12 +85,15 @@ class DriveBackupRepository {
     required this._account,
     ImageStore? imageStore,
     ImageStore? stickerStore,
+    FontStore? fontStore,
+    this._notesPdf,
     this._network = const NetworkStatus(),
     StagingFolder? staging,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _imageStore = imageStore ?? ImageStore(),
        _stickerStore = stickerStore ?? ImageStore.stickers(),
+       _fontStore = fontStore ?? FontStore(),
        _staging = staging ?? StagingFolder(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
@@ -98,6 +111,7 @@ class DriveBackupRepository {
   static const _settingsName = 'settings.json';
   static const _stickersName = 'stickers.json';
   static const _stickersFolderName = 'Stickers';
+  static const _fontsFolderName = 'Fonts';
   static const _recordingsFolderName = 'Recordings';
   static const _imagesFolderName = 'Images';
   static const _modeKey = 'drive_backup_mode';
@@ -108,6 +122,11 @@ class DriveBackupRepository {
   final RecordingStore _recordingStore;
   final ImageStore _imageStore;
   final ImageStore _stickerStore;
+  final FontStore _fontStore;
+
+  /// Writes notebook `id`, called `title`, as a PDF anyone can read, and
+  /// returns its path. Without it, backups hold no such PDFs.
+  final Future<String> Function(String id, String title)? _notesPdf;
   final GoogleAccount _account;
   final NetworkStatus _network;
   final StagingFolder _staging;
@@ -292,6 +311,13 @@ class DriveBackupRepository {
       live: live,
     );
 
+    final fonts = await _backUpFonts(
+      drive,
+      remote,
+      folderId: folderId,
+      live: live,
+    );
+
     final settingsJson = jsonEncode(settings);
     var settingsFileId = remote?.settingsFileId;
     if (settingsFileId == null || state.settings != settingsJson) {
@@ -312,6 +338,8 @@ class DriveBackupRepository {
         stickersFileId: stickers.fileId,
         stickersFolderId: stickers.folderId,
         stickerImages: stickers.images,
+        fontsFolderId: fonts.folderId,
+        fonts: fonts.files,
         notebooks: entries.values.toList(),
       ).toJson(),
       id: manifestId,
@@ -412,6 +440,70 @@ class DriveBackupRepository {
     );
   }
 
+  /// Uploads the user's own fonts the backup hasn't got, and returns what
+  /// it holds of them. [live] gets the folder made.
+  Future<({String? folderId, Map<String, String> files})> _backUpFonts(
+    DriveFiles drive,
+    _Manifest? remote, {
+    required String folderId,
+    required Set<String> live,
+  }) async {
+    var fontsFolderId = remote?.fontsFolderId;
+    final files = {
+      for (final MapEntry(key: key, value: fileId)
+          in remote?.fonts.entries ?? const <MapEntry<String, String>>[])
+        if (live.contains(fileId)) key: fileId,
+    };
+    for (final key in await _fontStore.keys()) {
+      final font = TextFont.fromKey(key);
+      if (font == null || font.isGoogle || files.containsKey(key)) continue;
+      final path = await _fontStore.pathOf(key);
+      if (path == null) continue;
+      if (fontsFolderId == null || !live.contains(fontsFolderId)) {
+        fontsFolderId = await drive.createFolder(
+          _fontsFolderName,
+          parent: folderId,
+        );
+        live.add(fontsFolderId);
+      }
+      // OpenType files with outlines like PostScript's start so.
+      final start = await File(path).openRead(0, 4).expand((b) => b).toList();
+      final otf = String.fromCharCodes(start) == 'OTTO';
+      files[key] = await drive.upload(
+        path,
+        name: fileNameFor(font.name, otf ? 'otf' : 'ttf'),
+        parent: fontsFolderId,
+        mimeType: otf ? 'font/otf' : 'font/ttf',
+      );
+    }
+    return (folderId: fontsFolderId, files: files);
+  }
+
+  /// Keeps the backup's fonts that aren't here, downloading them into
+  /// [staging]. One that can't be read is left out.
+  Future<void> _restoreFonts(
+    DriveFiles drive,
+    _Manifest manifest,
+    String staging,
+  ) async {
+    final here = (await _fontStore.keys()).toSet();
+    var i = 0;
+    for (final MapEntry(key: key, value: fileId) in manifest.fonts.entries) {
+      if (here.contains(key)) continue;
+      final staged = p.join(staging, 'font-${i++}');
+      if (!await drive.download(fileId, staged)) continue;
+      try {
+        final bytes = await File(staged).readAsBytes();
+        FontFile(bytes);
+        await _fontStore.write(key, bytes);
+      } on FormatException {
+        continue;
+      } on FileSystemException {
+        continue;
+      }
+    }
+  }
+
   /// What the backup in Drive holds, newest first, to pick what to
   /// restore. Throws [DriveBackupException] if it can't be read.
   Future<NotebookFileSummary> contents() => _withDrive((drive, _) async {
@@ -494,6 +586,7 @@ class DriveBackupRepository {
           onProgress?.call(restored.length);
         }
         stickers = await _restoreStickers(drive, manifest, staging);
+        await _restoreFonts(drive, manifest, staging);
       } finally {
         await _deleteStaging();
       }
@@ -835,8 +928,36 @@ class DriveBackupRepository {
       }
     }
 
+    final changed =
+        entry == null || notebook.updatedAt.isAfter(entry.updatedAt);
+    var notesFileId = entry?.notesFileId;
+    if (_notesPdf case final notesPdf?
+        when changed || notesFileId == null || !live.contains(notesFileId)) {
+      final old = notesFileId;
+      try {
+        notesFileId = await drive.upload(
+          await notesPdf(notebook.id, notebook.title),
+          name: fileNameFor('${notebook.title} notes', 'pdf'),
+          parent: notebookFolderId,
+          mimeType: 'application/pdf',
+        );
+        if (old != null && live.contains(old)) await drive.trash(old);
+      } on DriveAccessExpired {
+        rethrow;
+      } on Exception catch (error, stackTrace) {
+        // The rest of the backup still goes; it's tried again next time.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'drive backup',
+          ),
+        );
+      }
+    }
+
     var dataFileId = entry?.dataFileId;
-    if (entry == null || notebook.updatedAt.isAfter(entry.updatedAt)) {
+    if (changed) {
       final data = await NotebookData.read(_db, notebook, withAudio: keptAudio);
       dataFileId = await drive.writeAppFile(
         'notebook-${notebook.id}.json',
@@ -852,6 +973,7 @@ class DriveBackupRepository {
       folderId: notebookFolderId,
       recordingsFolderId: recordingsFolderId,
       imagesFolderId: imagesFolderId,
+      notesFileId: notesFileId,
       pdfs: pdfs,
       images: images,
       recordings: recordings,
@@ -956,6 +1078,8 @@ class _Manifest {
     this.stickersFileId,
     this.stickersFolderId,
     this.stickerImages = const {},
+    this.fontsFolderId,
+    this.fonts = const {},
     required this.notebooks,
   });
 
@@ -985,6 +1109,14 @@ class _Manifest {
         stickersFileId: _driveIdOrNull(json, 'stickersFileId'),
         stickersFolderId: _driveIdOrNull(json, 'stickersFolderId'),
         stickerImages: files(json.objectsOrNone('stickerImages')),
+        // Backups made before fonts were added have none.
+        fontsFolderId: _driveIdOrNull(json, 'fontsFolderId'),
+        fonts: {
+          for (final font in json.objectsOrNone('fonts'))
+            if (TextFont.fromKey(font.string('key')) case final own?
+                when !own.isGoogle)
+              own.key: _driveId(font, 'fileId'),
+        },
         notebooks: [
           for (final notebook in json.objects('notebooks'))
             _Entry(
@@ -998,6 +1130,7 @@ class _Manifest {
                 'recordingsFolderId',
               ),
               imagesFolderId: _driveIdOrNull(notebook, 'imagesFolderId'),
+              notesFileId: _driveIdOrNull(notebook, 'notesFileId'),
               pdfs: files(notebook.objects('pdfs')),
               // Backups made before images were added have none.
               images: files(notebook.objectsOrNone('images')),
@@ -1018,6 +1151,10 @@ class _Manifest {
 
   /// The Drive IDs of the files of the stickers' pictures, by their IDs.
   final Map<String, String> stickerImages;
+  final String? fontsFolderId;
+
+  /// The Drive IDs of the files of the user's own fonts, by their keys.
+  final Map<String, String> fonts;
   final List<_Entry> notebooks;
 
   Uint8List toJson() => utf8.encode(
@@ -1034,6 +1171,11 @@ class _Manifest {
         for (final MapEntry(:key, :value) in stickerImages.entries)
           {'id': key, 'fileId': value},
       ],
+      'fontsFolderId': fontsFolderId,
+      'fonts': [
+        for (final MapEntry(:key, :value) in fonts.entries)
+          {'key': key, 'fileId': value},
+      ],
       'notebooks': [
         for (final notebook in notebooks)
           {
@@ -1044,6 +1186,7 @@ class _Manifest {
             'folderId': notebook.folderId,
             'recordingsFolderId': notebook.recordingsFolderId,
             'imagesFolderId': notebook.imagesFolderId,
+            'notesFileId': notebook.notesFileId,
             'pdfs': [
               for (final MapEntry(:key, :value) in notebook.pdfs.entries)
                 {'id': key, 'fileId': value},
@@ -1083,6 +1226,7 @@ class _Entry {
     required this.folderId,
     required this.recordingsFolderId,
     required this.imagesFolderId,
+    this.notesFileId,
     required this.pdfs,
     required this.images,
     required this.recordings,
@@ -1097,6 +1241,9 @@ class _Entry {
   final String folderId;
   final String? recordingsFolderId;
   final String? imagesFolderId;
+
+  /// The Drive ID of the notebook as a PDF anyone can read.
+  final String? notesFileId;
 
   /// The Drive IDs of its PDFs', images' and recordings' files, by their
   /// IDs.

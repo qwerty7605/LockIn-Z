@@ -112,7 +112,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Pen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Turn writing into text'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Writing to text'));
     await tester.pumpAndSettle();
     // Its language isn't here yet, so the settings opened.
     await tester.tap(find.text('Download English'));
@@ -133,6 +133,37 @@ void main() {
         .element(find.byTooltip('Pen'))
         .read<EditorViewModel>();
     expect(viewModel.pages.single.texts.value.single.content, 'Mitosis');
+    await viewModel.saved;
+  });
+
+  testWidgetsWithDatabase('the text tool types text on the page', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('Text'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(150, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Add text'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Photosynthesis');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    final viewModel = tester
+        .element(find.byTooltip('Text'))
+        .read<EditorViewModel>();
+    expect(viewModel.selectedText?.content, 'Photosynthesis');
+
+    // Emptying it deletes it.
+    await tester.tap(find.byTooltip('Edit text'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(viewModel.pages.single.texts.value, isEmpty);
     await viewModel.saved;
   });
 

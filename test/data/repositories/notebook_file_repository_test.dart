@@ -10,6 +10,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/stroke_points_converter.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/services/font_store.dart';
 import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/notebook_archive.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
@@ -21,6 +22,7 @@ import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:path/path.dart' as p;
 
+import '../../helpers/fonts.dart';
 import '../../helpers/pdf.dart';
 
 /// IDs as the app makes them: UUIDs.
@@ -41,6 +43,7 @@ void main() {
   late RecordingStore recordingStore;
   late ImageStore imageStore;
   late ImageStore stickerStore;
+  late FontStore fontStore;
   late NotebookFileRepository notebookFiles;
 
   setUp(() async {
@@ -58,12 +61,16 @@ void main() {
     stickerStore = ImageStore(
       directory: () async => Directory(p.join(temp.path, 'stickers')),
     );
+    fontStore = FontStore(
+      directory: () async => Directory(p.join(temp.path, 'fonts')),
+    );
     notebookFiles = NotebookFileRepository(
       db,
       pdfStore,
       recordingStore,
       imageStore: imageStore,
       stickerStore: stickerStore,
+      fontStore: fontStore,
       archive: NotebookArchive(
         exportDirectory: () async => Directory(p.join(temp.path, 'exports')),
         stagingDirectory: () async => Directory(p.join(temp.path, 'staging')),
@@ -594,6 +601,53 @@ void main() {
         4,
       ]);
       expect(Directory(p.join(temp.path, 'import')).existsSync(), isFalse);
+    });
+
+    test('brings the user\'s own fonts along, but not Google\'s', () async {
+      await addBiology();
+      await (db.update(db.pageTexts)..where((row) => row.id.equals(_id(14))))
+          .write(const PageTextsCompanion(font: Value('file:My Hand')));
+      await fontStore.write('file:My Hand', appFont());
+      await fontStore.write('file:Unused', appFont());
+      await fontStore.write('google:Caveat', appFont());
+
+      final path = await notebookFiles.exportNotebook(_id(1));
+      final zip = ZipDecoder().decodeBytes(File(path).readAsBytesSync());
+      expect(readJson(zip, 'manifest.json')['fonts'], ['file:My Hand']);
+      expect(
+        [
+          for (final file in zip.files)
+            if (file.name.startsWith('fonts/')) file.name,
+        ],
+        ['fonts/file%3AMy%20Hand.font'],
+      );
+
+      // On another phone.
+      await deleteNotebook(_id(1));
+      for (final key in await fontStore.keys()) {
+        await fontStore.delete(key);
+      }
+      await notebookFiles.importFile(path, existing: ExistingNotebooks.replace);
+      expect(await fontStore.keys(), ['file:My Hand']);
+      expect(await fontStore.read('file:My Hand'), appFont());
+    });
+
+    test('backs up all the user\'s own fonts, and skips broken ones', () async {
+      await fontStore.write('file:My Hand', appFont());
+      await fontStore.write('file:Broken', Uint8List.fromList([1, 2, 3]));
+      final path = await notebookFiles.exportEverything(settings: const {});
+      expect(
+        readJson(
+          ZipDecoder().decodeBytes(File(path).readAsBytesSync()),
+          'manifest.json',
+        )['fonts'],
+        ['file:Broken', 'file:My Hand'],
+      );
+
+      await fontStore.delete('file:My Hand');
+      await fontStore.delete('file:Broken');
+      await notebookFiles.importFile(path, existing: ExistingNotebooks.replace);
+      expect(await fontStore.keys(), ['file:My Hand']);
     });
 
     test('says which notebooks are here already', () async {

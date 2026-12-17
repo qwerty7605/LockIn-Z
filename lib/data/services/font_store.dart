@@ -40,6 +40,13 @@ class FontStore {
     ];
   }
 
+  /// The path of the file of the font with [key], or null if it isn't
+  /// kept.
+  Future<String?> pathOf(String key) async {
+    final file = await _file(key);
+    return await file.exists() ? file.path : null;
+  }
+
   Future<Uint8List?> read(String key) async {
     final file = await _file(key);
     return await file.exists() ? file.readAsBytes() : null;

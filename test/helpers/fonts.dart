@@ -16,6 +16,10 @@ class MemoryFontStore implements FontStore {
   @override
   Future<List<String>> keys() async => files.keys.toList();
 
+  /// They aren't in files.
+  @override
+  Future<String?> pathOf(String key) async => null;
+
   @override
   Future<Uint8List?> read(String key) async => files[key];
 
