@@ -2461,6 +2461,18 @@ class $PageImagesTable extends PageImages
     requiredDuringInsert: false,
     defaultValue: const Constant(1.0),
   );
+  static const VerificationMeta _rotationMeta = const VerificationMeta(
+    'rotation',
+  );
+  @override
+  late final GeneratedColumn<double> rotation = GeneratedColumn<double>(
+    'rotation',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
   static const VerificationMeta _addedAtMeta = const VerificationMeta(
     'addedAt',
   );
@@ -2507,6 +2519,7 @@ class $PageImagesTable extends PageImages
     cropTop,
     cropRight,
     cropBottom,
+    rotation,
     addedAt,
     createdAt,
     updatedAt,
@@ -2597,6 +2610,12 @@ class $PageImagesTable extends PageImages
         cropBottom.isAcceptableOrUnknown(data['crop_bottom']!, _cropBottomMeta),
       );
     }
+    if (data.containsKey('rotation')) {
+      context.handle(
+        _rotationMeta,
+        rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
+      );
+    }
     if (data.containsKey('added_at')) {
       context.handle(
         _addedAtMeta,
@@ -2674,6 +2693,10 @@ class $PageImagesTable extends PageImages
         DriftSqlType.double,
         data['${effectivePrefix}crop_bottom'],
       )!,
+      rotation: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}rotation'],
+      )!,
       addedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}added_at'],
@@ -2714,6 +2737,9 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
   final double cropRight;
   final double cropBottom;
 
+  /// How far it's turned clockwise about its middle, in radians.
+  final double rotation;
+
   /// When it was put on the page. Orders the images on a page: later ones
   /// lie on top.
   final DateTime addedAt;
@@ -2731,6 +2757,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     required this.cropTop,
     required this.cropRight,
     required this.cropBottom,
+    required this.rotation,
     required this.addedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -2749,6 +2776,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     map['crop_top'] = Variable<double>(cropTop);
     map['crop_right'] = Variable<double>(cropRight);
     map['crop_bottom'] = Variable<double>(cropBottom);
+    map['rotation'] = Variable<double>(rotation);
     map['added_at'] = Variable<DateTime>(addedAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -2768,6 +2796,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       cropTop: Value(cropTop),
       cropRight: Value(cropRight),
       cropBottom: Value(cropBottom),
+      rotation: Value(rotation),
       addedAt: Value(addedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -2791,6 +2820,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       cropTop: serializer.fromJson<double>(json['cropTop']),
       cropRight: serializer.fromJson<double>(json['cropRight']),
       cropBottom: serializer.fromJson<double>(json['cropBottom']),
+      rotation: serializer.fromJson<double>(json['rotation']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -2811,6 +2841,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       'cropTop': serializer.toJson<double>(cropTop),
       'cropRight': serializer.toJson<double>(cropRight),
       'cropBottom': serializer.toJson<double>(cropBottom),
+      'rotation': serializer.toJson<double>(rotation),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -2829,6 +2860,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     double? cropTop,
     double? cropRight,
     double? cropBottom,
+    double? rotation,
     DateTime? addedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -2844,6 +2876,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     cropTop: cropTop ?? this.cropTop,
     cropRight: cropRight ?? this.cropRight,
     cropBottom: cropBottom ?? this.cropBottom,
+    rotation: rotation ?? this.rotation,
     addedAt: addedAt ?? this.addedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -2865,6 +2898,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
       cropBottom: data.cropBottom.present
           ? data.cropBottom.value
           : this.cropBottom,
+      rotation: data.rotation.present ? data.rotation.value : this.rotation,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -2885,6 +2919,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
           ..write('cropTop: $cropTop, ')
           ..write('cropRight: $cropRight, ')
           ..write('cropBottom: $cropBottom, ')
+          ..write('rotation: $rotation, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -2905,6 +2940,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
     cropTop,
     cropRight,
     cropBottom,
+    rotation,
     addedAt,
     createdAt,
     updatedAt,
@@ -2924,6 +2960,7 @@ class PageImageRow extends DataClass implements Insertable<PageImageRow> {
           other.cropTop == this.cropTop &&
           other.cropRight == this.cropRight &&
           other.cropBottom == this.cropBottom &&
+          other.rotation == this.rotation &&
           other.addedAt == this.addedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -2941,6 +2978,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
   final Value<double> cropTop;
   final Value<double> cropRight;
   final Value<double> cropBottom;
+  final Value<double> rotation;
   final Value<DateTime> addedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -2957,6 +2995,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     this.cropTop = const Value.absent(),
     this.cropRight = const Value.absent(),
     this.cropBottom = const Value.absent(),
+    this.rotation = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2974,6 +3013,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     this.cropTop = const Value.absent(),
     this.cropRight = const Value.absent(),
     this.cropBottom = const Value.absent(),
+    this.rotation = const Value.absent(),
     required DateTime addedAt,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -3000,6 +3040,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     Expression<double>? cropTop,
     Expression<double>? cropRight,
     Expression<double>? cropBottom,
+    Expression<double>? rotation,
     Expression<DateTime>? addedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -3017,6 +3058,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
       if (cropTop != null) 'crop_top': cropTop,
       if (cropRight != null) 'crop_right': cropRight,
       if (cropBottom != null) 'crop_bottom': cropBottom,
+      if (rotation != null) 'rotation': rotation,
       if (addedAt != null) 'added_at': addedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -3036,6 +3078,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     Value<double>? cropTop,
     Value<double>? cropRight,
     Value<double>? cropBottom,
+    Value<double>? rotation,
     Value<DateTime>? addedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -3053,6 +3096,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
       cropTop: cropTop ?? this.cropTop,
       cropRight: cropRight ?? this.cropRight,
       cropBottom: cropBottom ?? this.cropBottom,
+      rotation: rotation ?? this.rotation,
       addedAt: addedAt ?? this.addedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -3096,6 +3140,9 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
     if (cropBottom.present) {
       map['crop_bottom'] = Variable<double>(cropBottom.value);
     }
+    if (rotation.present) {
+      map['rotation'] = Variable<double>(rotation.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<DateTime>(addedAt.value);
     }
@@ -3125,6 +3172,7 @@ class PageImagesCompanion extends UpdateCompanion<PageImageRow> {
           ..write('cropTop: $cropTop, ')
           ..write('cropRight: $cropRight, ')
           ..write('cropBottom: $cropBottom, ')
+          ..write('rotation: $rotation, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -4734,6 +4782,18 @@ class $StickerImagesTable extends StickerImages
     requiredDuringInsert: false,
     defaultValue: const Constant(1.0),
   );
+  static const VerificationMeta _rotationMeta = const VerificationMeta(
+    'rotation',
+  );
+  @override
+  late final GeneratedColumn<double> rotation = GeneratedColumn<double>(
+    'rotation',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4749,6 +4809,7 @@ class $StickerImagesTable extends StickerImages
     cropTop,
     cropRight,
     cropBottom,
+    rotation,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4841,6 +4902,12 @@ class $StickerImagesTable extends StickerImages
         cropBottom.isAcceptableOrUnknown(data['crop_bottom']!, _cropBottomMeta),
       );
     }
+    if (data.containsKey('rotation')) {
+      context.handle(
+        _rotationMeta,
+        rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
+      );
+    }
     return context;
   }
 
@@ -4904,6 +4971,10 @@ class $StickerImagesTable extends StickerImages
         DriftSqlType.double,
         data['${effectivePrefix}crop_bottom'],
       )!,
+      rotation: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}rotation'],
+      )!,
     );
   }
 
@@ -4936,6 +5007,9 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
   final double cropTop;
   final double cropRight;
   final double cropBottom;
+
+  /// How far it's turned clockwise about its middle, in radians.
+  final double rotation;
   const StickerImageRow({
     required this.id,
     required this.stickerId,
@@ -4950,6 +5024,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
     required this.cropTop,
     required this.cropRight,
     required this.cropBottom,
+    required this.rotation,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4971,6 +5046,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
     map['crop_top'] = Variable<double>(cropTop);
     map['crop_right'] = Variable<double>(cropRight);
     map['crop_bottom'] = Variable<double>(cropBottom);
+    map['rotation'] = Variable<double>(rotation);
     return map;
   }
 
@@ -4989,6 +5065,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
       cropTop: Value(cropTop),
       cropRight: Value(cropRight),
       cropBottom: Value(cropBottom),
+      rotation: Value(rotation),
     );
   }
 
@@ -5013,6 +5090,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
       cropTop: serializer.fromJson<double>(json['cropTop']),
       cropRight: serializer.fromJson<double>(json['cropRight']),
       cropBottom: serializer.fromJson<double>(json['cropBottom']),
+      rotation: serializer.fromJson<double>(json['rotation']),
     );
   }
   @override
@@ -5034,6 +5112,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
       'cropTop': serializer.toJson<double>(cropTop),
       'cropRight': serializer.toJson<double>(cropRight),
       'cropBottom': serializer.toJson<double>(cropBottom),
+      'rotation': serializer.toJson<double>(rotation),
     };
   }
 
@@ -5051,6 +5130,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
     double? cropTop,
     double? cropRight,
     double? cropBottom,
+    double? rotation,
   }) => StickerImageRow(
     id: id ?? this.id,
     stickerId: stickerId ?? this.stickerId,
@@ -5065,6 +5145,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
     cropTop: cropTop ?? this.cropTop,
     cropRight: cropRight ?? this.cropRight,
     cropBottom: cropBottom ?? this.cropBottom,
+    rotation: rotation ?? this.rotation,
   );
   StickerImageRow copyWithCompanion(StickerImagesCompanion data) {
     return StickerImageRow(
@@ -5083,6 +5164,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
       cropBottom: data.cropBottom.present
           ? data.cropBottom.value
           : this.cropBottom,
+      rotation: data.rotation.present ? data.rotation.value : this.rotation,
     );
   }
 
@@ -5101,7 +5183,8 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
           ..write('cropLeft: $cropLeft, ')
           ..write('cropTop: $cropTop, ')
           ..write('cropRight: $cropRight, ')
-          ..write('cropBottom: $cropBottom')
+          ..write('cropBottom: $cropBottom, ')
+          ..write('rotation: $rotation')
           ..write(')'))
         .toString();
   }
@@ -5121,6 +5204,7 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
     cropTop,
     cropRight,
     cropBottom,
+    rotation,
   );
   @override
   bool operator ==(Object other) =>
@@ -5138,7 +5222,8 @@ class StickerImageRow extends DataClass implements Insertable<StickerImageRow> {
           other.cropLeft == this.cropLeft &&
           other.cropTop == this.cropTop &&
           other.cropRight == this.cropRight &&
-          other.cropBottom == this.cropBottom);
+          other.cropBottom == this.cropBottom &&
+          other.rotation == this.rotation);
 }
 
 class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
@@ -5155,6 +5240,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
   final Value<double> cropTop;
   final Value<double> cropRight;
   final Value<double> cropBottom;
+  final Value<double> rotation;
   final Value<int> rowid;
   const StickerImagesCompanion({
     this.id = const Value.absent(),
@@ -5170,6 +5256,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
     this.cropTop = const Value.absent(),
     this.cropRight = const Value.absent(),
     this.cropBottom = const Value.absent(),
+    this.rotation = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StickerImagesCompanion.insert({
@@ -5186,6 +5273,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
     this.cropTop = const Value.absent(),
     this.cropRight = const Value.absent(),
     this.cropBottom = const Value.absent(),
+    this.rotation = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        stickerId = Value(stickerId),
@@ -5210,6 +5298,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
     Expression<double>? cropTop,
     Expression<double>? cropRight,
     Expression<double>? cropBottom,
+    Expression<double>? rotation,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5226,6 +5315,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
       if (cropTop != null) 'crop_top': cropTop,
       if (cropRight != null) 'crop_right': cropRight,
       if (cropBottom != null) 'crop_bottom': cropBottom,
+      if (rotation != null) 'rotation': rotation,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5244,6 +5334,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
     Value<double>? cropTop,
     Value<double>? cropRight,
     Value<double>? cropBottom,
+    Value<double>? rotation,
     Value<int>? rowid,
   }) {
     return StickerImagesCompanion(
@@ -5260,6 +5351,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
       cropTop: cropTop ?? this.cropTop,
       cropRight: cropRight ?? this.cropRight,
       cropBottom: cropBottom ?? this.cropBottom,
+      rotation: rotation ?? this.rotation,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5308,6 +5400,9 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
     if (cropBottom.present) {
       map['crop_bottom'] = Variable<double>(cropBottom.value);
     }
+    if (rotation.present) {
+      map['rotation'] = Variable<double>(rotation.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5330,6 +5425,7 @@ class StickerImagesCompanion extends UpdateCompanion<StickerImageRow> {
           ..write('cropTop: $cropTop, ')
           ..write('cropRight: $cropRight, ')
           ..write('cropBottom: $cropBottom, ')
+          ..write('rotation: $rotation, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7954,6 +8050,7 @@ typedef $$PageImagesTableCreateCompanionBuilder = PageImagesCompanion Function({
   Value<double> cropTop,
   Value<double> cropRight,
   Value<double> cropBottom,
+  Value<double> rotation,
   required DateTime addedAt,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -7971,6 +8068,7 @@ typedef $$PageImagesTableUpdateCompanionBuilder = PageImagesCompanion Function({
   Value<double> cropTop,
   Value<double> cropRight,
   Value<double> cropBottom,
+  Value<double> rotation,
   Value<DateTime> addedAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -8067,6 +8165,11 @@ class $$PageImagesTableFilterComposer
 
   ColumnFilters<double> get cropBottom => $composableBuilder(
     column: $table.cropBottom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get rotation => $composableBuilder(
+    column: $table.rotation,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8186,6 +8289,11 @@ class $$PageImagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get rotation => $composableBuilder(
+    column: $table.rotation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get addedAt => $composableBuilder(
     column: $table.addedAt,
     builder: (column) => ColumnOrderings(column),
@@ -8286,6 +8394,9 @@ class $$PageImagesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get rotation =>
+      $composableBuilder(column: $table.rotation, builder: (column) => column);
+
   GeneratedColumn<DateTime> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
 
@@ -8381,6 +8492,7 @@ class $$PageImagesTableTableManager
                 Value<double> cropTop = const Value.absent(),
                 Value<double> cropRight = const Value.absent(),
                 Value<double> cropBottom = const Value.absent(),
+                Value<double> rotation = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -8397,6 +8509,7 @@ class $$PageImagesTableTableManager
                 cropTop: cropTop,
                 cropRight: cropRight,
                 cropBottom: cropBottom,
+                rotation: rotation,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -8415,6 +8528,7 @@ class $$PageImagesTableTableManager
                 Value<double> cropTop = const Value.absent(),
                 Value<double> cropRight = const Value.absent(),
                 Value<double> cropBottom = const Value.absent(),
+                Value<double> rotation = const Value.absent(),
                 required DateTime addedAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -8431,6 +8545,7 @@ class $$PageImagesTableTableManager
                 cropTop: cropTop,
                 cropRight: cropRight,
                 cropBottom: cropBottom,
+                rotation: rotation,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -9759,6 +9874,7 @@ typedef $$StickerImagesTableCreateCompanionBuilder =
       Value<double> cropTop,
       Value<double> cropRight,
       Value<double> cropBottom,
+      Value<double> rotation,
       Value<int> rowid,
     });
 typedef $$StickerImagesTableUpdateCompanionBuilder =
@@ -9776,6 +9892,7 @@ typedef $$StickerImagesTableUpdateCompanionBuilder =
       Value<double> cropTop,
       Value<double> cropRight,
       Value<double> cropBottom,
+      Value<double> rotation,
       Value<int> rowid,
     });
 
@@ -9876,6 +9993,11 @@ class $$StickerImagesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get rotation => $composableBuilder(
+    column: $table.rotation,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$StickersTableFilterComposer get stickerId {
     final $$StickersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -9969,6 +10091,11 @@ class $$StickerImagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get rotation => $composableBuilder(
+    column: $table.rotation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StickersTableOrderingComposer get stickerId {
     final $$StickersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -10040,6 +10167,9 @@ class $$StickerImagesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get rotation =>
+      $composableBuilder(column: $table.rotation, builder: (column) => column);
+
   $$StickersTableAnnotationComposer get stickerId {
     final $$StickersTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -10105,6 +10235,7 @@ class $$StickerImagesTableTableManager
                 Value<double> cropTop = const Value.absent(),
                 Value<double> cropRight = const Value.absent(),
                 Value<double> cropBottom = const Value.absent(),
+                Value<double> rotation = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerImagesCompanion(
                 id: id,
@@ -10120,6 +10251,7 @@ class $$StickerImagesTableTableManager
                 cropTop: cropTop,
                 cropRight: cropRight,
                 cropBottom: cropBottom,
+                rotation: rotation,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10137,6 +10269,7 @@ class $$StickerImagesTableTableManager
                 Value<double> cropTop = const Value.absent(),
                 Value<double> cropRight = const Value.absent(),
                 Value<double> cropBottom = const Value.absent(),
+                Value<double> rotation = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerImagesCompanion.insert(
                 id: id,
@@ -10152,6 +10285,7 @@ class $$StickerImagesTableTableManager
                 cropTop: cropTop,
                 cropRight: cropRight,
                 cropBottom: cropBottom,
+                rotation: rotation,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -12,7 +12,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 5 | Handwriting to text, with user fonts | Not started |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
 | 7 | Web search (in-app browser) | Optional |
-| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, stickers | Done (2026-12-17); waiting for the owner's tests, not merged yet |
+| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
 
 ## 1. Canvas, drawing tools, colors
 Six steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
@@ -118,10 +118,14 @@ Steps, each pushed as its own branch, stacked from `main`:
 6. Crop images: "Crop" in the selection bar shows the whole picture with a frame to drag; what's outside it is hidden, not deleted, so it can be widened again later. Branch `feature/image-crop`. Done (2026-12-17)
 7. Sticker collection: save what's selected (ink and pictures) as a sticker, add pictures to the collection from files or the clipboard, and tap a sticker to put a copy on the page. Stickers belong to the app, not to one notebook. Branch `feature/stickers`. Done (2026-12-17)
 8. Stickers in "Back up everything" files and Google Drive backups. Branch `feature/sticker-backup`. Done (2026-12-17)
+9. Turn pictures: a handle above the selection turns it freely, standing it straight near quarter turns, and "Turn right" in the selection bar turns it a quarter turn. Branch `feature/image-rotate`. Done (2026-12-17)
+
+All nine steps are merged together, in order, in `feature/images`, which goes into `main` once the owner has tried it.
 
 Notes:
 - An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
-- Selecting: the lasso selects images it mostly encloses, along with ink, and a tap with the lasso on an image selects it. A new image starts selected. While something is selected, the pen (or a finger) moves it by dragging inside its frame and resizes it by its corner handle, whatever the tool; touching elsewhere lets go of it. In pen mode a finger on a selection moves it instead of scrolling.
+- Selecting: the lasso selects images it mostly encloses, along with ink, and a tap with the lasso on an image selects it. A new image starts selected. While something is selected, the pen (or a finger) moves it by dragging inside its frame, resizes it by its corner handle and turns it by the round handle above it, whatever the tool; touching elsewhere lets go of it. In pen mode a finger on a selection moves it instead of scrolling.
+- Turning: dragging the round handle above the selection's frame (below it, or inside its top, when the page has no room above) turns everything selected, ink and pictures, about the selection's middle, and the frame turns along while dragging. Within about 4 degrees of a quarter turn it snaps to it, so a picture is easy to stand straight; when the selected pictures are turned alike, the snap goes by their own angle. "Turn right" in the selection bar turns the selection a quarter turn clockwise. Each turn is one undo step. Afterwards the frame stands straight again around what's selected. A picture keeps its angle (`rotation` in notebook files, backups and stickers, in radians clockwise), and cropping a turned picture shows it upright, keeping the part still shown where it was. Exports show pictures turned as on screen.
 - Dropping: while a notebook is open, an image dragged over the app (from Smart Select, Gallery, Files, a browser) shows a frame and "Drop on a page to add it". It lands centered where it's let go, or in the middle of the page in view when let go off the pages. Android only for now.
 - Pasting: "Paste image" in the editor's menu, or Ctrl+V on a keyboard, adds the picture on the clipboard, such as one copied with Smart Select, a browser's "Copy image", or Gallery, in the middle of the page in view, selected. With no picture on the clipboard it says so. The clipboard is read only when the user pastes, and only if it holds a picture, so text there is never read; Android may show a short notice that the app pasted from the clipboard. Android only for now.
 - Cropping: with one image selected alone, "Crop" in the selection bar opens the whole picture with a frame around the part shown. Dragging a corner or side changes the frame, dragging inside moves it, "Reset" shows the whole picture again, and "Done" crops, in one undo step. The part still shown stays where it was on the page. The rest of the picture is only hidden: the image keeps its whole file, so cropping again can widen it. Exported PDFs and page images hold only the part shown.
@@ -131,7 +135,7 @@ Notes:
 - Exports: exported PDFs and shared page images show the images, under the ink, as on screen.
 - Moving notebooks: notebook files and Drive backups carry the images on pages (not deleted ones kept for undo), byte for byte, as format version 2. In Drive they go in an `Images/` folder in the notebook's folder, under their names, uploaded once. Version 1 files and backups still open; an app that knows only version 1 asks to be updated.
 - Stickers in backups: a "Back up everything" file holds the sticker collection (`stickers.json`) and the stickers' pictures (`stickers/`); a single notebook's file doesn't. Opening the backup adds the stickers that aren't here and leaves the rest, so nothing is doubled, and the message after it says the stickers came back. In Google Drive, the stickers go to the hidden app folder (`stickers.json`) and their pictures to a `Stickers` folder in `Lock In Z`, each uploaded once. Stickers from other phones on the same account stay in the backup, and one deleted here leaves it. Restoring from Drive always adds the stickers that aren't here, along with the notebooks picked.
-- Not built: rotating images, and ready-made sticker packs.
+- Not built: ready-made sticker packs.
 
 ## 5. Handwriting to text
 - ML Kit digital ink. It downloads a model per language on first use. No math equations.

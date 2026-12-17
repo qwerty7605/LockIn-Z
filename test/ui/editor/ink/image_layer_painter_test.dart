@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show Offset, Rect, Size;
 
@@ -91,6 +92,44 @@ void main() {
         source: const Rect.fromLTRB(10, 10, 40, 20),
         destination: const Rect.fromLTWH(10, 20, 30, 40),
       ),
+    );
+  });
+
+  test('draws turned images turned about their middle, and turns them '
+      'further while the selection turns', () async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xFF000000), ui.BlendMode.src);
+    final picture = recorder.endRecording().toImageSync(4, 4);
+    addTearDown(picture.dispose);
+    final pictures = PagePictures((_) => Future.value(picture.clone()));
+    addTearDown(pictures.dispose);
+    pictures['loaded'];
+    await Future<void>.delayed(Duration.zero);
+    final turned = _image('turned', 'loaded', 10).copyWith(rotation: 0.5);
+    final turning = _image('turning', 'loaded', 50);
+    final painter = ImageLayerPainter(
+      images: ValueNotifier([turned, turning]),
+      selection: ValueNotifier(
+        InkSelection(const [], images: [turning]).withTransform(
+          SelectionTransform(
+            origin: turning.frame.center,
+            rotation: math.pi / 2,
+          ),
+        ),
+      ),
+      pictures: pictures,
+      pageWidth: 100,
+    );
+
+    expect(
+      (ui.Canvas canvas) => painter.paint(canvas, const Size(100, 150)),
+      paints
+        ..translate(x: 25, y: 40)
+        ..rotate(angle: 0.5)
+        ..drawImageRect(destination: const Rect.fromLTWH(10, 20, 30, 40))
+        ..translate(x: 65, y: 40)
+        ..rotate(angle: math.pi / 2)
+        ..drawImageRect(destination: const Rect.fromLTWH(50, 20, 30, 40)),
     );
   });
 

@@ -13,6 +13,7 @@ class InkPointer {
     this.orientation = 0,
     this.wantsEraser = false,
     this.hitRadius = 12,
+    this.pixel = 0.5,
   });
 
   /// Converts [event], whose position is in widget pixels, using [scale]
@@ -39,6 +40,7 @@ class InkPointer {
               event.buttons & (kPrimaryStylusButton | kSecondaryStylusButton) !=
                   0),
       hitRadius: _touchRadius / scale,
+      pixel: 1 / scale,
     );
   }
 
@@ -64,6 +66,9 @@ class InkPointer {
   /// How near a target, in page points, the pointer still counts as on
   /// it. Fingers are imprecise, so this is wider than the eye might expect.
   final double hitRadius;
+
+  /// How big a logical pixel is, in page points, at the zoom it came at.
+  final double pixel;
 
   bool get isPen =>
       kind == PointerDeviceKind.stylus ||

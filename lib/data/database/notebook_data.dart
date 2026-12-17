@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 
@@ -208,6 +209,8 @@ class NotebookData {
             cropTop: crop.top,
             cropRight: crop.right,
             cropBottom: crop.bottom,
+            // Images not turned have none.
+            rotation: image.angle('rotation'),
             addedAt: image.time('addedAt'),
             createdAt: image.time('createdAt'),
             updatedAt: image.time('updatedAt'),
@@ -340,6 +343,7 @@ class NotebookData {
                         image.cropRight,
                         image.cropBottom,
                       ],
+                    if (image.rotation != 0) 'rotation': image.rotation,
                     'addedAt': jsonTime(image.addedAt),
                     'createdAt': jsonTime(image.createdAt),
                     'updatedAt': jsonTime(image.updatedAt),
@@ -528,6 +532,16 @@ extension type const CheckedJson(Map<String, Object?> _map) {
       _ => throw FormatException('$key: $sides'),
     };
   }
+
+  /// How far an image is turned clockwise, in radians, from 0 up to a full
+  /// turn: 0 if [key] is missing.
+  double angle(String key) => _map[key] == null
+      ? 0
+      : _check(
+          key,
+          _value<num>(key).toDouble(),
+          (value) => value >= 0 && value < 2 * math.pi,
+        );
 
   /// The objects listed at [key], or none if it's missing.
   List<CheckedJson> objectsOrNone(String key) =>

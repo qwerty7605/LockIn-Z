@@ -522,6 +522,19 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Makes the selected image [imageId] show [crop] of its picture, with
   /// what it still shows where it was on the page.
+  /// Turns the selection a quarter turn clockwise about its middle, in one
+  /// undo step.
+  void turnSelection() {
+    _cancelGesture();
+    final page = _selectionPage;
+    final selected = page?.selection.value;
+    if (page == null || selected == null) return;
+    _transformSelection(
+      page,
+      SelectionTransform(origin: selected.bounds.center, rotation: math.pi / 2),
+    );
+  }
+
   void cropImage(String imageId, ImageCrop crop) {
     _cancelGesture();
     final page = _selectionPage;
@@ -631,6 +644,7 @@ class EditorViewModel extends ChangeNotifier {
         width: frame.width,
         height: frame.height,
         crop: image.crop,
+        rotation: image.rotation,
       ));
     }
     await _stickerRepository.addSticker(
@@ -722,6 +736,7 @@ class EditorViewModel extends ChangeNotifier {
           width: frame.width,
           height: frame.height,
           crop: image.crop,
+          rotation: image.rotation,
           addedAt: now,
         ),
       );
@@ -878,34 +893,35 @@ class EditorViewModel extends ChangeNotifier {
         _selectionPage = page;
         notifyListeners();
       case _SelectionDrag():
-        final page = gesture.page;
-        final transform = _dragTransform(gesture, pointer);
-        final selected = page.selection.value;
-        if (transform.isIdentity || selected == null) {
-          page.transformSelection(null);
-          return;
-        }
-        final before = [
-          for (final rendered in selected.strokes) rendered.stroke,
-        ];
-        final after = [
-          for (final stroke in before) transform.applyToStroke(stroke),
-        ];
-        final imagesBefore = selected.images;
-        final imagesAfter = [
-          for (final image in imagesBefore)
-            image.movedTo(transform.applyToRect(image.frame)),
-        ];
-        page.replaceSelection(after, updatedImages: imagesAfter);
-        _commit(
-          PageChange(
-            addedStrokes: after,
-            removedStrokes: before,
-            addedImages: imagesAfter,
-            removedImages: imagesBefore,
-          ),
-        );
+        _transformSelection(gesture.page, _dragTransform(gesture, pointer));
     }
+  }
+
+  /// Moves, resizes or turns the selection on [page] by [transform], in
+  /// one undo step.
+  void _transformSelection(PageInk page, SelectionTransform transform) {
+    final selected = page.selection.value;
+    if (transform.isIdentity || selected == null) {
+      page.transformSelection(null);
+      return;
+    }
+    final before = [for (final rendered in selected.strokes) rendered.stroke];
+    final after = [
+      for (final stroke in before) transform.applyToStroke(stroke),
+    ];
+    final imagesBefore = selected.images;
+    final imagesAfter = [
+      for (final image in imagesBefore) transform.applyToImage(image),
+    ];
+    page.replaceSelection(after, updatedImages: imagesAfter);
+    _commit(
+      PageChange(
+        addedStrokes: after,
+        removedStrokes: before,
+        addedImages: imagesAfter,
+        removedImages: imagesBefore,
+      ),
+    );
   }
 
   void pointerCancel(int pointer) {
@@ -1055,22 +1071,35 @@ class EditorViewModel extends ChangeNotifier {
     startedAt: draft.startedAt,
   );
 
-  /// Starts dragging the selection if [pointer] is on it, or resizing it if
-  /// it's on its handle. Returns whether it did.
+  /// Starts dragging the selection if [pointer] is on it, resizing it if
+  /// it's on the resize handle, or turning it if it's on the turning
+  /// handle. Returns whether it did.
   bool _startSelectionDrag(PageInk page, InkPointer pointer) {
     final selected = page.selection.value;
     if (selected == null) return false;
     final at = Offset(pointer.x, pointer.y);
     final frame = selected.frame;
-    final onHandle = (at - frame.bottomRight).distance <= pointer.hitRadius;
-    if (!onHandle && !frame.contains(at)) return false;
+    final turnHandle = selected
+        .turnHandle(pixel: pointer.pixel, pageHeight: page.height)
+        .handle;
+    final _DragKind kind;
+    if ((at - frame.bottomRight).distance <= pointer.hitRadius) {
+      kind = _DragKind.resize;
+    } else if ((at - turnHandle).distance <= pointer.hitRadius) {
+      kind = _DragKind.turn;
+    } else if (frame.contains(at)) {
+      kind = _DragKind.move;
+    } else {
+      return false;
+    }
     _gesture = _SelectionDrag(
       page: page,
       pointer: pointer.pointer,
       isPen: pointer.isPen,
       start: at,
-      resize: onHandle,
+      kind: kind,
       bounds: selected.bounds,
+      turned: selected.turned,
     );
     return true;
   }
@@ -1093,10 +1122,20 @@ class EditorViewModel extends ChangeNotifier {
       points.every((point) => (point - points.first).distance <= radius);
 
   SelectionTransform _dragTransform(_SelectionDrag drag, InkPointer pointer) {
-    final delta = Offset(pointer.x, pointer.y) - drag.start;
-    return drag.resize
-        ? SelectionTransform.resize(drag.bounds, delta)
-        : SelectionTransform.move(drag.bounds, delta);
+    final at = Offset(pointer.x, pointer.y);
+    return switch (drag.kind) {
+      _DragKind.move => SelectionTransform.move(drag.bounds, at - drag.start),
+      _DragKind.resize => SelectionTransform.resize(
+        drag.bounds,
+        at - drag.start,
+      ),
+      _DragKind.turn => SelectionTransform.rotate(
+        drag.bounds,
+        drag.start,
+        at,
+        turned: drag.turned,
+      ),
+    };
   }
 
   /// Lets go of the selection, putting selected ink back among the page's
@@ -1510,6 +1549,7 @@ class EditorViewModel extends ChangeNotifier {
               width: image.width,
               height: image.height,
               crop: image.crop,
+              rotation: image.rotation,
             ),
       ],
       ink: ink,
@@ -1656,22 +1696,28 @@ class _LassoDraft extends _Gesture {
   final points = <Offset>[];
 }
 
-/// Selected ink being moved, or resized by its handle.
+enum _DragKind { move, resize, turn }
+
+/// Selected ink being moved, or resized or turned by its handles.
 class _SelectionDrag extends _Gesture {
   _SelectionDrag({
     required super.page,
     required super.pointer,
     required super.isPen,
     required this.start,
-    required this.resize,
+    required this.kind,
     required this.bounds,
+    required this.turned,
   });
 
   final Offset start;
-  final bool resize;
+  final _DragKind kind;
 
   /// The selection's bounds when the drag started.
   final Rect bounds;
+
+  /// How far its images were turned when the drag started, if alike.
+  final double turned;
 }
 
 /// An eraser moving over the page.

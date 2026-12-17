@@ -26,6 +26,7 @@ typedef NewStickerImage = ({
   double width,
   double height,
   ImageCrop crop,
+  double rotation,
 });
 
 /// Keeps the user's sticker collection: stickers saved from what's selected
@@ -102,6 +103,7 @@ class StickerRepository {
             row.cropRight,
             row.cropBottom,
           ),
+          rotation: row.rotation,
         ),
       );
     }
@@ -141,6 +143,7 @@ class StickerRepository {
             width: image.width,
             height: image.height,
             crop: image.crop,
+            rotation: image.rotation,
           ),
         );
       }
@@ -246,6 +249,7 @@ class StickerRepository {
               cropTop: image.crop.top,
               cropRight: image.crop.right,
               cropBottom: image.crop.bottom,
+              rotation: image.rotation,
             ),
         ]);
     });

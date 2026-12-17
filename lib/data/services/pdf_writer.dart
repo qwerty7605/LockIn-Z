@@ -418,7 +418,8 @@ void _loadPixels(
 /// The matrix that draws an image's pixels as they're stored into its
 /// place on the page: PDF images fill a unit square, from the bottom-left
 /// corner of the stored pixels. Photos turned or flipped by their EXIF
-/// [orientation] are turned back, as they show everywhere else.
+/// [orientation] are turned back, as they show everywhere else, and the
+/// image is turned as it is on the page.
 (double, double, double, double, double, double) _imageMatrix(
   ImageExport image,
   int orientation,
@@ -428,10 +429,19 @@ void _loadPixels(
   final top = image.y;
   final right = image.x + image.width;
   final bottom = image.y + image.height;
-  final topLeft = (left, top);
-  final topRight = (right, top);
-  final bottomLeft = (left, bottom);
-  final bottomRight = (right, bottom);
+  final middleX = image.x + image.width / 2;
+  final middleY = image.y + image.height / 2;
+  final cos = math.cos(image.rotation);
+  final sin = math.sin(image.rotation);
+  // [x], [y] turned clockwise about the image's middle.
+  (double, double) turned(double x, double y) => (
+    middleX + (x - middleX) * cos - (y - middleY) * sin,
+    middleY + (x - middleX) * sin + (y - middleY) * cos,
+  );
+  final topLeft = turned(left, top);
+  final topRight = turned(right, top);
+  final bottomLeft = turned(left, bottom);
+  final bottomRight = turned(right, bottom);
   // Where the stored pixels' bottom-left, bottom-right and top-left
   // corners show.
   final (origin, xEnd, yEnd) = switch (orientation) {

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/stroke.dart';
+import 'page_image_frame.dart';
 
 /// The ids of the [strokes] that a lasso through [lasso] encloses: those
 /// with at least half their points inside it. The lasso closes itself from
@@ -35,9 +36,9 @@ bool _imageEnclosed(PageImage image, List<Offset> lasso, Rect area) {
   var inside = 0;
   for (var row = 0; row < _imageSpots; row++) {
     for (var column = 0; column < _imageSpots; column++) {
-      final spot = Offset(
-        image.x + image.width * (column + 0.5) / _imageSpots,
-        image.y + image.height * (row + 0.5) / _imageSpots,
+      final spot = image.pointAt(
+        (column + 0.5) / _imageSpots,
+        (row + 0.5) / _imageSpots,
       );
       if (area.contains(spot) && _contains(lasso, spot)) inside++;
     }

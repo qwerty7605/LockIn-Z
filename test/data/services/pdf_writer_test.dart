@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -222,10 +223,12 @@ void main() {
     double width,
     double height, {
     ImageCrop crop = ImageCrop.whole,
+    double rotation = 0,
   }) => ImageExport(
     path: path,
     format: format,
     crop: crop,
+    rotation: rotation,
     x: x,
     y: y,
     width: width,
@@ -330,6 +333,33 @@ void main() {
     expect(await _pixel(page, 85, 30), _red);
     expect(_isBlue(await _pixel(page, 30, 60)), isTrue);
     expect(_isBlue(await _pixel(page, 30, 90)), isTrue);
+  });
+
+  test('turns images as they are turned on the page', () async {
+    final document = await write([
+      PageExport(
+        width: 100,
+        height: 100,
+        images: [
+          // Its red left half turns to the top.
+          place(
+            imageFile('cut-out.png', _halfRedPng(40, 20)),
+            ImageFormat.png,
+            10,
+            30,
+            80,
+            40,
+            rotation: math.pi / 2,
+          ),
+        ],
+      ),
+    ]);
+
+    final page = document.pages.single;
+    expect(await _pixel(page, 50, 25), _red);
+    expect(await _pixel(page, 50, 75), _white);
+    // Where it was before it turned.
+    expect(await _pixel(page, 15, 50), _white);
   });
 
   test('places images on turned pages where they show', () async {

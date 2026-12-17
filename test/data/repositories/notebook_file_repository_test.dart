@@ -172,6 +172,7 @@ void main() {
             cropTop: 0,
             cropRight: 1,
             cropBottom: 0.5,
+            rotation: 1.5,
             addedAt: _edited,
             createdAt: _edited,
             updatedAt: _edited,
@@ -324,6 +325,7 @@ void main() {
         'width': 200.0,
         'height': 150.25,
         'crop': [0.25, 0.0, 1.0, 0.5],
+        'rotation': 1.5,
         'addedAt': '2026-12-15T17:45:12.345678Z',
         'createdAt': '2026-12-15T17:45:12.345678Z',
         'updatedAt': '2026-12-15T17:45:12.345678Z',
@@ -729,6 +731,18 @@ void main() {
             ],
           },
         ]),
+        // An image turned more than all the way round.
+        await damaged('g.lockinz', [
+          {
+            ...(good['pages']! as List)[0] as Map,
+            'images': [
+              {
+                ...((good['pages']! as List)[0] as Map)['images'][0] as Map,
+                'rotation': 7,
+              },
+            ],
+          },
+        ]),
         // An image whose file it doesn't list.
         await damaged('e.lockinz', [
           {
@@ -841,6 +855,7 @@ void main() {
             width: 60,
             height: 40,
             crop: const ImageCrop(0.5, 0, 1, 1),
+            rotation: 0.25,
           ),
         ],
       );
@@ -872,6 +887,7 @@ void main() {
           'width': 60.0,
           'height': 40.0,
           'crop': [0.5, 0.0, 1.0, 1.0],
+          'rotation': 0.25,
         });
         expect(
           zip.findFile('stickers/${lost.images.single.fileId}.png')?.content,
@@ -894,6 +910,7 @@ void main() {
         final restored = (await stickers.stickers()).first;
         expect(restored.ink.single.points.last.x, 11);
         expect(restored.images.single.crop, const ImageCrop(0.5, 0, 1, 1));
+        expect(restored.images.single.rotation, 0.25);
         expect(await stickers.readImage(restored.images.single), [4, 5, 6]);
         expect(await stickerStore.fileIds(), hasLength(2));
       });

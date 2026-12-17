@@ -158,7 +158,20 @@ void main() {
 
       final saved = (await pages.getImages(pageId)).single;
       expect((saved.x, saved.width, saved.height), (50, 600, 400));
+      expect(saved.rotation, 0);
       expect(saved.addedAt, now);
+    });
+
+    test('keeps how far an image is turned', () async {
+      final before = image('a', addedAt: now);
+      await pages.applyChange(PageChange(addedImages: [before]));
+      final after = before.copyWith(rotation: 1.25);
+
+      await pages.applyChange(
+        PageChange(addedImages: [after], removedImages: [before]),
+      );
+
+      expect((await pages.getImages(pageId)).single.rotation, 1.25);
     });
 
     test('changing images marks the notebook as edited', () async {

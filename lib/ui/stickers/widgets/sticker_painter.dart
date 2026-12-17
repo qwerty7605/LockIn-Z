@@ -39,25 +39,35 @@ class StickerPainter extends CustomPainter {
       ..scale(scale);
     for (final image in sticker.images) {
       final frame = Rect.fromLTWH(image.x, image.y, image.width, image.height);
+      final turned = image.rotation != 0;
+      if (turned) {
+        final middle = frame.center;
+        canvas
+          ..save()
+          ..translate(middle.dx, middle.dy)
+          ..rotate(image.rotation)
+          ..translate(-middle.dx, -middle.dy);
+      }
       final picture = pictures[image.fileId];
       if (picture == null) {
         canvas.drawRect(frame, _placeholder);
-        continue;
+      } else {
+        final crop = image.crop;
+        final width = picture.width.toDouble();
+        final height = picture.height.toDouble();
+        canvas.drawImageRect(
+          picture,
+          Rect.fromLTRB(
+            crop.left * width,
+            crop.top * height,
+            crop.right * width,
+            crop.bottom * height,
+          ),
+          frame,
+          _picturePaint,
+        );
       }
-      final crop = image.crop;
-      final width = picture.width.toDouble();
-      final height = picture.height.toDouble();
-      canvas.drawImageRect(
-        picture,
-        Rect.fromLTRB(
-          crop.left * width,
-          crop.top * height,
-          crop.right * width,
-          crop.bottom * height,
-        ),
-        frame,
-        _picturePaint,
-      );
+      if (turned) canvas.restore();
     }
     for (final stroke in ink) {
       canvas.drawPath(stroke.path, stroke.paint);

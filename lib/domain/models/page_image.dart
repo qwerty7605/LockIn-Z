@@ -81,6 +81,7 @@ class PageImage {
     required this.width,
     required this.height,
     this.crop = ImageCrop.whole,
+    this.rotation = 0,
     required this.addedAt,
   });
 
@@ -90,7 +91,8 @@ class PageImage {
   /// The [ImageFile] it shows.
   final String fileId;
 
-  /// Where the part of the picture it shows is, in page points.
+  /// Where the part of the picture it shows is, in page points, before
+  /// it's turned by [rotation].
   final double x;
   final double y;
   final double width;
@@ -98,6 +100,10 @@ class PageImage {
 
   /// The part of the picture it shows.
   final ImageCrop crop;
+
+  /// How far it's turned clockwise about its middle, in radians, from 0 up
+  /// to a full turn.
+  final double rotation;
 
   /// When it was put on the page. Images added later lie on top.
   final DateTime addedAt;
@@ -108,6 +114,7 @@ class PageImage {
     double? width,
     double? height,
     ImageCrop? crop,
+    double? rotation,
   }) => PageImage(
     id: id,
     pageId: pageId,
@@ -117,6 +124,7 @@ class PageImage {
     width: width ?? this.width,
     height: height ?? this.height,
     crop: crop ?? this.crop,
+    rotation: rotation ?? this.rotation,
     addedAt: addedAt,
   );
 }
