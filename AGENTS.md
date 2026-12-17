@@ -1,6 +1,6 @@
 # AGENTS.md: Lock In Z
 
-Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, and cropped, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
+Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, and cropped, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
 ## Rules
 - **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study-tools part may use an AI API later; the owner decides.
