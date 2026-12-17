@@ -73,6 +73,29 @@ void main() {
     expect(parts.background.paused, isTrue);
   });
 
+  test('tells why a recording gets no sound', () async {
+    final active = await recordings.startRecording(notebook);
+    final capture = parts.recorder.captures.single;
+    expect(await active.whyNoSound(), isNull);
+
+    capture.silent = true;
+    expect(await active.whyNoSound(), NoSoundReason.unknown);
+
+    parts.calls.onCall = true;
+    expect(await active.whyNoSound(), NoSoundReason.call);
+
+    // A call doesn't matter while the microphone is heard.
+    capture.silent = false;
+    expect(await active.whyNoSound(), isNull);
+
+    // Paused, and once stopped, there's nothing to hear.
+    capture.silent = true;
+    await active.pause();
+    expect(await active.whyNoSound(), isNull);
+    await active.stop();
+    expect(await active.whyNoSound(), isNull);
+  });
+
   test('finishes a recording stopped while paused', () async {
     final active = await recordings.startRecording(notebook);
     await active.pause();

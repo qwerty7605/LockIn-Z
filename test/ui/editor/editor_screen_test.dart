@@ -236,6 +236,21 @@ void main() {
     expect(find.byType(PlayerBar), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('only offers that for a moment', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recording saved.'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recording saved.'), findsNothing);
+  });
+
   testWidgetsWithDatabase('plays recordings above the tools', (
     tester,
     db,
@@ -314,6 +329,74 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Recording saved.'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says when a call keeps the microphone', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    // An earlier recording, whose message still shows.
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recording saved.'), findsOneWidget);
+
+    parts.calls.onCall = true;
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+    final capture = parts.recorder.captures.last..silent = true;
+
+    // The microphone may just be starting.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('No sound'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No sound'), findsOneWidget);
+    expect(find.textContaining("You're on a call"), findsOneWidget);
+    expect(find.text('Recording saved.'), findsNothing);
+
+    // The call ended.
+    capture.silent = false;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No sound'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Recording, ')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Record'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says when another app keeps the microphone', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final parts = FakeRecordingParts();
+    await _pumpEditor(tester, db, notebook.id, recordingParts: parts);
+    await tester.tap(find.byTooltip('Record'));
+    await tester.pumpAndSettle();
+    parts.recorder.captures.single.silent = true;
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Another app may be'), findsOneWidget);
+
+    // Paused, it's silent on purpose.
+    await tester.tap(find.byTooltip('Pause recording'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No sound'), findsNothing);
+    expect(find.textContaining('Paused'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Stop recording'));
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('asks to allow the microphone', (tester, db) async {

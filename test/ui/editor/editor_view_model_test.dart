@@ -1095,6 +1095,28 @@ void main() {
       expect(viewModel.recordedTime, const Duration(minutes: 2));
     });
 
+    test('goes on recording when checking for sound fails', () async {
+      final reported = <FlutterErrorDetails>[];
+      final report = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = report);
+      final viewModel = newEditor();
+      await viewModel.ready;
+      await viewModel.startRecording();
+      final capture = recordingParts.recorder.captures.single
+        ..silenceError = Exception('Recorder gone');
+
+      // Long enough for two checks: the first failure ends them.
+      await Future<void>.delayed(EditorViewModel.soundCheckInterval * 2.5);
+
+      expect(reported, hasLength(1));
+      expect(viewModel.isRecording, isTrue);
+      expect(viewModel.noSound, isNull);
+      expect(capture.stopped, isFalse);
+      await viewModel.stopRecording();
+      viewModel.dispose();
+    });
+
     test('records only if the microphone is allowed', () async {
       recordingParts.recorder.allowed = false;
       final viewModel = await openEditor();

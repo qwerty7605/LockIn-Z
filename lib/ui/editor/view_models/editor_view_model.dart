@@ -99,6 +99,7 @@ class EditorViewModel extends ChangeNotifier {
   bool _imagesOver = false;
   bool _acceptingDrops = false;
   final _penFirstUsed = StreamController<void>.broadcast();
+  final _soundLost = StreamController<NoSoundReason>.broadcast();
   final _history = UndoHistory();
 
   /// Completes once the pages, their ink and the settings are loaded.
@@ -126,6 +127,12 @@ class EditorViewModel extends ChangeNotifier {
   /// and since when it has been recording again: null while paused.
   Duration _recordedBefore = Duration.zero;
   DateTime? _recordingSince;
+
+  /// Checks that the recording in progress gets sound, and how many checks
+  /// in a row it didn't.
+  Timer? _soundChecks;
+  int _silentChecks = 0;
+  NoSoundReason? _noSound;
   List<Recording> _recordings = const [];
   late final StreamSubscription<List<Recording>> _recordingsSubscription;
   AudioPlayback? _playback;
@@ -168,6 +175,20 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Whether the recording in progress is paused.
   bool get isRecordingPaused => _recording?.isPaused ?? false;
+
+  /// How often a recording is checked for sound, and how many checks in a
+  /// row may find none before the user is told: a microphone can take a
+  /// moment to start.
+  static const soundCheckInterval = Duration(seconds: 1);
+  static const silentChecksAllowed = 2;
+
+  /// Why the recording in progress gets no sound; null while it does.
+  /// Recording goes on, and picks up again by itself.
+  NoSoundReason? get noSound => _noSound;
+
+  /// Fires when the recording in progress stops getting sound, with the
+  /// reason.
+  Stream<NoSoundReason> get onSoundLost => _soundLost.stream;
 
   /// How much the recording in progress holds so far: the time since it
   /// started, less its pauses.
@@ -1310,6 +1331,7 @@ class EditorViewModel extends ChangeNotifier {
         _recording = recording;
         _recordedBefore = Duration.zero;
         _recordingSince = _clock();
+        _startSoundChecks(recording);
         notifyListeners();
       }
       return true;
@@ -1326,6 +1348,7 @@ class EditorViewModel extends ChangeNotifier {
     _recording = null;
     _recordedBefore = Duration.zero;
     _recordingSince = null;
+    _stopSoundChecks();
     notifyListeners();
     return recording.stop();
   }
@@ -1348,6 +1371,7 @@ class EditorViewModel extends ChangeNotifier {
       _recordedBefore += pausedAt.difference(since);
     }
     _recordingSince = null;
+    _stopSoundChecks();
     notifyListeners();
   }
 
@@ -1364,6 +1388,38 @@ class EditorViewModel extends ChangeNotifier {
     }
     if (_recording != recording) return;
     _recordingSince = _clock();
+    _startSoundChecks(recording);
+    notifyListeners();
+  }
+
+  void _startSoundChecks(ActiveRecording recording) => _soundChecks =
+      Timer.periodic(soundCheckInterval, (_) => _checkSound(recording));
+
+  void _stopSoundChecks() {
+    _soundChecks?.cancel();
+    _soundChecks = null;
+    _silentChecks = 0;
+    _noSound = null;
+  }
+
+  /// Notices when [recording] gets no sound, and when it does again.
+  Future<void> _checkSound(ActiveRecording recording) async {
+    final NoSoundReason? reason;
+    try {
+      reason = await recording.whyNoSound();
+    } catch (error, stackTrace) {
+      // Recording goes on; only the checks end.
+      _soundChecks?.cancel();
+      _report(error, stackTrace);
+      return;
+    }
+    // Paused or stopped meanwhile.
+    if (_soundChecks == null || _recording != recording) return;
+    _silentChecks = reason == null ? 0 : _silentChecks + 1;
+    final noSound = _silentChecks > silentChecksAllowed ? reason : null;
+    if (noSound == _noSound) return;
+    if (_noSound == null && noSound != null) _soundLost.add(noSound);
+    _noSound = noSound;
     notifyListeners();
   }
 
@@ -1619,6 +1675,8 @@ class EditorViewModel extends ChangeNotifier {
     _imagesOverSubscription.cancel();
     _notebookSubscription.cancel();
     _penFirstUsed.close();
+    _stopSoundChecks();
+    _soundLost.close();
     // Closing the notebook ends its recording.
     if (_recording case final recording?) _stopWithoutWaiting(recording);
     _recordingsSubscription.cancel();

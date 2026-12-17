@@ -53,6 +53,7 @@ Steps, each pushed as its own branches, stacked on Part 2's. The owner tests the
 2. Listen: the notebook's recordings in a list, and a player to play, pause, skip, seek and change speed. Recordings can be deleted. Branch `feature/voice-playback`. Done (2026-12-16)
 3. Tap to replay: removed at the owner's request (2026-12-16). It faded ink until a playing recording reached it and played from when tapped ink was written. Built on `feature/ink-replay`, taken out on `feature/remove-ink-replay`, where the pen also keeps writing while a recording plays.
 4. Pause: a recording can be paused and resumed. Branch `feature/recording-pause`. Done (2026-12-16)
+5. Say when a recording gets no sound, such as during a call. Branch `fix/silent-recording`, on top of Part 8. Done (2026-12-17)
 
 Notes:
 - `record` streams AAC frames into a `.aac` file, which stays playable if the app is killed mid-recording. When recording stops, or the next time the notebook opens after a crash, the app repacks the frames as `.m4a`, which players seek exactly. A cut-off `.aac` can only be seeked approximately.
@@ -61,7 +62,7 @@ Notes:
 - Android silences the microphone of apps in the background, so recording runs a foreground service, which shows a notification. iOS needs the `audio` background mode.
 - Playback with `just_audio` (MIT). The player shows under the page and the pen keeps writing while it plays; recording closes the player.
 - A recording closed partway goes on from there when played again, until the notebook closes.
-- Recording doesn't stop for calls, notification sounds, other apps' audio or a headset being unplugged (Android records silence during a call); only the user pauses it. iOS stops the microphone during calls; check that once iOS work starts.
+- Recording doesn't stop for calls, notification sounds, other apps' audio or a headset being unplugged (Android records silence during a call); only the user pauses it. After about three seconds without any sound, the timer says "No sound" and a message says why: a call is on, or another app has the microphone or access to it is turned off. It clears by itself when the sound is back. iOS stops the microphone during calls; check that once iOS work starts.
 
 ## 4. Moving notebooks
 Steps, each pushed as its own branches, stacked on Part 3's. The owner tests them together later.

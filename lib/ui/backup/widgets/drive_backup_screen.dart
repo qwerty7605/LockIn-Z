@@ -294,6 +294,8 @@ class _LastBackup extends StatelessWidget {
     } on DriveBackupException catch (error) {
       messenger.showSnackBar(
         SnackBar(
+          persist: false,
+          duration: const Duration(seconds: 8),
           content: Text(driveBackupProblemText(error.problem)),
           action: error.problem == DriveBackupProblem.notConnected
               ? SnackBarAction(label: 'Connect', onPressed: onConnect)
