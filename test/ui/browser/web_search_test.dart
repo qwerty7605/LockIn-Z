@@ -12,6 +12,7 @@ import 'package:lockin_z/data/services/web_images.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/ui/browser/web_page.dart';
 import 'package:lockin_z/ui/browser/widgets/browser_screen.dart';
+import 'package:lockin_z/ui/browser/widgets/browser_view.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -328,6 +329,34 @@ void main() {
     );
     expect(scroll.position.maxScrollExtent, greaterThan(0));
     expect(scroll.position.pixels, 0);
+  });
+
+  testWidgetsWithDatabase('the line between the pages and web search '
+      'follows the finger, on tablets', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: _tablet);
+    await tester.tap(find.byTooltip('Web search'));
+    await tester.pumpAndSettle();
+    double width() => tester.getSize(find.byType(BrowserView)).width;
+    final before = width();
+
+    // A finger moves more often than the screen is drawn.
+    final finger = await tester.startGesture(
+      tester.getCenter(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Drag to resize web search',
+        ),
+      ),
+    );
+    for (var move = 0; move < 5; move++) {
+      await finger.moveBy(const Offset(-30, 0));
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+
+    expect(width() - before, closeTo(150, 1));
   });
 
   testWidgetsWithDatabase('searches with the website picked', (

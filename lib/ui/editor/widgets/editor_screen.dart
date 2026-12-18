@@ -800,11 +800,12 @@ class _EditorScreenState extends State<EditorScreen> {
               constraints.maxWidth -
               (onLeft || onRight ? toolBarThickness : 0) -
               _PanelHandle.width;
-          final browserWidth = clampDouble(
-            room * _browserShare,
+          double widthFor(double share) => clampDouble(
+            room * share,
             _minBrowserWidth,
             math.max(_minBrowserWidth, room - _minPagesWidth),
           );
+          final browserWidth = widthFor(_browserShare);
           return Row(
             // Left is left in right-to-left languages too.
             textDirection: TextDirection.ltr,
@@ -821,9 +822,11 @@ class _EditorScreenState extends State<EditorScreen> {
               if (onRight) sideBar,
               if (showBrowser) ...[
                 _PanelHandle(
+                  // From the width now, not when last laid out, as a finger
+                  // moves more often than the screen is drawn.
                   onDrag: (dx) => setState(
                     () => _browserShare = clampDouble(
-                      (browserWidth - dx) / room,
+                      (widthFor(_browserShare) - dx) / room,
                       0.2,
                       0.8,
                     ),
