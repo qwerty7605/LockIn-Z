@@ -3,7 +3,7 @@
 Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, then cropped or turned, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
 ## Rules
-- **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study-tools part may use an AI API later; the owner decides.
+- **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study tools use OpenAI with the user's own key, the owner's choice; it's the only paid service.
 - **No secrets in the repo.** It is public. API keys never go in code or in the built app.
 - **Proprietary.** `LICENSE` is "All rights reserved". Never add an open-source license or anything that implies one.
 - **Keep iOS possible.** Only use packages that also support iOS.
@@ -23,6 +23,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
+| Study tools | OpenAI Chat Completions (gpt-4o-mini) with the user's key in `flutter_secure_storage`; `fsrs` for flashcard reviews |
 | Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 
 ## Commands
