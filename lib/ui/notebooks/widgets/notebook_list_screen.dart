@@ -146,6 +146,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   _boundsOf(button),
                 ),
                 _ListAction.driveBackup => context.go(Routes.driveBackupPath),
+                _ListAction.ai => context.go(Routes.aiPath),
               },
               itemBuilder: (context) => [
                 const PopupMenuItem(
@@ -170,6 +171,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                     LucideIcons.cloudUpload,
                     'Google Drive backup',
                   ),
+                ),
+                const PopupMenuItem(
+                  value: _ListAction.ai,
+                  child: MenuLabel(LucideIcons.sparkles, 'AI for study tools'),
                 ),
               ],
             ),
@@ -210,7 +215,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { openNotebookFile, backUpEverything, driveBackup }
+enum _ListAction { openNotebookFile, backUpEverything, driveBackup, ai }
 
 /// Offers to back up to Google Drive what changed, for users who asked to
 /// be asked.

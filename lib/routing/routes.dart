@@ -22,4 +22,9 @@ abstract final class Routes {
   static const driveRestore = 'restore';
 
   static const driveRestorePath = '/backup/restore';
+
+  /// The OpenAI key and usage for study tools, nested under [notebooks].
+  static const ai = 'ai';
+
+  static const aiPath = '/ai';
 }
