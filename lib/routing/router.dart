@@ -14,6 +14,8 @@ import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
 import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
+import '../ui/study/view_models/study_view_model.dart';
+import '../ui/study/widgets/study_screen.dart';
 import 'routes.dart';
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
@@ -65,6 +67,20 @@ GoRouter createRouter() => GoRouter(
             ],
             child: const EditorScreen(),
           ),
+          routes: [
+            GoRoute(
+              path: Routes.study,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => StudyViewModel(
+                  studyRepository: context.read(),
+                  aiRepository: context.read(),
+                  notebookRepository: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+                child: const StudyScreen(),
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: Routes.permissions,

@@ -7,6 +7,11 @@ abstract final class Routes {
 
   static String notebook(String id) => '/notebooks/$id';
 
+  /// A notebook's study tools, nested under [editor].
+  static const study = 'study';
+
+  static String studyPath(String notebookId) => '/notebooks/$notebookId/study';
+
   /// What the app uses on the device, pushed over [notebooks] the first
   /// time it opens.
   static const permissions = 'permissions';

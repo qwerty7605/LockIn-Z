@@ -221,6 +221,20 @@ class Recordings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The AI's summary of a notebook: the latest one made.
+@DataClassName('SummaryRow')
+class Summaries extends Table {
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// Its sections as JSON; see NotebookSummary.
+  TextColumn get content => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {notebookId};
+}
+
 /// App settings as key and JSON value pairs.
 @DataClassName('SettingRow')
 class Settings extends Table {
@@ -346,6 +360,7 @@ class StickerImages extends Table {
     StickerStrokes,
     StickerImages,
     StickerTexts,
+    Summaries,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -372,6 +387,7 @@ class AppDatabase extends _$AppDatabase {
     // Only makes the table if it's missing.
     await migrator.createTable(pageTexts);
     await migrator.createTable(stickerTexts);
+    await migrator.createTable(summaries);
     final columns = {
       for (final row in await customSelect('PRAGMA table_info(pages)').get())
         row.read<String>('name'),

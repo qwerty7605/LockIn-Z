@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:file_selector/file_selector.dart' show openFiles;
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +15,7 @@ import '../../../data/repositories/image_repository.dart'
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../routing/routes.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
@@ -1011,6 +1013,9 @@ class _EditorScreenState extends State<EditorScreen> {
           PopupMenuButton<_MenuItem>(
             tooltip: 'More options',
             onSelected: (item) => switch (item) {
+              _MenuItem.study => context.go(
+                Routes.studyPath(viewModel.notebookId),
+              ),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
@@ -1031,6 +1036,11 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.sharePageImage => _sharePageImage(viewModel),
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: _MenuItem.study,
+                child: MenuLabel(LucideIcons.graduationCap, 'Study'),
+              ),
+              const PopupMenuDivider(),
               PopupMenuItem(
                 value: _MenuItem.drawWithFinger,
                 child: MenuLabel(
@@ -1265,6 +1275,7 @@ class _SideToolBar extends StatelessWidget {
 }
 
 enum _MenuItem {
+  study,
   drawWithFinger,
   autoText,
   drawingSettings,

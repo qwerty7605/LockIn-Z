@@ -16,6 +16,7 @@ import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
+import '../data/repositories/study_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/image_store.dart';
@@ -111,6 +112,13 @@ List<SingleChildWidget> appProviders(
         SettingsRepository(database),
         keyStore: keyStore,
         openAi: openAi,
+      ),
+    ),
+    Provider<StudyRepository>(
+      create: (context) => StudyRepository(
+        database,
+        aiRepository: context.read(),
+        notebookTextRepository: context.read(),
       ),
     ),
     Provider<PhoneFolderRepository>(
