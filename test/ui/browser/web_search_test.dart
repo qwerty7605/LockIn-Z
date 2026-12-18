@@ -312,6 +312,24 @@ void main() {
     expect(pages.last.opened.last, url);
   });
 
+  testWidgetsWithDatabase('the address shows its start, which says the '
+      'website', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    const long = 'en.wikipedia.org/wiki/Mitochondrion_and_the_other_organelles';
+
+    await _search(tester, long);
+
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(TextField),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    expect(scroll.position.pixels, 0);
+  });
+
   testWidgetsWithDatabase('searches with the website picked', (
     tester,
     db,

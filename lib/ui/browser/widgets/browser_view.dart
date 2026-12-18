@@ -58,6 +58,7 @@ class _BrowserViewState extends State<BrowserView> {
 
   late final BrowserViewModel _browser;
   final _address = TextEditingController();
+  final _addressScroll = ScrollController();
   final _addressFocus = FocusNode();
   late final StreamSubscription<HeldPicture> _held;
   late final StreamSubscription<({LinkNotice notice, Uri url})> _notices;
@@ -90,6 +91,7 @@ class _BrowserViewState extends State<BrowserView> {
     _lateHoldTimer?.cancel();
     _drag?.remove();
     _address.dispose();
+    _addressScroll.dispose();
     _addressFocus.dispose();
     super.dispose();
   }
@@ -98,6 +100,16 @@ class _BrowserViewState extends State<BrowserView> {
   void _showAddress() {
     if (_addressFocus.hasFocus || _address.text == _browser.address) return;
     _address.text = _browser.address;
+    _showSite();
+  }
+
+  /// Scrolls the address back to its start, which says the website.
+  void _showSite() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_addressFocus.hasFocus && _addressScroll.hasClients) {
+        _addressScroll.jumpTo(0);
+      }
+    });
   }
 
   void _focusChanged() {
@@ -109,6 +121,7 @@ class _BrowserViewState extends State<BrowserView> {
       );
     } else {
       _showAddress();
+      _showSite();
     }
     setState(() {});
   }
@@ -332,6 +345,7 @@ class _BrowserViewState extends State<BrowserView> {
           Expanded(
             child: TextField(
               controller: _address,
+              scrollController: _addressScroll,
               focusNode: _addressFocus,
               autofocus: !browser.started,
               autocorrect: false,
