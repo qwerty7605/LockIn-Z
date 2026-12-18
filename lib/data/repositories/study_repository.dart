@@ -51,12 +51,9 @@ class StudyRepository {
   final DateTime Function() _clock;
 
   /// Schedules reviews with FSRS: each card comes back just before it
-  /// would likely be forgotten, 90% of the time remembered. Intervals vary
-  /// a little, so cards learned together don't all come back together.
-  static final _scheduler = fsrs.Scheduler();
-
-  /// The same without the variation, to tell when a card would come back.
-  static final _preview = fsrs.Scheduler(enableFuzzing: false);
+  /// would likely be forgotten, 90% of the time remembered. Without FSRS's
+  /// random variation, so a card comes back when its button said.
+  static final _scheduler = fsrs.Scheduler(enableFuzzing: false);
 
   /// How many questions a quiz has, at most.
   static const quizLength = 10;
@@ -294,7 +291,7 @@ class StudyRepository {
     final now = _clock();
     return {
       for (final MapEntry(key: rating, value: fsrsRating) in _ratings.entries)
-        rating: _preview
+        rating: _scheduler
             .reviewCard(_scheduleOf(card), fsrsRating, reviewDateTime: now)
             .card
             .due

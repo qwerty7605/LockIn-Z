@@ -48,9 +48,9 @@ class StudyViewModel extends ChangeNotifier {
   int? _chosen;
   int _rightAnswers = 0;
 
-  /// Cards forgotten in a review come back in it if they're due again
-  /// within this long.
-  static const _sameReview = Duration(minutes: 20);
+  /// Cards forgotten in a review come back at its end: they're due again
+  /// within a minute. Others wait for the time their button showed.
+  static const _sameReview = Duration(minutes: 2);
 
   bool get isLoading => _isLoading;
 

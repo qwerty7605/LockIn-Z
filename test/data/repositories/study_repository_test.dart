@@ -236,6 +236,8 @@ void main() {
       );
 
       final reviewed = await repository.review(card, ReviewRating.easy);
+      // When its button said.
+      expect(reviewed.due.difference(now), next[ReviewRating.easy]);
       expect(reviewed.isNew, isFalse);
       expect(reviewed.isDue(now), isFalse);
       final kept = (await repository.flashcards(notebook.id)).single;
