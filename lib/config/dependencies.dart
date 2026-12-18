@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../data/database/app_database.dart';
+import '../data/repositories/ai_repository.dart';
 import '../data/repositories/drive_backup_repository.dart';
 import '../data/repositories/font_repository.dart';
 import '../data/repositories/handwriting_repository.dart';
@@ -17,7 +18,9 @@ import '../data/repositories/sticker_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/image_store.dart';
+import '../data/services/key_store.dart';
 import '../data/services/notebook_archive.dart';
+import '../data/services/open_ai.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
@@ -27,7 +30,8 @@ import '../ui/editor/notebook_pdf.dart';
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
 /// [stickerStore], [fontStore] and [notebookArchive] that keep no files, a
 /// [pictureDecoder] that needs no real images, and a [googleAccount] that
-/// signs in to no one.
+/// signs in to no one, and a [keyStore] and [openAi] that keep and send
+/// nothing.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -38,6 +42,8 @@ List<SingleChildWidget> appProviders(
   PictureDecoder pictureDecoder = const PictureDecoder(),
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
+  KeyStore keyStore = const KeyStore(),
+  OpenAi? openAi,
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -91,6 +97,13 @@ List<SingleChildWidget> appProviders(
       create: (_) => const HandwritingRepository(),
     ),
     Provider<FontRepository>(create: (_) => FontRepository(fonts)),
+    Provider<AiRepository>(
+      create: (_) => AiRepository(
+        SettingsRepository(database),
+        keyStore: keyStore,
+        openAi: openAi,
+      ),
+    ),
     Provider<PhoneFolderRepository>(
       create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
     ),

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/text_preferences.dart';
@@ -22,6 +23,8 @@ class SettingsRepository {
   static const _toolBar = 'tool_bar';
   static const _text = 'text';
   static const _searchEngine = 'search_engine';
+  static const _aiModel = 'ai_model';
+  static const _aiUsage = 'ai_usage';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -86,6 +89,19 @@ class SettingsRepository {
   /// backups: the tools, colors, language and font, and the website web
   /// search uses. Finger drawing and where the tool bar is depend on the
   /// device.
+  /// The OpenAI model the study tools use; null for the app's choice.
+  Future<String?> aiModel() async {
+    final model = await _read(_aiModel);
+    return model is String && model.trim().isNotEmpty ? model.trim() : null;
+  }
+
+  Future<void> setAiModel(String? model) => _write(_aiModel, model);
+
+  /// How much the study tools have used the AI on this phone.
+  Future<AiUsage> aiUsage() async => AiUsage.fromJson(await _read(_aiUsage));
+
+  Future<void> setAiUsage(AiUsage usage) => _write(_aiUsage, usage.toJson());
+
   Future<Map<String, Object?>> userSettings() async => {
     _tools: (await toolPreferences()).toJson(),
     _colors: (await colorPreferences()).toJson(),
