@@ -75,7 +75,7 @@ class BrowserViewModel extends ChangeNotifier {
   Timer? _downloadNotice;
 
   final _held = StreamController<HeldPicture>.broadcast();
-  final _notices = StreamController<LinkNotice>.broadcast();
+  final _notices = StreamController<({LinkNotice notice, Uri url})>.broadcast();
   final _textReplies = <int, Completer<String>>{};
   var _nextReply = 0;
 
@@ -121,7 +121,7 @@ class BrowserViewModel extends ChangeNotifier {
   Stream<HeldPicture> get onPictureHeld => _held.stream;
 
   /// Links that weren't followed, to say why.
-  Stream<LinkNotice> get onLinkNotice => _notices.stream;
+  Stream<({LinkNotice notice, Uri url})> get onLinkNotice => _notices.stream;
 
   /// Opens what was typed in the address box: the web address it is, or
   /// else a search for it.
@@ -129,11 +129,10 @@ class BrowserViewModel extends ChangeNotifier {
     final url = webAddressFor(typed, _engine);
     if (url == null) return Future.value();
     final text = typed.trim();
-    final hasScheme = RegExp(
-      '^https?://',
-      caseSensitive: false,
-    ).hasMatch(text);
-    _typed = hasScheme || _queryIn(url) != null ? null : (typed: text, url: url);
+    final hasScheme = RegExp('^https?://', caseSensitive: false).hasMatch(text);
+    _typed = hasScheme || _queryIn(url) != null
+        ? null
+        : (typed: text, url: url);
     return _open(url);
   }
 
@@ -251,11 +250,11 @@ class BrowserViewModel extends ChangeNotifier {
       if (const {'about', 'data', 'blob', 'javascript'}.contains(scheme)) {
         return true;
       }
-      _notices.add(LinkNotice.otherApp);
+      _notices.add((notice: LinkNotice.otherApp, url: url));
       return false;
     }
     if (url.path.toLowerCase().endsWith('.pdf')) {
-      _notices.add(LinkNotice.pdf);
+      _notices.add((notice: LinkNotice.pdf, url: url));
       return false;
     }
     if (url == _opening) {
@@ -263,7 +262,7 @@ class BrowserViewModel extends ChangeNotifier {
       // twice.
       _downloadNotice?.cancel();
       _downloadNotice = Timer(_downloadWait, () {
-        if (!_disposed) _notices.add(LinkNotice.download);
+        if (!_disposed) _notices.add((notice: LinkNotice.download, url: url));
       });
       return false;
     }
@@ -437,5 +436,8 @@ String tidyText(String text) => text
   if (text.length <= max) return (text: text, cut: false);
   final space = text.lastIndexOf(RegExp(r'\s'), max);
   final end = space > max ~/ 2 ? space : max;
-  return (text: '${text.substring(0, math.min(end, max)).trimRight()}…', cut: true);
+  return (
+    text: '${text.substring(0, math.min(end, max)).trimRight()}…',
+    cut: true,
+  );
 }

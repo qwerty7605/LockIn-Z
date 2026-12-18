@@ -134,7 +134,7 @@ void main() {
     await browser.submit('cell');
     await pumpEventQueue();
     final notices = <LinkNotice>[];
-    browser.onLinkNotice.listen(notices.add);
+    browser.onLinkNotice.listen((told) => notices.add(told.notice));
     final listener = pages.last.listener;
 
     expect(listener.mayOpen(Uri.parse('tel:123')), isFalse);
@@ -159,7 +159,7 @@ void main() {
     addTearDown(browser.dispose);
     await browser.submit('cell');
     await tester.pump();
-    final notices = <LinkNotice>[];
+    final notices = <({LinkNotice notice, Uri url})>[];
     browser.onLinkNotice.listen(notices.add);
     final listener = pages.last.listener;
     final file = Uri.parse('https://example.org/download?id=7');
@@ -169,7 +169,7 @@ void main() {
     expect(listener.mayOpen(file), isFalse);
     await tester.pump(const Duration(seconds: 1));
 
-    expect(notices, [LinkNotice.download]);
+    expect(notices, [(notice: LinkNotice.download, url: file)]);
 
     // A link tapped twice loads a page.
     final page = Uri.parse('https://example.org/cells');
@@ -178,7 +178,7 @@ void main() {
     listener.started(page);
     await tester.pump(const Duration(seconds: 1));
 
-    expect(notices, [LinkNotice.download]);
+    expect(notices, hasLength(1));
   });
 
   test('searches again with a newly picked website', () async {
@@ -293,7 +293,10 @@ void main() {
         shortAddress(Uri.parse('https://example.com/a%20b?c=1')),
         'example.com/a b?c=1',
       );
-      expect(shortAddress(Uri.parse('http://example.com/x/')), 'example.com/x/');
+      expect(
+        shortAddress(Uri.parse('http://example.com/x/')),
+        'example.com/x/',
+      );
     });
 
     test('shortened', () {
