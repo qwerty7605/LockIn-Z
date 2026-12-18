@@ -80,6 +80,13 @@ class _BrowserViewState extends State<BrowserView> {
     _addressFocus.addListener(_focusChanged);
     _held = _browser.onPictureHeld.listen(_pictureHeld);
     _notices = _browser.onLinkNotice.listen(_explainLink);
+    // Ready for a search. Beside the pages, which have the keys, the box
+    // can't take them by itself.
+    if (!_browser.started) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _addressFocus.requestFocus();
+      });
+    }
   }
 
   @override
@@ -347,7 +354,6 @@ class _BrowserViewState extends State<BrowserView> {
               controller: _address,
               scrollController: _addressScroll,
               focusNode: _addressFocus,
-              autofocus: !browser.started,
               autocorrect: false,
               textInputAction: TextInputAction.search,
               onSubmitted: _submit,

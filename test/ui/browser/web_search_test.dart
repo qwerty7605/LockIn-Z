@@ -36,6 +36,9 @@ Future<void> _search(WidgetTester tester, String typed) async {
   await tester.pumpAndSettle();
 }
 
+bool _addressFocused(WidgetTester tester) =>
+    tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+
 /// A picture the fake picture decoder can read, written into an address.
 String _pictureAddress() =>
     'data:image/png;base64,${base64Encode(fakeImage(400, 300))}';
@@ -68,6 +71,8 @@ void main() {
     expect(find.text('Search the web'), findsOneWidget);
     expect(find.byType(PageCanvas), findsWidgets);
     expect(pages.made, isEmpty);
+    // Ready to type a search, though the pages had the keys.
+    expect(_addressFocused(tester), isTrue);
 
     await _search(tester, 'krebs cycle');
 
@@ -88,6 +93,11 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final pages = FakeWebPages();
     await pumpEditor(tester, db, notebook.id, webPages: pages);
+
+    await tester.tap(find.byTooltip('Web search'));
+    await tester.pumpAndSettle();
+
+    expect(_addressFocused(tester), isTrue);
 
     await _search(tester, 'mitosis');
 
