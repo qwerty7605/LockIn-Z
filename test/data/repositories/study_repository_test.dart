@@ -4,6 +4,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/ai_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
+import 'package:lockin_z/domain/models/flashcard.dart';
 
 import '../../helpers/ai.dart';
 import '../../helpers/study.dart';
@@ -11,9 +12,10 @@ import '../../helpers/study.dart';
 void main() {
   late AppDatabase db;
   late MemoryKeyStore keys;
-  var now = DateTime.utc(2026, 12, 19, 9);
+  late DateTime now;
 
   setUp(() {
+    now = DateTime.utc(2026, 12, 19, 9);
     db = AppDatabase(NativeDatabase.memory());
     keys = MemoryKeyStore('sk-test');
   });
@@ -128,6 +130,116 @@ void main() {
       await NotebookRepository(db).deleteNotebook(notebook.id);
 
       expect(await study(FakeOpenAi()).summary(notebook.id), isNull);
+    });
+  });
+
+  group('flashcards', () {
+    test('are made from the notes, new ones only, in order', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final repository = study(FakeOpenAi());
+      await repository.addFlashcard(
+        notebook.id,
+        front: 'What makes ATP?',
+        back: 'Mitochondria',
+      );
+      now = now.add(const Duration(minutes: 1));
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            {'front': 'What is ATP?', 'back': 'Energy for cells'},
+            {'front': 'what makes ATP', 'back': 'Repeat'},
+            {'front': ' ', 'back': 'Empty'},
+            {'front': 'Where is ATP made?', 'back': 'In mitochondria'},
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeFlashcards(notebook.id);
+
+      expect(
+        [for (final card in made.value) card.front],
+        ['What is ATP?', 'Where is ATP made?'],
+      );
+      final instructions =
+          ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
+      expect(instructions, contains('- What makes ATP?'));
+      final kept = await repository.flashcards(notebook.id);
+      expect(
+        [for (final card in kept) card.front],
+        ['What makes ATP?', 'What is ATP?', 'Where is ATP made?'],
+      );
+      expect(kept.every((card) => card.isNew && card.isDue(now)), isTrue);
+    });
+
+    test('say so when the AI made none that are new', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      await study(FakeOpenAi())
+          .addFlashcard(notebook.id, front: 'A', back: 'B');
+
+      await expectLater(
+        study(
+          FakeOpenAi(
+            (_) => chatAnswer({
+              'cards': [
+                {'front': 'a', 'back': 'Again'},
+              ],
+            }),
+          ),
+        ).makeFlashcards(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+    });
+
+    test('can be changed and deleted', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(FakeOpenAi());
+      final card = await repository.addFlashcard(
+        notebook.id,
+        front: ' Front ',
+        back: ' Back ',
+      );
+
+      await repository.editFlashcard(
+        card.id,
+        front: 'New front',
+        back: 'New back',
+      );
+      final edited = (await repository.flashcards(notebook.id)).single;
+      expect((edited.front, edited.back), ('New front', 'New back'));
+
+      await repository.deleteFlashcard(card.id);
+      expect(await repository.flashcards(notebook.id), isEmpty);
+    });
+
+    test('come back later the better they were remembered', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(FakeOpenAi());
+      final card = await repository.addFlashcard(
+        notebook.id,
+        front: 'A',
+        back: 'B',
+      );
+
+      final next = repository.nextReviews(card);
+      expect(next[ReviewRating.again]!, lessThan(next[ReviewRating.good]!));
+      expect(next[ReviewRating.good]!, lessThan(next[ReviewRating.easy]!));
+      expect(
+        next[ReviewRating.easy]!,
+        greaterThanOrEqualTo(const Duration(days: 1)),
+      );
+
+      final reviewed = await repository.review(card, ReviewRating.easy);
+      expect(reviewed.isNew, isFalse);
+      expect(reviewed.isDue(now), isFalse);
+      final kept = (await repository.flashcards(notebook.id)).single;
+      expect(kept.due, reviewed.due);
+      expect(kept.schedule, isNotNull);
+
+      // A day and more later, it's remembered from what was kept.
+      now = reviewed.due.add(const Duration(hours: 1));
+      expect(kept.isDue(now), isTrue);
+      final again = await repository.review(kept, ReviewRating.good);
+      expect(again.due.difference(now), greaterThan(const Duration(days: 1)));
     });
   });
 }

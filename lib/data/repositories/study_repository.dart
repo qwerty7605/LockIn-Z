@@ -1,6 +1,11 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart';
+import 'package:fsrs/fsrs.dart' as fsrs;
+import 'package:uuid/uuid.dart';
+
 import '../../domain/models/ai_usage.dart';
+import '../../domain/models/flashcard.dart';
 import '../../domain/models/notebook_text.dart';
 import '../../domain/models/summary.dart';
 import '../database/app_database.dart';
@@ -30,13 +35,26 @@ class StudyRepository {
     this._db, {
     required this._aiRepository,
     required this._notebookTextRepository,
+    this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc());
 
   final AppDatabase _db;
   final AiRepository _aiRepository;
   final NotebookTextRepository _notebookTextRepository;
+  final Uuid _uuid;
   final DateTime Function() _clock;
+
+  /// Schedules reviews with FSRS: each card comes back just before it
+  /// would likely be forgotten, 90% of the time remembered. Intervals vary
+  /// a little, so cards learned together don't all come back together.
+  static final _scheduler = fsrs.Scheduler();
+
+  /// The same without the variation, to tell when a card would come back.
+  static final _preview = fsrs.Scheduler(enableFuzzing: false);
+
+  /// About how many flashcards to ask for at a time.
+  static const flashcardsAtOnce = 15;
 
   /// What every request tells the AI about the notes it gets.
   static const _aboutNotes =
@@ -105,6 +123,221 @@ class StudyRepository {
         );
     return Made(summary, tokens: answer.tokens, source: notes);
   }
+
+  /// [notebookId]'s flashcards, oldest first.
+  Future<List<Flashcard>> flashcards(String notebookId) async => [
+    for (final row
+        in await (_db.select(_db.flashcards)
+              ..where((row) => row.notebookId.equals(notebookId))
+              ..orderBy([
+                (row) => OrderingTerm(expression: row.createdAt),
+                (row) => OrderingTerm(expression: row.id),
+              ]))
+            .get())
+      _flashcard(row),
+  ];
+
+  /// Has the AI make about [flashcardsAtOnce] flashcards of [notebookId]'s
+  /// notes, unlike the ones it has, and adds them. Throws
+  /// [NothingToStudyException] or [AiException] like [makeSummary].
+  Future<Made<List<Flashcard>>> makeFlashcards(String notebookId) async {
+    final notes = await _notes(notebookId);
+    final existing = await flashcards(notebookId);
+    final fronts = [for (final card in existing) '- ${card.front}'];
+    final unlike = fronts.isEmpty
+        ? ''
+        : "\n\nThe student already has cards with these fronts. Don't "
+              'repeat them; cover other things:\n${fronts.join('\n')}';
+    final answer = await _aiRepository.ask(
+      instructions:
+          '$_aboutNotes\n\nMake about $flashcardsAtOnce flashcards for '
+          'remembering the most important ideas, fewer if the notes are '
+          'short. Each card tests one thing. The front is a clear question '
+          'or a term; the back is the answer, as short as it can be while '
+          'still complete.$unlike',
+      text: notes.text,
+      schemaName: 'flashcards',
+      schema: _object({
+        'cards': _list(_object({'front': _string, 'back': _string})),
+      }),
+    );
+    final known = {for (final card in existing) _plain(card.front)};
+    final now = _time();
+    final made = <Flashcard>[];
+    final cards = answer.json['cards'];
+    for (final card in cards is List ? cards : const []) {
+      if (card is! Map) continue;
+      final front = card['front'];
+      final back = card['back'];
+      if (front is! String || back is! String) continue;
+      if (front.trim().isEmpty || back.trim().isEmpty) continue;
+      if (!known.add(_plain(front))) continue;
+      made.add(
+        Flashcard(
+          id: _uuid.v4(),
+          notebookId: notebookId,
+          front: front.trim(),
+          back: back.trim(),
+          due: now,
+          // Keeps the AI's order.
+          createdAt: now.add(Duration(milliseconds: made.length)),
+        ),
+      );
+    }
+    if (made.isEmpty) {
+      throw AiException(
+        AiProblem.failed,
+        detail: 'No new flashcards',
+        tokens: answer.tokens,
+      );
+    }
+    await _db.batch(
+      (batch) => batch.insertAll(_db.flashcards, [
+        for (final card in made) _row(card, updatedAt: now),
+      ]),
+    );
+    return Made(made, tokens: answer.tokens, source: notes);
+  }
+
+  /// Adds a flashcard the user wrote, due now.
+  Future<Flashcard> addFlashcard(
+    String notebookId, {
+    required String front,
+    required String back,
+  }) async {
+    final now = _time();
+    final card = Flashcard(
+      id: _uuid.v4(),
+      notebookId: notebookId,
+      front: front.trim(),
+      back: back.trim(),
+      due: now,
+      createdAt: now,
+    );
+    await _db.into(_db.flashcards).insert(_row(card, updatedAt: now));
+    return card;
+  }
+
+  /// Changes the words of the flashcard [id], keeping when it's due.
+  Future<void> editFlashcard(
+    String id, {
+    required String front,
+    required String back,
+  }) => (_db.update(_db.flashcards)..where((row) => row.id.equals(id))).write(
+    FlashcardsCompanion(
+      front: Value(front.trim()),
+      back: Value(back.trim()),
+      updatedAt: Value(_time()),
+    ),
+  );
+
+  Future<void> deleteFlashcard(String id) =>
+      (_db.delete(_db.flashcards)..where((row) => row.id.equals(id))).go();
+
+  /// Records that [card] was remembered as [rating] says, and returns it
+  /// with when it's next due.
+  Future<Flashcard> review(Flashcard card, ReviewRating rating) async {
+    final now = _time();
+    final scheduled = _scheduler
+        .reviewCard(_scheduleOf(card), _ratings[rating]!, reviewDateTime: now)
+        .card;
+    final reviewed = Flashcard(
+      id: card.id,
+      notebookId: card.notebookId,
+      front: card.front,
+      back: card.back,
+      due: _rounded(scheduled.due.toUtc()),
+      schedule: scheduled.toMap(),
+      createdAt: card.createdAt,
+    );
+    await (_db.update(
+      _db.flashcards,
+    )..where((row) => row.id.equals(card.id))).write(
+      FlashcardsCompanion(
+        due: Value(reviewed.due),
+        schedule: Value(jsonEncode(reviewed.schedule)),
+        updatedAt: Value(now),
+      ),
+    );
+    return reviewed;
+  }
+
+  /// How long until [card] would come back after each rating, to show on
+  /// the buttons.
+  Map<ReviewRating, Duration> nextReviews(Flashcard card) {
+    final now = _clock();
+    return {
+      for (final MapEntry(key: rating, value: fsrsRating) in _ratings.entries)
+        rating: _preview
+            .reviewCard(_scheduleOf(card), fsrsRating, reviewDateTime: now)
+            .card
+            .due
+            .difference(now),
+    };
+  }
+
+  static const _ratings = {
+    ReviewRating.again: fsrs.Rating.again,
+    ReviewRating.hard: fsrs.Rating.hard,
+    ReviewRating.good: fsrs.Rating.good,
+    ReviewRating.easy: fsrs.Rating.easy,
+  };
+
+  static fsrs.Card _scheduleOf(Flashcard card) {
+    final schedule = card.schedule;
+    if (schedule == null) {
+      return fsrs.Card(
+        cardId: card.createdAt.millisecondsSinceEpoch,
+        due: card.due.toUtc(),
+      );
+    }
+    double? decimal(Object? value) => value is num ? value.toDouble() : null;
+    return fsrs.Card.fromMap({
+      ...schedule,
+      'stability': decimal(schedule['stability']),
+      'difficulty': decimal(schedule['difficulty']),
+    });
+  }
+
+  static Flashcard _flashcard(FlashcardRow row) {
+    final schedule = row.schedule == null ? null : jsonDecode(row.schedule!);
+    return Flashcard(
+      id: row.id,
+      notebookId: row.notebookId,
+      front: row.front,
+      back: row.back,
+      due: row.due,
+      schedule: schedule is Map<String, Object?> ? schedule : null,
+      createdAt: row.createdAt,
+    );
+  }
+
+  static FlashcardsCompanion _row(
+    Flashcard card, {
+    required DateTime updatedAt,
+  }) => FlashcardsCompanion.insert(
+    id: card.id,
+    notebookId: card.notebookId,
+    front: card.front,
+    back: card.back,
+    due: card.due,
+    schedule: Value(card.schedule == null ? null : jsonEncode(card.schedule)),
+    createdAt: card.createdAt,
+    updatedAt: updatedAt,
+  );
+
+  /// Now, to the millisecond. Times are kept as text, which sorts as time
+  /// only when all have the same digits.
+  DateTime _time() => _rounded(_clock());
+
+  static DateTime _rounded(DateTime time) =>
+      time.subtract(Duration(microseconds: time.microsecond));
+
+  /// [text] without case, spaces or punctuation, to tell repeats.
+  static String _plain(String text) => text.toLowerCase().replaceAll(
+    RegExp(r'[^\p{L}\p{N}]', unicode: true),
+    '',
+  );
 
   Future<NotebookText> _notes(String notebookId) async {
     final notes = await _notebookTextRepository.read(notebookId);
