@@ -120,15 +120,18 @@ class StudyRepository {
       sections: sections,
       createdAt: _clock(),
     );
-    await _db
-        .into(_db.summaries)
-        .insertOnConflictUpdate(
-          SummariesCompanion.insert(
-            notebookId: notebookId,
-            content: jsonEncode(summary.sectionsJson()),
-            createdAt: summary.createdAt,
-          ),
-        );
+    await _db.transaction(() async {
+      await _db
+          .into(_db.summaries)
+          .insertOnConflictUpdate(
+            SummariesCompanion.insert(
+              notebookId: notebookId,
+              content: jsonEncode(summary.sectionsJson()),
+              createdAt: summary.createdAt,
+            ),
+          );
+      await _touch(notebookId, summary.createdAt);
+    });
     return Made(summary, tokens: answer.tokens, source: notes);
   }
 
@@ -199,11 +202,14 @@ class StudyRepository {
         tokens: answer.tokens,
       );
     }
-    await _db.batch(
-      (batch) => batch.insertAll(_db.flashcards, [
-        for (final card in made) _row(card, updatedAt: now),
-      ]),
-    );
+    await _db.transaction(() async {
+      await _db.batch(
+        (batch) => batch.insertAll(_db.flashcards, [
+          for (final card in made) _row(card, updatedAt: now),
+        ]),
+      );
+      await _touch(notebookId, now);
+    });
     return Made(made, tokens: answer.tokens, source: notes);
   }
 
@@ -222,7 +228,10 @@ class StudyRepository {
       due: now,
       createdAt: now,
     );
-    await _db.into(_db.flashcards).insert(_row(card, updatedAt: now));
+    await _db.transaction(() async {
+      await _db.into(_db.flashcards).insert(_row(card, updatedAt: now));
+      await _touch(notebookId, now);
+    });
     return card;
   }
 
@@ -231,16 +240,22 @@ class StudyRepository {
     String id, {
     required String front,
     required String back,
-  }) => (_db.update(_db.flashcards)..where((row) => row.id.equals(id))).write(
-    FlashcardsCompanion(
-      front: Value(front.trim()),
-      back: Value(back.trim()),
-      updatedAt: Value(_time()),
-    ),
-  );
+  }) => _db.transaction(() async {
+    final now = _time();
+    await (_db.update(_db.flashcards)..where((row) => row.id.equals(id))).write(
+      FlashcardsCompanion(
+        front: Value(front.trim()),
+        back: Value(back.trim()),
+        updatedAt: Value(now),
+      ),
+    );
+    await _touchNotebookOfCard(id, now);
+  });
 
-  Future<void> deleteFlashcard(String id) =>
-      (_db.delete(_db.flashcards)..where((row) => row.id.equals(id))).go();
+  Future<void> deleteFlashcard(String id) => _db.transaction(() async {
+    await _touchNotebookOfCard(id, _time());
+    await (_db.delete(_db.flashcards)..where((row) => row.id.equals(id))).go();
+  });
 
   /// Records that [card] was remembered as [rating] says, and returns it
   /// with when it's next due.
@@ -258,15 +273,18 @@ class StudyRepository {
       schedule: scheduled.toMap(),
       createdAt: card.createdAt,
     );
-    await (_db.update(
-      _db.flashcards,
-    )..where((row) => row.id.equals(card.id))).write(
-      FlashcardsCompanion(
-        due: Value(reviewed.due),
-        schedule: Value(jsonEncode(reviewed.schedule)),
-        updatedAt: Value(now),
-      ),
-    );
+    await _db.transaction(() async {
+      await (_db.update(
+        _db.flashcards,
+      )..where((row) => row.id.equals(card.id))).write(
+        FlashcardsCompanion(
+          due: Value(reviewed.due),
+          schedule: Value(jsonEncode(reviewed.schedule)),
+          updatedAt: Value(now),
+        ),
+      );
+      await _touch(card.notebookId, now);
+    });
     return reviewed;
   }
 
@@ -390,26 +408,44 @@ class StudyRepository {
       questions: questions,
       createdAt: _clock(),
     );
-    await _db
-        .into(_db.quizzes)
-        .insertOnConflictUpdate(
-          QuizzesCompanion.insert(
-            notebookId: notebookId,
-            questions: jsonEncode([
-              for (final question in questions) question.toJson(),
-            ]),
-            lastScore: const Value(null),
-            createdAt: quiz.createdAt,
-          ),
-        );
+    await _db.transaction(() async {
+      await _db
+          .into(_db.quizzes)
+          .insertOnConflictUpdate(
+            QuizzesCompanion.insert(
+              notebookId: notebookId,
+              questions: jsonEncode([
+                for (final question in questions) question.toJson(),
+              ]),
+              lastScore: const Value(null),
+              createdAt: quiz.createdAt,
+            ),
+          );
+      await _touch(notebookId, quiz.createdAt);
+    });
     return Made(quiz, tokens: answer.tokens, source: notes);
   }
 
   /// Keeps how many of [notebookId]'s quiz questions were answered right.
   Future<void> setQuizScore(String notebookId, int score) =>
-      (_db.update(_db.quizzes)
-            ..where((row) => row.notebookId.equals(notebookId)))
-          .write(QuizzesCompanion(lastScore: Value(score)));
+      _db.transaction(() async {
+        await (_db.update(_db.quizzes)
+              ..where((row) => row.notebookId.equals(notebookId)))
+            .write(QuizzesCompanion(lastScore: Value(score)));
+        await _touch(notebookId, _clock());
+      });
+
+  /// Marks [notebookId] changed at [now], so backups take what changed.
+  Future<void> _touch(String notebookId, DateTime now) =>
+      (_db.update(_db.notebooks)..where((row) => row.id.equals(notebookId)))
+          .write(NotebooksCompanion(updatedAt: Value(now)));
+
+  Future<void> _touchNotebookOfCard(String cardId, DateTime now) async {
+    final card = await (_db.select(
+      _db.flashcards,
+    )..where((row) => row.id.equals(cardId))).getSingleOrNull();
+    if (card != null) await _touch(card.notebookId, now);
+  }
 
   /// [question] with its choices in a random order, as AIs tend to put the
   /// right one in the same place.

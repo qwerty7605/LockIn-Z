@@ -53,6 +53,13 @@ void main() {
       expect(kept.sections.single.heading, 'Cells');
       expect(kept.sections.single.points, ['Mitochondria make ATP.']);
       expect(kept.createdAt, now);
+      // So backups take it.
+      expect(
+        (await NotebookRepository(
+          db,
+        ).watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
 
       now = now.add(const Duration(days: 1));
       await study(
@@ -233,6 +240,12 @@ void main() {
       expect(reviewed.isDue(now), isFalse);
       final kept = (await repository.flashcards(notebook.id)).single;
       expect(kept.due, reviewed.due);
+      expect(
+        (await NotebookRepository(
+          db,
+        ).watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
       expect(kept.schedule, isNotNull);
 
       // A day and more later, it's remembered from what was kept.

@@ -33,7 +33,11 @@ import '../services/recording_store.dart';
 ///   `updatedAt`.
 /// - `notebooks/<id>.json`: a notebook with its PDFs (`pdfFiles`), the
 ///   files of its images (`imageFiles`, since version 2), its `pages` with
-///   their `strokes` and `images`, and its `recordings`. A stroke's `points`
+///   their `strokes` and `images`, its `recordings`, and since version 5
+///   what study tools made: its `summary` (`sections`, `createdAt`),
+///   `flashcards` (`id`, `front`, `back`, `due`, the review scheduler's
+///   `schedule` or null, `createdAt`, `updatedAt`) and `quiz` (`questions`,
+///   `lastScore`, `createdAt`). A stroke's `points`
 ///   are in the database's format (see [StrokePointsConverter]), in base64.
 ///   An image's place on its page is its top-left corner (`x`, `y`) and its
 ///   `width` and `height`.
@@ -82,9 +86,10 @@ class NotebookFileRepository {
   /// older formats still read the new one correctly. Version 2 added
   /// images, which older apps would leave out, version 3 kinds of ink they
   /// don't know: straight pencil and highlighter lines, and tape, and
-  /// version 4 typed text, and spacing and colors of paper.
-  static const version = 4;
-  static const minReaderVersion = 4;
+  /// version 4 typed text, and spacing and colors of paper, and version 5
+  /// summaries, flashcards and quizzes.
+  static const version = 5;
+  static const minReaderVersion = 5;
 
   static const _type = 'lockinz';
   static const _manifest = 'manifest.json';
