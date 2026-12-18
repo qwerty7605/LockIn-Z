@@ -86,7 +86,8 @@ const pageChannel = 'LockInZ';
 /// whether text is selected. Messages are JSON:
 /// `{"type": "picture", "source": "...", "name": "..."}` and
 /// `{"type": "selection", "selected": true}`.
-const pageScript = '''
+const pageScript =
+    '''
 (function () {
   if (window.__lockInZ || !window.$pageChannel) return;
   window.__lockInZ = true;
@@ -141,7 +142,8 @@ const pageScript = '''
 
 /// Makes the page send the text selected in it as
 /// `{"type": "text", "id": id, "text": "..."}`, and unselects it.
-String selectedTextScript(int id) => '''
+String selectedTextScript(int id) =>
+    '''
 (function () {
   var selection = window.getSelection();
   var text = String(selection || '');

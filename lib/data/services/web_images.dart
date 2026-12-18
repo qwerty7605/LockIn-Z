@@ -29,9 +29,8 @@ class WebImages {
   }) : _newClient = newClient ?? http.Client.new,
        _findDirectory =
            directory ??
-           (() async => Directory(
-             p.join((await getTemporaryDirectory()).path, 'web'),
-           ));
+           (() async =>
+               Directory(p.join((await getTemporaryDirectory()).path, 'web')));
 
   /// The biggest picture taken, in bytes, as for files.
   static const maxBytes = PictureFiles.maxFileSize;
@@ -72,7 +71,9 @@ class WebImages {
     }
     final name = nameFor(url, picture.type);
     // Each in its own folder, as two may have the same name.
-    final folder = Directory(p.join((await _directory).path, '${_downloads++}'));
+    final folder = Directory(
+      p.join((await _directory).path, '${_downloads++}'),
+    );
     await folder.create();
     final file = File(p.join(folder.path, name));
     await file.writeAsBytes(picture.bytes, flush: true);
