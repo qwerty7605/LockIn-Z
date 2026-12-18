@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
+import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
@@ -65,10 +66,22 @@ void main() {
     expect(colors.favorites, [0xFF445566]);
   });
 
+  test('searches with Google until another website is picked', () async {
+    expect(await settings.searchEngine(), SearchEngine.google);
+
+    await settings.setSearchEngine(SearchEngine.duckDuckGo);
+
+    expect(
+      await SettingsRepository(db).searchEngine(),
+      SearchEngine.duckDuckGo,
+    );
+  });
+
   test('backs up the tools and colors, but not finger drawing', () async {
     await settings.setToolPreferences(
       const ToolPreferences(tool: EditorTool.pencil),
     );
+    await settings.setSearchEngine(SearchEngine.wikipedia);
     await settings.setColorPreferences(
       const ColorPreferences().withFavorite(0xFF445566),
     );
@@ -84,6 +97,7 @@ void main() {
 
     expect((await other.toolPreferences()).tool, EditorTool.pencil);
     expect((await other.colorPreferences()).favorites, [0xFF445566]);
+    expect(await other.searchEngine(), SearchEngine.wikipedia);
     expect(await other.drawWithFinger(), isTrue);
   });
 

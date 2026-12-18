@@ -5,6 +5,7 @@ import '../ui/backup/view_models/drive_backup_view_model.dart';
 import '../ui/backup/view_models/drive_restore_view_model.dart';
 import '../ui/backup/widgets/drive_backup_screen.dart';
 import '../ui/backup/widgets/drive_restore_screen.dart';
+import '../ui/browser/view_models/browser_view_model.dart';
 import '../ui/editor/view_models/editor_view_model.dart';
 import '../ui/editor/widgets/editor_screen.dart';
 import '../ui/notebooks/view_models/notebook_list_view_model.dart';
@@ -35,19 +36,31 @@ GoRouter createRouter() => GoRouter(
       routes: [
         GoRoute(
           path: Routes.editor,
-          builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => EditorViewModel(
-              notebookRepository: context.read(),
-              pageRepository: context.read(),
-              pdfRepository: context.read(),
-              recordingRepository: context.read(),
-              imageRepository: context.read(),
-              stickerRepository: context.read(),
-              fontRepository: context.read(),
-              handwritingRepository: context.read(),
-              settingsRepository: context.read(),
-              notebookId: state.pathParameters['id']!,
-            ),
+          builder: (context, state) => MultiProvider(
+            providers: [
+              ChangeNotifierProvider(
+                create: (context) => EditorViewModel(
+                  notebookRepository: context.read(),
+                  pageRepository: context.read(),
+                  pdfRepository: context.read(),
+                  recordingRepository: context.read(),
+                  imageRepository: context.read(),
+                  stickerRepository: context.read(),
+                  fontRepository: context.read(),
+                  handwritingRepository: context.read(),
+                  settingsRepository: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+              ),
+              // Made when web search first opens; its website stays until
+              // the notebook closes.
+              ChangeNotifierProvider(
+                create: (context) => BrowserViewModel(
+                  settingsRepository: context.read(),
+                  imageRepository: context.read(),
+                ),
+              ),
+            ],
             child: const EditorScreen(),
           ),
         ),
