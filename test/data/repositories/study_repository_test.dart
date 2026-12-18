@@ -242,4 +242,89 @@ void main() {
       expect(again.due.difference(now), greaterThan(const Duration(days: 1)));
     });
   });
+
+  group('quizzes', () {
+    Map<String, Object?> question(String text, {int answer = 0}) => {
+      'question': text,
+      'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
+      'answer': answer,
+      'explanation': 'Because.',
+    };
+
+    test('are made from the notes, with the choices shuffled', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final made = await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'questions': [
+              for (var i = 0; i < 30; i++) question('Q$i'),
+              {
+                'question': 'Broken',
+                'choices': ['Only'],
+                'answer': 3,
+                'explanation': '',
+              },
+            ],
+          }),
+        ),
+      ).makeQuiz(notebook.id);
+
+      final questions = made.value.questions;
+      expect(questions, hasLength(StudyRepository.quizLength));
+      for (final question in questions) {
+        expect(question.choices[question.answer], 'Right');
+      }
+      // Not all in the first place.
+      expect(
+        questions.map((question) => question.answer).toSet().length,
+        greaterThan(1),
+      );
+
+      final kept = (await study(FakeOpenAi()).quiz(notebook.id))!;
+      expect(kept.questions.first.question, 'Q0');
+      expect(kept.lastScore, isNull);
+    });
+
+    test('keep their last score, until a new quiz', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'questions': [question('Q')],
+          }),
+        ),
+      );
+      await repository.makeQuiz(notebook.id);
+
+      await repository.setQuizScore(notebook.id, 1);
+      expect((await repository.quiz(notebook.id))!.lastScore, 1);
+
+      await repository.makeQuiz(notebook.id);
+      expect((await repository.quiz(notebook.id))!.lastScore, isNull);
+    });
+
+    test('with no usable questions keep the quiz before', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'questions': [question('Old')],
+          }),
+        ),
+      ).makeQuiz(notebook.id);
+
+      await expectLater(
+        study(FakeOpenAi((_) => chatAnswer({'questions': <Object>[]})))
+            .makeQuiz(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+      expect(
+        (await study(FakeOpenAi()).quiz(notebook.id))!
+            .questions
+            .single
+            .question,
+        'Old',
+      );
+    });
+  });
 }

@@ -259,6 +259,24 @@ class Flashcards extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The AI's latest quiz on a notebook.
+@DataClassName('QuizRow')
+class Quizzes extends Table {
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// Its questions as JSON; see Quiz.
+  TextColumn get questions => text()();
+
+  /// How many were answered right the last time it was taken; null if it
+  /// hasn't been.
+  IntColumn get lastScore => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {notebookId};
+}
+
 /// App settings as key and JSON value pairs.
 @DataClassName('SettingRow')
 class Settings extends Table {
@@ -386,6 +404,7 @@ class StickerImages extends Table {
     StickerTexts,
     Summaries,
     Flashcards,
+    Quizzes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -414,6 +433,7 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(stickerTexts);
     await migrator.createTable(summaries);
     await migrator.createTable(flashcards);
+    await migrator.createTable(quizzes);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',

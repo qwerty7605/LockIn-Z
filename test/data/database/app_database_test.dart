@@ -44,6 +44,7 @@ void main() {
       await NotebookRepository(older).createNotebook('Biology');
       await older.customStatement('DROP TABLE summaries');
       await older.customStatement('DROP TABLE flashcards');
+      await older.customStatement('DROP TABLE quizzes');
       await older.close();
 
       for (var opening = 0; opening < 2; opening++) {
@@ -51,6 +52,7 @@ void main() {
         expect((await db.select(db.notebooks).getSingle()).title, 'Biology');
         expect(await db.select(db.summaries).get(), isEmpty);
         expect(await db.select(db.flashcards).get(), isEmpty);
+        expect(await db.select(db.quizzes).get(), isEmpty);
         await db.close();
       }
     },

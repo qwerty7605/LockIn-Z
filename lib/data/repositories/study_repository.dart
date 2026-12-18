@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 import 'package:fsrs/fsrs.dart' as fsrs;
@@ -7,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/notebook_text.dart';
+import '../../domain/models/quiz.dart';
 import '../../domain/models/summary.dart';
 import '../database/app_database.dart';
 import 'ai_repository.dart';
@@ -36,13 +38,16 @@ class StudyRepository {
     required this._aiRepository,
     required this._notebookTextRepository,
     this._uuid = const Uuid(),
+    math.Random? random,
     DateTime Function()? clock,
-  }) : _clock = clock ?? (() => DateTime.now().toUtc());
+  }) : _random = random ?? math.Random(),
+       _clock = clock ?? (() => DateTime.now().toUtc());
 
   final AppDatabase _db;
   final AiRepository _aiRepository;
   final NotebookTextRepository _notebookTextRepository;
   final Uuid _uuid;
+  final math.Random _random;
   final DateTime Function() _clock;
 
   /// Schedules reviews with FSRS: each card comes back just before it
@@ -52,6 +57,9 @@ class StudyRepository {
 
   /// The same without the variation, to tell when a card would come back.
   static final _preview = fsrs.Scheduler(enableFuzzing: false);
+
+  /// How many questions a quiz has, at most.
+  static const quizLength = 10;
 
   /// About how many flashcards to ask for at a time.
   static const flashcardsAtOnce = 15;
@@ -325,6 +333,96 @@ class StudyRepository {
     createdAt: card.createdAt,
     updatedAt: updatedAt,
   );
+
+  /// The latest quiz on [notebookId]; null if there's none.
+  Future<Quiz?> quiz(String notebookId) async {
+    final row = await (_db.select(
+      _db.quizzes,
+    )..where((row) => row.notebookId.equals(notebookId))).getSingleOrNull();
+    if (row == null) return null;
+    return Quiz(
+      notebookId: row.notebookId,
+      questions: Quiz.questionsFromJson(jsonDecode(row.questions)),
+      createdAt: row.createdAt,
+      lastScore: row.lastScore,
+    );
+  }
+
+  /// Has the AI write a multiple-choice quiz on [notebookId]'s notes, and
+  /// keeps it in place of the one before. Throws like [makeSummary].
+  Future<Made<Quiz>> makeQuiz(String notebookId) async {
+    final notes = await _notes(notebookId);
+    final answer = await _aiRepository.ask(
+      instructions:
+          '$_aboutNotes\n\nWrite a multiple-choice quiz of $quizLength '
+          'questions, fewer if the notes are short, that checks '
+          'understanding of the most important ideas, not just wording. Each '
+          'question has 4 choices, exactly one of them right; the wrong ones '
+          'are believable mistakes. Give the number of the right choice, '
+          'counting from 0, and a one or two sentence explanation of why '
+          "it's right.",
+      text: notes.text,
+      schemaName: 'quiz',
+      schema: _object({
+        'questions': _list(
+          _object({
+            'question': _string,
+            'choices': _list(_string),
+            'answer': {'type': 'integer'},
+            'explanation': _string,
+          }),
+        ),
+      }),
+    );
+    final questions = [
+      for (final question in Quiz.questionsFromJson(answer.json['questions']))
+        _shuffled(question),
+    ].take(quizLength).toList();
+    if (questions.isEmpty) {
+      throw AiException(
+        AiProblem.failed,
+        detail: 'The quiz was empty',
+        tokens: answer.tokens,
+      );
+    }
+    final quiz = Quiz(
+      notebookId: notebookId,
+      questions: questions,
+      createdAt: _clock(),
+    );
+    await _db
+        .into(_db.quizzes)
+        .insertOnConflictUpdate(
+          QuizzesCompanion.insert(
+            notebookId: notebookId,
+            questions: jsonEncode([
+              for (final question in questions) question.toJson(),
+            ]),
+            lastScore: const Value(null),
+            createdAt: quiz.createdAt,
+          ),
+        );
+    return Made(quiz, tokens: answer.tokens, source: notes);
+  }
+
+  /// Keeps how many of [notebookId]'s quiz questions were answered right.
+  Future<void> setQuizScore(String notebookId, int score) =>
+      (_db.update(_db.quizzes)
+            ..where((row) => row.notebookId.equals(notebookId)))
+          .write(QuizzesCompanion(lastScore: Value(score)));
+
+  /// [question] with its choices in a random order, as AIs tend to put the
+  /// right one in the same place.
+  QuizQuestion _shuffled(QuizQuestion question) {
+    final order = [for (var i = 0; i < question.choices.length; i++) i]
+      ..shuffle(_random);
+    return QuizQuestion(
+      question: question.question,
+      choices: [for (final i in order) question.choices[i]],
+      answer: order.indexOf(question.answer),
+      explanation: question.explanation,
+    );
+  }
 
   /// Now, to the millisecond. Times are kept as text, which sorts as time
   /// only when all have the same digits.

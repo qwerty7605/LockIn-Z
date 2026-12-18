@@ -7879,6 +7879,336 @@ class FlashcardsCompanion extends UpdateCompanion<FlashcardRow> {
   }
 }
 
+class $QuizzesTable extends Quizzes with TableInfo<$QuizzesTable, QuizRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $QuizzesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES notebooks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _questionsMeta = const VerificationMeta(
+    'questions',
+  );
+  @override
+  late final GeneratedColumn<String> questions = GeneratedColumn<String>(
+    'questions',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastScoreMeta = const VerificationMeta(
+    'lastScore',
+  );
+  @override
+  late final GeneratedColumn<int> lastScore = GeneratedColumn<int>(
+    'last_score',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    notebookId,
+    questions,
+    lastScore,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'quizzes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<QuizRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('questions')) {
+      context.handle(
+        _questionsMeta,
+        questions.isAcceptableOrUnknown(data['questions']!, _questionsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_questionsMeta);
+    }
+    if (data.containsKey('last_score')) {
+      context.handle(
+        _lastScoreMeta,
+        lastScore.isAcceptableOrUnknown(data['last_score']!, _lastScoreMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {notebookId};
+  @override
+  QuizRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return QuizRow(
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      questions: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}questions'],
+      )!,
+      lastScore: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_score'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $QuizzesTable createAlias(String alias) {
+    return $QuizzesTable(attachedDatabase, alias);
+  }
+}
+
+class QuizRow extends DataClass implements Insertable<QuizRow> {
+  final String notebookId;
+
+  /// Its questions as JSON; see Quiz.
+  final String questions;
+
+  /// How many were answered right the last time it was taken; null if it
+  /// hasn't been.
+  final int? lastScore;
+  final DateTime createdAt;
+  const QuizRow({
+    required this.notebookId,
+    required this.questions,
+    this.lastScore,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['questions'] = Variable<String>(questions);
+    if (!nullToAbsent || lastScore != null) {
+      map['last_score'] = Variable<int>(lastScore);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  QuizzesCompanion toCompanion(bool nullToAbsent) {
+    return QuizzesCompanion(
+      notebookId: Value(notebookId),
+      questions: Value(questions),
+      lastScore: lastScore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastScore),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory QuizRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return QuizRow(
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      questions: serializer.fromJson<String>(json['questions']),
+      lastScore: serializer.fromJson<int?>(json['lastScore']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'notebookId': serializer.toJson<String>(notebookId),
+      'questions': serializer.toJson<String>(questions),
+      'lastScore': serializer.toJson<int?>(lastScore),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  QuizRow copyWith({
+    String? notebookId,
+    String? questions,
+    Value<int?> lastScore = const Value.absent(),
+    DateTime? createdAt,
+  }) => QuizRow(
+    notebookId: notebookId ?? this.notebookId,
+    questions: questions ?? this.questions,
+    lastScore: lastScore.present ? lastScore.value : this.lastScore,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  QuizRow copyWithCompanion(QuizzesCompanion data) {
+    return QuizRow(
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      questions: data.questions.present ? data.questions.value : this.questions,
+      lastScore: data.lastScore.present ? data.lastScore.value : this.lastScore,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('QuizRow(')
+          ..write('notebookId: $notebookId, ')
+          ..write('questions: $questions, ')
+          ..write('lastScore: $lastScore, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(notebookId, questions, lastScore, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is QuizRow &&
+          other.notebookId == this.notebookId &&
+          other.questions == this.questions &&
+          other.lastScore == this.lastScore &&
+          other.createdAt == this.createdAt);
+}
+
+class QuizzesCompanion extends UpdateCompanion<QuizRow> {
+  final Value<String> notebookId;
+  final Value<String> questions;
+  final Value<int?> lastScore;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const QuizzesCompanion({
+    this.notebookId = const Value.absent(),
+    this.questions = const Value.absent(),
+    this.lastScore = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  QuizzesCompanion.insert({
+    required String notebookId,
+    required String questions,
+    this.lastScore = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : notebookId = Value(notebookId),
+       questions = Value(questions),
+       createdAt = Value(createdAt);
+  static Insertable<QuizRow> custom({
+    Expression<String>? notebookId,
+    Expression<String>? questions,
+    Expression<int>? lastScore,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (questions != null) 'questions': questions,
+      if (lastScore != null) 'last_score': lastScore,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  QuizzesCompanion copyWith({
+    Value<String>? notebookId,
+    Value<String>? questions,
+    Value<int?>? lastScore,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return QuizzesCompanion(
+      notebookId: notebookId ?? this.notebookId,
+      questions: questions ?? this.questions,
+      lastScore: lastScore ?? this.lastScore,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (questions.present) {
+      map['questions'] = Variable<String>(questions.value);
+    }
+    if (lastScore.present) {
+      map['last_score'] = Variable<int>(lastScore.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('QuizzesCompanion(')
+          ..write('notebookId: $notebookId, ')
+          ..write('questions: $questions, ')
+          ..write('lastScore: $lastScore, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7897,6 +8227,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StickerTextsTable stickerTexts = $StickerTextsTable(this);
   late final $SummariesTable summaries = $SummariesTable(this);
   late final $FlashcardsTable flashcards = $FlashcardsTable(this);
+  late final $QuizzesTable quizzes = $QuizzesTable(this);
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -7937,6 +8268,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stickerTexts,
     summaries,
     flashcards,
+    quizzes,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
@@ -8028,6 +8360,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('flashcards', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'notebooks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('quizzes', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -8158,6 +8497,25 @@ final class $$NotebooksTableReferences
     ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_flashcardsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$QuizzesTable, List<QuizRow>> _quizzesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.quizzes,
+    aliasName: 'notebooks__id__quizzes__notebook_id',
+  );
+
+  $$QuizzesTableProcessedTableManager get quizzesRefs {
+    final manager = $$QuizzesTableTableManager(
+      $_db,
+      $_db.quizzes,
+    ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_quizzesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -8334,6 +8692,31 @@ class $$NotebooksTableFilterComposer
           }) => $$FlashcardsTableFilterComposer(
             $db: $db,
             $table: $db.flashcards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> quizzesRefs(
+    Expression<bool> Function($$QuizzesTableFilterComposer f) f,
+  ) {
+    final $$QuizzesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.quizzes,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizzesTableFilterComposer(
+            $db: $db,
+            $table: $db.quizzes,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -8544,6 +8927,31 @@ class $$NotebooksTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> quizzesRefs<T extends Object>(
+    Expression<T> Function($$QuizzesTableAnnotationComposer a) f,
+  ) {
+    final $$QuizzesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.quizzes,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$QuizzesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.quizzes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$NotebooksTableTableManager
@@ -8566,6 +8974,7 @@ class $$NotebooksTableTableManager
             bool recordingsRefs,
             bool summariesRefs,
             bool flashcardsRefs,
+            bool quizzesRefs,
           })
         > {
   $$NotebooksTableTableManager(_$AppDatabase db, $NotebooksTable table)
@@ -8623,6 +9032,7 @@ class $$NotebooksTableTableManager
                 recordingsRefs = false,
                 summariesRefs = false,
                 flashcardsRefs = false,
+                quizzesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -8633,6 +9043,7 @@ class $$NotebooksTableTableManager
                     if (recordingsRefs) db.recordings,
                     if (summariesRefs) db.summaries,
                     if (flashcardsRefs) db.flashcards,
+                    if (quizzesRefs) db.quizzes,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -8757,6 +9168,26 @@ class $$NotebooksTableTableManager
                           referencedColumn: 'notebook_id',
                           typedResults: items,
                         ),
+                      if (quizzesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NotebookRow,
+                          $NotebooksTable,
+                          QuizRow,
+                          $QuizzesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NotebooksTableReferences
+                              ._quizzesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NotebooksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).quizzesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'notebook_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -8784,6 +9215,7 @@ typedef $$NotebooksTableProcessedTableManager =
         bool recordingsRefs,
         bool summariesRefs,
         bool flashcardsRefs,
+        bool quizzesRefs,
       })
     >;
 typedef $$PdfFilesTableCreateCompanionBuilder = PdfFilesCompanion Function({
@@ -14855,6 +15287,300 @@ typedef $$FlashcardsTableProcessedTableManager =
       FlashcardRow,
       PrefetchHooks Function({bool notebookId})
     >;
+typedef $$QuizzesTableCreateCompanionBuilder = QuizzesCompanion Function({
+  required String notebookId,
+  required String questions,
+  Value<int?> lastScore,
+  required DateTime createdAt,
+  Value<int> rowid,
+});
+typedef $$QuizzesTableUpdateCompanionBuilder = QuizzesCompanion Function({
+  Value<String> notebookId,
+  Value<String> questions,
+  Value<int?> lastScore,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
+
+final class $$QuizzesTableReferences
+    extends BaseReferences<_$AppDatabase, $QuizzesTable, QuizRow> {
+  $$QuizzesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $NotebooksTable _notebookIdTable(_$AppDatabase db) =>
+      db.notebooks.createAlias('quizzes__notebook_id__notebooks__id');
+
+  $$NotebooksTableProcessedTableManager get notebookId {
+    final $_column = $_itemColumn<String>('notebook_id')!;
+
+    final manager = $$NotebooksTableTableManager(
+      $_db,
+      $_db.notebooks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_notebookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$QuizzesTableFilterComposer
+    extends Composer<_$AppDatabase, $QuizzesTable> {
+  $$QuizzesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get questions => $composableBuilder(
+    column: $table.questions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastScore => $composableBuilder(
+    column: $table.lastScore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$NotebooksTableFilterComposer get notebookId {
+    final $$NotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$QuizzesTableOrderingComposer
+    extends Composer<_$AppDatabase, $QuizzesTable> {
+  $$QuizzesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get questions => $composableBuilder(
+    column: $table.questions,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastScore => $composableBuilder(
+    column: $table.lastScore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$NotebooksTableOrderingComposer get notebookId {
+    final $$NotebooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$QuizzesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $QuizzesTable> {
+  $$QuizzesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get questions =>
+      $composableBuilder(column: $table.questions, builder: (column) => column);
+
+  GeneratedColumn<int> get lastScore =>
+      $composableBuilder(column: $table.lastScore, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$NotebooksTableAnnotationComposer get notebookId {
+    final $$NotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$QuizzesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $QuizzesTable,
+          QuizRow,
+          $$QuizzesTableFilterComposer,
+          $$QuizzesTableOrderingComposer,
+          $$QuizzesTableAnnotationComposer,
+          $$QuizzesTableCreateCompanionBuilder,
+          $$QuizzesTableUpdateCompanionBuilder,
+          (QuizRow, $$QuizzesTableReferences),
+          QuizRow,
+          PrefetchHooks Function({bool notebookId})
+        > {
+  $$QuizzesTableTableManager(_$AppDatabase db, $QuizzesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$QuizzesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$QuizzesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$QuizzesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> notebookId = const Value.absent(),
+                Value<String> questions = const Value.absent(),
+                Value<int?> lastScore = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => QuizzesCompanion(
+                notebookId: notebookId,
+                questions: questions,
+                lastScore: lastScore,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String notebookId,
+                required String questions,
+                Value<int?> lastScore = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => QuizzesCompanion.insert(
+                notebookId: notebookId,
+                questions: questions,
+                lastScore: lastScore,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$QuizzesTable, QuizRow>(table),
+                  $$QuizzesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({notebookId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (notebookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.notebookId,
+                        referencedTable: $$QuizzesTableReferences
+                            ._notebookIdTable(db),
+                        referencedColumn: $$QuizzesTableReferences
+                            ._notebookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$QuizzesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $QuizzesTable,
+      QuizRow,
+      $$QuizzesTableFilterComposer,
+      $$QuizzesTableOrderingComposer,
+      $$QuizzesTableAnnotationComposer,
+      $$QuizzesTableCreateCompanionBuilder,
+      $$QuizzesTableUpdateCompanionBuilder,
+      (QuizRow, $$QuizzesTableReferences),
+      QuizRow,
+      PrefetchHooks Function({bool notebookId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -14889,4 +15615,6 @@ class $AppDatabaseManager {
       $$SummariesTableTableManager(_db, _db.summaries);
   $$FlashcardsTableTableManager get flashcards =>
       $$FlashcardsTableTableManager(_db, _db.flashcards);
+  $$QuizzesTableTableManager get quizzes =>
+      $$QuizzesTableTableManager(_db, _db.quizzes);
 }
