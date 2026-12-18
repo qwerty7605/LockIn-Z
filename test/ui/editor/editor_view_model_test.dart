@@ -1109,6 +1109,46 @@ void main() {
       expect(viewModel.selectedText?.id, text.id);
     });
 
+    test(
+      "text from elsewhere goes in the middle, in the text tool's look",
+      () async {
+        final viewModel = await openEditor();
+        viewModel
+          ..setTool(EditorTool.text)
+          ..setToolSize(20)
+          ..setToolColor(0xFFD32F2F)
+          // Picked tools don't matter.
+          ..setTool(EditorTool.pen);
+        final page = viewModel.pages.single;
+        final middle = Offset(page.width / 2, page.height / 2);
+
+        viewModel.addTextBlock(page, middle, ' The Krebs cycle makes ATP. \n');
+
+        final text = page.texts.value.single;
+        expect(
+          (text.content, text.fontSize, text.color),
+          ('The Krebs cycle makes ATP.', 20, 0xFFD32F2F),
+        );
+        expect(text.frame.center.dx, closeTo(middle.dx, 0.01));
+        expect(text.frame.center.dy, closeTo(middle.dy, 0.01));
+        expect(viewModel.selectedText?.id, text.id);
+        viewModel.undo();
+        expect(page.texts.value, isEmpty);
+
+        // Long text wraps, and stays on the page.
+        final long = List.filled(400, 'mitochondria').join(' ');
+        viewModel.addTextBlock(page, const Offset(10, 10), long);
+        final wrapped = page.texts.value.single;
+        expect(wrapped.width, closeTo(page.width * 0.8, 0.01));
+        expect(wrapped.x, greaterThanOrEqualTo(0));
+        expect(wrapped.y, 0);
+        expect(wrapped.height, greaterThan(20 * 1.3 * 10));
+
+        viewModel.addTextBlock(page, middle, '  \n ');
+        expect(page.texts.value, hasLength(1));
+      },
+    );
+
     test('a drag is no tap, and nothing is no text', () async {
       final viewModel = await openEditor();
       final wanted = [];

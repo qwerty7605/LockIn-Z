@@ -410,6 +410,55 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts text saying [content] from elsewhere, such as a web page, on
+  /// [page], centered on [center], in page points, as far as the page
+  /// allows. It has the text tool's size, color and font, its lines wrap at
+  /// [_textBlockShare] of the page's width, and it's selected, in one undo
+  /// step.
+  void addTextBlock(PageInk page, Offset center, String content) {
+    final said = content.trim();
+    if (said.isEmpty || _disposed || !_pages.contains(page)) return;
+    _cancelGesture();
+    _deselect();
+    final size = _tools.sizeOf(EditorTool.text);
+    var text = PageText(
+      id: _uuid.v7(),
+      pageId: page.pageId,
+      content: said,
+      font: _text.font,
+      fontSize: size,
+      color: _tools.colorOf(EditorTool.text)!,
+      x: 0,
+      y: 0,
+      width: page.width * _textBlockShare,
+      height: size * textLineHeight,
+      addedAt: _clock(),
+    );
+    // As narrow as its longest line, when that's narrower.
+    text = fitted(
+      text.copyWith(width: math.min(text.width, unwrappedWidth(text) + 1)),
+    );
+    text = text.copyWith(
+      x: (center.dx - text.width / 2).clamp(
+        0,
+        math.max(0, page.width - text.width),
+      ),
+      y: (center.dy - text.height / 2).clamp(
+        0,
+        math.max(0, page.height - text.height),
+      ),
+    );
+    final change = PageChange(addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    _selectionPage = page;
+    notifyListeners();
+  }
+
+  /// How much of a page's width text from elsewhere takes at most.
+  static const _textBlockShare = 0.8;
+
   /// Completes when every change made so far is saved.
   Future<void> get saved => _saving;
 
