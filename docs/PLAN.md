@@ -1,6 +1,6 @@
 # Plan
 
-Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish. Part 8 was added later and is built before Part 5 at the owner's request. Part 7 was built before Part 6, which waits for the owner's AI choice.
+Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish. Part 8 was added later and is built before Part 5 at the owner's request. Part 7 was built before Part 6, which waited for the owner's AI choice.
 
 | # | Part | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
 | 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
 | 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `feature/images`; waiting for the owner's tests |
-| 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
+| 6 | Study tools: summaries, quizzes, flashcards, FSRS | Done (2026-12-19) in `feature/images`; waiting for the owner's tests |
 | 7 | Web search (in-app browser) | Done (2026-12-19) in `feature/images`; waiting for the owner's tests |
 | 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
 
@@ -184,8 +184,15 @@ Notes:
 - Converted text appears in the user's chosen font: a default font plus a per-text-box choice. PDF export embeds the font.
 - Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into LockIn Z only, because Android doesn't let apps install fonts for the whole phone.
 
-## 6. Study tools (on hold)
-- Summaries, quizzes, flashcards, FSRS review scheduling. The AI option is the owner's call. An API key must never be committed or built into the app; for example, the user pastes their own key into the app's settings.
+## 6. Study tools
+Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `feature/images`. The owner chose OpenAI's gpt-4o-mini with their own key.
+- ⋮ on the notebook list → "AI for study tools": paste an OpenAI key (it's checked first, then kept in the phone's secure storage, never in the repo, the build or backups), change the model, and see how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
+- ⋮ in a notebook → "Study" has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text and handwriting (when its language is downloaded); drawings and pictures aren't read.
+- Summary: headings with short points. Making it again replaces it.
+- Flashcards: about 15 at a time, more can be added without repeats, and cards can be written, changed or deleted by hand. Reviews show the front, then the answer, and Forgot / Hard / Good / Easy, each with when the card comes back (FSRS). Forgotten cards come back in the same review.
+- Quiz: 10 multiple-choice questions with an explanation after each answer, and the last score.
+- After each AI request a message says how many tokens it used and about what it cost.
+- Summaries, flashcards with their review schedule, and quizzes travel in notebook files and Drive backups (format version 5).
 
 ## 7. Web search
 Done (2026-12-19), branch `feature/web-search`, merged into `feature/images`. It shows the search website itself in a `webview_flutter` view, so there's no search service, key or AI, and it costs nothing. Showing results in our own design would need a paid search API, so that stays out.
@@ -198,6 +205,6 @@ Done (2026-12-19), branch `feature/web-search`, merged into `feature/images`. It
 - Google sometimes asks shared networks to prove they aren't robots. Searching again, or picking another website in ⋮, gets past it.
 
 ## Server: not needed
-- All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Flashcard sync arrives with Part 6.
+- All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Summaries, flashcards and quizzes go along with their notebook.
 - A server would only be for things Drive can't do, such as sharing between users or hiding an AI key. It would hold small data only, never PDFs or recordings. Expected scale: under 1,000 users.
 - Hosting options then: Supabase (Postgres, auth, Flutter SDK; the free tier pauses after 7 idle days), Cloudflare Workers with D1, Vercel (the free plan is non-commercial only), AWS Lambda with Bref (reuses Laravel). Serverless hosts have no permanent disk: files go to object storage, data to a database, secrets to environment variables.
