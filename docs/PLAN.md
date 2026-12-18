@@ -1,6 +1,6 @@
 # Plan
 
-Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish. Part 8 was added later and is built before Part 5 at the owner's request.
+Build in this order, one part at a time, starting each only when the owner says so. Update the status column as parts start and finish. Part 8 was added later and is built before Part 5 at the owner's request. Part 7 was built before Part 6, which waits for the owner's AI choice.
 
 | # | Part | Status |
 |---|---|---|
@@ -11,7 +11,7 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
 | 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `feature/images`; waiting for the owner's tests |
 | 6 | Study tools: summaries, quizzes, flashcards, FSRS | On hold until the owner picks an AI option |
-| 7 | Web search (in-app browser) | Optional |
+| 7 | Web search (in-app browser) | Done (2026-12-19) in `feature/images`; waiting for the owner's tests |
 | 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
 
 ## 1. Canvas, drawing tools, colors
@@ -187,8 +187,15 @@ Notes:
 ## 6. Study tools (on hold)
 - Summaries, quizzes, flashcards, FSRS review scheduling. The AI option is the owner's call. An API key must never be committed or built into the app; for example, the user pastes their own key into the app's settings.
 
-## 7. Web search (optional)
-- A `webview_flutter` screen with a search box that opens the search engine's results page. Showing results in our own UI would need a search API, so that is out of scope.
+## 7. Web search
+Done (2026-12-19), branch `feature/web-search`, merged into `feature/images`. It shows the search website itself in a `webview_flutter` view, so there's no search service, key or AI, and it costs nothing. Showing results in our own design would need a paid search API, so that stays out.
+- The globe button in a notebook opens it: beside the pages on tablets, where the line between them can be dragged to make either side wider, and as its own screen on phones, where Back first steps back through the web pages. Closing and reopening it keeps the page while the notebook stays open.
+- One box for searches and web addresses. Searches use the website picked in ⋮ (Google, DuckDuckGo, Bing or Wikipedia), which is remembered.
+- Selecting text on a web page shows "Add text to page", which puts it in the middle of the page in view, as typed text.
+- Holding a picture offers "Add to page". On tablets it can also be dragged onto a page and dropped where it should go.
+- PDFs, downloads and links that open other apps stay unopened. A message says so, with "Copy link" for PDFs and downloads.
+- Without internet it says so, with "Try again".
+- Google sometimes asks shared networks to prove they aren't robots. Searching again, or picking another website in ⋮, gets past it.
 
 ## Server: not needed
 - All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Flashcard sync arrives with Part 6.
