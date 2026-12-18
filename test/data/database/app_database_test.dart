@@ -33,4 +33,26 @@ void main() {
       expect((await db.select(db.pages).getSingle()).paperColor, isNull);
     },
   );
+
+  test(
+    'a database from before study tools gains them, and opens again',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('database');
+      addTearDown(() => temp.delete(recursive: true));
+      final file = File(p.join(temp.path, 'lockin_z.sqlite'));
+      final older = AppDatabase(NativeDatabase(file));
+      await NotebookRepository(older).createNotebook('Biology');
+      await older.customStatement('DROP TABLE summaries');
+      await older.customStatement('DROP TABLE flashcards');
+      await older.close();
+
+      for (var opening = 0; opening < 2; opening++) {
+        final db = AppDatabase(NativeDatabase(file));
+        expect((await db.select(db.notebooks).getSingle()).title, 'Biology');
+        expect(await db.select(db.summaries).get(), isEmpty);
+        expect(await db.select(db.flashcards).get(), isEmpty);
+        await db.close();
+      }
+    },
+  );
 }
