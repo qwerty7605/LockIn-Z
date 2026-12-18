@@ -9,6 +9,7 @@ import '../data/repositories/handwriting_repository.dart';
 import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
+import '../data/repositories/notebook_text_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
@@ -97,6 +98,14 @@ List<SingleChildWidget> appProviders(
       create: (_) => const HandwritingRepository(),
     ),
     Provider<FontRepository>(create: (_) => FontRepository(fonts)),
+    Provider<NotebookTextRepository>(
+      create: (_) => NotebookTextRepository(
+        pageRepository: PageRepository(database),
+        pdfRepository: PdfRepository(database, pdfs),
+        handwritingRepository: const HandwritingRepository(),
+        settingsRepository: SettingsRepository(database),
+      ),
+    ),
     Provider<AiRepository>(
       create: (_) => AiRepository(
         SettingsRepository(database),

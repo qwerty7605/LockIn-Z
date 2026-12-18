@@ -104,11 +104,20 @@ class FakePdfReader implements PdfReader {
 
   final List<Size>? sizes;
 
+  /// Each page's text.
+  List<String> texts = const [];
+
   /// The PDFs opened, in order.
   final opened = <FakeOpenPdf>[];
 
   @override
   Future<List<Size>> pageSizes(String path) async => _sizes();
+
+  @override
+  Future<List<String>> pageTexts(String path) async => [
+    for (var page = 0; page < _sizes().length; page++)
+      page < texts.length ? texts[page] : '',
+  ];
 
   @override
   Future<OpenPdf> open(String path) async {
