@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../view_models/study_view_model.dart';
 import 'flashcards_tab.dart';
+import 'quiz_tab.dart';
 import 'summary_tab.dart';
 
 /// What the AI makes from a notebook's notes, to study with.
@@ -15,6 +16,7 @@ class StudyScreen extends StatelessWidget {
     final tabs = [
       (label: 'Summary', view: SummaryTab(viewModel: viewModel)),
       (label: 'Flashcards', view: FlashcardsTab(viewModel: viewModel)),
+      (label: 'Quiz', view: QuizTab(viewModel: viewModel)),
     ];
     return DefaultTabController(
       length: tabs.length,

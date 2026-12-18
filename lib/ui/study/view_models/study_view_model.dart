@@ -6,6 +6,7 @@ import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
+import '../../../domain/models/quiz.dart';
 import '../../../domain/models/summary.dart';
 
 /// The study screen of a notebook: what the AI made from its notes.
@@ -41,6 +42,11 @@ class StudyViewModel extends ChangeNotifier {
   List<Flashcard> _reviewQueue = const [];
   int _reviewed = 0;
   bool _answerShown = false;
+  Quiz? _quiz;
+  bool _isMakingQuiz = false;
+  int? _question;
+  int? _chosen;
+  int _rightAnswers = 0;
 
   /// Cards forgotten in a review come back in it if they're due again
   /// within this long.
@@ -80,6 +86,31 @@ class StudyViewModel extends ChangeNotifier {
     return next;
   }
 
+  Quiz? get quiz => _quiz;
+
+  bool get isMakingQuiz => _isMakingQuiz;
+
+  /// Whether the quiz is being taken, or its score shows.
+  bool get isTakingQuiz => _question != null;
+
+  /// The number of the question being answered, from 0; equal to the
+  /// number of questions once the quiz is done.
+  int get questionNumber => _question ?? 0;
+
+  QuizQuestion? get question {
+    final questions = _quiz?.questions ?? const [];
+    final number = _question;
+    return number == null || number >= questions.length
+        ? null
+        : questions[number];
+  }
+
+  /// The choice picked for [question]; null until one is.
+  int? get chosen => _chosen;
+
+  /// How many questions have been answered right.
+  int get rightAnswers => _rightAnswers;
+
   /// The card being reviewed; null when the review is done.
   Flashcard? get reviewCard => _reviewQueue.isEmpty ? null : _reviewQueue.first;
 
@@ -101,7 +132,9 @@ class StudyViewModel extends ChangeNotifier {
   Future<void> _load() async {
     final summary = await _studyRepository.summary(notebookId);
     final flashcards = await _studyRepository.flashcards(notebookId);
+    final quiz = await _studyRepository.quiz(notebookId);
     if (_isDisposed) return;
+    _quiz = quiz;
     _summary = summary;
     _flashcards = flashcards;
     await checkKey();
@@ -210,6 +243,62 @@ class StudyViewModel extends ChangeNotifier {
     ];
     _reviewed++;
     _answerShown = false;
+    _notify();
+  }
+
+  /// Has the AI write a new quiz on the notes. Throws like [makeSummary].
+  Future<Made<Quiz>> makeQuiz() => _making(
+    () => _isMakingQuiz,
+    (making) => _isMakingQuiz = making,
+    () async {
+      final made = await _studyRepository.makeQuiz(notebookId);
+      _quiz = made.value;
+      _question = null;
+      return made;
+    },
+  );
+
+  void startQuiz() {
+    if (_quiz == null) return;
+    _question = 0;
+    _chosen = null;
+    _rightAnswers = 0;
+    _notify();
+  }
+
+  /// Answers the question with [choice], once.
+  void choose(int choice) {
+    final question = this.question;
+    if (question == null || _chosen != null) return;
+    _chosen = choice;
+    if (choice == question.answer) _rightAnswers++;
+    _notify();
+  }
+
+  /// Goes on to the next question, or to the score after the last, which
+  /// is kept.
+  Future<void> nextQuestion() async {
+    final quiz = _quiz;
+    final number = _question;
+    if (quiz == null || number == null || _chosen == null) return;
+    _question = number + 1;
+    _chosen = null;
+    if (_question == quiz.questions.length) {
+      _quiz = Quiz(
+        notebookId: quiz.notebookId,
+        questions: quiz.questions,
+        createdAt: quiz.createdAt,
+        lastScore: _rightAnswers,
+      );
+      await _studyRepository.setQuizScore(notebookId, _rightAnswers);
+    }
+    _notify();
+  }
+
+  /// Leaves the quiz or its score.
+  void closeQuiz() {
+    _question = null;
+    _chosen = null;
     _notify();
   }
 
