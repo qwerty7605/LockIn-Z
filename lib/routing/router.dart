@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/ai/view_models/ai_settings_view_model.dart';
+import '../ui/ai/widgets/ai_settings_screen.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
 import '../ui/backup/view_models/drive_restore_view_model.dart';
 import '../ui/backup/widgets/drive_backup_screen.dart';
@@ -12,6 +14,8 @@ import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
 import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
+import '../ui/study/view_models/study_view_model.dart';
+import '../ui/study/widgets/study_screen.dart';
 import 'routes.dart';
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
@@ -63,6 +67,20 @@ GoRouter createRouter() => GoRouter(
             ],
             child: const EditorScreen(),
           ),
+          routes: [
+            GoRoute(
+              path: Routes.study,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => StudyViewModel(
+                  studyRepository: context.read(),
+                  aiRepository: context.read(),
+                  notebookRepository: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+                child: const StudyScreen(),
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: Routes.permissions,
@@ -73,6 +91,14 @@ GoRouter createRouter() => GoRouter(
               settingsRepository: context.read(),
             ),
             child: const PermissionsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.ai,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                AiSettingsViewModel(aiRepository: context.read()),
+            child: const AiSettingsScreen(),
           ),
         ),
         GoRoute(

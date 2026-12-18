@@ -221,6 +221,62 @@ class Recordings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The AI's summary of a notebook: the latest one made.
+@DataClassName('SummaryRow')
+class Summaries extends Table {
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// Its sections as JSON; see NotebookSummary.
+  TextColumn get content => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {notebookId};
+}
+
+/// A flashcard of a notebook, made by the AI or the user, with when to
+/// review it next.
+@DataClassName('FlashcardRow')
+@TableIndex(name: 'flashcards_by_notebook', columns: {#notebookId, #due})
+class Flashcards extends Table {
+  TextColumn get id => text()();
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+  TextColumn get front => text()();
+  TextColumn get back => text()();
+
+  /// When it's next to be reviewed. New cards are due when made.
+  DateTimeColumn get due => dateTime()();
+
+  /// What the review scheduler knows of it, as JSON; null until its first
+  /// review.
+  TextColumn get schedule => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// The AI's latest quiz on a notebook.
+@DataClassName('QuizRow')
+class Quizzes extends Table {
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// Its questions as JSON; see Quiz.
+  TextColumn get questions => text()();
+
+  /// How many were answered right the last time it was taken; null if it
+  /// hasn't been.
+  IntColumn get lastScore => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {notebookId};
+}
+
 /// App settings as key and JSON value pairs.
 @DataClassName('SettingRow')
 class Settings extends Table {
@@ -346,6 +402,9 @@ class StickerImages extends Table {
     StickerStrokes,
     StickerImages,
     StickerTexts,
+    Summaries,
+    Flashcards,
+    Quizzes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -372,6 +431,13 @@ class AppDatabase extends _$AppDatabase {
     // Only makes the table if it's missing.
     await migrator.createTable(pageTexts);
     await migrator.createTable(stickerTexts);
+    await migrator.createTable(summaries);
+    await migrator.createTable(flashcards);
+    await migrator.createTable(quizzes);
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
+      'ON flashcards (notebook_id, due)',
+    );
     final columns = {
       for (final row in await customSelect('PRAGMA table_info(pages)').get())
         row.read<String>('name'),

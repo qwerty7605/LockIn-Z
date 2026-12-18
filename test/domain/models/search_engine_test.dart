@@ -76,9 +76,7 @@ void main() {
         'atp',
       );
       expect(
-        SearchEngine.bing.queryIn(
-          Uri.parse('https://m.bing.com/search?q=atp'),
-        ),
+        SearchEngine.bing.queryIn(Uri.parse('https://m.bing.com/search?q=atp')),
         'atp',
       );
     });
@@ -89,9 +87,7 @@ void main() {
         isNull,
       );
       expect(
-        SearchEngine.google.queryIn(
-          SearchEngine.bing.results('cell'),
-        ),
+        SearchEngine.google.queryIn(SearchEngine.bing.results('cell')),
         isNull,
       );
       expect(

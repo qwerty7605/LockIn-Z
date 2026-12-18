@@ -20,6 +20,20 @@ class PdfReader {
     }
   }
 
+  /// The text of each page of the PDF at [path], in reading order; empty
+  /// for pages that are only pictures, like scans. Throws like [pageSizes].
+  Future<List<String>> pageTexts(String path) async {
+    final document = await _openDocument(path);
+    try {
+      return [
+        for (final page in document.pages)
+          (await page.loadSearchText(ensureLoaded: true))?.trim() ?? '',
+      ];
+    } finally {
+      await document.dispose();
+    }
+  }
+
   /// Opens the PDF at [path] to draw its pages. Close it when done. Throws
   /// like [pageSizes].
   Future<OpenPdf> open(String path) async =>

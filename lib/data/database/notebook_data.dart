@@ -22,6 +22,9 @@ class NotebookData {
     this.pageImages = const [],
     this.pageTexts = const [],
     required this.recordings,
+    this.summary,
+    this.flashcards = const [],
+    this.quiz,
     Map<String, String>? sourceIds,
   }) : sourceIds =
            sourceIds ??
@@ -85,6 +88,21 @@ class NotebookData {
               ..orderBy([(row) => OrderingTerm(expression: row.startedAt)]))
             .get();
 
+    final summary = await (db.select(
+      db.summaries,
+    )..where((row) => row.notebookId.equals(id))).getSingleOrNull();
+    final flashcards =
+        await (db.select(db.flashcards)
+              ..where((row) => row.notebookId.equals(id))
+              ..orderBy([
+                (row) => OrderingTerm(expression: row.createdAt),
+                (row) => OrderingTerm(expression: row.id),
+              ]))
+            .get();
+    final quiz = await (db.select(
+      db.quizzes,
+    )..where((row) => row.notebookId.equals(id))).getSingleOrNull();
+
     return NotebookData(
       notebook: notebook,
       pdfFiles: pdfFiles,
@@ -97,6 +115,9 @@ class NotebookData {
         for (final recording in finished)
           if (withAudio.contains(recording.id)) recording,
       ],
+      summary: summary,
+      flashcards: flashcards,
+      quiz: quiz,
     );
   }
 
@@ -265,6 +286,9 @@ class NotebookData {
           updatedAt: recording.time('updatedAt'),
         ),
     ];
+    // Files written before study tools have none of what they make.
+    final summary = json.objectOrNull('summary');
+    final quiz = json.objectOrNull('quiz');
     return NotebookData(
       notebook: NotebookRow(
         id: id,
@@ -272,6 +296,37 @@ class NotebookData {
         createdAt: json.time('createdAt'),
         updatedAt: json.time('updatedAt'),
       ),
+      summary: summary == null
+          ? null
+          : SummaryRow(
+              notebookId: id,
+              content: jsonEncode(summary.list('sections')),
+              createdAt: summary.time('createdAt'),
+            ),
+      flashcards: [
+        for (final card in json.objectsOrNone('flashcards'))
+          FlashcardRow(
+            id: card.id('id'),
+            notebookId: id,
+            front: card.string('front'),
+            back: card.string('back'),
+            due: card.time('due'),
+            schedule: switch (card.objectOrNull('schedule')) {
+              final schedule? => jsonEncode(schedule.map),
+              null => null,
+            },
+            createdAt: card.time('createdAt'),
+            updatedAt: card.time('updatedAt'),
+          ),
+      ],
+      quiz: quiz == null
+          ? null
+          : QuizRow(
+              notebookId: id,
+              questions: jsonEncode(quiz.list('questions')),
+              lastScore: quiz.countOrNull('lastScore'),
+              createdAt: quiz.time('createdAt'),
+            ),
       pdfFiles: pdfFiles,
       pages: pages,
       strokes: strokes,
@@ -296,6 +351,11 @@ class NotebookData {
   /// The typed text on its pages.
   final List<PageTextRow> pageTexts;
   final List<RecordingRow> recordings;
+
+  /// What the AI made from its notes, and the flashcards' review schedule.
+  final SummaryRow? summary;
+  final List<FlashcardRow> flashcards;
+  final QuizRow? quiz;
 
   /// The ID each PDF, image file and recording has where it came from, by
   /// its ID here: they differ in copies.
@@ -427,6 +487,31 @@ class NotebookData {
               'updatedAt': jsonTime(recording.updatedAt),
             },
         ],
+        if (summary case final summary?)
+          'summary': {
+            'sections': jsonDecode(summary.content),
+            'createdAt': jsonTime(summary.createdAt),
+          },
+        'flashcards': [
+          for (final card in flashcards)
+            {
+              'id': card.id,
+              'front': card.front,
+              'back': card.back,
+              'due': jsonTime(card.due),
+              'schedule': card.schedule == null
+                  ? null
+                  : jsonDecode(card.schedule!),
+              'createdAt': jsonTime(card.createdAt),
+              'updatedAt': jsonTime(card.updatedAt),
+            },
+        ],
+        if (quiz case final quiz?)
+          'quiz': {
+            'questions': jsonDecode(quiz.questions),
+            'lastScore': quiz.lastScore,
+            'createdAt': jsonTime(quiz.createdAt),
+          },
       }),
     );
   }
@@ -447,7 +532,10 @@ class NotebookData {
           ..insertAll(db.recordings, [
             for (final recording in recordings)
               if (withAudio.contains(recording.id)) recording,
-          ]);
+          ])
+          ..insertAll(db.summaries, [?summary])
+          ..insertAll(db.flashcards, flashcards)
+          ..insertAll(db.quizzes, [?quiz]);
       });
 
   /// [title] with the first number after it, like "Biology (2)", that's
@@ -508,6 +596,12 @@ class NotebookData {
         for (final recording in recordings)
           recording.copyWith(id: renamed(recording.id), notebookId: copyId),
       ],
+      summary: summary?.copyWith(notebookId: copyId),
+      flashcards: [
+        for (final card in flashcards)
+          card.copyWith(id: renamed(card.id), notebookId: copyId),
+      ],
+      quiz: quiz?.copyWith(notebookId: copyId),
       sourceIds: {
         for (final MapEntry(:key, :value) in sourceIds.entries)
           renamed(key): value,
@@ -627,6 +721,19 @@ extension type const CheckedJson(Map<String, Object?> _map) {
           _ => throw FormatException('$key: $item'),
         },
   ];
+
+  /// This object's values, to keep as they are.
+  Map<String, Object?> get map => _map;
+
+  /// The list at [key], as it is.
+  List<Object?> list(String key) => _value<List<Object?>>(key);
+
+  /// The object at [key], or null if it's missing.
+  CheckedJson? objectOrNull(String key) => switch (_map[key]) {
+    null => null,
+    final Map<String, Object?> map => CheckedJson(map),
+    final other => throw FormatException('$key: $other'),
+  };
 
   /// The objects listed at [key], or none if it's missing.
   List<CheckedJson> objectsOrNone(String key) =>

@@ -290,8 +290,8 @@ void main() {
     ]);
     expect(readJson(zip, 'manifest.json'), {
       'type': 'lockinz',
-      'version': 4,
-      'minReaderVersion': 4,
+      'version': 5,
+      'minReaderVersion': 5,
       'createdAt': '2026-12-16T09:30:00.000Z',
       'notebooks': [
         {
@@ -733,6 +733,111 @@ void main() {
       expect((text.pageId, text.font), (lined.id, 'google:Caveat'));
     });
 
+    test('brings what study tools made, in copies too', () async {
+      await addBiology();
+      const schedule = {
+        'cardId': 1,
+        'state': 2,
+        'step': null,
+        'stability': 3.5,
+        'difficulty': 5.25,
+        'due': '2026-12-20T09:00:00.000Z',
+        'lastReview': '2026-12-17T09:00:00.000Z',
+      };
+      await db.batch((batch) {
+        batch
+          ..insert(
+            db.summaries,
+            SummaryRow(
+              notebookId: _id(1),
+              content: jsonEncode([
+                {
+                  'heading': 'Cells',
+                  'points': ['ATP'],
+                },
+              ]),
+              createdAt: _created,
+            ),
+          )
+          ..insertAll(db.flashcards, [
+            FlashcardRow(
+              id: _id(20),
+              notebookId: _id(1),
+              front: 'What makes ATP?',
+              back: 'Mitochondria',
+              due: DateTime.utc(2026, 12, 20, 9),
+              schedule: jsonEncode(schedule),
+              createdAt: _created,
+              updatedAt: _edited,
+            ),
+            FlashcardRow(
+              id: _id(21),
+              notebookId: _id(1),
+              front: 'New',
+              back: 'Card',
+              due: _created,
+              createdAt: _edited,
+              updatedAt: _edited,
+            ),
+          ])
+          ..insert(
+            db.quizzes,
+            QuizRow(
+              notebookId: _id(1),
+              questions: jsonEncode([
+                {
+                  'question': 'Q',
+                  'choices': ['A', 'B'],
+                  'answer': 1,
+                  'explanation': 'E',
+                },
+              ]),
+              lastScore: 1,
+              createdAt: _created,
+            ),
+          );
+      });
+      final path = await notebookFiles.exportNotebook(_id(1));
+      final summary = await db.select(db.summaries).getSingle();
+      final cards = await db.select(db.flashcards).get();
+      final quiz = await db.select(db.quizzes).getSingle();
+
+      await notebookFiles.importFile(path, existing: ExistingNotebooks.replace);
+
+      expect(await db.select(db.summaries).getSingle(), summary);
+      expect(
+        await (db.select(
+          db.flashcards,
+        )..orderBy([(row) => OrderingTerm(expression: row.createdAt)])).get(),
+        cards,
+      );
+      expect(jsonDecode(cards.first.schedule!), schedule);
+      expect(await db.select(db.quizzes).getSingle(), quiz);
+
+      final [copy] = await notebookFiles.importFile(
+        path,
+        existing: ExistingNotebooks.keepBoth,
+      );
+      final copiedCards = await (db.select(
+        db.flashcards,
+      )..where((row) => row.notebookId.equals(copy.id))).get();
+      expect(copiedCards, hasLength(2));
+      expect(copiedCards.map((card) => card.id), isNot(contains(_id(20))));
+      expect(
+        (await (db.select(
+          db.summaries,
+        )..where((row) => row.notebookId.equals(copy.id))).getSingle()).content,
+        summary.content,
+      );
+      expect(
+        (await (db.select(
+              db.quizzes,
+            )..where((row) => row.notebookId.equals(copy.id))).getSingle())
+            .lastScore,
+        1,
+      );
+    });
+
     test('opens files written before images and text were added', () async {
       await addBiology();
       final path = await notebookFiles.exportNotebook(_id(1));
@@ -764,10 +869,10 @@ void main() {
 
     test('asks for a newer app only when the file needs one', () async {
       final tooNew = await writeZip({
-        'manifest.json': manifest(version: 5, minReaderVersion: 5),
+        'manifest.json': manifest(version: 6, minReaderVersion: 6),
       }, name: 'new.lockinz');
       final readable = await writeZip({
-        'manifest.json': manifest(version: 5, minReaderVersion: 4),
+        'manifest.json': manifest(version: 6, minReaderVersion: 5),
       }, name: 'newer.lockinz');
 
       await expectLater(

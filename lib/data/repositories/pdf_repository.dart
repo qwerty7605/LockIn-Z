@@ -72,6 +72,11 @@ class PdfRepository {
   /// Where the kept copy of the PDF with [fileId] is.
   Future<String> pathOf(String fileId) => _store.pathOf(fileId);
 
+  /// The text of each page of the kept PDF with [fileId]; see
+  /// [PdfReader.pageTexts].
+  Future<List<String>> pageTexts(String fileId) async =>
+      _reader.pageTexts(await _store.pathOf(fileId));
+
   /// Opens the kept copy of the PDF with [fileId] to draw its pages. Close
   /// it when done.
   Future<OpenPdf> open(String fileId) async =>
