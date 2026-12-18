@@ -129,6 +129,11 @@ const pageScript =
       reader.readAsDataURL(blob);
     }).catch(function () {});
   }, true);
+  // The app drags held pictures. Android's own drag of one would take the
+  // finger away from the app.
+  document.addEventListener('dragstart', function (event) {
+    if (pictureAt(event)) event.preventDefault();
+  }, true);
   var waiting;
   document.addEventListener('selectionchange', function () {
     clearTimeout(waiting);
