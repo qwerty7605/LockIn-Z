@@ -46,6 +46,19 @@ void main() {
     expect(find.text('No notebooks yet'), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('stays light when the phone is in dark mode', (
+    tester,
+    db,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await _pumpApp(tester, db);
+
+    final context = tester.element(find.text('No notebooks yet'));
+    expect(Theme.of(context).brightness, Brightness.light);
+    expect(Theme.of(context).colorScheme.surface, const Color(0xFFFFFFFF));
+  });
+
   testWidgetsWithDatabase('says what it uses the first time it opens', (
     tester,
     db,

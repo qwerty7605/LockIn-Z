@@ -132,14 +132,14 @@ class _Question extends StatelessWidget {
                 backgroundColor: chosen == null
                     ? null
                     : choice == question.answer
-                    ? colors.primaryContainer
+                    ? colors.tertiaryContainer
                     : choice == chosen
                     ? colors.errorContainer
                     : null,
                 foregroundColor: chosen == null
                     ? null
                     : choice == question.answer
-                    ? colors.onPrimaryContainer
+                    ? colors.onTertiaryContainer
                     : choice == chosen
                     ? colors.onErrorContainer
                     : null,
