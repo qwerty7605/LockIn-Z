@@ -1,0 +1,181 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../domain/models/flashcard.dart';
+import '../view_models/study_view_model.dart';
+import 'wait_text.dart';
+
+/// Shows the due flashcards one at a time: the front, then the answer, then
+/// how well it was remembered.
+class ReviewScreen extends StatelessWidget {
+  const ReviewScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<StudyViewModel>();
+    final card = viewModel.reviewCard;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          card == null
+              ? 'Review'
+              : viewModel.reviewLeft == 1
+              ? '1 card left'
+              : '${viewModel.reviewLeft} cards left',
+        ),
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: card == null
+                ? _Done(viewModel: viewModel)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Card(
+                          margin: const EdgeInsets.all(16),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              children: [
+                                Text(
+                                  card.front,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.headlineSmall,
+                                ),
+                                if (viewModel.answerShown) ...[
+                                  const Divider(height: 48),
+                                  Text(
+                                    card.back,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: viewModel.answerShown
+                            ? _Ratings(viewModel: viewModel)
+                            : FilledButton(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(56),
+                                ),
+                                onPressed: viewModel.showAnswer,
+                                child: const Text('Show answer'),
+                              ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How well the answer was remembered, each with when the card comes back.
+class _Ratings extends StatelessWidget {
+  const _Ratings({required this.viewModel});
+
+  final StudyViewModel viewModel;
+
+  static const _labels = {
+    ReviewRating.again: 'Forgot',
+    ReviewRating.hard: 'Hard',
+    ReviewRating.good: 'Good',
+    ReviewRating.easy: 'Easy',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final next = viewModel.nextReviews;
+    return Row(
+      children: [
+        for (final rating in ReviewRating.values) ...[
+          if (rating != ReviewRating.again) const SizedBox(width: 8),
+          Expanded(
+            child:
+                (rating == ReviewRating.good
+                ? FilledButton.new
+                : FilledButton.tonal)(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(64),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
+                  onPressed: () => viewModel.rate(rating),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_labels[rating]!),
+                      if (next[rating] case final wait?)
+                        Text(
+                          waitText(wait) == 'now' ? '<1 min' : waitText(wait),
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                    ],
+                  ),
+                ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Done extends StatelessWidget {
+  const _Done({required this.viewModel});
+
+  final StudyViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final next = viewModel.nextDue;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.partyPopper,
+              size: 56,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(height: 16),
+            Text('Done for now', style: theme.textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            Text(
+              [
+                if (viewModel.reviewed == 1)
+                  'You reviewed 1 card.'
+                else
+                  'You reviewed ${viewModel.reviewed} cards.',
+                if (next != null)
+                  'The next ones are due in '
+                      '${waitText(next.difference(DateTime.now().toUtc()))}.',
+              ].join(' '),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Back to cards'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

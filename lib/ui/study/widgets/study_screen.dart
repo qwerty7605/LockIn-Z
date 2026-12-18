@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../view_models/study_view_model.dart';
+import 'flashcards_tab.dart';
 import 'summary_tab.dart';
 
 /// What the AI makes from a notebook's notes, to study with.
@@ -11,7 +12,10 @@ class StudyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<StudyViewModel>();
-    final tabs = [(label: 'Summary', view: SummaryTab(viewModel: viewModel))];
+    final tabs = [
+      (label: 'Summary', view: SummaryTab(viewModel: viewModel)),
+      (label: 'Flashcards', view: FlashcardsTab(viewModel: viewModel)),
+    ];
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
