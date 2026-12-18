@@ -12,11 +12,14 @@ import '../services/dropped_images.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
 import '../services/picture_files.dart';
+import '../services/web_images.dart';
 
 export '../services/picture_files.dart' show ImageImportException;
+export '../services/web_images.dart' show WebImageException;
 
 /// Keeps the images notebooks show: brings image files in, including ones
-/// dropped from other apps or pasted, and finds them to draw. Pages place
+/// dropped from other apps, pasted, or from web pages, and finds them to
+/// draw. Pages place
 /// them through PageRepository.
 class ImageRepository {
   ImageRepository(
@@ -25,10 +28,12 @@ class ImageRepository {
     this._decoder = const PictureDecoder(),
     DroppedImages? droppedImages,
     ClipboardImages? clipboardImages,
+    WebImages? webImages,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _dropped = droppedImages ?? DroppedImages(),
        _clipboard = clipboardImages ?? ClipboardImages(),
+       _web = webImages ?? WebImages(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The most pixels an image is drawn from, so a big photo doesn't fill
@@ -41,6 +46,7 @@ class ImageRepository {
   late final _pictures = PictureFiles(_decoder);
   final DroppedImages _dropped;
   final ClipboardImages _clipboard;
+  final WebImages _web;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
@@ -71,6 +77,16 @@ class ImageRepository {
   /// A copy of the picture on the clipboard, to keep with [importImage];
   /// null if the clipboard holds none.
   Future<({String path, String name})?> clipboardImage() => _clipboard.read();
+
+  /// A copy of the picture at [source] on the web page at [page], to keep
+  /// with [importImage]. [source] is a web address, or the picture itself
+  /// in a data: address; [userAgent] is the browser's. Throws
+  /// [WebImageException] if it can't be downloaded or isn't a picture.
+  Future<({String path, String name})> webImage(
+    String source, {
+    Uri? page,
+    String? userAgent,
+  }) => _web.download(source, page: page, userAgent: userAgent);
 
   /// Keeps a copy of the image file at [path], called [name] where it came
   /// from, for notebook [notebookId], and returns it. PNG and JPEG files
