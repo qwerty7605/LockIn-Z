@@ -8,6 +8,8 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/services/web_images.dart';
+import 'package:lockin_z/ui/browser/view_models/browser_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +20,7 @@ import 'handwriting.dart';
 import 'images.dart';
 import 'pdf.dart';
 import 'recording.dart';
+import 'web.dart';
 
 /// Opens the notebook [notebookId] in the editor, on a screen of [size].
 Future<void> pumpEditor(
@@ -33,6 +36,8 @@ Future<void> pumpEditor(
   MemoryImageStore? stickerStore,
   FontRepository? fonts,
   FakeHandwritingReader? handwriting,
+  FakeWebPages? webPages,
+  WebImages? webImages,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -44,6 +49,14 @@ Future<void> pumpEditor(
     decoder: FakePictureDecoder(),
   );
   final keptFonts = fonts ?? fakeFonts();
+  final imageRepository = ImageRepository(
+    db,
+    MemoryImageStore(),
+    decoder: FakePictureDecoder(),
+    droppedImages: droppedImages,
+    clipboardImages: clipboardImages,
+    webImages: webImages,
+  );
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -51,34 +64,39 @@ Future<void> pumpEditor(
         Provider.value(value: keptFonts),
       ],
       child: MaterialApp(
-        home: ChangeNotifierProvider(
-          create: (_) => EditorViewModel(
-            notebookRepository: NotebookRepository(db),
-            pageRepository: PageRepository(db),
-            pdfRepository: PdfRepository(
-              db,
-              MemoryPdfStore(),
-              reader: pdfReader ?? FakePdfReader(),
-              writer: FakePdfWriter(),
+        home: MultiProvider(
+          providers: [
+            ChangeNotifierProvider(
+              create: (_) => BrowserViewModel(
+                settingsRepository: SettingsRepository(db),
+                imageRepository: imageRepository,
+                newPage: (webPages ?? FakeWebPages()).call,
+              ),
             ),
-            recordingRepository: (recordingParts ?? FakeRecordingParts())
-                .repository(db),
-            imageRepository: ImageRepository(
-              db,
-              MemoryImageStore(),
-              decoder: FakePictureDecoder(),
-              droppedImages: droppedImages,
-              clipboardImages: clipboardImages,
+          ],
+          child: ChangeNotifierProvider(
+            create: (_) => EditorViewModel(
+              notebookRepository: NotebookRepository(db),
+              pageRepository: PageRepository(db),
+              pdfRepository: PdfRepository(
+                db,
+                MemoryPdfStore(),
+                reader: pdfReader ?? FakePdfReader(),
+                writer: FakePdfWriter(),
+              ),
+              recordingRepository: (recordingParts ?? FakeRecordingParts())
+                  .repository(db),
+              imageRepository: imageRepository,
+              stickerRepository: stickers,
+              fontRepository: keptFonts,
+              handwritingRepository: HandwritingRepository(
+                reader: handwriting ?? FakeHandwritingReader(),
+              ),
+              settingsRepository: SettingsRepository(db),
+              notebookId: notebookId,
             ),
-            stickerRepository: stickers,
-            fontRepository: keptFonts,
-            handwritingRepository: HandwritingRepository(
-              reader: handwriting ?? FakeHandwritingReader(),
-            ),
-            settingsRepository: SettingsRepository(db),
-            notebookId: notebookId,
+            child: const EditorScreen(),
           ),
-          child: const EditorScreen(),
         ),
       ),
     ),

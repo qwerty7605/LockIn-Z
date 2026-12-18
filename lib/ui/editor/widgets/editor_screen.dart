@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart' show openFiles;
+import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../data/repositories/image_repository.dart'
+    show WebImageException;
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
@@ -14,6 +18,9 @@ import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
+import '../../browser/view_models/browser_view_model.dart';
+import '../../browser/widgets/browser_screen.dart';
+import '../../browser/widgets/browser_view.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
@@ -37,7 +44,8 @@ import 'tool_bar_place_dialog.dart';
 /// whole width and tablets leave a wider margin. The tools are where the
 /// user put them: along a side, or floating over the pages. Until then
 /// phones have them at the bottom, where thumbs reach, and tablets at the
-/// top.
+/// top. Web search opens beside the pages on tablets, and over them on
+/// phones.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
 
@@ -53,6 +61,20 @@ class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<({PageInk page, Offset at, PageText? text})>
   _textWanted;
   final _scroller = GlobalKey<PageScrollerState>();
+  final _focus = FocusNode(debugLabel: 'editor');
+
+  /// Whether web search is open beside the pages, on tablets, and how much
+  /// of the room it takes.
+  bool _browserOpen = false;
+  double _browserShare = 0.42;
+
+  /// Web search over the pages, on phones, while it's open.
+  Route<void>? _browserRoute;
+
+  /// Whether the last touch was on web search beside the pages, so Back
+  /// goes back there. The touch reaches web search before the screen.
+  bool _browserTouched = false;
+  bool _touchInBrowser = false;
 
   @override
   void initState() {
@@ -78,6 +100,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _soundLost.cancel();
     _languageMissing.cancel();
     _textWanted.cancel();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -221,8 +244,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Puts the images in [files] on a page, centered on [at] or else in the
   /// middle of the page in view, and selected. Says if some can't be added,
-  /// counting [unread] that couldn't be read already.
-  Future<void> _addImages(
+  /// counting [unread] that couldn't be read already. Returns the page's
+  /// index if any were added.
+  Future<int?> _addImages(
     EditorViewModel viewModel,
     List<({String path, String name})> files, {
     PagePoint? at,
@@ -232,7 +256,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final point =
         at ?? _scroller.currentState?.middleOfPage(viewModel.currentPage);
-    if (point == null || point.index >= viewModel.pages.length) return;
+    if (point == null || point.index >= viewModel.pages.length) return null;
     final page = viewModel.pages[point.index];
     // Page points to a logical pixel.
     final scale = page.width / point.pageSize.width;
@@ -256,10 +280,10 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           ),
         );
-        return;
+        return null;
       }
     }
-    if (failed == 0) return;
+    if (failed == 0) return point.index;
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -270,6 +294,116 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       ),
     );
+    return failed < files.length + unread ? point.index : null;
+  }
+
+  /// Opens web search: beside the pages on tablets, where the button also
+  /// closes it, and over them on phones.
+  void _toggleBrowser({required bool isPhone}) {
+    if (!isPhone) {
+      setState(() => _browserOpen = !_browserOpen);
+      return;
+    }
+    final browser = context.read<BrowserViewModel>();
+    // Shown in one place at a time.
+    setState(() => _browserOpen = false);
+    final route = _browserRoute = MaterialPageRoute<void>(
+      builder: (_) => ChangeNotifierProvider.value(
+        value: browser,
+        child: BrowserScreen(
+          onPicture: (picture) => _addWebPicture(picture, tell: true),
+          onText: (text, {required cut}) =>
+              _addWebText(text, cut: cut, tell: true),
+        ),
+      ),
+    );
+    Navigator.of(context).push(route).whenComplete(() {
+      if (_browserRoute == route) _browserRoute = null;
+    });
+  }
+
+  /// Puts [picture] from web search in the middle of the page in view. With
+  /// [tell], as on phones where web search covers the pages, says where.
+  Future<void> _addWebPicture(WebPicture picture, {required bool tell}) async {
+    final index = await _addImages(context.read<EditorViewModel>(), [picture]);
+    if (tell && index != null && mounted) {
+      _tellAdded('Picture added to page ${index + 1}.');
+    }
+  }
+
+  /// Puts [picture], dragged out of web search beside the pages, where it
+  /// was dropped, at [at] on the screen, once it's downloaded.
+  Future<void> _dropWebPicture(Future<WebPicture> picture, Offset at) async {
+    final viewModel = context.read<EditorViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final point = _scroller.currentState?.pointAt(at);
+    if (point == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Drop the picture on a page to add it.')),
+      );
+      return;
+    }
+    final WebPicture downloaded;
+    try {
+      downloaded = await picture;
+    } on WebImageException {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Couldn't download the picture. The website may not allow it, "
+            'or you may be offline.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await _addImages(viewModel, [downloaded], at: point);
+  }
+
+  /// Puts [text] from web search in the middle of the page in view. [cut]
+  /// says it was too long to take whole. With [tell], as on phones where
+  /// web search covers the pages, says where it went.
+  void _addWebText(String text, {required bool cut, required bool tell}) {
+    final viewModel = context.read<EditorViewModel>();
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    // Page points to a logical pixel.
+    final scale = page.width / point.pageSize.width;
+    viewModel.addTextBlock(page, point.offset * scale, text);
+    const long = 'It was long, so only the start was added.';
+    if (tell) {
+      _tellAdded(
+        'Text added to page ${point.index + 1}.${cut ? ' $long' : ''}',
+      );
+    } else if (cut) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The text was long, so only the start was added.'),
+        ),
+      );
+    }
+  }
+
+  /// Says [message] over web search on phones, with a way back to the page.
+  void _tellAdded(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: SnackBarAction(
+            label: 'Show',
+            onPressed: () {
+              final route = _browserRoute;
+              if (mounted && route != null && route.isCurrent) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+        ),
+      );
   }
 
   /// Makes a PDF of the notebook and offers it to other apps, where it can
@@ -565,6 +699,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
     final Widget body;
     var canEdit = false;
+    final showBrowser = _browserOpen && !isPhone;
     if (viewModel.isLoading) {
       // Loading from the local database takes a moment at most, so show
       // nothing rather than a spinner that would only flash.
@@ -656,21 +791,67 @@ class _EditorScreenState extends State<EditorScreen> {
         optionsButton: !isPhone,
         onLeft: onLeft,
       );
-      body = Row(
-        // Left is left in right-to-left languages too.
-        textDirection: TextDirection.ltr,
-        children: [
-          if (onLeft) sideBar,
-          Expanded(
-            child: SafeArea(
-              top: false,
-              left: !onLeft,
-              right: !onRight,
-              child: overPages,
-            ),
-          ),
-          if (onRight) sideBar,
-        ],
+      body = LayoutBuilder(
+        builder: (context, constraints) {
+          // Room for the pages and web search.
+          final room =
+              constraints.maxWidth -
+              (onLeft || onRight ? toolBarThickness : 0) -
+              _PanelHandle.width;
+          final browserWidth = clampDouble(
+            room * _browserShare,
+            _minBrowserWidth,
+            math.max(_minBrowserWidth, room - _minPagesWidth),
+          );
+          return Row(
+            // Left is left in right-to-left languages too.
+            textDirection: TextDirection.ltr,
+            children: [
+              if (onLeft) sideBar,
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  left: !onLeft,
+                  right: !onRight && !showBrowser,
+                  child: overPages,
+                ),
+              ),
+              if (onRight) sideBar,
+              if (showBrowser) ...[
+                _PanelHandle(
+                  onDrag: (dx) => setState(
+                    () => _browserShare = clampDouble(
+                      (browserWidth - dx) / room,
+                      0.2,
+                      0.8,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: browserWidth,
+                  child: Listener(
+                    onPointerDown: (_) => _touchInBrowser = true,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      child: SafeArea(
+                        top: false,
+                        left: false,
+                        child: BrowserView(
+                          onPicture: (picture) =>
+                              _addWebPicture(picture, tell: false),
+                          onText: (text, {required cut}) =>
+                              _addWebText(text, cut: cut, tell: false),
+                          onDrop: _dropWebPicture,
+                          onClose: () => setState(() => _browserOpen = false),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       );
     }
 
@@ -681,7 +862,7 @@ class _EditorScreenState extends State<EditorScreen> {
       if (canEdit) _pasteImage(viewModel);
     }
 
-    return CallbackShortcuts(
+    return _EditorKeys(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyV, control: true): paste,
         const SingleActivator(LogicalKeyboardKey.keyV, meta: true): paste,
@@ -708,11 +889,49 @@ class _EditorScreenState extends State<EditorScreen> {
             viewModel.redo,
       },
       child: Focus(
+        focusNode: _focus,
         autofocus: true,
-        child: _scaffold(context, viewModel, body, canEdit, isPhone, place),
+        // Back goes back on web search beside the pages, when it was
+        // touched last.
+        child: PopScope(
+          canPop: !showBrowser,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            final browser = context.read<BrowserViewModel>();
+            if (_browserTouched && browser.canGoBack) {
+              browser.goBack();
+            } else {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Listener(
+            onPointerDown: (_) {
+              _browserTouched = _touchInBrowser;
+              _touchInBrowser = false;
+              // Keys work on the pages again, after the web page or its
+              // address box had them.
+              if (showBrowser && !_browserTouched && !_focus.hasPrimaryFocus) {
+                _focus.requestFocus();
+              }
+            },
+            child: _scaffold(
+              context,
+              viewModel,
+              body,
+              canEdit,
+              isPhone,
+              place,
+              showBrowser,
+            ),
+          ),
+        ),
       ),
     );
   }
+
+  /// The narrowest web search and pages get beside each other.
+  static const _minBrowserWidth = 320.0;
+  static const _minPagesWidth = 280.0;
 
   Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
     ink: page,
@@ -730,6 +949,7 @@ class _EditorScreenState extends State<EditorScreen> {
     bool canEdit,
     bool isPhone,
     ToolBarPlace place,
+    bool showBrowser,
   ) {
     final notebook = viewModel.notebook;
     final PreferredSizeWidget levelBar = isPhone
@@ -740,6 +960,13 @@ class _EditorScreenState extends State<EditorScreen> {
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
+          if (canEdit)
+            IconButton(
+              tooltip: showBrowser ? 'Close web search' : 'Web search',
+              isSelected: showBrowser,
+              icon: const Icon(LucideIcons.globe),
+              onPressed: () => _toggleBrowser(isPhone: isPhone),
+            ),
           if (canEdit && viewModel.isRecording) ...[
             viewModel.isRecordingPaused
                 ? IconButton(
@@ -918,6 +1145,81 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// The editor's keyboard shortcuts, as [CallbackShortcuts] has them, except
+/// while a text box has the keyboard, such as web search's: it needs keys
+/// like Backspace itself.
+class _EditorKeys extends StatelessWidget {
+  const _EditorKeys({required this.bindings, required this.child});
+
+  final Map<ShortcutActivator, VoidCallback> bindings;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        final typingIn = FocusManager.instance.primaryFocus?.context;
+        if (typingIn != null &&
+            (typingIn.widget is EditableText ||
+                typingIn.findAncestorWidgetOfExactType<EditableText>() !=
+                    null)) {
+          return KeyEventResult.ignored;
+        }
+        for (final MapEntry(key: activator, value: callback)
+            in bindings.entries) {
+          if (activator.accepts(event, HardwareKeyboard.instance)) {
+            callback();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: child,
+    );
+  }
+}
+
+/// The line between the pages and web search, dragged sideways to give
+/// either more room.
+class _PanelHandle extends StatelessWidget {
+  const _PanelHandle({required this.onDrag});
+
+  static const width = 16.0;
+
+  /// Gets how far it was dragged right.
+  final ValueChanged<double> onDrag;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (details) => onDrag(details.delta.dx),
+        child: Semantics(
+          label: 'Drag to resize web search',
+          child: Container(
+            width: width,
+            color: colors.surfaceContainer,
+            alignment: Alignment.center,
+            child: Container(
+              width: 4,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.outline,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
