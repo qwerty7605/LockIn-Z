@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../domain/models/color_preferences.dart';
+import '../../domain/models/search_engine.dart';
 import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
@@ -20,6 +21,7 @@ class SettingsRepository {
   static const _colors = 'colors';
   static const _toolBar = 'tool_bar';
   static const _text = 'text';
+  static const _searchEngine = 'search_engine';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -73,13 +75,22 @@ class SettingsRepository {
   Future<void> setToolBarPreferences(ToolBarPreferences value) =>
       _write(_toolBar, value.toJson());
 
+  /// The website web search searches with.
+  Future<SearchEngine> searchEngine() async =>
+      SearchEngine.named(await _read(_searchEngine));
+
+  Future<void> setSearchEngine(SearchEngine value) =>
+      _write(_searchEngine, value.name);
+
   /// The settings that belong to the user rather than to this device, for
-  /// backups: the tools, colors, language and font. Finger drawing and where the tool bar
-  /// is depend on the device.
+  /// backups: the tools, colors, language and font, and the website web
+  /// search uses. Finger drawing and where the tool bar is depend on the
+  /// device.
   Future<Map<String, Object?>> userSettings() async => {
     _tools: (await toolPreferences()).toJson(),
     _colors: (await colorPreferences()).toJson(),
     _text: (await textPreferences()).toJson(),
+    _searchEngine: (await searchEngine()).name,
   };
 
   /// Restores [settings] from [userSettings] in a backup. Leaves out
@@ -93,6 +104,9 @@ class SettingsRepository {
     }
     if (settings.containsKey(_text)) {
       await setTextPreferences(TextPreferences.fromJson(settings[_text]));
+    }
+    if (settings.containsKey(_searchEngine)) {
+      await setSearchEngine(SearchEngine.named(settings[_searchEngine]));
     }
   }
 
