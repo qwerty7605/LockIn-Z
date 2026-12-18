@@ -151,6 +151,8 @@ class _BrowserViewState extends State<BrowserView> {
       ..showSnackBar(
         SnackBar(
           content: Text(explained),
+          persist: false,
+          duration: const Duration(seconds: 6),
           action: link.notice == LinkNotice.otherApp
               ? null
               : SnackBarAction(

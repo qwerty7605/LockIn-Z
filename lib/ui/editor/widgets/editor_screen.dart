@@ -393,6 +393,8 @@ class _EditorScreenState extends State<EditorScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
+          persist: false,
+          duration: const Duration(seconds: 6),
           action: SnackBarAction(
             label: 'Show',
             onPressed: () {

@@ -193,6 +193,11 @@ void main() {
 
     expect(await db.select(db.pageImages).get(), hasLength(1));
     expect(find.text('Picture added to page 1.'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Picture added to page 1.'), findsNothing);
   });
 
   testWidgetsWithDatabase('a held picture dragged onto the page goes there, on '
@@ -265,6 +270,18 @@ void main() {
       find.textContaining("Web search can't open PDF files."),
       findsOneWidget,
     );
+
+    // It goes, not to hide the page.
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining("Web search can't open PDF files."),
+      findsNothing,
+    );
+
+    pages.last.listener.mayOpen(pdf);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Copy link'));
     await tester.pumpAndSettle();
