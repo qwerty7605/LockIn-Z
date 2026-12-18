@@ -72,6 +72,9 @@ class BrowserViewModel extends ChangeNotifier {
   /// engines ask about downloads as links, so a link there again before
   /// then is a file to download.
   Uri? _opening;
+
+  /// The last link not followed, which Android may still say finished.
+  Uri? _refused;
   Timer? _downloadNotice;
 
   final _held = StreamController<HeldPicture>.broadcast();
@@ -251,11 +254,11 @@ class BrowserViewModel extends ChangeNotifier {
         return true;
       }
       _notices.add((notice: LinkNotice.otherApp, url: url));
-      return false;
+      return _refuse(url);
     }
     if (url.path.toLowerCase().endsWith('.pdf')) {
       _notices.add((notice: LinkNotice.pdf, url: url));
-      return false;
+      return _refuse(url);
     }
     if (url == _opening) {
       // Said once it's clear no page started, as a double tap also asks
@@ -264,15 +267,29 @@ class BrowserViewModel extends ChangeNotifier {
       _downloadNotice = Timer(_downloadWait, () {
         if (!_disposed) _notices.add((notice: LinkNotice.download, url: url));
       });
-      return false;
+      return _refuse(url);
     }
     _opening = url;
     return true;
   }
 
+  /// Keeps the page as it is, and ends the link that led to [url], as
+  /// when a search result is sent on to a PDF.
+  bool _refuse(Uri url) {
+    _refused = url;
+    // Still the download, to know it if asked about again.
+    if (url != _opening) _opening = null;
+    if (_progress < 100) {
+      _progress = 100;
+      notifyListeners();
+    }
+    return false;
+  }
+
   void _started(Uri url) {
     if (_disposed) return;
     _opening = null;
+    _refused = null;
     _downloadNotice?.cancel();
     _url = url;
     _error = null;
@@ -292,7 +309,9 @@ class BrowserViewModel extends ChangeNotifier {
   }
 
   void _finished(Uri url) {
-    if (_disposed) return;
+    // Android says so of where a link was sent on to, though it's then
+    // asked about, or refused, and the page stays as it was.
+    if (_disposed || url == _opening || url == _refused) return;
     _url = url;
     _progress = 100;
     if (_error == null) _typed = null;

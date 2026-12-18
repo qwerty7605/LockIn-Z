@@ -150,6 +150,52 @@ void main() {
     expect(notices, [LinkNotice.otherApp, LinkNotice.otherApp, LinkNotice.pdf]);
   });
 
+  testWidgetsWithDatabase("a link refused on the way, or that's a file, "
+      'leaves the page as it was', (tester, db) async {
+    pages = FakeWebPages();
+    final browser = newBrowser(db);
+    addTearDown(browser.dispose);
+    await browser.submit('cell');
+    await tester.pump();
+    final results = browser.url;
+    final notices = <LinkNotice>[];
+    browser.onLinkNotice.listen((told) => notices.add(told.notice));
+    final listener = pages.last.listener;
+    // Google sends its links on, and Android says the page sent on to
+    // finished, whether it's refused or asked about again.
+    final result = Uri.parse('https://www.google.com/goto?url=1');
+    final pdf = Uri.parse('https://example.org/cells.pdf');
+    final file = Uri.parse('https://example.org/worksheet.docx');
+
+    for (var tap = 0; tap < 2; tap++) {
+      expect(listener.mayOpen(result), isTrue);
+      listener.progressed(10);
+      expect(listener.mayOpen(pdf), isFalse);
+      listener.finished(pdf);
+    }
+
+    expect(browser.url, results);
+    expect(browser.address, 'cell');
+    expect(browser.isLoading, isFalse);
+
+    expect(listener.mayOpen(result), isTrue);
+    listener.progressed(10);
+    expect(listener.mayOpen(file), isTrue);
+    listener.finished(file);
+    // Android asks about the download.
+    expect(listener.mayOpen(file), isFalse);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(browser.url, results);
+    expect(browser.isLoading, isFalse);
+    expect(notices, [LinkNotice.pdf, LinkNotice.pdf, LinkNotice.download]);
+
+    // Pages that open still show.
+    pages.last.load(Uri.parse('https://example.org/'));
+
+    expect(browser.address, 'example.org');
+  });
+
   testWidgetsWithDatabase('says when a link downloads a file', (
     tester,
     db,
