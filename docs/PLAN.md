@@ -9,20 +9,19 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
 | 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
 | 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
-| 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `feature/images`; waiting for the owner's tests |
-| 6 | Study tools: summaries, quizzes, flashcards, FSRS | Done (2026-12-19) in `feature/images`; waiting for the owner's tests |
-| 7 | Web search (in-app browser) | Done (2026-12-19) in `feature/images`; waiting for the owner's tests |
-| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
+| 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `develop`; waiting for the owner's tests |
+| 6 | Study tools: summaries, quizzes, flashcards, FSRS | Done (2026-12-19) in `develop`; waiting for the owner's tests |
+| 7 | Web search (in-app browser) | Done (2026-12-19) in `develop`; waiting for the owner's tests |
+| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `develop`, waiting for the owner's tests before it goes into `main` |
 
-Also in `feature/images`: the owner's colors on an always-light, mostly white look, and the app icon made from the owner's drawing (both 2026-12-19; see `docs/DECISIONS.md`).
+Also in `develop`: the owner's colors on an always-light, mostly white look, and the app icon made from the owner's drawing (both 2026-12-19; see `docs/DECISIONS.md`).
 
 ## Next
 Every part above is built. What's left, in order:
-1. The owner tries `feature/images` on their phone and the emulators. Then it goes into `main` through a pull request ("Create a merge commit"), when the owner says so.
+1. The owner tries `develop` on their phone, their tablet and the emulators. Then it's merged into `main` (`git merge --no-ff develop`), when the owner says so.
 2. Google Drive: sign-in stays off until the owner finishes the Google Cloud setup in `docs/GOOGLE_DRIVE.md` and the app is built with the client ID. Then backup and restore need a test on a phone.
-3. Waiting for the owner's answer: rename `feature/images` to `develop`.
-4. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing and privacy policy, and a test on Android 10 or earlier.
-5. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
+3. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing and privacy policy, and a test on Android 10 or earlier.
+4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
 ## 1. Canvas, drawing tools, colors
 Seven steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
@@ -157,7 +156,7 @@ Steps, each pushed as its own branch, stacked from `main`:
 8. Stickers in "Back up everything" files and Google Drive backups. Branch `feature/sticker-backup`. Done (2026-12-17)
 9. Turn pictures: a handle above the selection turns it freely, standing it straight near quarter turns, and "Turn right" in the selection bar turns it a quarter turn. Branch `feature/image-rotate`. Done (2026-12-17)
 
-All nine steps are merged together, in order, in `feature/images`, which goes into `main` once the owner has tried it. The rename to LockIn Z (branch `chore/rename-to-lockin-z`) is merged in after them.
+All nine steps are merged together, in order, in `develop` (called `feature/images` until 2026-12-19), which goes into `main` once the owner has tried it. The rename to LockIn Z (branch `chore/rename-to-lockin-z`) is merged in after them.
 
 Notes:
 - An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
@@ -196,7 +195,7 @@ Notes:
 - Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into LockIn Z only, because Android doesn't let apps install fonts for the whole phone.
 
 ## 6. Study tools
-Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `feature/images`. The owner chose OpenAI's gpt-4o-mini, paid by the developer: the app asks OpenAI through `server/ai` (branch `feature/ai-server`), a Cloudflare Worker that holds the key, so users paste nothing. No usage limits yet, at the owner's wish while testing. Online since 2026-12-19 on the owner's Cloudflare account, with the key as a Secret there; its address is in `~/.config/lockin/ai.json`, which `lockin` builds in. Tested: a summary, 6 flashcards and a 10-question quiz of a short note cost about $0.0006 together.
+Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `develop`. The owner chose OpenAI's gpt-4o-mini, paid by the developer: the app asks OpenAI through `server/ai` (branch `feature/ai-server`), a Cloudflare Worker that holds the key, so users paste nothing. No usage limits yet, at the owner's wish while testing. Online since 2026-12-19 on the owner's Cloudflare account, with the key as a Secret there; its address is in `~/.config/lockin/ai.json`, which `lockin` builds in. Tested: a summary, 6 flashcards and a 10-question quiz of a short note cost about $0.0006 together.
 - ⋮ on the notebook list → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
 - Builds made without the server's address (`lockin ai ADDRESS` saves it) say the study tools aren't switched on; flashcards written by hand still work.
 - ⋮ in a notebook → "Study" has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text and handwriting (when its language is downloaded); drawings and pictures aren't read.
@@ -207,7 +206,7 @@ Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/
 - Summaries, flashcards with their review schedule, and quizzes travel in notebook files and Drive backups (format version 5).
 
 ## 7. Web search
-Done (2026-12-19), branch `feature/web-search`, merged into `feature/images`. It shows the search website itself in a `webview_flutter` view, so there's no search service, key or AI, and it costs nothing. Showing results in our own design would need a paid search API, so that stays out.
+Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows the search website itself in a `webview_flutter` view, so there's no search service, key or AI, and it costs nothing. Showing results in our own design would need a paid search API, so that stays out.
 - The globe button in a notebook opens it: beside the pages on tablets, where the line between them can be dragged to make either side wider, and as its own screen on phones, where Back first steps back through the web pages. Closing and reopening it keeps the page while the notebook stays open.
 - One box for searches and web addresses. Searches use the website picked in ⋮ (Google, DuckDuckGo, Bing or Wikipedia), which is remembered.
 - Selecting text on a web page shows "Add text to page", which puts it in the middle of the page in view, as typed text.
