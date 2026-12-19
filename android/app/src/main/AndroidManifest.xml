@@ -13,10 +13,14 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+    <!-- No backup by Android itself: it stops once the app's data passes
+         25 MB, and a reinstall would put that old copy back. Notebooks move
+         with the app's own Google Drive backup and backup files instead. -->
     <application
         android:label="LockIn Z"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
         android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
