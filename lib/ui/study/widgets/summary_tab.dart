@@ -20,14 +20,14 @@ class SummaryTab extends StatelessWidget {
     if (summary == null) {
       return ListView(
         children: [
-          if (!viewModel.hasKey) AddKeyCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
           StartCard(
             icon: LucideIcons.fileText,
             text:
                 "The AI reads this notebook's notes and sums up the main "
                 'ideas, to revise from.',
             action: 'Make summary',
-            onPressed: viewModel.hasKey ? make : null,
+            onPressed: viewModel.canUseAi ? make : null,
           ),
         ],
       );
@@ -73,13 +73,13 @@ class SummaryTab extends StatelessWidget {
                 ),
               ),
               OutlinedButton.icon(
-                onPressed: viewModel.hasKey ? make : null,
+                onPressed: viewModel.canUseAi ? make : null,
                 icon: const Icon(LucideIcons.refreshCw),
                 label: const Text('Make again'),
               ),
             ],
           ),
-          if (!viewModel.hasKey) AddKeyCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
         ],
       ),
     );

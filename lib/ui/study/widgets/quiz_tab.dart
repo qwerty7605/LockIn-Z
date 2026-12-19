@@ -20,14 +20,14 @@ class QuizTab extends StatelessWidget {
     if (quiz == null) {
       return ListView(
         children: [
-          if (!viewModel.hasKey) AddKeyCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
           StartCard(
             icon: LucideIcons.listChecks,
             text:
                 'The AI writes a multiple-choice quiz on this notebook\'s '
                 'notes, and explains each answer.',
             action: 'Make quiz',
-            onPressed: viewModel.hasKey ? make : null,
+            onPressed: viewModel.canUseAi ? make : null,
           ),
         ],
       );
@@ -42,7 +42,7 @@ class QuizTab extends StatelessWidget {
     final last = quiz.lastScore;
     return ListView(
       children: [
-        if (!viewModel.hasKey) AddKeyCard(viewModel: viewModel),
+        if (!viewModel.canUseAi) const AiOffCard(),
         Card(
           margin: const EdgeInsets.all(16),
           child: Padding(
@@ -77,7 +77,7 @@ class QuizTab extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
-              onPressed: viewModel.hasKey ? make : null,
+              onPressed: viewModel.canUseAi ? make : null,
               icon: const Icon(LucideIcons.sparkles),
               label: const Text('Make a new quiz'),
             ),

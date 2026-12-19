@@ -23,7 +23,6 @@ class SettingsRepository {
   static const _toolBar = 'tool_bar';
   static const _text = 'text';
   static const _searchEngine = 'search_engine';
-  static const _aiModel = 'ai_model';
   static const _aiUsage = 'ai_usage';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
@@ -85,23 +84,15 @@ class SettingsRepository {
   Future<void> setSearchEngine(SearchEngine value) =>
       _write(_searchEngine, value.name);
 
-  /// The settings that belong to the user rather than to this device, for
-  /// backups: the tools, colors, language and font, and the website web
-  /// search uses. Finger drawing and where the tool bar is depend on the
-  /// device.
-  /// The OpenAI model the study tools use; null for the app's choice.
-  Future<String?> aiModel() async {
-    final model = await _read(_aiModel);
-    return model is String && model.trim().isNotEmpty ? model.trim() : null;
-  }
-
-  Future<void> setAiModel(String? model) => _write(_aiModel, model);
-
   /// How much the study tools have used the AI on this phone.
   Future<AiUsage> aiUsage() async => AiUsage.fromJson(await _read(_aiUsage));
 
   Future<void> setAiUsage(AiUsage usage) => _write(_aiUsage, usage.toJson());
 
+  /// The settings that belong to the user rather than to this device, for
+  /// backups: the tools, colors, language and font, and the website web
+  /// search uses. Finger drawing and where the tool bar is depend on the
+  /// device.
   Future<Map<String, Object?>> userSettings() async => {
     _tools: (await toolPreferences()).toJson(),
     _colors: (await colorPreferences()).toJson(),

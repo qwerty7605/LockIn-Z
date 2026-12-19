@@ -1,0 +1,17 @@
+# LockIn Z AI server
+
+A small Cloudflare Worker that passes the app's study-tool requests to OpenAI with the developer's key. The key stays on Cloudflare; it's never in the app or this repo. Cloudflare's free plan allows 100,000 requests a day and needs no card.
+
+It only passes chat requests for the models in `MODELS` (gpt-4o-mini unless set), with only the fields the app sends. It has no usage limits yet; set a monthly budget on OpenAI's website (Settings → Limits) to cap spending.
+
+## Set up (once)
+In `server/ai`:
+1. `npx wrangler login`: signs in to your Cloudflare account in the browser. Make a free account there if you have none.
+2. `npx wrangler deploy`: puts the server online and prints its address, like `https://lockin-z-ai.<your-name>.workers.dev`.
+3. `npx wrangler secret put OPENAI_API_KEY`: asks for the OpenAI key; paste it there. Or add it in Cloudflare's dashboard: Workers → lockin-z-ai → Settings → Variables and secrets → Add → Secret.
+4. Give the app the address: `lockin ai https://lockin-z-ai.<your-name>.workers.dev`, which keeps it in `~/.config/lockin/ai.json`, out of the repo, and builds it into the app as `AI_SERVER_URL`.
+
+## Changing things
+- New key: run step 3 again. No app update needed.
+- Other models: set `MODELS` in the dashboard, and change `AiRepository.model` in the app.
+- After changing `src/index.js`: `npm test`, then `npx wrangler deploy`.

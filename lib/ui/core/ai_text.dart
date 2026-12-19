@@ -2,17 +2,17 @@ import '../../data/repositories/ai_repository.dart';
 
 /// What to tell the user when the AI couldn't answer.
 String aiProblemText(AiException error) => switch (error.problem) {
-  AiProblem.noKey => 'Add your OpenAI key first, in AI settings.',
-  AiProblem.badKey =>
-    "OpenAI didn't accept the key. Check that it was copied whole and "
-        "hasn't been deleted.",
+  AiProblem.noServer =>
+    "Study tools aren't switched on in this copy of the "
+        'app.',
+  AiProblem.serverKey =>
+    "The study tools' OpenAI key isn't working. Try again later.",
   AiProblem.noCredit =>
-    'Your OpenAI account is out of credit, or reached its spending limit. '
-        'Add credit at platform.openai.com.',
+    'The study tools have run out of OpenAI credit for now. Try again '
+        'later.',
   AiProblem.busy => 'OpenAI is busy right now. Try again in a minute.',
   AiProblem.unknownModel =>
-    "OpenAI doesn't have that model, or your key can't use it. Pick another "
-        'one in AI settings.',
+    "The study tools' AI model isn't available right now. Try again later.",
   AiProblem.offline =>
     "You're offline. Connect to the internet, then try again.",
   AiProblem.slow => 'OpenAI took too long to answer. Try again.',

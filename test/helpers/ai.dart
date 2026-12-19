@@ -3,38 +3,26 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:lockin_z/data/services/key_store.dart';
 import 'package:lockin_z/data/services/open_ai.dart';
 
-/// Keeps the key in memory instead of the phone's keystore.
-class MemoryKeyStore implements KeyStore {
-  MemoryKeyStore([this.key]);
-
-  String? key;
-
-  @override
-  Future<String?> read() async => key;
-
-  @override
-  Future<void> write(String key) async => this.key = key;
-
-  @override
-  Future<void> delete() async => key = null;
-}
-
-/// An [OpenAi] whose requests [answer] answers, and that keeps them in
+/// An [OpenAi] asking [testServer], whose requests [answer] answers, and that keeps them in
 /// [requests].
 class FakeOpenAi extends OpenAi {
   FakeOpenAi([FutureOr<http.Response> Function(http.Request request)? answer])
-    : this._(<http.Request>[], answer);
+    : this._(<http.Request>[], answer, testServer);
+
+  /// One that has no AI server, as builds made without one.
+  FakeOpenAi.withoutServer() : this._(<http.Request>[], null, null);
 
   FakeOpenAi._(
     this.requests,
     FutureOr<http.Response> Function(http.Request)? answer,
+    Uri? server,
   ) : super(
+        server: server,
         newClient: () => MockClient((request) async {
           requests.add(request);
-          return (answer ?? (_) => modelsList())(request);
+          return (answer ?? (_) => openAiError(500))(request);
         }),
       );
 
@@ -48,9 +36,8 @@ class FakeOpenAi extends OpenAi {
   ];
 }
 
-/// OpenAI's answer to a key check.
-http.Response modelsList() =>
-    http.Response('{"object": "list", "data": []}', 200);
+/// The AI server tests ask.
+final testServer = Uri.parse('https://ai.example.test/');
 
 /// OpenAI's answer to a chat request, with [json] as what the AI wrote.
 http.Response chatAnswer(

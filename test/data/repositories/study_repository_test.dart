@@ -11,18 +11,16 @@ import '../../helpers/study.dart';
 
 void main() {
   late AppDatabase db;
-  late MemoryKeyStore keys;
   late DateTime now;
 
   setUp(() {
     now = DateTime.utc(2026, 12, 19, 9);
     db = AppDatabase(NativeDatabase.memory());
-    keys = MemoryKeyStore('sk-test');
   });
   tearDown(() => db.close());
 
   StudyRepository study(FakeOpenAi openAi) =>
-      studyRepository(db, openAi: openAi, keys: keys, clock: () => now);
+      studyRepository(db, openAi: openAi, clock: () => now);
 
   group('summaries', () {
     test('are made from the notes, kept, and replaced by the next', () async {

@@ -33,8 +33,6 @@ class StudyViewModel extends ChangeNotifier {
 
   bool _isLoading = true;
   String _notebookTitle = '';
-  bool _hasKey = true;
-  String _model = AiRepository.defaultModel;
   NotebookSummary? _summary;
   bool _isMakingSummary = false;
   List<Flashcard> _flashcards = const [];
@@ -56,11 +54,11 @@ class StudyViewModel extends ChangeNotifier {
 
   String get notebookTitle => _notebookTitle;
 
-  /// Whether an OpenAI key has been pasted, so the AI can be asked.
-  bool get hasKey => _hasKey;
+  /// Whether this build can ask the AI.
+  bool get canUseAi => _aiRepository.isAvailable;
 
   /// The OpenAI model in use, to tell what requests cost.
-  String get model => _model;
+  String get model => AiRepository.model;
 
   NotebookSummary? get summary => _summary;
 
@@ -137,17 +135,7 @@ class StudyViewModel extends ChangeNotifier {
     _quiz = quiz;
     _summary = summary;
     _flashcards = flashcards;
-    await checkKey();
     _isLoading = false;
-    _notify();
-  }
-
-  /// Looks again for an OpenAI key, as after the AI settings were open.
-  Future<void> checkKey() async {
-    final hasKey = await _aiRepository.hasKey();
-    final model = await _aiRepository.model();
-    _hasKey = hasKey;
-    _model = model;
     _notify();
   }
 

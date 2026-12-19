@@ -3,7 +3,7 @@
 Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, then cropped or turned, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
 ## Rules
-- **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study tools use OpenAI with the user's own key, the owner's choice; it's the only paid service.
+- **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study tools use OpenAI with the developer's key, the owner's choice; it's the only paid service.
 - **No secrets in the repo.** It is public. API keys never go in code or in the built app.
 - **Proprietary.** `LICENSE` is "All rights reserved". Never add an open-source license or anything that implies one.
 - **Keep iOS possible.** Only use packages that also support iOS.
@@ -15,7 +15,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Area | Choice |
 |---|---|
 | Framework | Flutter 3.50.3 stable, Dart 3.14.3 (update this row when upgrading) |
-| Backend | None. Everything runs on the device; optional sync goes to the user's own Google Drive |
+| Backend | Only `server/ai`, a Cloudflare Worker on the free plan that holds the OpenAI key. Everything else runs on the device; optional sync goes to the user's own Google Drive |
 | Canvas | Custom painter with stylus pressure and tilt, palm rejection; `perfect_freehand` for stroke outlines |
 | Storage | SQLite via `drift`; PDFs and audio stay as files, the database stores their paths |
 | PDF view | `pdfrx` |
@@ -23,11 +23,11 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
-| Study tools | OpenAI Chat Completions (gpt-4o-mini) with the user's key in `flutter_secure_storage`; `fsrs` for flashcard reviews |
+| Study tools | OpenAI Chat Completions (gpt-4o-mini) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |
 | Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 
 ## Commands
-`flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation)
+`flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation) · `npm test` in `server/ai`
 
 ## Saving tokens
 - Read `docs/PLAN.md` first instead of scanning the repo.

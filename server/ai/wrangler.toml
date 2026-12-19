@@ -1,0 +1,7 @@
+# Cloudflare Workers settings for LockIn Z's AI server. See README.md.
+name = "lockin-z-ai"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# No logs of requests are kept beyond Cloudflare's defaults.
+workers_dev = true

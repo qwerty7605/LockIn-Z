@@ -8,11 +8,11 @@ import '../../domain/models/ai_usage.dart';
 
 /// Why the AI couldn't answer.
 enum AiProblem {
-  /// No OpenAI key has been pasted yet.
-  noKey,
+  /// This build of the app has no AI server to ask.
+  noServer,
 
-  /// OpenAI doesn't accept the key: mistyped, deleted, or of no project.
-  badKey,
+  /// The AI server has no OpenAI key, or OpenAI doesn't accept it.
+  serverKey,
 
   /// The OpenAI account has no credit left, or reached its spending limit.
   noCredit,
@@ -21,7 +21,8 @@ enum AiProblem {
   /// helps.
   busy,
 
-  /// OpenAI has no model by the name picked, or the key can't use it.
+  /// OpenAI has no model by the name asked for, or the server doesn't
+  /// allow it.
   unknownModel,
 
   offline,
@@ -68,40 +69,56 @@ class AiAnswer {
   final AiTokens tokens;
 }
 
-/// Talks to OpenAI's API with the user's own key.
+/// Talks to OpenAI's chat API through the app's AI server (see
+/// `server/ai/`), which adds the developer's key, so no key is in the app.
+/// The server's address comes from `AI_SERVER_URL` at build time, kept out
+/// of the public repo.
 class OpenAi {
-  OpenAi({http.Client Function()? newClient})
-    : _newClient = newClient ?? http.Client.new;
+  OpenAi({Uri? server, http.Client Function()? newClient})
+    : _server = server ?? configuredServer,
+      _newClient = newClient ?? http.Client.new;
 
+  final Uri? _server;
   final http.Client Function() _newClient;
 
-  static const _host = 'api.openai.com';
+  /// The server this build was made with; null if none.
+  static final Uri? configuredServer = serverFrom(
+    const String.fromEnvironment('AI_SERVER_URL'),
+  );
+
+  /// [address] as a server address: https, or null if it's no such thing.
+  static Uri? serverFrom(String address) {
+    final uri = Uri.tryParse(address.trim());
+    return uri != null && uri.isScheme('https') && uri.host.isNotEmpty
+        ? uri
+        : null;
+  }
 
   /// Long notes can take a minute or more to answer.
   static const timeout = Duration(minutes: 3);
 
-  /// Checks that OpenAI accepts [key], without using any tokens. Throws
-  /// [AiException] if not.
-  Future<void> checkKey(String key) => _send(
-    (client) =>
-        client.get(Uri.https(_host, '/v1/models'), headers: _headers(key)),
-  ).then((_) {});
+  /// Whether there's a server to ask.
+  bool get isSetUp => _server != null;
 
   /// Gives [model] the [instructions] and the [text] to work on, and asks
   /// for an answer shaped like the JSON [schema], named [schemaName].
   /// Throws [AiException] if it can't answer.
   Future<AiAnswer> ask({
-    required String key,
     required String model,
     required String instructions,
     required String text,
     required String schemaName,
     required Map<String, Object?> schema,
   }) async {
+    final server = _server;
+    if (server == null) throw const AiException(AiProblem.noServer);
+    final path = server.path.endsWith('/')
+        ? server.path.substring(0, server.path.length - 1)
+        : server.path;
     final body = await _send(
       (client) => client.post(
-        Uri.https(_host, '/v1/chat/completions'),
-        headers: {..._headers(key), 'Content-Type': 'application/json'},
+        server.replace(path: '$path/v1/chat/completions'),
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'model': model,
           'messages': [
@@ -152,10 +169,6 @@ class OpenAi {
     );
   }
 
-  static Map<String, String> _headers(String key) => {
-    'Authorization': 'Bearer ${key.trim()}',
-  };
-
   static int _count(Object? value) => value is int && value > 0 ? value : 0;
 
   /// Sends a request with a new client and reads the JSON it gets back.
@@ -191,7 +204,8 @@ class OpenAi {
         ? error['message'] as String
         : 'HTTP ${response.statusCode}';
     throw AiException(switch (response.statusCode) {
-      401 => AiProblem.badKey,
+      401 => AiProblem.serverKey,
+      _ when code == 'no_server_key' => AiProblem.serverKey,
       429 when code == 'insufficient_quota' => AiProblem.noCredit,
       429 || >= 500 => AiProblem.busy,
       404 => AiProblem.unknownModel,
