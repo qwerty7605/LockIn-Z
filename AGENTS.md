@@ -14,7 +14,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 
 | Area | Choice |
 |---|---|
-| Framework | Flutter 3.50.3 stable, Dart 3.14.3 (update this row when upgrading) |
+| Framework | Flutter 3.50.3 stable, Dart 3.14.3 (update this row and `.github/workflows/checks.yml` when upgrading) |
 | Backend | Only `server/ai`, a Cloudflare Worker on the free plan that holds the OpenAI key. Everything else runs on the device; optional sync goes to the user's own Google Drive |
 | Canvas | Custom painter with stylus pressure and tilt, palm rejection; `perfect_freehand` for stroke outlines |
 | Storage | SQLite via `drift`; PDFs and audio stay as files, the database stores their paths |
@@ -37,13 +37,16 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 - Keep this file short. Status goes in `docs/PLAN.md` and reasons in `docs/DECISIONS.md`; update them when things change.
 
 ## Git workflow
-- `main` stays stable. Never commit to it directly; every change goes through a branch and a pull request.
-- Branch names: `<type>/<short-description>` in kebab-case, e.g. `feature/pen-drawing`, `fix/eraser-gaps`. Types: `feature`, `fix`, `chore`, `docs`, `refactor`, `test`.
-- If a branch depends on another unmerged branch, branch from it and open its pull request against that branch.
+One developer, so there are no pull requests. Each branch is merged on the developer's machine once its checks pass.
+- `main` is stable. It only gets work the owner has tested, merged in from `develop` when they say so. Never commit to it directly.
+- `develop` holds finished work until the owner has tested it. Never commit to it directly either. Status: `docs/PLAN.md`.
+- Every change gets its own branch from `develop`, named `<type>/<short-description>` in kebab-case, e.g. `feature/pen-drawing`, `fix/eraser-gaps`. Types: `feature`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`.
 - Commits follow Conventional Commits: `<type>(<optional scope>): <summary>`, imperative mood, under 72 characters, e.g. `feat(canvas): add pressure-sensitive pen`. Types: `feat`, `fix`, `docs`, `chore`, `build`, `refactor`, `test`, `perf`, `style`, `ci`.
-- One logical change per commit. Run `flutter analyze` and `flutter test` before each commit.
-- Merge pull requests with "Create a merge commit" so the small commits stay in history.
-- Until the owner has tested them, finished branches are merged into `feature/images` (merge commits, in order) instead of `main`, and new branches stack on the newest one. Status: `docs/PLAN.md`.
+- One logical change per commit. Run `flutter analyze` and `flutter test` before each commit, and `npm test` in `server/ai` when it changes.
+- Push the branch. GitHub Actions (`.github/workflows/checks.yml`) runs the same checks on every push.
+- Once the checks pass, merge with `git merge --no-ff <branch>` into `develop`, so the branch's commits stay together behind one merge commit.
+- Push `develop`, then delete the branch, locally and on GitHub.
+- Never squash, rebase or force-push history that's been pushed.
 
 ## Code layout and state management
 MVVM, from Flutter's architecture guide. Each layer talks only to the one below it.
