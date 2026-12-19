@@ -1,5 +1,7 @@
 # LockIn Z
 
+[![Checks](https://github.com/qwerty7605/LockIn-Z/actions/workflows/checks.yml/badge.svg)](https://github.com/qwerty7605/LockIn-Z/actions/workflows/checks.yml)
+
 A study app for Android phones and tablets: write notes with a stylus, annotate PDFs, record lectures synced to your ink, and turn handwriting into text. Built with Flutter.
 
 > **Status:** early development. Part 1 (canvas, drawing tools and colors) is in progress. See [docs/PLAN.md](docs/PLAN.md).
