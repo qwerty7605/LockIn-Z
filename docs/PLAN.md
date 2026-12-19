@@ -14,6 +14,16 @@ Build in this order, one part at a time, starting each only when the owner says 
 | 7 | Web search (in-app browser) | Done (2026-12-19) in `feature/images`; waiting for the owner's tests |
 | 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `feature/images`, waiting for the owner's tests before it goes into `main` |
 
+Also in `feature/images`: the owner's colors on an always-light, mostly white look, and the app icon made from the owner's drawing (both 2026-12-19; see `docs/DECISIONS.md`).
+
+## Next
+Every part above is built. What's left, in order:
+1. The owner tries `feature/images` on their phone and the emulators. Then it goes into `main` through a pull request ("Create a merge commit"), when the owner says so.
+2. Google Drive: sign-in stays off until the owner finishes the Google Cloud setup in `docs/GOOGLE_DRIVE.md` and the app is built with the client ID. Then backup and restore need a test on a phone.
+3. Waiting for the owner's answer: rename `feature/images` to `develop`; turn off Android's own backup of the app's data, which is on by default and separate from the app's Drive backup.
+4. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing and privacy policy, and a test on Android 10 or earlier.
+5. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
+
 ## 1. Canvas, drawing tools, colors
 Seven steps, each pushed as its own branches. The owner tests them together later, on emulators and a stylus device, so steps don't wait for testing.
 1. Setup: Flutter project, MVVM folders, SQLite database, notebook list and a blank page, for phone and tablet. Done (2026-12-16)
