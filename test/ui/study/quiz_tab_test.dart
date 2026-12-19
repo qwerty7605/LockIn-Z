@@ -27,7 +27,6 @@ void main() {
           ],
         }),
       ),
-      keys: MemoryKeyStore('sk-test'),
     );
     await tester.tap(find.text('Quiz'));
     await tester.pumpAndSettle();

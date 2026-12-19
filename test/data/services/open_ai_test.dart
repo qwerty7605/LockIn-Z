@@ -8,7 +8,6 @@ import '../../helpers/ai.dart';
 
 void main() {
   Future<AiAnswer> ask(FakeOpenAi openAi) => openAi.ask(
-    key: ' sk-test ',
     model: 'gpt-4o-mini',
     instructions: 'Be brief.',
     text: 'Cells are small.',
@@ -16,7 +15,7 @@ void main() {
     schema: {'type': 'object'},
   );
 
-  test('asks for an answer shaped like the schema, with the key', () async {
+  test('asks the server for an answer shaped like the schema', () async {
     final openAi = FakeOpenAi((_) => chatAnswer({'summary': 'Small cells'}));
 
     final answer = await ask(openAi);
@@ -27,9 +26,10 @@ void main() {
     final request = openAi.requests.single;
     expect(
       request.url.toString(),
-      'https://api.openai.com/v1/chat/completions',
+      'https://ai.example.test/v1/chat/completions',
     );
-    expect(request.headers['Authorization'], 'Bearer sk-test');
+    // The server adds the key.
+    expect(request.headers.containsKey('Authorization'), isFalse);
     final body = jsonDecode(request.body);
     expect(body['model'], 'gpt-4o-mini');
     expect(body['messages'], [
@@ -46,13 +46,15 @@ void main() {
     });
   });
 
-  test('checks a key without asking anything', () async {
-    final openAi = FakeOpenAi();
-
-    await openAi.checkKey('sk-test');
-
-    expect(openAi.requests.single.method, 'GET');
-    expect(openAi.requests.single.url.path, '/v1/models');
+  test('takes only https addresses as servers', () {
+    expect(
+      OpenAi.serverFrom(' https://lockin.example.workers.dev '),
+      Uri.parse('https://lockin.example.workers.dev'),
+    );
+    expect(OpenAi.serverFrom(''), isNull);
+    expect(OpenAi.serverFrom('http://lockin.example.dev'), isNull);
+    expect(OpenAi.serverFrom('lockin.example.dev'), isNull);
+    expect(OpenAi.configuredServer, isNull);
   });
 
   Future<AiException> failure(FakeOpenAi openAi) async {
@@ -69,7 +71,8 @@ void main() {
         (await failure(FakeOpenAi((_) => openAiError(status, code: code))))
             .problem;
 
-    expect(await problem(401, 'invalid_api_key'), AiProblem.badKey);
+    expect(await problem(401, 'invalid_api_key'), AiProblem.serverKey);
+    expect(await problem(500, 'no_server_key'), AiProblem.serverKey);
     expect(await problem(429, 'insufficient_quota'), AiProblem.noCredit);
     expect(await problem(429, 'rate_limit_exceeded'), AiProblem.busy);
     expect(await problem(503), AiProblem.busy);

@@ -174,7 +174,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                 ),
                 const PopupMenuItem(
                   value: _ListAction.ai,
-                  child: MenuLabel(LucideIcons.sparkles, 'AI for study tools'),
+                  child: MenuLabel(LucideIcons.sparkles, 'AI usage'),
                 ),
               ],
             ),

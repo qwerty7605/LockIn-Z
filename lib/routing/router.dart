@@ -1,8 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../ui/ai/view_models/ai_settings_view_model.dart';
-import '../ui/ai/widgets/ai_settings_screen.dart';
+import '../ui/ai/view_models/ai_usage_view_model.dart';
+import '../ui/ai/widgets/ai_usage_screen.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
 import '../ui/backup/view_models/drive_restore_view_model.dart';
 import '../ui/backup/widgets/drive_backup_screen.dart';
@@ -96,9 +96,8 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.ai,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) =>
-                AiSettingsViewModel(aiRepository: context.read()),
-            child: const AiSettingsScreen(),
+            create: (context) => AiUsageViewModel(aiRepository: context.read()),
+            child: const AiUsageScreen(),
           ),
         ),
         GoRoute(

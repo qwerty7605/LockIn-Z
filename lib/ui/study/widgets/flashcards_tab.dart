@@ -24,14 +24,14 @@ class FlashcardsTab extends StatelessWidget {
     if (cards.isEmpty) {
       return ListView(
         children: [
-          if (!viewModel.hasKey) AddKeyCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
           StartCard(
             icon: LucideIcons.layers,
             text:
                 "The AI turns this notebook's notes into flashcards. Each "
                 "card comes back just before you'd forget it.",
             action: 'Make flashcards',
-            onPressed: viewModel.hasKey ? make : null,
+            onPressed: viewModel.canUseAi ? make : null,
           ),
           Center(
             child: TextButton.icon(
@@ -49,7 +49,7 @@ class FlashcardsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        if (!viewModel.hasKey) AddKeyCard(viewModel: viewModel),
+        if (!viewModel.canUseAi) const AiOffCard(),
         Card(
           margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Padding(
@@ -90,7 +90,7 @@ class FlashcardsTab extends StatelessWidget {
             spacing: 8,
             children: [
               OutlinedButton.icon(
-                onPressed: viewModel.hasKey ? make : null,
+                onPressed: viewModel.canUseAi ? make : null,
                 icon: const Icon(LucideIcons.sparkles),
                 label: const Text('Make more with AI'),
               ),

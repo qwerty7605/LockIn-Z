@@ -8,16 +8,11 @@ import '../../helpers/ai.dart';
 
 void main() {
   late AppDatabase db;
-  late MemoryKeyStore keys;
-
-  setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
-    keys = MemoryKeyStore();
-  });
+  setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
   AiRepository repository(FakeOpenAi openAi) =>
-      AiRepository(SettingsRepository(db), keyStore: keys, openAi: openAi);
+      AiRepository(SettingsRepository(db), openAi: openAi);
 
   Future<AiAnswer> ask(AiRepository ai) => ai.ask(
     instructions: 'Summarize.',
@@ -26,61 +21,36 @@ void main() {
     schema: const {},
   );
 
-  test('keeps a key only once OpenAI accepts it', () async {
-    final bad = repository(FakeOpenAi((_) => openAiError(401)));
-    await expectLater(
-      bad.saveKey('sk-wrong'),
-      throwsA(
-        isA<AiException>().having(
-          (e) => e.problem,
-          'problem',
-          AiProblem.badKey,
-        ),
-      ),
-    );
-    expect(await bad.hasKey(), isFalse);
-
-    final good = repository(FakeOpenAi());
-    await good.saveKey('  sk-proj-abcd1234  ');
-
-    expect(keys.key, 'sk-proj-abcd1234');
-    expect(await good.keyEnding(), '1234');
-
-    await good.removeKey();
-    expect(await good.hasKey(), isFalse);
+  test('says whether this build has an AI server', () {
+    expect(repository(FakeOpenAi()).isAvailable, isTrue);
+    expect(repository(FakeOpenAi.withoutServer()).isAvailable, isFalse);
   });
 
-  test('needs a key to ask', () async {
-    final openAi = FakeOpenAi((_) => chatAnswer({}));
+  test('without a server, asks no one', () async {
+    final openAi = FakeOpenAi.withoutServer();
 
     await expectLater(
       ask(repository(openAi)),
       throwsA(
-        isA<AiException>().having((e) => e.problem, 'problem', AiProblem.noKey),
+        isA<AiException>().having(
+          (e) => e.problem,
+          'problem',
+          AiProblem.noServer,
+        ),
       ),
     );
     expect(openAi.requests, isEmpty);
   });
 
-  test('uses gpt-4o-mini unless another model is picked', () async {
-    keys.key = 'sk-test';
+  test('asks for gpt-4o-mini', () async {
     final openAi = FakeOpenAi((_) => chatAnswer({}));
-    final ai = repository(openAi);
 
-    await ask(ai);
-    await ai.setModel(' gpt-4.1-mini ');
-    await ask(ai);
-    await ai.setModel('');
-    await ask(ai);
+    await ask(repository(openAi));
 
-    expect(
-      [for (final chat in openAi.chats) chat['model']],
-      ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o-mini'],
-    );
+    expect(openAi.chats.single['model'], 'gpt-4o-mini');
   });
 
   test('counts what every request uses, failed ones too', () async {
-    keys.key = 'sk-test';
     var call = 0;
     final ai = repository(
       FakeOpenAi(

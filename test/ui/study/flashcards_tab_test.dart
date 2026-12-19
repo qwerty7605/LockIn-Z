@@ -24,7 +24,6 @@ void main() {
           ],
         }),
       ),
-      keys: MemoryKeyStore('sk-test'),
     );
     await tester.tap(find.text('Flashcards'));
     await tester.pumpAndSettle();
@@ -70,13 +69,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await pumpStudy(
-      tester,
-      db,
-      notebook.id,
-      openAi: FakeOpenAi(),
-      keys: MemoryKeyStore(),
-    );
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
     await tester.tap(find.text('Flashcards'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Or write your own card'));
@@ -109,13 +102,7 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await pumpStudy(
-      tester,
-      db,
-      notebook.id,
-      openAi: FakeOpenAi(),
-      keys: MemoryKeyStore(),
-    );
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
     await tester.tap(find.text('Flashcards'));
     await tester.pumpAndSettle();
 

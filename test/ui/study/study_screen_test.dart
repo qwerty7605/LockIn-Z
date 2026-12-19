@@ -6,7 +6,7 @@ import '../../helpers/database.dart';
 import '../../helpers/study.dart';
 
 void main() {
-  testWidgetsWithDatabase('asks for a key before anything can be made', (
+  testWidgetsWithDatabase('makes nothing in builds without AI', (
     tester,
     db,
   ) async {
@@ -15,12 +15,11 @@ void main() {
       tester,
       db,
       notebook.id,
-      openAi: FakeOpenAi(),
-      keys: MemoryKeyStore(),
+      openAi: FakeOpenAi.withoutServer(),
     );
 
     expect(find.text('Study: Biology'), findsOneWidget);
-    expect(find.text('Add OpenAI key'), findsOneWidget);
+    expect(find.textContaining("aren't switched on"), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(
@@ -46,13 +45,7 @@ void main() {
         ],
       }),
     );
-    await pumpStudy(
-      tester,
-      db,
-      notebook.id,
-      openAi: openAi,
-      keys: MemoryKeyStore('sk-test'),
-    );
+    await pumpStudy(tester, db, notebook.id, openAi: openAi);
 
     await tester.tap(find.text('Make summary'));
     await tester.pumpAndSettle();
@@ -71,13 +64,12 @@ void main() {
       db,
       notebook.id,
       openAi: FakeOpenAi((_) => openAiError(429, code: 'insufficient_quota')),
-      keys: MemoryKeyStore('sk-test'),
     );
 
     await tester.tap(find.text('Make summary'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('out of credit'), findsOneWidget);
+    expect(find.textContaining('run out of OpenAI credit'), findsOneWidget);
     expect(find.text('Make summary'), findsOneWidget);
   });
 }

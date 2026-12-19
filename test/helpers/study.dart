@@ -20,19 +20,14 @@ import 'ai.dart';
 import 'handwriting.dart';
 import 'pdf.dart';
 
-/// The study tools of [db], asking [openAi] with the key in [keys].
+/// The study tools of [db], asking [openAi].
 StudyRepository studyRepository(
   AppDatabase db, {
   required FakeOpenAi openAi,
-  required MemoryKeyStore keys,
   DateTime Function()? clock,
 }) => StudyRepository(
   db,
-  aiRepository: AiRepository(
-    SettingsRepository(db),
-    keyStore: keys,
-    openAi: openAi,
-  ),
+  aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
   notebookTextRepository: NotebookTextRepository(
     pageRepository: PageRepository(db),
     pdfRepository: PdfRepository(db, MemoryPdfStore(), reader: FakePdfReader()),
@@ -80,7 +75,6 @@ Future<void> pumpStudy(
   AppDatabase db,
   String notebookId, {
   required FakeOpenAi openAi,
-  required MemoryKeyStore keys,
 }) async {
   tester.view
     ..physicalSize = const Size(412, 915)
@@ -90,12 +84,8 @@ Future<void> pumpStudy(
     MaterialApp(
       home: ChangeNotifierProvider(
         create: (_) => StudyViewModel(
-          studyRepository: studyRepository(db, openAi: openAi, keys: keys),
-          aiRepository: AiRepository(
-            SettingsRepository(db),
-            keyStore: keys,
-            openAi: openAi,
-          ),
+          studyRepository: studyRepository(db, openAi: openAi),
+          aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
           notebookRepository: NotebookRepository(db),
           notebookId: notebookId,
         ),

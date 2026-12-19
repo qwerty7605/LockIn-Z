@@ -1,10 +1,7 @@
-import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/study_repository.dart';
-import '../../../routing/routes.dart';
 import '../../core/ai_text.dart';
 import '../view_models/study_view_model.dart';
 
@@ -46,7 +43,6 @@ Future<void> makeWithAi<T>(
                 'notes first.',
     );
   } on AiException catch (error) {
-    if (error.problem == AiProblem.noKey) await viewModel.checkKey();
     tell(aiProblemText(error));
   }
 }
@@ -55,35 +51,19 @@ const _handwritingLeftOut =
     "Handwriting was left out, as its language isn't downloaded yet. Turn on "
     'Writing to text in the notebook to download it.';
 
-/// Asks for an OpenAI key, with a way to the AI settings.
-class AddKeyCard extends StatelessWidget {
-  const AddKeyCard({super.key, required this.viewModel});
-
-  final StudyViewModel viewModel;
+/// Says the AI can't be used in this build, which has no AI server.
+class AiOffCard extends StatelessWidget {
+  const AiOffCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    return const Card(
+      margin: EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Study tools use ChatGPT through your own OpenAI account. Add '
-              'your OpenAI key to start.',
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () async {
-                await context.push(Routes.aiPath);
-                await viewModel.checkKey();
-              },
-              icon: const Icon(LucideIcons.keyRound),
-              label: const Text('Add OpenAI key'),
-            ),
-          ],
+        padding: EdgeInsets.all(16),
+        child: Text(
+          "Study tools aren't switched on in this copy of the app. "
+          'Flashcards you write yourself still work.',
         ),
       ),
     );
