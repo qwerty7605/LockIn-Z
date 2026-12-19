@@ -185,8 +185,9 @@ Notes:
 - Fonts: download free fonts from Google Fonts inside the app (all openly licensed) or import .ttf/.otf files. They're installed into LockIn Z only, because Android doesn't let apps install fonts for the whole phone.
 
 ## 6. Study tools
-Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `feature/images`. The owner chose OpenAI's gpt-4o-mini with their own key.
-- ⋮ on the notebook list → "AI for study tools": paste an OpenAI key (it's checked first, then kept in the phone's secure storage, never in the repo, the build or backups), change the model, and see how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
+Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `feature/images`. The owner chose OpenAI's gpt-4o-mini, paid by the developer: the app asks OpenAI through `server/ai` (branch `feature/ai-server`), a Cloudflare Worker that holds the key, so users paste nothing. No usage limits yet, at the owner's wish while testing.
+- ⋮ on the notebook list → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
+- Builds made without the server's address (`lockin ai ADDRESS` saves it) say the study tools aren't switched on; flashcards written by hand still work.
 - ⋮ in a notebook → "Study" has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text and handwriting (when its language is downloaded); drawings and pictures aren't read.
 - Summary: headings with short points. Making it again replaces it.
 - Flashcards: about 15 at a time, more can be added without repeats, and cards can be written, changed or deleted by hand. Reviews show the front, then the answer, and Forgot / Hard / Good / Easy, each with when the card comes back (FSRS). Forgotten cards come back in the same review.
@@ -206,5 +207,5 @@ Done (2026-12-19), branch `feature/web-search`, merged into `feature/images`. It
 
 ## Server: not needed
 - All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Summaries, flashcards and quizzes go along with their notebook.
-- A server would only be for things Drive can't do, such as sharing between users or hiding an AI key. It would hold small data only, never PDFs or recordings. Expected scale: under 1,000 users.
+- The one exception is `server/ai`, which hides the OpenAI key (Part 6). It keeps no data. Any other server would only be for things Drive can't do, such as sharing between users. It would hold small data only, never PDFs or recordings. Expected scale: under 1,000 users.
 - Hosting options then: Supabase (Postgres, auth, Flutter SDK; the free tier pauses after 7 idle days), Cloudflare Workers with D1, Vercel (the free plan is non-commercial only), AWS Lambda with Bref (reuses Laravel). Serverless hosts have no permanent disk: files go to object storage, data to a database, secrets to environment variables.
