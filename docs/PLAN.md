@@ -20,7 +20,7 @@ Also in `feature/images`: the owner's colors on an always-light, mostly white lo
 Every part above is built. What's left, in order:
 1. The owner tries `feature/images` on their phone and the emulators. Then it goes into `main` through a pull request ("Create a merge commit"), when the owner says so.
 2. Google Drive: sign-in stays off until the owner finishes the Google Cloud setup in `docs/GOOGLE_DRIVE.md` and the app is built with the client ID. Then backup and restore need a test on a phone.
-3. Waiting for the owner's answer: rename `feature/images` to `develop`; turn off Android's own backup of the app's data, which is on by default and separate from the app's Drive backup.
+3. Waiting for the owner's answer: rename `feature/images` to `develop`.
 4. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing and privacy policy, and a test on Android 10 or earlier.
 5. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
@@ -110,6 +110,7 @@ Notes:
 - Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
 - Page image: "Share page as image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
 - Everything is saved on the device first and works offline: the database, PDFs, images and recordings are in the app's private folder, which only the app can open and which goes when it's uninstalled. Drive and the phone's folder only get copies.
+- Android's own backup of the app's data is off (`allowBackup="false"`; see DECISIONS.md), so after a reinstall the app starts empty until notebooks are restored from Drive or a backup file.
 - The phone's folder: `Documents/LockIn Z/<notebook>/` holds copies of the notebook's PDFs, with `Images/` and `Recordings/` inside, like the folder in Drive. It's updated when the app opens, three seconds after the last change, and when the user leaves the app. Copies go when the app deletes their files, and move when a notebook is renamed. A copy the user deletes stays deleted, unless they delete the whole folder. Nothing is copied that would leave less than 500 MB on the device. Handwriting and stickers aren't in it.
 - Installed again, the app can't open, move or delete the copies from before, only see that they're there. One with the same name and size counts as copied.
 - Permissions: the microphone, notifications (Android 13 and later) and storage (Android 10 and earlier; later versions let every app keep its own files in Documents). Saying no breaks nothing: tapping Record asks again, with a button to the settings. Android 10 and earlier still need a test; the emulators here are newer.
