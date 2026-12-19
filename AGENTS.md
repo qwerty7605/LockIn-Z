@@ -43,6 +43,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 - Commits follow Conventional Commits: `<type>(<optional scope>): <summary>`, imperative mood, under 72 characters, e.g. `feat(canvas): add pressure-sensitive pen`. Types: `feat`, `fix`, `docs`, `chore`, `build`, `refactor`, `test`, `perf`, `style`, `ci`.
 - One logical change per commit. Run `flutter analyze` and `flutter test` before each commit.
 - Merge pull requests with "Create a merge commit" so the small commits stay in history.
+- Until the owner has tested them, finished branches are merged into `feature/images` (merge commits, in order) instead of `main`, and new branches stack on the newest one. Status: `docs/PLAN.md`.
 
 ## Code layout and state management
 MVVM, from Flutter's architecture guide. Each layer talks only to the one below it.
