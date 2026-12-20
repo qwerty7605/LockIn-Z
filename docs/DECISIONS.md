@@ -88,3 +88,6 @@ The icon is the owner's drawing (`assets/icon/app_icon_source.jpeg`): a rounded 
 
 ## Folders (2026-12-20)
 Folders, which folder each notebook is in, pins and the sort order are one `library` setting (JSON), not new tables. Backups and notebook files already carry the user's settings, so folders travel with them with no new file format, and older versions of the app simply ignore it. A notebook whose folder is gone shows on the home screen; folders whose parent is gone, or that would end up inside themselves, are moved there too. Restoring a backup merges its folders with the ones here.
+
+## Version history (2026-12-20)
+A version is the notebook as notebook files hold it (`NotebookData`), gzipped, in a `notebook_versions` table, so saving and bringing back reuse code that's already tested, and an old version reads like an old notebook file. The table isn't tied to `notebooks` by a foreign key, because bringing a version back deletes and re-adds the notebook; `NotebookRepository.deleteNotebook` deletes its versions. PDFs, images and recordings aren't copied: each version lists the IDs of those it shows, and the cleanups keep those files while a version does (`kept_files.dart`). Versions stay on the device and aren't in backups or notebook files, which would grow many times over.

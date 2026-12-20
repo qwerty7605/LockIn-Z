@@ -15,6 +15,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -191,6 +192,51 @@ void main() {
       ..pointerMove(_finger(middle.dx, middle.dy, pointer: 8, ms: 8))
       ..pointerUp(_finger(to.dx, to.dy, pointer: 8, ms: 16));
   }
+
+  test('keeps a version of the notebook as it opens, and when the app '
+      'goes to the background', () async {
+    var now = DateTime.now().toUtc();
+    final versions = VersionRepository(
+      db,
+      MemoryPdfStore(),
+      imageStore,
+      recordingParts.store,
+      clock: () => now,
+    );
+    final viewModel = EditorViewModel(
+      notebookRepository: NotebookRepository(db),
+      pageRepository: pages,
+      pdfRepository: PdfRepository(db, MemoryPdfStore()),
+      recordingRepository: recordingParts.repository(db),
+      imageRepository: images,
+      stickerRepository: stickers,
+      fontRepository: fakeFonts(registered: registeredFonts),
+      handwritingRepository: HandwritingRepository(reader: handwriting),
+      settingsRepository: settings,
+      versionRepository: versions,
+      notebookId: notebookId,
+    );
+    addTearDown(viewModel.dispose);
+    await viewModel.ready;
+    Future<int> count() async =>
+        (await versions.watchVersions(notebookId).first).length;
+    // Saving runs in the background: wait for it, up to a few seconds.
+    Future<int> countOnce(int wanted) async {
+      for (var tries = 0; tries < 100 && await count() < wanted; tries++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return count();
+    }
+
+    expect(await countOnce(1), 1);
+
+    drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+    await viewModel.saved;
+    now = now.add(VersionRepository.gap);
+    viewModel.appPaused();
+
+    expect(await countOnce(2), 2);
+  });
 
   test('exports pages as they look', () async {
     final writer = FakePdfWriter();

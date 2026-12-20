@@ -8209,6 +8209,530 @@ class QuizzesCompanion extends UpdateCompanion<QuizRow> {
   }
 }
 
+class $NotebookVersionsTable extends NotebookVersions
+    with TableInfo<$NotebookVersionsTable, NotebookVersionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotebookVersionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageCountMeta = const VerificationMeta(
+    'pageCount',
+  );
+  @override
+  late final GeneratedColumn<int> pageCount = GeneratedColumn<int>(
+    'page_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notebookUpdatedAtMeta = const VerificationMeta(
+    'notebookUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> notebookUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'notebook_updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<Uint8List> data = GeneratedColumn<Uint8List>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _filesMeta = const VerificationMeta('files');
+  @override
+  late final GeneratedColumn<String> files = GeneratedColumn<String>(
+    'files',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    notebookId,
+    title,
+    pageCount,
+    notebookUpdatedAt,
+    data,
+    files,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notebook_versions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotebookVersionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('page_count')) {
+      context.handle(
+        _pageCountMeta,
+        pageCount.isAcceptableOrUnknown(data['page_count']!, _pageCountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageCountMeta);
+    }
+    if (data.containsKey('notebook_updated_at')) {
+      context.handle(
+        _notebookUpdatedAtMeta,
+        notebookUpdatedAt.isAcceptableOrUnknown(
+          data['notebook_updated_at']!,
+          _notebookUpdatedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookUpdatedAtMeta);
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    if (data.containsKey('files')) {
+      context.handle(
+        _filesMeta,
+        files.isAcceptableOrUnknown(data['files']!, _filesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_filesMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  NotebookVersionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotebookVersionRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      pageCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_count'],
+      )!,
+      notebookUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}notebook_updated_at'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}data'],
+      )!,
+      files: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}files'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $NotebookVersionsTable createAlias(String alias) {
+    return $NotebookVersionsTable(attachedDatabase, alias);
+  }
+}
+
+class NotebookVersionRow extends DataClass
+    implements Insertable<NotebookVersionRow> {
+  final String id;
+  final String notebookId;
+  final String title;
+  final int pageCount;
+
+  /// When the notebook was last changed before this copy was made.
+  final DateTime notebookUpdatedAt;
+
+  /// The notebook as notebook files hold it (see NotebookData), gzipped.
+  final Uint8List data;
+
+  /// The IDs of the PDFs, images and recordings it shows, as a JSON list,
+  /// so they're kept while it is.
+  final String files;
+  final DateTime createdAt;
+  const NotebookVersionRow({
+    required this.id,
+    required this.notebookId,
+    required this.title,
+    required this.pageCount,
+    required this.notebookUpdatedAt,
+    required this.data,
+    required this.files,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['title'] = Variable<String>(title);
+    map['page_count'] = Variable<int>(pageCount);
+    map['notebook_updated_at'] = Variable<DateTime>(notebookUpdatedAt);
+    map['data'] = Variable<Uint8List>(data);
+    map['files'] = Variable<String>(files);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  NotebookVersionsCompanion toCompanion(bool nullToAbsent) {
+    return NotebookVersionsCompanion(
+      id: Value(id),
+      notebookId: Value(notebookId),
+      title: Value(title),
+      pageCount: Value(pageCount),
+      notebookUpdatedAt: Value(notebookUpdatedAt),
+      data: Value(data),
+      files: Value(files),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory NotebookVersionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotebookVersionRow(
+      id: serializer.fromJson<String>(json['id']),
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      title: serializer.fromJson<String>(json['title']),
+      pageCount: serializer.fromJson<int>(json['pageCount']),
+      notebookUpdatedAt: serializer.fromJson<DateTime>(
+        json['notebookUpdatedAt'],
+      ),
+      data: serializer.fromJson<Uint8List>(json['data']),
+      files: serializer.fromJson<String>(json['files']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'notebookId': serializer.toJson<String>(notebookId),
+      'title': serializer.toJson<String>(title),
+      'pageCount': serializer.toJson<int>(pageCount),
+      'notebookUpdatedAt': serializer.toJson<DateTime>(notebookUpdatedAt),
+      'data': serializer.toJson<Uint8List>(data),
+      'files': serializer.toJson<String>(files),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  NotebookVersionRow copyWith({
+    String? id,
+    String? notebookId,
+    String? title,
+    int? pageCount,
+    DateTime? notebookUpdatedAt,
+    Uint8List? data,
+    String? files,
+    DateTime? createdAt,
+  }) => NotebookVersionRow(
+    id: id ?? this.id,
+    notebookId: notebookId ?? this.notebookId,
+    title: title ?? this.title,
+    pageCount: pageCount ?? this.pageCount,
+    notebookUpdatedAt: notebookUpdatedAt ?? this.notebookUpdatedAt,
+    data: data ?? this.data,
+    files: files ?? this.files,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  NotebookVersionRow copyWithCompanion(NotebookVersionsCompanion data) {
+    return NotebookVersionRow(
+      id: data.id.present ? data.id.value : this.id,
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      title: data.title.present ? data.title.value : this.title,
+      pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
+      notebookUpdatedAt: data.notebookUpdatedAt.present
+          ? data.notebookUpdatedAt.value
+          : this.notebookUpdatedAt,
+      data: data.data.present ? data.data.value : this.data,
+      files: data.files.present ? data.files.value : this.files,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookVersionRow(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('title: $title, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('notebookUpdatedAt: $notebookUpdatedAt, ')
+          ..write('data: $data, ')
+          ..write('files: $files, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    notebookId,
+    title,
+    pageCount,
+    notebookUpdatedAt,
+    $driftBlobEquality.hash(data),
+    files,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotebookVersionRow &&
+          other.id == this.id &&
+          other.notebookId == this.notebookId &&
+          other.title == this.title &&
+          other.pageCount == this.pageCount &&
+          other.notebookUpdatedAt == this.notebookUpdatedAt &&
+          $driftBlobEquality.equals(other.data, this.data) &&
+          other.files == this.files &&
+          other.createdAt == this.createdAt);
+}
+
+class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
+  final Value<String> id;
+  final Value<String> notebookId;
+  final Value<String> title;
+  final Value<int> pageCount;
+  final Value<DateTime> notebookUpdatedAt;
+  final Value<Uint8List> data;
+  final Value<String> files;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const NotebookVersionsCompanion({
+    this.id = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.pageCount = const Value.absent(),
+    this.notebookUpdatedAt = const Value.absent(),
+    this.data = const Value.absent(),
+    this.files = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NotebookVersionsCompanion.insert({
+    required String id,
+    required String notebookId,
+    required String title,
+    required int pageCount,
+    required DateTime notebookUpdatedAt,
+    required Uint8List data,
+    required String files,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       notebookId = Value(notebookId),
+       title = Value(title),
+       pageCount = Value(pageCount),
+       notebookUpdatedAt = Value(notebookUpdatedAt),
+       data = Value(data),
+       files = Value(files),
+       createdAt = Value(createdAt);
+  static Insertable<NotebookVersionRow> custom({
+    Expression<String>? id,
+    Expression<String>? notebookId,
+    Expression<String>? title,
+    Expression<int>? pageCount,
+    Expression<DateTime>? notebookUpdatedAt,
+    Expression<Uint8List>? data,
+    Expression<String>? files,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (title != null) 'title': title,
+      if (pageCount != null) 'page_count': pageCount,
+      if (notebookUpdatedAt != null) 'notebook_updated_at': notebookUpdatedAt,
+      if (data != null) 'data': data,
+      if (files != null) 'files': files,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NotebookVersionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? notebookId,
+    Value<String>? title,
+    Value<int>? pageCount,
+    Value<DateTime>? notebookUpdatedAt,
+    Value<Uint8List>? data,
+    Value<String>? files,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return NotebookVersionsCompanion(
+      id: id ?? this.id,
+      notebookId: notebookId ?? this.notebookId,
+      title: title ?? this.title,
+      pageCount: pageCount ?? this.pageCount,
+      notebookUpdatedAt: notebookUpdatedAt ?? this.notebookUpdatedAt,
+      data: data ?? this.data,
+      files: files ?? this.files,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (pageCount.present) {
+      map['page_count'] = Variable<int>(pageCount.value);
+    }
+    if (notebookUpdatedAt.present) {
+      map['notebook_updated_at'] = Variable<DateTime>(notebookUpdatedAt.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<Uint8List>(data.value);
+    }
+    if (files.present) {
+      map['files'] = Variable<String>(files.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookVersionsCompanion(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('title: $title, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('notebookUpdatedAt: $notebookUpdatedAt, ')
+          ..write('data: $data, ')
+          ..write('files: $files, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -8228,6 +8752,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SummariesTable summaries = $SummariesTable(this);
   late final $FlashcardsTable flashcards = $FlashcardsTable(this);
   late final $QuizzesTable quizzes = $QuizzesTable(this);
+  late final $NotebookVersionsTable notebookVersions = $NotebookVersionsTable(
+    this,
+  );
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -8247,6 +8774,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index flashcardsByNotebook = Index(
     'flashcards_by_notebook',
     'CREATE INDEX flashcards_by_notebook ON flashcards (notebook_id, due)',
+  );
+  late final Index versionsByNotebook = Index(
+    'versions_by_notebook',
+    'CREATE INDEX versions_by_notebook ON notebook_versions (notebook_id, created_at)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -8269,11 +8800,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     summaries,
     flashcards,
     quizzes,
+    notebookVersions,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
     recordingsByNotebook,
     flashcardsByNotebook,
+    versionsByNotebook,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -15581,6 +16114,288 @@ typedef $$QuizzesTableProcessedTableManager =
       QuizRow,
       PrefetchHooks Function({bool notebookId})
     >;
+typedef $$NotebookVersionsTableCreateCompanionBuilder =
+    NotebookVersionsCompanion Function({
+      required String id,
+      required String notebookId,
+      required String title,
+      required int pageCount,
+      required DateTime notebookUpdatedAt,
+      required Uint8List data,
+      required String files,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$NotebookVersionsTableUpdateCompanionBuilder =
+    NotebookVersionsCompanion Function({
+      Value<String> id,
+      Value<String> notebookId,
+      Value<String> title,
+      Value<int> pageCount,
+      Value<DateTime> notebookUpdatedAt,
+      Value<Uint8List> data,
+      Value<String> files,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$NotebookVersionsTableFilterComposer
+    extends Composer<_$AppDatabase, $NotebookVersionsTable> {
+  $$NotebookVersionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pageCount => $composableBuilder(
+    column: $table.pageCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get notebookUpdatedAt => $composableBuilder(
+    column: $table.notebookUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get files => $composableBuilder(
+    column: $table.files,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$NotebookVersionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $NotebookVersionsTable> {
+  $$NotebookVersionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pageCount => $composableBuilder(
+    column: $table.pageCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get notebookUpdatedAt => $composableBuilder(
+    column: $table.notebookUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get files => $composableBuilder(
+    column: $table.files,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$NotebookVersionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NotebookVersionsTable> {
+  $$NotebookVersionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<int> get pageCount =>
+      $composableBuilder(column: $table.pageCount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get notebookUpdatedAt => $composableBuilder(
+    column: $table.notebookUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get data =>
+      $composableBuilder(column: $table.data, builder: (column) => column);
+
+  GeneratedColumn<String> get files =>
+      $composableBuilder(column: $table.files, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$NotebookVersionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NotebookVersionsTable,
+          NotebookVersionRow,
+          $$NotebookVersionsTableFilterComposer,
+          $$NotebookVersionsTableOrderingComposer,
+          $$NotebookVersionsTableAnnotationComposer,
+          $$NotebookVersionsTableCreateCompanionBuilder,
+          $$NotebookVersionsTableUpdateCompanionBuilder,
+          (
+            NotebookVersionRow,
+            BaseReferences<
+              _$AppDatabase,
+              $NotebookVersionsTable,
+              NotebookVersionRow
+            >,
+          ),
+          NotebookVersionRow,
+          PrefetchHooks Function()
+        > {
+  $$NotebookVersionsTableTableManager(
+    _$AppDatabase db,
+    $NotebookVersionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotebookVersionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NotebookVersionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NotebookVersionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> notebookId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<int> pageCount = const Value.absent(),
+                Value<DateTime> notebookUpdatedAt = const Value.absent(),
+                Value<Uint8List> data = const Value.absent(),
+                Value<String> files = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => NotebookVersionsCompanion(
+                id: id,
+                notebookId: notebookId,
+                title: title,
+                pageCount: pageCount,
+                notebookUpdatedAt: notebookUpdatedAt,
+                data: data,
+                files: files,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String notebookId,
+                required String title,
+                required int pageCount,
+                required DateTime notebookUpdatedAt,
+                required Uint8List data,
+                required String files,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => NotebookVersionsCompanion.insert(
+                id: id,
+                notebookId: notebookId,
+                title: title,
+                pageCount: pageCount,
+                notebookUpdatedAt: notebookUpdatedAt,
+                data: data,
+                files: files,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$NotebookVersionsTable, NotebookVersionRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $NotebookVersionsTable,
+                    NotebookVersionRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$NotebookVersionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NotebookVersionsTable,
+      NotebookVersionRow,
+      $$NotebookVersionsTableFilterComposer,
+      $$NotebookVersionsTableOrderingComposer,
+      $$NotebookVersionsTableAnnotationComposer,
+      $$NotebookVersionsTableCreateCompanionBuilder,
+      $$NotebookVersionsTableUpdateCompanionBuilder,
+      (
+        NotebookVersionRow,
+        BaseReferences<
+          _$AppDatabase,
+          $NotebookVersionsTable,
+          NotebookVersionRow
+        >,
+      ),
+      NotebookVersionRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -15617,4 +16432,6 @@ class $AppDatabaseManager {
       $$FlashcardsTableTableManager(_db, _db.flashcards);
   $$QuizzesTableTableManager get quizzes =>
       $$QuizzesTableTableManager(_db, _db.quizzes);
+  $$NotebookVersionsTableTableManager get notebookVersions =>
+      $$NotebookVersionsTableTableManager(_db, _db.notebookVersions);
 }

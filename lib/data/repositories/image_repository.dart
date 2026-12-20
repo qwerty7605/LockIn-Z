@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/image_drop.dart';
 import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
+import '../database/kept_files.dart';
 import '../services/clipboard_images.dart';
 import '../services/dropped_images.dart';
 import '../services/image_store.dart';
@@ -224,7 +225,13 @@ class ImageRepository {
             ))
             .get();
     if (unused.isEmpty) return;
-    final ids = [for (final row in unused) row.id];
+    // Saved versions may still show them.
+    final kept = await filesKeptForHistory(_db);
+    final ids = [
+      for (final row in unused)
+        if (!kept.contains(row.id)) row.id,
+    ];
+    if (ids.isEmpty) return;
     await (_db.delete(_db.imageFiles)..where((file) => file.id.isIn(ids))).go();
     for (final id in ids) {
       await _store.delete(id);

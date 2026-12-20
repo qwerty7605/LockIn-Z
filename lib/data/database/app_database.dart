@@ -387,6 +387,33 @@ class StickerImages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// A copy of a notebook as it was, saved now and then while it's edited,
+/// to look back at and bring back. Kept on this device only. Not tied to
+/// the notebook in the database, because bringing a version back replaces
+/// the notebook; NotebookRepository deletes them with it.
+@DataClassName('NotebookVersionRow')
+@TableIndex(name: 'versions_by_notebook', columns: {#notebookId, #createdAt})
+class NotebookVersions extends Table {
+  TextColumn get id => text()();
+  TextColumn get notebookId => text()();
+  TextColumn get title => text()();
+  IntColumn get pageCount => integer()();
+
+  /// When the notebook was last changed before this copy was made.
+  DateTimeColumn get notebookUpdatedAt => dateTime()();
+
+  /// The notebook as notebook files hold it (see NotebookData), gzipped.
+  BlobColumn get data => blob()();
+
+  /// The IDs of the PDFs, images and recordings it shows, as a JSON list,
+  /// so they're kept while it is.
+  TextColumn get files => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -405,6 +432,7 @@ class StickerImages extends Table {
     Summaries,
     Flashcards,
     Quizzes,
+    NotebookVersions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -434,9 +462,14 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(summaries);
     await migrator.createTable(flashcards);
     await migrator.createTable(quizzes);
+    await migrator.createTable(notebookVersions);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS versions_by_notebook '
+      'ON notebook_versions (notebook_id, created_at)',
     );
     final columns = {
       for (final row in await customSelect('PRAGMA table_info(pages)').get())
