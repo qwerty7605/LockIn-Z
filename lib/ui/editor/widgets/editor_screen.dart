@@ -26,6 +26,7 @@ import '../../browser/widgets/browser_view.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../../../data/repositories/search_repository.dart';
+import '../ink/ink_pointer.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
@@ -1037,10 +1038,54 @@ class _EditorScreenState extends State<EditorScreen> {
     pictures: viewModel.pictures,
     plannerFill: viewModel.plannerFill,
     onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
-    onPointerMove: viewModel.pointerMove,
-    onPointerUp: viewModel.pointerUp,
+    onPointerMove: (pointer, at) {
+      final (onPage, carried) = _follow(viewModel, page, pointer, at);
+      if (carried case (final next, final onNext)) {
+        viewModel.pointerCrossed(onPage, next, onNext);
+      } else {
+        viewModel.pointerMove(onPage);
+      }
+    },
+    onPointerUp: (pointer, at) =>
+        viewModel.pointerUp(_follow(viewModel, page, pointer, at).$1),
     onPointerCancel: viewModel.pointerCancel,
   );
+
+  /// [pointer], which touched [touched], as it is on the page its gesture
+  /// is on now; and when it has moved onto another page and the gesture
+  /// carries on there, that page and the pointer on it.
+  (InkPointer, (PageInk, InkPointer)?) _follow(
+    EditorViewModel viewModel,
+    PageInk touched,
+    InkPointer pointer,
+    Offset at,
+  ) {
+    final scroller = _scroller.currentState;
+    final pages = viewModel.pages;
+    final current = viewModel.gesturePageOf(pointer.pointer) ?? touched;
+    if (scroller == null) return (pointer, null);
+    InkPointer on(PageInk page, PagePoint point) {
+      final scale = point.pageSize.width / page.width;
+      return pointer.onAnotherPage(
+        point.offset.dx / scale,
+        point.offset.dy / scale,
+        scale,
+      );
+    }
+
+    final onCurrent = current == touched
+        ? pointer
+        : switch (scroller.pointOnPage(pages.indexOf(current), at)) {
+            final point? => on(current, point),
+            null => pointer,
+          };
+    if (!viewModel.carriesAcross(pointer.pointer)) return (onCurrent, null);
+    final under = scroller.pointAt(at);
+    if (under == null || under.index >= pages.length) return (onCurrent, null);
+    final next = pages[under.index];
+    if (next == current) return (onCurrent, null);
+    return (onCurrent, (next, on(next, under)));
+  }
 
   Widget _scaffold(
     BuildContext context,

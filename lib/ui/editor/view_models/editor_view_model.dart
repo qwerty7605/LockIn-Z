@@ -1797,6 +1797,42 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  /// The page the gesture of [pointer] is on, if it has one.
+  PageInk? gesturePageOf(int pointer) => switch (_gesture) {
+    final gesture? when gesture.pointer == pointer => gesture.page,
+    _ => null,
+  };
+
+  /// Whether the gesture of [pointer] carries on onto another page when it
+  /// moves there: writing and erasing do; moving, selecting and shapes stay
+  /// on their page.
+  bool carriesAcross(int pointer) => switch (_gesture) {
+    final _StrokeDraft draft when draft.pointer == pointer =>
+      draft.neat == null,
+    final _Erase erase when erase.pointer == pointer => true,
+    _ => false,
+  };
+
+  /// [pointer] moved off its gesture's page onto [next], where it is
+  /// [onNext]: the gesture ends at the edge of its page, as if lifted
+  /// there, and the same goes on on [next].
+  void pointerCrossed(InkPointer pointer, PageInk next, InkPointer onNext) {
+    final gesture = _gesture;
+    if (gesture == null || gesture.pointer != pointer.pointer) return;
+    final page = gesture.page;
+    _pointerUp(
+      pointer.onAnotherPage(
+        pointer.x.clamp(0, page.width),
+        pointer.y.clamp(0, page.height),
+        1 / pointer.pixel,
+      ),
+    );
+    _tapeTap = null;
+    pointerDown(next, onNext);
+    // Not a tap on tape where it came onto the page.
+    _tapeTap = null;
+  }
+
   void pointerUp(InkPointer pointer) {
     _pointerUp(pointer);
     if (pointer.isPen && _gesture == null) _dropButtonTool();
