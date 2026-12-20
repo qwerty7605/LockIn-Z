@@ -284,6 +284,55 @@ void main() {
   setUpAll(() => SharePlatform.instance = _share);
   setUp(_share.shared.clear);
 
+  testWidgetsWithDatabase('the menu at the top left lists the app', (
+    tester,
+    db,
+  ) async {
+    await _pumpScreen(tester, db);
+    // A phone keeps the parts of the app in the menu.
+    expect(find.text('Study time'), findsNothing);
+
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    for (final item in [
+      'Notebooks',
+      'Planner',
+      'Study timer',
+      'Study time',
+      'Study with friends',
+      'Recently deleted',
+      'Labels',
+      'Google Drive backup',
+      'Back up everything',
+      'AI usage',
+    ]) {
+      expect(find.text(item), findsOneWidget, reason: item);
+    }
+    // Nothing to back up yet.
+    expect(
+      tester
+          .widget<ListTile>(find.widgetWithText(ListTile, 'Back up everything'))
+          .enabled,
+      isFalse,
+    );
+    await tester.tap(find.text('Labels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a tablet shows the parts of the app by name', (
+    tester,
+    db,
+  ) async {
+    await _pumpScreen(tester, db, size: _tablet);
+
+    expect(find.widgetWithText(TextButton, 'Planner'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Study time'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Friends'), findsOneWidget);
+    expect(find.byTooltip('Menu'), findsOneWidget);
+  });
+
   testWidgetsWithDatabase('shows a message when there are no notebooks', (
     tester,
     db,

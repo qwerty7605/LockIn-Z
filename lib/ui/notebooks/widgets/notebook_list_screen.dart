@@ -12,12 +12,12 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
-import '../../core/menu_label.dart';
 import '../../core/themes/app_theme.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
+import 'app_menu.dart';
 import 'folder_widgets.dart';
 import 'notebook_card.dart';
 import 'planner_setup.dart';
@@ -190,7 +190,15 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   onPressed: _searching ? _stopSearching : viewModel.goUp,
                   icon: const Icon(LucideIcons.arrowLeft),
                 )
-              : null,
+              : Builder(
+                  builder: (context) => IconButton(
+                    tooltip: 'Menu',
+                    icon: const Icon(LucideIcons.menu),
+                    onPressed: viewModel.isImporting
+                        ? null
+                        : Scaffold.of(context).openDrawer,
+                  ),
+                ),
           title: _searching
               ? TextField(
                   controller: _search,
@@ -205,7 +213,25 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               : Text(folder?.name ?? 'LockIn Z'),
           actions: [
             if (!_searching) const StudyTimerButton(),
-            if (!_searching)
+            // Tablets have room to show the parts of the app by name; phones
+            // keep them in the menu, all but the planner.
+            if (!_searching && !isPhone) ...[
+              _PlaceButton(
+                icon: LucideIcons.calendarDays,
+                label: 'Planner',
+                onPressed: () => context.go(Routes.plannerPath),
+              ),
+              _PlaceButton(
+                icon: LucideIcons.chartColumn,
+                label: 'Study time',
+                onPressed: () => context.go(Routes.statsPath),
+              ),
+              _PlaceButton(
+                icon: LucideIcons.users,
+                label: 'Friends',
+                onPressed: () => context.go(Routes.friendsPath),
+              ),
+            ] else if (!_searching)
               IconButton(
                 tooltip: 'Planner',
                 icon: const Icon(LucideIcons.calendarDays),
@@ -238,58 +264,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   ),
               ],
             ),
-            Builder(
-              builder: (button) => PopupMenuButton<_ListAction>(
-                tooltip: 'Menu',
-                enabled: !viewModel.isImporting,
-                onSelected: (action) => switch (action) {
-                  _ListAction.backUpEverything => _backUpEverything(
-                    context,
-                    _boundsOf(button),
-                  ),
-                  _ListAction.driveBackup => context.go(Routes.driveBackupPath),
-                  _ListAction.ai => context.go(Routes.aiPath),
-                  _ListAction.bin => context.go(Routes.binPath),
-                  _ListAction.labels => showLabelEditor(context),
-                  _ListAction.friends => context.go(Routes.friendsPath),
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: _ListAction.backUpEverything,
-                    enabled:
-                        viewModel.notebooks.isNotEmpty &&
-                        !viewModel.isExporting,
-                    child: const MenuLabel(
-                      LucideIcons.archive,
-                      'Back up everything',
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: _ListAction.driveBackup,
-                    child: MenuLabel(
-                      LucideIcons.cloudUpload,
-                      'Google Drive backup',
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: _ListAction.friends,
-                    child: MenuLabel(LucideIcons.users, 'Study with friends'),
-                  ),
-                  const PopupMenuItem(
-                    value: _ListAction.labels,
-                    child: MenuLabel(LucideIcons.tags, 'Labels'),
-                  ),
-                  const PopupMenuItem(
-                    value: _ListAction.bin,
-                    child: MenuLabel(LucideIcons.trash2, 'Recently deleted'),
-                  ),
-                  const PopupMenuItem(
-                    value: _ListAction.ai,
-                    child: MenuLabel(LucideIcons.sparkles, 'AI usage'),
-                  ),
-                ],
-              ),
-            ),
             const SizedBox(width: 8),
           ],
           bottom: busy
@@ -298,6 +272,15 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   child: LinearProgressIndicator(),
                 )
               : null,
+        ),
+        drawer: AppMenu(
+          screen: context,
+          canBackUpEverything:
+              viewModel.notebooks.isNotEmpty &&
+              !viewModel.isExporting &&
+              !viewModel.isImporting,
+          onBackUpEverything: () =>
+              _backUpEverything(context, _boundsOf(context)),
         ),
         body: Column(
           children: [
@@ -336,7 +319,32 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { backUpEverything, driveBackup, ai, bin, labels, friends }
+/// A part of the app, shown by name in a tablet's top bar.
+class _PlaceButton extends StatelessWidget {
+  const _PlaceButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: TextButton.icon(
+      // Dark words, like the rest of the bar.
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+      ),
+      icon: Icon(icon),
+      label: Text(label),
+      onPressed: onPressed,
+    ),
+  );
+}
 
 /// The labels, to show the notebooks with one from every folder.
 class _LabelBar extends StatelessWidget {
