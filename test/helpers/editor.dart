@@ -5,7 +5,9 @@ import 'package:lockin_z/data/repositories/font_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
@@ -66,6 +68,25 @@ Future<void> pumpEditor(
         Provider.value(value: keptFonts),
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        Provider(
+          create: (_) => SearchRepository(
+            db,
+            notebookRepository: NotebookRepository(db),
+            pageRepository: PageRepository(db),
+            notebookTextRepository: NotebookTextRepository(
+              pageRepository: PageRepository(db),
+              pdfRepository: PdfRepository(
+                db,
+                MemoryPdfStore(),
+                reader: pdfReader ?? FakePdfReader(),
+              ),
+              handwritingRepository: HandwritingRepository(
+                reader: handwriting ?? FakeHandwritingReader(),
+              ),
+              settingsRepository: SettingsRepository(db),
+            ),
+          ),
+        ),
       ],
       child: MaterialApp(
         home: MultiProvider(

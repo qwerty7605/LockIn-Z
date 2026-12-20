@@ -34,15 +34,17 @@ class SearchRepository {
   /// are done out of how many need reading. Returns whether some
   /// handwriting couldn't be read, because its language isn't on the phone.
   /// Calls made while it's reading wait for that reading instead.
+  /// Only [notebookId]'s pages are read, if given.
   Future<bool> readChangedPages({
     void Function(int done, int total)? onProgress,
+    String? notebookId,
   }) async {
     for (var reading = _reading; reading != null; reading = _reading) {
       await reading;
     }
     var unread = false;
     final task = () async {
-      unread = await _readChangedPages(onProgress);
+      unread = await _readChangedPages(onProgress, notebookId);
     }();
     _reading = task;
     try {
@@ -55,6 +57,7 @@ class SearchRepository {
 
   Future<bool> _readChangedPages(
     void Function(int done, int total)? onProgress,
+    String? onlyNotebookId,
   ) async {
     final reader = await _notebookTextRepository.handwritingLanguage();
     final kept = {
@@ -66,7 +69,10 @@ class SearchRepository {
       )..addColumns([_db.pages.id, _db.pages.updatedAt])).get())
         row.read(_db.pages.id)!: row.read(_db.pages.updatedAt)!,
     };
-    final notebooks = await _notebookRepository.watchNotebooks().first;
+    final notebooks = [
+      for (final notebook in await _notebookRepository.watchNotebooks().first)
+        if (onlyNotebookId == null || notebook.id == onlyNotebookId) notebook,
+    ];
     final toRead = [
       for (final notebook in notebooks)
         for (final page in await _pageRepository.getPages(notebook.id))
@@ -78,7 +84,10 @@ class SearchRepository {
     ];
     final reading = {for (final page in toRead) page.id};
     var unread = kept.values.any(
-      (row) => !row.handwritingRead && !reading.contains(row.pageId),
+      (row) =>
+          !row.handwritingRead &&
+          !reading.contains(row.pageId) &&
+          (onlyNotebookId == null || row.notebookId == onlyNotebookId),
     );
     final pdfTexts = <String, List<String>>{};
     for (final (index, page) in toRead.indexed) {
@@ -132,24 +141,14 @@ class SearchRepository {
             .get()) {
       final notebook = notebooks[row.read<String>('notebook_id')];
       if (notebook == null) continue;
-      final text = row.read<String>('words');
-      final at = text.toLowerCase().indexOf(words.toLowerCase());
-      if (at < 0) continue;
-      final start = (at - _around).clamp(0, text.length);
-      final end = (at + words.length + _around).clamp(0, text.length);
-      String flat(String part) => part.replaceAll(RegExp(r'\s+'), ' ');
-      matches.add(
-        NoteMatch(
-          notebookId: notebook.id,
-          notebookTitle: notebook.title,
-          pageIndex: row.read<int>('position'),
-          before: '${start > 0 ? '…' : ''}${flat(text.substring(start, at))}',
-          match: flat(text.substring(at, at + words.length)),
-          after:
-              '${flat(text.substring(at + words.length, end))}'
-              '${end < text.length ? '…' : ''}',
-        ),
+      final match = _match(
+        row.read<String>('words'),
+        words,
+        notebookId: notebook.id,
+        notebookTitle: notebook.title,
+        pageIndex: row.read<int>('position'),
       );
+      if (match != null) matches.add(match);
     }
     final order = notebooks.keys.toList();
     matches.sort((a, b) {
@@ -159,6 +158,69 @@ class SearchRepository {
       return byNotebook != 0 ? byNotebook : a.pageIndex.compareTo(b.pageIndex);
     });
     return matches.take(maxMatches).toList();
+  }
+
+  /// The pages of notebook [notebookId] whose kept words contain [query],
+  /// whatever the case, in page order.
+  Future<List<NoteMatch>> findInNotebook(
+    String notebookId,
+    String query,
+  ) async {
+    final words = query.trim();
+    if (words.isEmpty) return const [];
+    final notebook = (await _notebookRepository.watchNotebooks().first)
+        .where((notebook) => notebook.id == notebookId)
+        .firstOrNull;
+    if (notebook == null) return const [];
+    return [
+      for (final row
+          in await _db
+              .customSelect(
+                'SELECT w.words AS words, p.position AS position '
+                'FROM page_words w JOIN pages p ON p.id = w.page_id '
+                "WHERE w.notebook_id = ? AND w.words LIKE ? ESCAPE '\\' "
+                'ORDER BY p.position',
+                variables: [
+                  Variable.withString(notebookId),
+                  Variable.withString('%${_escape(words)}%'),
+                ],
+                readsFrom: {_db.pageWords, _db.pages},
+              )
+              .get())
+        ?_match(
+          row.read<String>('words'),
+          words,
+          notebookId: notebook.id,
+          notebookTitle: notebook.title,
+          pageIndex: row.read<int>('position'),
+        ),
+    ];
+  }
+
+  /// The first place in [text] that has [words], with what's around it;
+  /// null if none does.
+  static NoteMatch? _match(
+    String text,
+    String words, {
+    required String notebookId,
+    required String notebookTitle,
+    required int pageIndex,
+  }) {
+    final at = text.toLowerCase().indexOf(words.toLowerCase());
+    if (at < 0) return null;
+    final start = (at - _around).clamp(0, text.length);
+    final end = (at + words.length + _around).clamp(0, text.length);
+    String flat(String part) => part.replaceAll(RegExp(r'\s+'), ' ');
+    return NoteMatch(
+      notebookId: notebookId,
+      notebookTitle: notebookTitle,
+      pageIndex: pageIndex,
+      before: '${start > 0 ? '…' : ''}${flat(text.substring(start, at))}',
+      match: flat(text.substring(at, at + words.length)),
+      after:
+          '${flat(text.substring(at + words.length, end))}'
+          '${end < text.length ? '…' : ''}',
+    );
   }
 
   static String _escape(String words) => words

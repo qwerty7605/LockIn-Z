@@ -75,7 +75,7 @@ Asked together; each is its own branch from `develop`.
 ## 11. Owner's requests, 2026-12-20 (third list)
 1. Page overview: More options → All pages shows every page small. Tap one to go there, hold and drag one to move it, or pick pages and delete them. Branch `feature/page-overview`. Done (2026-12-20)
 2. Labels and covers: color labels on notebooks to group them across folders, and a cover color or picture per notebook.
-3. Search inside a notebook: find words on its pages and jump between them.
+3. Search inside a notebook: More options → Find in notebook opens a bar over the pages. It finds words in the typed text, handwriting and PDF text (the same kept words as the list's search, reading only changed pages), shows "2 of 5" with the words around the match, and the arrows go to each page that has them. Branch `feature/find-in-notebook`. Done (2026-12-20)
 4. Backups: planner, focus history and version history in Drive backups and notebook files.
 5. Study time: a chart of focus time by day, week and month.
 6. Study with friends, like YPT: a nickname with a number (`Name#1234`), friend requests that must be accepted, who's studying now, and friends' totals. Needs a small free server (Cloudflare Worker with a D1 database).
