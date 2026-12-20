@@ -1245,6 +1245,33 @@ void main() {
     expect((page.paper, page.paperSpacing), (PaperStyle.lined, 8.5));
   });
 
+  testWidgetsWithDatabase('bookmarks a page, renames it and lists it', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+
+    await tester.tap(find.byTooltip('Bookmarks'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No bookmarks yet'), findsOneWidget);
+    await tester.tap(find.text('Bookmark page 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1'), findsWidgets);
+    expect(find.text('Remove bookmark from page 1'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Bookmark options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Cells');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cells'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await db.select(db.pages).getSingle()).bookmark, 'Cells');
+  });
+
   testWidgetsWithDatabase('the menu adds and deletes pages', (
     tester,
     db,

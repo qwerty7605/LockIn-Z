@@ -819,6 +819,17 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bookmarkMeta = const VerificationMeta(
+    'bookmark',
+  );
+  @override
+  late final GeneratedColumn<String> bookmark = GeneratedColumn<String>(
+    'bookmark',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _widthMeta = const VerificationMeta('width');
   @override
   late final GeneratedColumn<double> width = GeneratedColumn<double>(
@@ -896,6 +907,7 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
     paperColor,
     paperLineColor,
     paperTemplate,
+    bookmark,
     width,
     height,
     pdfFileId,
@@ -967,6 +979,12 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
           data['paper_template']!,
           _paperTemplateMeta,
         ),
+      );
+    }
+    if (data.containsKey('bookmark')) {
+      context.handle(
+        _bookmarkMeta,
+        bookmark.isAcceptableOrUnknown(data['bookmark']!, _bookmarkMeta),
       );
     }
     if (data.containsKey('width')) {
@@ -1055,6 +1073,10 @@ class $PagesTable extends Pages with TableInfo<$PagesTable, PageRow> {
         DriftSqlType.string,
         data['${effectivePrefix}paper_template'],
       ),
+      bookmark: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bookmark'],
+      ),
       width: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}width'],
@@ -1110,6 +1132,10 @@ class PageRow extends DataClass implements Insertable<PageRow> {
   /// For a planner notebook's page, its `PlannerTemplate` as JSON.
   final String? paperTemplate;
 
+  /// For a bookmarked page, its bookmark's name, empty if it has none;
+  /// null when the page isn't bookmarked.
+  final String? bookmark;
+
   /// Size in PDF points.
   final double width;
   final double height;
@@ -1130,6 +1156,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     this.paperColor,
     this.paperLineColor,
     this.paperTemplate,
+    this.bookmark,
     required this.width,
     required this.height,
     this.pdfFileId,
@@ -1157,6 +1184,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     }
     if (!nullToAbsent || paperTemplate != null) {
       map['paper_template'] = Variable<String>(paperTemplate);
+    }
+    if (!nullToAbsent || bookmark != null) {
+      map['bookmark'] = Variable<String>(bookmark);
     }
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
@@ -1189,6 +1219,9 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paperTemplate: paperTemplate == null && nullToAbsent
           ? const Value.absent()
           : Value(paperTemplate),
+      bookmark: bookmark == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bookmark),
       width: Value(width),
       height: Value(height),
       pdfFileId: pdfFileId == null && nullToAbsent
@@ -1218,6 +1251,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paperColor: serializer.fromJson<int?>(json['paperColor']),
       paperLineColor: serializer.fromJson<int?>(json['paperLineColor']),
       paperTemplate: serializer.fromJson<String?>(json['paperTemplate']),
+      bookmark: serializer.fromJson<String?>(json['bookmark']),
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       pdfFileId: serializer.fromJson<String?>(json['pdfFileId']),
@@ -1240,6 +1274,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       'paperColor': serializer.toJson<int?>(paperColor),
       'paperLineColor': serializer.toJson<int?>(paperLineColor),
       'paperTemplate': serializer.toJson<String?>(paperTemplate),
+      'bookmark': serializer.toJson<String?>(bookmark),
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'pdfFileId': serializer.toJson<String?>(pdfFileId),
@@ -1258,6 +1293,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     Value<int?> paperColor = const Value.absent(),
     Value<int?> paperLineColor = const Value.absent(),
     Value<String?> paperTemplate = const Value.absent(),
+    Value<String?> bookmark = const Value.absent(),
     double? width,
     double? height,
     Value<String?> pdfFileId = const Value.absent(),
@@ -1277,6 +1313,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     paperTemplate: paperTemplate.present
         ? paperTemplate.value
         : this.paperTemplate,
+    bookmark: bookmark.present ? bookmark.value : this.bookmark,
     width: width ?? this.width,
     height: height ?? this.height,
     pdfFileId: pdfFileId.present ? pdfFileId.value : this.pdfFileId,
@@ -1304,6 +1341,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
       paperTemplate: data.paperTemplate.present
           ? data.paperTemplate.value
           : this.paperTemplate,
+      bookmark: data.bookmark.present ? data.bookmark.value : this.bookmark,
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
@@ -1326,6 +1364,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           ..write('paperColor: $paperColor, ')
           ..write('paperLineColor: $paperLineColor, ')
           ..write('paperTemplate: $paperTemplate, ')
+          ..write('bookmark: $bookmark, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('pdfFileId: $pdfFileId, ')
@@ -1346,6 +1385,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
     paperColor,
     paperLineColor,
     paperTemplate,
+    bookmark,
     width,
     height,
     pdfFileId,
@@ -1365,6 +1405,7 @@ class PageRow extends DataClass implements Insertable<PageRow> {
           other.paperColor == this.paperColor &&
           other.paperLineColor == this.paperLineColor &&
           other.paperTemplate == this.paperTemplate &&
+          other.bookmark == this.bookmark &&
           other.width == this.width &&
           other.height == this.height &&
           other.pdfFileId == this.pdfFileId &&
@@ -1382,6 +1423,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
   final Value<int?> paperColor;
   final Value<int?> paperLineColor;
   final Value<String?> paperTemplate;
+  final Value<String?> bookmark;
   final Value<double> width;
   final Value<double> height;
   final Value<String?> pdfFileId;
@@ -1398,6 +1440,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.paperColor = const Value.absent(),
     this.paperLineColor = const Value.absent(),
     this.paperTemplate = const Value.absent(),
+    this.bookmark = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.pdfFileId = const Value.absent(),
@@ -1415,6 +1458,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     this.paperColor = const Value.absent(),
     this.paperLineColor = const Value.absent(),
     this.paperTemplate = const Value.absent(),
+    this.bookmark = const Value.absent(),
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.pdfFileId = const Value.absent(),
@@ -1436,6 +1480,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Expression<int>? paperColor,
     Expression<int>? paperLineColor,
     Expression<String>? paperTemplate,
+    Expression<String>? bookmark,
     Expression<double>? width,
     Expression<double>? height,
     Expression<String>? pdfFileId,
@@ -1453,6 +1498,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       if (paperColor != null) 'paper_color': paperColor,
       if (paperLineColor != null) 'paper_line_color': paperLineColor,
       if (paperTemplate != null) 'paper_template': paperTemplate,
+      if (bookmark != null) 'bookmark': bookmark,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (pdfFileId != null) 'pdf_file_id': pdfFileId,
@@ -1472,6 +1518,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     Value<int?>? paperColor,
     Value<int?>? paperLineColor,
     Value<String?>? paperTemplate,
+    Value<String?>? bookmark,
     Value<double>? width,
     Value<double>? height,
     Value<String?>? pdfFileId,
@@ -1489,6 +1536,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
       paperColor: paperColor ?? this.paperColor,
       paperLineColor: paperLineColor ?? this.paperLineColor,
       paperTemplate: paperTemplate ?? this.paperTemplate,
+      bookmark: bookmark ?? this.bookmark,
       width: width ?? this.width,
       height: height ?? this.height,
       pdfFileId: pdfFileId ?? this.pdfFileId,
@@ -1528,6 +1576,9 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
     if (paperTemplate.present) {
       map['paper_template'] = Variable<String>(paperTemplate.value);
     }
+    if (bookmark.present) {
+      map['bookmark'] = Variable<String>(bookmark.value);
+    }
     if (width.present) {
       map['width'] = Variable<double>(width.value);
     }
@@ -1563,6 +1614,7 @@ class PagesCompanion extends UpdateCompanion<PageRow> {
           ..write('paperColor: $paperColor, ')
           ..write('paperLineColor: $paperLineColor, ')
           ..write('paperTemplate: $paperTemplate, ')
+          ..write('bookmark: $bookmark, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('pdfFileId: $pdfFileId, ')
@@ -12496,6 +12548,7 @@ typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   Value<int?> paperColor,
   Value<int?> paperLineColor,
   Value<String?> paperTemplate,
+  Value<String?> bookmark,
   Value<double> width,
   Value<double> height,
   Value<String?> pdfFileId,
@@ -12513,6 +12566,7 @@ typedef $$PagesTableUpdateCompanionBuilder = PagesCompanion Function({
   Value<int?> paperColor,
   Value<int?> paperLineColor,
   Value<String?> paperTemplate,
+  Value<String?> bookmark,
   Value<double> width,
   Value<double> height,
   Value<String?> pdfFileId,
@@ -12675,6 +12729,11 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
 
   ColumnFilters<String> get paperTemplate => $composableBuilder(
     column: $table.paperTemplate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookmark => $composableBuilder(
+    column: $table.bookmark,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12894,6 +12953,11 @@ class $$PagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get bookmark => $composableBuilder(
+    column: $table.bookmark,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get width => $composableBuilder(
     column: $table.width,
     builder: (column) => ColumnOrderings(column),
@@ -13003,6 +13067,9 @@ class $$PagesTableAnnotationComposer
     column: $table.paperTemplate,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get bookmark =>
+      $composableBuilder(column: $table.bookmark, builder: (column) => column);
 
   GeneratedColumn<double> get width =>
       $composableBuilder(column: $table.width, builder: (column) => column);
@@ -13211,6 +13278,7 @@ class $$PagesTableTableManager
                 Value<int?> paperColor = const Value.absent(),
                 Value<int?> paperLineColor = const Value.absent(),
                 Value<String?> paperTemplate = const Value.absent(),
+                Value<String?> bookmark = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<String?> pdfFileId = const Value.absent(),
@@ -13227,6 +13295,7 @@ class $$PagesTableTableManager
                 paperColor: paperColor,
                 paperLineColor: paperLineColor,
                 paperTemplate: paperTemplate,
+                bookmark: bookmark,
                 width: width,
                 height: height,
                 pdfFileId: pdfFileId,
@@ -13245,6 +13314,7 @@ class $$PagesTableTableManager
                 Value<int?> paperColor = const Value.absent(),
                 Value<int?> paperLineColor = const Value.absent(),
                 Value<String?> paperTemplate = const Value.absent(),
+                Value<String?> bookmark = const Value.absent(),
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<String?> pdfFileId = const Value.absent(),
@@ -13261,6 +13331,7 @@ class $$PagesTableTableManager
                 paperColor: paperColor,
                 paperLineColor: paperLineColor,
                 paperTemplate: paperTemplate,
+                bookmark: bookmark,
                 width: width,
                 height: height,
                 pdfFileId: pdfFileId,

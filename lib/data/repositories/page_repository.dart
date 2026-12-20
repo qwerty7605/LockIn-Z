@@ -44,6 +44,7 @@ class PageRepository {
             ),
             _ => null,
           },
+          bookmark: row.bookmark,
         ),
     ];
   }
@@ -78,6 +79,7 @@ class PageRepository {
               height: page.height,
               pdfFileId: page.pdf?.fileId,
               pdfPageIndex: page.pdf?.index,
+              bookmark: page.bookmark,
               createdAt: now,
               updatedAt: now,
             ),
@@ -164,6 +166,18 @@ class PageRepository {
         ),
       );
       await _touchNotebooksOf(pageIds, now);
+    });
+  }
+
+  /// Bookmarks the page with [pageId] as [name], empty for none, or takes
+  /// its bookmark away when [name] is null.
+  Future<void> setBookmark(String pageId, String? name) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      await (_db.update(_db.pages)..where((p) => p.id.equals(pageId))).write(
+        PagesCompanion(bookmark: Value(name), updatedAt: Value(now)),
+      );
+      await _touchNotebooksOf({pageId}, now);
     });
   }
 

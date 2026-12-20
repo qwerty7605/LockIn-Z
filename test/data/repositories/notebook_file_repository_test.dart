@@ -125,6 +125,7 @@ void main() {
             paperSpacing: 8.5,
             paperColor: 0xFFFFF8E7,
             paperLineColor: 0xFF00695C,
+            bookmark: 'Chapter 1',
             width: 595.28,
             height: 841.89,
             createdAt: _created,

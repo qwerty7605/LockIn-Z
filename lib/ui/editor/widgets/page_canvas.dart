@@ -157,6 +157,25 @@ class PageCanvas extends StatelessWidget {
                     ),
                   ),
                 ),
+                // A ribbon on the corner of a bookmarked page. It doesn't
+                // take touches, so writing there still works.
+                ValueListenableBuilder(
+                  valueListenable: ink.bookmark,
+                  builder: (context, bookmark, _) => bookmark == null
+                      ? const SizedBox.shrink()
+                      : Positioned(
+                          top: 0,
+                          right: 24 * scale,
+                          child: IgnorePointer(
+                            child: Icon(
+                              Icons.bookmark,
+                              size: 28 * scale,
+                              color: colors.primary,
+                              semanticLabel: 'Bookmarked',
+                            ),
+                          ),
+                        ),
+                ),
               ],
             ),
           );

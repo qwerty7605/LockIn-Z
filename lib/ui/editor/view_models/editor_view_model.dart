@@ -963,6 +963,43 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _pageRepository.setPaper(changed, paper));
   }
 
+  /// The bookmarked pages, in order: their index, and their bookmark's
+  /// name, or "Page" and its number when it has none.
+  List<({int index, String name})> get bookmarks => [
+    for (final (index, page) in _pages.indexed)
+      if (page.bookmark.value case final name?)
+        (index: index, name: bookmarkName(index, name)),
+  ];
+
+  /// What a bookmark on the page at [index] named [name] is called.
+  static String bookmarkName(int index, String name) =>
+      name.trim().isEmpty ? 'Page ${index + 1}' : name.trim();
+
+  /// The bookmark of the page at [index]: its name, empty if it has none;
+  /// null when it isn't bookmarked.
+  String? bookmarkOf(int index) =>
+      index >= 0 && index < _pages.length ? _pages[index].bookmark.value : null;
+
+  /// The longest a bookmark's name can be.
+  static const maxBookmarkLength = 80;
+
+  /// Bookmarks the page at [index] as [name], empty for no name, or takes
+  /// its bookmark away when [name] is null.
+  void setBookmark(int index, String? name) {
+    if (index < 0 || index >= _pages.length) return;
+    final page = _pages[index];
+    final kept = name?.trim();
+    final saved = kept == null
+        ? null
+        : kept.length > maxBookmarkLength
+        ? kept.substring(0, maxBookmarkLength)
+        : kept;
+    if (page.bookmark.value == saved) return;
+    page.bookmark.value = saved;
+    notifyListeners();
+    _enqueue(() => _pageRepository.setBookmark(page.pageId, saved));
+  }
+
   /// Deletes the selected ink, images and text.
   void deleteSelection() {
     _cancelGesture();
@@ -2448,6 +2485,7 @@ class EditorViewModel extends ChangeNotifier {
             height: page.height,
             pdf: page.pdf,
             pdfPage: await _pdfPage(page.pdf, pdfs),
+            bookmark: page.bookmark,
           ),
         );
       }

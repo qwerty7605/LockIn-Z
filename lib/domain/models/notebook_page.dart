@@ -12,6 +12,7 @@ class NotebookPage {
     this.width = a4Width,
     this.height = a4Height,
     this.pdf,
+    this.bookmark,
   });
 
   /// A4 in PDF points (1/72 inch), the size of new notebooks' pages.
@@ -33,6 +34,10 @@ class NotebookPage {
 
   /// The PDF page shown under the ink, for pages imported from a PDF.
   final PdfPageRef? pdf;
+
+  /// For a bookmarked page, its bookmark's name, empty if it has none;
+  /// null when the page isn't bookmarked.
+  final String? bookmark;
 }
 
 /// A page of a PDF file the app keeps.

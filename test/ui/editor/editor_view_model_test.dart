@@ -1885,6 +1885,33 @@ void main() {
       expect(viewModel.carriesAcross(9), isFalse);
     });
 
+    test('bookmarks pages, names them and remembers them', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..addPage()
+        ..addPage();
+      expect(viewModel.bookmarks, isEmpty);
+
+      viewModel
+        ..setBookmark(2, '')
+        ..setBookmark(0, '  Chapter 1  ');
+      expect(viewModel.bookmarks, [
+        (index: 0, name: 'Chapter 1'),
+        (index: 2, name: 'Page 3'),
+      ]);
+      expect(viewModel.bookmarkOf(1), isNull);
+      viewModel.setBookmark(0, 'x' * 200);
+      expect(
+        viewModel.bookmarkOf(0),
+        hasLength(EditorViewModel.maxBookmarkLength),
+      );
+
+      viewModel.setBookmark(0, null);
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.bookmarks, [(index: 2, name: 'Page 3')]);
+    });
+
     void scribble(EditorViewModel viewModel, PageInk page) => viewModel
       ..pointerDown(page, _finger(10, 10))
       ..pointerMove(_finger(20, 20, ms: 8))
