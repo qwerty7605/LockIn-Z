@@ -109,7 +109,12 @@ class _Bookmarks extends StatelessWidget {
                         ),
                         title: Text(name),
                         subtitle: Text('Page ${index + 1}'),
+                        // The page being viewed is marked by a tint, its
+                        // words staying dark.
                         selected: index == current,
+                        selectedColor: theme.colorScheme.onSurface,
+                        selectedTileColor:
+                            theme.colorScheme.surfaceContainerHighest,
                         onTap: () {
                           Navigator.of(context).pop();
                           goTo(index);
