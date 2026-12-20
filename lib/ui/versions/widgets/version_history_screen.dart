@@ -205,7 +205,8 @@ class _DayHeader extends StatelessWidget {
       child: Text(
         day,
         style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.primary,
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

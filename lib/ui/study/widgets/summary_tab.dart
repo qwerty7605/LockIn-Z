@@ -44,7 +44,7 @@ class SummaryTab extends StatelessWidget {
                 child: Text(
                   section.heading,
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
