@@ -200,7 +200,7 @@ void main() {
       () async =>
           find.text('Add this picture to your page?').evaluate().isNotEmpty,
     );
-    await tester.pumpAndSettle();
+    await settleWithFiles(tester);
 
     expect(find.text('Add this picture to your page?'), findsOneWidget);
 
@@ -209,7 +209,7 @@ void main() {
       tester,
       () async => (await db.select(db.pageImages).get()).isNotEmpty,
     );
-    await tester.pumpAndSettle();
+    await settleWithFiles(tester);
 
     expect(await db.select(db.pageImages).get(), hasLength(1));
     expect(find.text('Picture added to page 1.'), findsOneWidget);
