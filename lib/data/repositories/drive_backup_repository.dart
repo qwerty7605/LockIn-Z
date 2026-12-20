@@ -99,10 +99,11 @@ class DriveBackupRepository {
 
   /// The format backups are written in; see NotebookFileRepository.version.
   /// Version 2 added images, and stickers, version 3 more kinds of ink,
-  /// version 4 typed text, and spacing and colors of paper, and version 5
-  /// summaries, flashcards and quizzes.
-  static const version = 5;
-  static const minReaderVersion = 5;
+  /// version 4 typed text, and spacing and colors of paper, version 5
+  /// summaries, flashcards and quizzes, and version 6 more kinds of ink:
+  /// fineliner, fountain pen, calligraphy and marker.
+  static const version = 6;
+  static const minReaderVersion = 6;
 
   /// The name of the folder the user sees.
   static const folderName = 'LockIn Z';

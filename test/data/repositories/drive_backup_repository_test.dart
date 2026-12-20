@@ -498,7 +498,10 @@ void main() {
 
     await backups.backUp(settings: _settings);
 
-    expect(drive.appJson('backup.json')['version'], 5);
+    expect(
+      drive.appJson('backup.json')['version'],
+      DriveBackupRepository.version,
+    );
     expect(
       drive.files[drive.idOf('Capture.png')]!.parent,
       drive.idOf('Images'),

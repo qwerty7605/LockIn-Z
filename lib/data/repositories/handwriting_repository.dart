@@ -19,7 +19,13 @@ class HandwritingRepository {
 
   /// Whether [stroke] is handwriting, not highlighting, tape or a shape.
   static bool isWriting(Stroke stroke) => switch (stroke.tool) {
-    StrokeTool.pen || StrokeTool.pencil || StrokeTool.brush => true,
+    StrokeTool.pen ||
+    StrokeTool.pencil ||
+    StrokeTool.brush ||
+    StrokeTool.fineliner ||
+    StrokeTool.fountain ||
+    StrokeTool.calligraphy ||
+    StrokeTool.marker => true,
     _ => false,
   };
 

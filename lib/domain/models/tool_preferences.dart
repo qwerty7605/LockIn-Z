@@ -88,6 +88,27 @@ enum EditorTool {
   /// Whether the tool has a size to pick.
   bool get hasSize => maxSize > 0;
 
+  /// The sizes saved for one tap, until the user changes them: small,
+  /// medium and large.
+  List<double> get defaultPinnedSizes => switch (this) {
+    pen || shapes => const [1, 2, 4],
+    pencil => const [1, 1.5, 3],
+    brush => const [3, 5, 10],
+    highlighter => const [8, 14, 24],
+    eraser => const [8, 16, 40],
+    tape => const [16, 24, 40],
+    text => const [12, 16, 24],
+    lasso => const [],
+  };
+
+  /// The kinds of ink it can draw with, the first being the default; empty
+  /// if there's no choice.
+  List<StrokeTool> get kinds => switch (this) {
+    pen => StrokeTool.penKinds,
+    brush => StrokeTool.brushKinds,
+    _ => const [],
+  };
+
   /// Whether it draws freely, so it can be set to draw only straight lines.
   bool get drawsFreely => strokeTool != null && this != shapes;
 }
@@ -99,6 +120,8 @@ class ToolPreferences {
     this.tool = EditorTool.pen,
     this.sizes = const {},
     this.colors = const {},
+    this.pinnedSizes = const {},
+    this.kinds = const {},
     this.eraseWholeStrokes = false,
     this.shape = ShapeKind.line,
     this.straight = defaultStraight,
@@ -109,6 +132,9 @@ class ToolPreferences {
   /// Tape goes on in straight strips, as it does in real life.
   static const defaultStraight = {EditorTool.tape};
   static const defaultHoldTime = Duration(milliseconds: 600);
+
+  /// The most sizes a tool can have saved.
+  static const maxPinnedSizes = 6;
   static const minHoldTime = Duration(milliseconds: 200);
   static const maxHoldTime = Duration(milliseconds: 2000);
 
@@ -138,6 +164,25 @@ class ToolPreferences {
               tool: color,
       },
       eraseWholeStrokes: json['eraseWholeStrokes'] == true,
+      pinnedSizes: {
+        if (json['pinnedSizes'] case final Map<String, Object?> pinned)
+          for (final MapEntry(:key, :value) in pinned.entries)
+            if ((tools[key], value)
+                case (final EditorTool tool, final List<Object?> sizes)
+                when tool.hasSize)
+              tool: _cleanPins(tool, [
+                for (final size in sizes)
+                  if (size is num) size.toDouble(),
+              ]),
+      },
+      kinds: {
+        if (json['kinds'] case final Map<String, Object?> kinds)
+          for (final MapEntry(:key, :value) in kinds.entries)
+            if ((tools[key], StrokeTool.values.asNameMap()[value])
+                case (final EditorTool tool, final StrokeTool kind)
+                when tool.kinds.contains(kind))
+              tool: kind,
+      },
       shape: ShapeKind.values.asNameMap()[json['shape']] ?? ShapeKind.line,
       straight: switch (json['straight']) {
         final List<Object?> names => {
@@ -157,6 +202,18 @@ class ToolPreferences {
   final EditorTool tool;
   final Map<EditorTool, double> sizes;
   final Map<EditorTool, int> colors;
+
+  /// The sizes saved for each tool the user changed them for.
+  final Map<EditorTool, List<double>> pinnedSizes;
+
+  /// The kind of ink picked for each tool that offers [EditorTool.kinds].
+  final Map<EditorTool, StrokeTool> kinds;
+
+  /// What [tool] draws with: the kind picked, or its own.
+  StrokeTool? strokeToolOf(EditorTool tool) => kinds[tool] ?? tool.strokeTool;
+
+  ToolPreferences withKind(EditorTool tool, StrokeTool kind) =>
+      tool.kinds.contains(kind) ? _copy(kinds: {...kinds, tool: kind}) : this;
 
   /// Whether the eraser removes every stroke it touches, rather than only
   /// the parts it passes over.
@@ -193,6 +250,45 @@ class ToolPreferences {
   ToolPreferences withColor(EditorTool tool, int color) =>
       _copy(colors: {...colors, tool: color});
 
+  /// [tool]'s saved sizes, smallest first.
+  List<double> pinnedSizesOf(EditorTool tool) =>
+      pinnedSizes[tool] ?? tool.defaultPinnedSizes;
+
+  /// Saves [size] for [tool], if there's room and it isn't saved already.
+  ToolPreferences withPinnedSize(EditorTool tool, double size) {
+    final pinned = pinnedSizesOf(tool);
+    if (!tool.hasSize || pinned.length >= maxPinnedSizes) return this;
+    return _copy(
+      pinnedSizes: {
+        ...pinnedSizes,
+        tool: _cleanPins(tool, [...pinned, size]),
+      },
+    );
+  }
+
+  /// Takes [size] out of [tool]'s saved sizes.
+  ToolPreferences withoutPinnedSize(EditorTool tool, double size) => _copy(
+    pinnedSizes: {
+      ...pinnedSizes,
+      tool: [
+        for (final pinned in pinnedSizesOf(tool))
+          if (pinned != size) pinned,
+      ],
+    },
+  );
+
+  /// [sizes] within [tool]'s range, each once, smallest first, and no more
+  /// than [maxPinnedSizes].
+  static List<double> _cleanPins(EditorTool tool, List<double> sizes) {
+    final clean = {
+      for (final size in sizes)
+        if (size.isFinite) size.clamp(tool.minSize, tool.maxSize).toDouble(),
+    }.toList()..sort();
+    return clean.length > maxPinnedSizes
+        ? clean.sublist(0, maxPinnedSizes)
+        : clean;
+  }
+
   ToolPreferences withEraseWholeStrokes(bool value) =>
       _copy(eraseWholeStrokes: value);
 
@@ -216,6 +312,8 @@ class ToolPreferences {
     EditorTool? tool,
     Map<EditorTool, double>? sizes,
     Map<EditorTool, int>? colors,
+    Map<EditorTool, List<double>>? pinnedSizes,
+    Map<EditorTool, StrokeTool>? kinds,
     bool? eraseWholeStrokes,
     ShapeKind? shape,
     Set<EditorTool>? straight,
@@ -225,6 +323,8 @@ class ToolPreferences {
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
     colors: colors ?? this.colors,
+    pinnedSizes: pinnedSizes ?? this.pinnedSizes,
+    kinds: kinds ?? this.kinds,
     eraseWholeStrokes: eraseWholeStrokes ?? this.eraseWholeStrokes,
     shape: shape ?? this.shape,
     straight: straight ?? this.straight,
@@ -239,6 +339,12 @@ class ToolPreferences {
     },
     'colors': {
       for (final MapEntry(:key, :value) in colors.entries) key.name: value,
+    },
+    'pinnedSizes': {
+      for (final MapEntry(:key, :value) in pinnedSizes.entries) key.name: value,
+    },
+    'kinds': {
+      for (final MapEntry(:key, :value) in kinds.entries) key.name: value.name,
     },
     'eraseWholeStrokes': eraseWholeStrokes,
     'shape': shape.name,

@@ -94,3 +94,6 @@ A version is the notebook as notebook files hold it (`NotebookData`), gzipped, i
 
 ## Undo after closing the app (2026-12-20)
 The steps are saved as gzipped JSON in an `undo_histories` table, one row per notebook, tied to the notebook by a foreign key: anything that replaces the notebook (bringing back a version, importing a file over it, restoring a backup) deletes the row with it, so old steps can't be applied to different pages. Opening version history saves the steps first, for the same reason. Steps on pages that are gone are left out when they load. They're saved through the editor's write queue, after the changes they undo, and stay on the device like versions.
+
+## Saved sizes and kinds of ink (2026-12-20)
+Saved sizes and the picked kind of ink are part of the tool settings (`ToolPreferences`), so they're remembered and go in backups like the rest. The new kinds are new `StrokeTool` values, so each stroke keeps the look it was drawn with; apps from before can't read them, so notebook files and backups went to format 6. A calligraphy pen's width comes from the stroke's direction against a 45° nib: the outline code turns each point's direction into the "pressure" `perfect_freehand` already widens by, so no new drawing code was needed. The look is our own, not copied from another app.
