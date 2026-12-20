@@ -8733,6 +8733,328 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
   }
 }
 
+class $UndoHistoriesTable extends UndoHistories
+    with TableInfo<$UndoHistoriesTable, UndoHistoryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UndoHistoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES notebooks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<Uint8List> data = GeneratedColumn<Uint8List>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _filesMeta = const VerificationMeta('files');
+  @override
+  late final GeneratedColumn<String> files = GeneratedColumn<String>(
+    'files',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [notebookId, data, files, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'undo_histories';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UndoHistoryRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    if (data.containsKey('files')) {
+      context.handle(
+        _filesMeta,
+        files.isAcceptableOrUnknown(data['files']!, _filesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_filesMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {notebookId};
+  @override
+  UndoHistoryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UndoHistoryRow(
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}data'],
+      )!,
+      files: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}files'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UndoHistoriesTable createAlias(String alias) {
+    return $UndoHistoriesTable(attachedDatabase, alias);
+  }
+}
+
+class UndoHistoryRow extends DataClass implements Insertable<UndoHistoryRow> {
+  final String notebookId;
+
+  /// The changes as JSON, gzipped (see UndoRepository).
+  final Uint8List data;
+
+  /// The IDs of the images the changes can bring back, as a JSON list, so
+  /// their files are kept.
+  final String files;
+  final DateTime updatedAt;
+  const UndoHistoryRow({
+    required this.notebookId,
+    required this.data,
+    required this.files,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['data'] = Variable<Uint8List>(data);
+    map['files'] = Variable<String>(files);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  UndoHistoriesCompanion toCompanion(bool nullToAbsent) {
+    return UndoHistoriesCompanion(
+      notebookId: Value(notebookId),
+      data: Value(data),
+      files: Value(files),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory UndoHistoryRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UndoHistoryRow(
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      data: serializer.fromJson<Uint8List>(json['data']),
+      files: serializer.fromJson<String>(json['files']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'notebookId': serializer.toJson<String>(notebookId),
+      'data': serializer.toJson<Uint8List>(data),
+      'files': serializer.toJson<String>(files),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  UndoHistoryRow copyWith({
+    String? notebookId,
+    Uint8List? data,
+    String? files,
+    DateTime? updatedAt,
+  }) => UndoHistoryRow(
+    notebookId: notebookId ?? this.notebookId,
+    data: data ?? this.data,
+    files: files ?? this.files,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  UndoHistoryRow copyWithCompanion(UndoHistoriesCompanion data) {
+    return UndoHistoryRow(
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      data: data.data.present ? data.data.value : this.data,
+      files: data.files.present ? data.files.value : this.files,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UndoHistoryRow(')
+          ..write('notebookId: $notebookId, ')
+          ..write('data: $data, ')
+          ..write('files: $files, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(notebookId, $driftBlobEquality.hash(data), files, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UndoHistoryRow &&
+          other.notebookId == this.notebookId &&
+          $driftBlobEquality.equals(other.data, this.data) &&
+          other.files == this.files &&
+          other.updatedAt == this.updatedAt);
+}
+
+class UndoHistoriesCompanion extends UpdateCompanion<UndoHistoryRow> {
+  final Value<String> notebookId;
+  final Value<Uint8List> data;
+  final Value<String> files;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const UndoHistoriesCompanion({
+    this.notebookId = const Value.absent(),
+    this.data = const Value.absent(),
+    this.files = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UndoHistoriesCompanion.insert({
+    required String notebookId,
+    required Uint8List data,
+    required String files,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : notebookId = Value(notebookId),
+       data = Value(data),
+       files = Value(files),
+       updatedAt = Value(updatedAt);
+  static Insertable<UndoHistoryRow> custom({
+    Expression<String>? notebookId,
+    Expression<Uint8List>? data,
+    Expression<String>? files,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (data != null) 'data': data,
+      if (files != null) 'files': files,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UndoHistoriesCompanion copyWith({
+    Value<String>? notebookId,
+    Value<Uint8List>? data,
+    Value<String>? files,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return UndoHistoriesCompanion(
+      notebookId: notebookId ?? this.notebookId,
+      data: data ?? this.data,
+      files: files ?? this.files,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<Uint8List>(data.value);
+    }
+    if (files.present) {
+      map['files'] = Variable<String>(files.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UndoHistoriesCompanion(')
+          ..write('notebookId: $notebookId, ')
+          ..write('data: $data, ')
+          ..write('files: $files, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -8755,6 +9077,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $NotebookVersionsTable notebookVersions = $NotebookVersionsTable(
     this,
   );
+  late final $UndoHistoriesTable undoHistories = $UndoHistoriesTable(this);
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -8801,6 +9124,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     flashcards,
     quizzes,
     notebookVersions,
+    undoHistories,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
@@ -8900,6 +9224,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('quizzes', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'notebooks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('undo_histories', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -9049,6 +9380,24 @@ final class $$NotebooksTableReferences
     ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_quizzesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$UndoHistoriesTable, List<UndoHistoryRow>>
+  _undoHistoriesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.undoHistories,
+    aliasName: 'notebooks__id__undo_histories__notebook_id',
+  );
+
+  $$UndoHistoriesTableProcessedTableManager get undoHistoriesRefs {
+    final manager = $$UndoHistoriesTableTableManager(
+      $_db,
+      $_db.undoHistories,
+    ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_undoHistoriesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -9250,6 +9599,31 @@ class $$NotebooksTableFilterComposer
           }) => $$QuizzesTableFilterComposer(
             $db: $db,
             $table: $db.quizzes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> undoHistoriesRefs(
+    Expression<bool> Function($$UndoHistoriesTableFilterComposer f) f,
+  ) {
+    final $$UndoHistoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.undoHistories,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UndoHistoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.undoHistories,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -9485,6 +9859,31 @@ class $$NotebooksTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> undoHistoriesRefs<T extends Object>(
+    Expression<T> Function($$UndoHistoriesTableAnnotationComposer a) f,
+  ) {
+    final $$UndoHistoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.undoHistories,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UndoHistoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.undoHistories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$NotebooksTableTableManager
@@ -9508,6 +9907,7 @@ class $$NotebooksTableTableManager
             bool summariesRefs,
             bool flashcardsRefs,
             bool quizzesRefs,
+            bool undoHistoriesRefs,
           })
         > {
   $$NotebooksTableTableManager(_$AppDatabase db, $NotebooksTable table)
@@ -9566,6 +9966,7 @@ class $$NotebooksTableTableManager
                 summariesRefs = false,
                 flashcardsRefs = false,
                 quizzesRefs = false,
+                undoHistoriesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -9577,6 +9978,7 @@ class $$NotebooksTableTableManager
                     if (summariesRefs) db.summaries,
                     if (flashcardsRefs) db.flashcards,
                     if (quizzesRefs) db.quizzes,
+                    if (undoHistoriesRefs) db.undoHistories,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -9721,6 +10123,26 @@ class $$NotebooksTableTableManager
                           referencedColumn: 'notebook_id',
                           typedResults: items,
                         ),
+                      if (undoHistoriesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NotebookRow,
+                          $NotebooksTable,
+                          UndoHistoryRow,
+                          $UndoHistoriesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NotebooksTableReferences
+                              ._undoHistoriesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NotebooksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).undoHistoriesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'notebook_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -9749,6 +10171,7 @@ typedef $$NotebooksTableProcessedTableManager =
         bool summariesRefs,
         bool flashcardsRefs,
         bool quizzesRefs,
+        bool undoHistoriesRefs,
       })
     >;
 typedef $$PdfFilesTableCreateCompanionBuilder = PdfFilesCompanion Function({
@@ -16396,6 +16819,306 @@ typedef $$NotebookVersionsTableProcessedTableManager =
       NotebookVersionRow,
       PrefetchHooks Function()
     >;
+typedef $$UndoHistoriesTableCreateCompanionBuilder =
+    UndoHistoriesCompanion Function({
+      required String notebookId,
+      required Uint8List data,
+      required String files,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$UndoHistoriesTableUpdateCompanionBuilder =
+    UndoHistoriesCompanion Function({
+      Value<String> notebookId,
+      Value<Uint8List> data,
+      Value<String> files,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$UndoHistoriesTableReferences
+    extends BaseReferences<_$AppDatabase, $UndoHistoriesTable, UndoHistoryRow> {
+  $$UndoHistoriesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $NotebooksTable _notebookIdTable(_$AppDatabase db) =>
+      db.notebooks.createAlias('undo_histories__notebook_id__notebooks__id');
+
+  $$NotebooksTableProcessedTableManager get notebookId {
+    final $_column = $_itemColumn<String>('notebook_id')!;
+
+    final manager = $$NotebooksTableTableManager(
+      $_db,
+      $_db.notebooks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_notebookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$UndoHistoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $UndoHistoriesTable> {
+  $$UndoHistoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get files => $composableBuilder(
+    column: $table.files,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$NotebooksTableFilterComposer get notebookId {
+    final $$NotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UndoHistoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $UndoHistoriesTable> {
+  $$UndoHistoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get files => $composableBuilder(
+    column: $table.files,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$NotebooksTableOrderingComposer get notebookId {
+    final $$NotebooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UndoHistoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UndoHistoriesTable> {
+  $$UndoHistoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<Uint8List> get data =>
+      $composableBuilder(column: $table.data, builder: (column) => column);
+
+  GeneratedColumn<String> get files =>
+      $composableBuilder(column: $table.files, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$NotebooksTableAnnotationComposer get notebookId {
+    final $$NotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UndoHistoriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UndoHistoriesTable,
+          UndoHistoryRow,
+          $$UndoHistoriesTableFilterComposer,
+          $$UndoHistoriesTableOrderingComposer,
+          $$UndoHistoriesTableAnnotationComposer,
+          $$UndoHistoriesTableCreateCompanionBuilder,
+          $$UndoHistoriesTableUpdateCompanionBuilder,
+          (UndoHistoryRow, $$UndoHistoriesTableReferences),
+          UndoHistoryRow,
+          PrefetchHooks Function({bool notebookId})
+        > {
+  $$UndoHistoriesTableTableManager(_$AppDatabase db, $UndoHistoriesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UndoHistoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UndoHistoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UndoHistoriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> notebookId = const Value.absent(),
+                Value<Uint8List> data = const Value.absent(),
+                Value<String> files = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UndoHistoriesCompanion(
+                notebookId: notebookId,
+                data: data,
+                files: files,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String notebookId,
+                required Uint8List data,
+                required String files,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => UndoHistoriesCompanion.insert(
+                notebookId: notebookId,
+                data: data,
+                files: files,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UndoHistoriesTable, UndoHistoryRow>(table),
+                  $$UndoHistoriesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({notebookId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (notebookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.notebookId,
+                        referencedTable: $$UndoHistoriesTableReferences
+                            ._notebookIdTable(db),
+                        referencedColumn: $$UndoHistoriesTableReferences
+                            ._notebookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$UndoHistoriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UndoHistoriesTable,
+      UndoHistoryRow,
+      $$UndoHistoriesTableFilterComposer,
+      $$UndoHistoriesTableOrderingComposer,
+      $$UndoHistoriesTableAnnotationComposer,
+      $$UndoHistoriesTableCreateCompanionBuilder,
+      $$UndoHistoriesTableUpdateCompanionBuilder,
+      (UndoHistoryRow, $$UndoHistoriesTableReferences),
+      UndoHistoryRow,
+      PrefetchHooks Function({bool notebookId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -16434,4 +17157,6 @@ class $AppDatabaseManager {
       $$QuizzesTableTableManager(_db, _db.quizzes);
   $$NotebookVersionsTableTableManager get notebookVersions =>
       $$NotebookVersionsTableTableManager(_db, _db.notebookVersions);
+  $$UndoHistoriesTableTableManager get undoHistories =>
+      $$UndoHistoriesTableTableManager(_db, _db.undoHistories);
 }

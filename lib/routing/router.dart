@@ -56,6 +56,7 @@ GoRouter createRouter() => GoRouter(
                   handwritingRepository: context.read(),
                   settingsRepository: context.read(),
                   versionRepository: context.read(),
+                  undoRepository: context.read(),
                   notebookId: state.pathParameters['id']!,
                 ),
               ),

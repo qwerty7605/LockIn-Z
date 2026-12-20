@@ -414,6 +414,26 @@ class NotebookVersions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// What can be undone and redone in a notebook, saved as it changes so
+/// undo still works after the app is closed. Goes with its notebook, and
+/// when the notebook is replaced, as bringing back a version does.
+@DataClassName('UndoHistoryRow')
+class UndoHistories extends Table {
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+
+  /// The changes as JSON, gzipped (see UndoRepository).
+  BlobColumn get data => blob()();
+
+  /// The IDs of the images the changes can bring back, as a JSON list, so
+  /// their files are kept.
+  TextColumn get files => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {notebookId};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -433,6 +453,7 @@ class NotebookVersions extends Table {
     Flashcards,
     Quizzes,
     NotebookVersions,
+    UndoHistories,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -463,6 +484,7 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(flashcards);
     await migrator.createTable(quizzes);
     await migrator.createTable(notebookVersions);
+    await migrator.createTable(undoHistories);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',

@@ -15,6 +15,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/repositories/undo_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
@@ -236,6 +237,44 @@ void main() {
     viewModel.appPaused();
 
     expect(await countOnce(2), 2);
+  });
+
+  test('undo still works after the notebook closes and opens again', () async {
+    EditorViewModel open() => EditorViewModel(
+      notebookRepository: NotebookRepository(db),
+      pageRepository: pages,
+      pdfRepository: PdfRepository(db, MemoryPdfStore()),
+      recordingRepository: recordingParts.repository(db),
+      imageRepository: images,
+      stickerRepository: stickers,
+      fontRepository: fakeFonts(registered: registeredFonts),
+      handwritingRepository: HandwritingRepository(reader: handwriting),
+      settingsRepository: settings,
+      undoRepository: UndoRepository(db),
+      notebookId: notebookId,
+    );
+    final first = open();
+    await first.ready;
+    drawLine(first, (x, y, ms) => _finger(x, y, ms: ms));
+    drawLine(first, (x, y, ms) => _finger(x, y, ms: ms + 100));
+    first.undo();
+    first.dispose();
+    await first.saved;
+
+    final second = open();
+    addTearDown(second.dispose);
+    await second.ready;
+    expect(second.canUndo, isTrue);
+    expect(second.canRedo, isTrue);
+    expect(await savedStrokeCount(second), 1);
+
+    second.undo();
+    expect(await savedStrokeCount(second), 0);
+    expect(second.canUndo, isFalse);
+    second
+      ..redo()
+      ..redo();
+    expect(await savedStrokeCount(second), 2);
   });
 
   test('exports pages as they look', () async {

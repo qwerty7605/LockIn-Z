@@ -10,6 +10,30 @@ class UndoHistory {
   final _undoable = <PageChange>[];
   final _redoable = <PageChange>[];
 
+  /// What can be undone, oldest first.
+  List<PageChange> get undoable => List.unmodifiable(_undoable);
+
+  /// What can be redone, in the order it was undone.
+  List<PageChange> get redoable => List.unmodifiable(_redoable);
+
+  /// Puts back what could be undone and redone, as [undoable] and
+  /// [redoable] had it, such as when a notebook opens again.
+  void restore({
+    required List<PageChange> undoable,
+    required List<PageChange> redoable,
+  }) {
+    _undoable
+      ..clear()
+      ..addAll(
+        undoable.length > limit
+            ? undoable.sublist(undoable.length - limit)
+            : undoable,
+      );
+    _redoable
+      ..clear()
+      ..addAll(redoable);
+  }
+
   bool get canUndo => _undoable.isNotEmpty;
   bool get canRedo => _redoable.isNotEmpty;
 
