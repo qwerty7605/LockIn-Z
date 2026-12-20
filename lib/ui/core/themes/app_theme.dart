@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 /// Petal as its colors, about 60% white, 30% soft color and 10% strong
 /// accent. The pastels fill calm areas (cards, covers, the picked tool);
 /// deeper shades of the same hues carry text and buttons, so everything
-/// reads at 4.5:1 or better. Sage green, across the color wheel from both,
+/// reads at 4.5:1 or better. Running text stays dark gray: color goes on
+/// fills, icons and lines, not on words. Sage green, across the color wheel from both,
 /// marks what's right or done.
 abstract final class AppTheme {
   /// Soft Lilac, #C8B0D4.
@@ -119,6 +120,13 @@ abstract final class AppTheme {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
+      ),
+      // Tab names stay dark gray; the line under the picked one shows the
+      // color.
+      tabBarTheme: TabBarThemeData(
+        labelColor: colors.onSurface,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        indicatorColor: colors.primary,
       ),
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),

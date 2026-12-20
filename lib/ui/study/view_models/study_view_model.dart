@@ -70,6 +70,10 @@ class StudyViewModel extends ChangeNotifier {
 
   bool get isMakingSummary => _isMakingSummary;
 
+  /// What the student last asked the AI to focus on, for each kind of
+  /// thing it makes, while this screen is open.
+  final Map<String, String> lastFocus = {};
+
   /// The flashcards, oldest first.
   List<Flashcard> get flashcards => _flashcards;
 
@@ -170,11 +174,11 @@ class StudyViewModel extends ChangeNotifier {
 
   /// Has the AI summarize the notes, in place of the summary before.
   /// Throws [NothingToStudyException] or [AiException] if it can't.
-  Future<Made<NotebookSummary>> makeSummary() => _making(
+  Future<Made<NotebookSummary>> makeSummary({String? focus}) => _making(
     () => _isMakingSummary,
     (making) => _isMakingSummary = making,
     () async {
-      final made = await _studyRepository.makeSummary(notebookId);
+      final made = await _studyRepository.makeSummary(notebookId, focus: focus);
       _summary = made.value;
       return made;
     },
@@ -182,11 +186,14 @@ class StudyViewModel extends ChangeNotifier {
 
   /// Has the AI make flashcards of the notes, unlike the ones there are.
   /// Throws like [makeSummary].
-  Future<Made<List<Flashcard>>> makeFlashcards() => _making(
+  Future<Made<List<Flashcard>>> makeFlashcards({String? focus}) => _making(
     () => _isMakingFlashcards,
     (making) => _isMakingFlashcards = making,
     () async {
-      final made = await _studyRepository.makeFlashcards(notebookId);
+      final made = await _studyRepository.makeFlashcards(
+        notebookId,
+        focus: focus,
+      );
       _flashcards = [..._flashcards, ...made.value];
       return made;
     },
@@ -300,11 +307,11 @@ class StudyViewModel extends ChangeNotifier {
   }
 
   /// Has the AI write a new quiz on the notes. Throws like [makeSummary].
-  Future<Made<Quiz>> makeQuiz() => _making(
+  Future<Made<Quiz>> makeQuiz({String? focus}) => _making(
     () => _isMakingQuiz,
     (making) => _isMakingQuiz = making,
     () async {
-      final made = await _studyRepository.makeQuiz(notebookId);
+      final made = await _studyRepository.makeQuiz(notebookId, focus: focus);
       _quiz = made.value;
       _question = null;
       return made;

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
+import 'focus_sheet.dart';
 
 /// The AI's summary of the notebook's notes.
 class SummaryTab extends StatelessWidget {
@@ -13,7 +14,7 @@ class SummaryTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final summary = viewModel.summary;
-    void make() => makeWithAi(context, viewModel, viewModel.makeSummary);
+    void make() => askThenMake(context, viewModel, StudyMaking.summary);
     if (viewModel.isMakingSummary) {
       return const Making('Reading your notes and writing a summary…');
     }
@@ -44,7 +45,7 @@ class SummaryTab extends StatelessWidget {
                 child: Text(
                   section.heading,
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
