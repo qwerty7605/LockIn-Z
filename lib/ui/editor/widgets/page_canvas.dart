@@ -38,8 +38,11 @@ class PageCanvas extends StatelessWidget {
   /// For a planner's page, its entries and study time.
   final ValueListenable<PlannerFill>? plannerFill;
   final ValueChanged<InkPointer> onPointerDown;
-  final ValueChanged<InkPointer> onPointerMove;
-  final ValueChanged<InkPointer> onPointerUp;
+
+  /// Called as a pointer that touched this page moves, with where it is on
+  /// the screen, as it may have moved onto another page.
+  final void Function(InkPointer pointer, Offset globalPosition) onPointerMove;
+  final void Function(InkPointer pointer, Offset globalPosition) onPointerUp;
 
   /// Called with the pointer's ID when the system takes the pointer away.
   final ValueChanged<int> onPointerCancel;
@@ -61,10 +64,12 @@ class PageCanvas extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onPointerDown: (event) =>
                 onPointerDown(InkPointer.fromEvent(event, scale)),
-            onPointerMove: (event) =>
-                onPointerMove(InkPointer.fromEvent(event, scale)),
+            onPointerMove: (event) => onPointerMove(
+              InkPointer.fromEvent(event, scale),
+              event.position,
+            ),
             onPointerUp: (event) =>
-                onPointerUp(InkPointer.fromEvent(event, scale)),
+                onPointerUp(InkPointer.fromEvent(event, scale), event.position),
             onPointerCancel: (event) => onPointerCancel(event.pointer),
             child: Stack(
               fit: StackFit.expand,

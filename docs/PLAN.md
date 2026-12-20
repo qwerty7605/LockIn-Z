@@ -98,6 +98,7 @@ The owner chose a planner notebook to write in that also fills itself from the p
 
 ## 14. Owner's requests, 2026-12-20 (sixth list)
 1. Pen button: Drawing settings → Pen button picks the tool a pen uses while its side button is held (eraser by default; lasso, highlighter, pen, pencil, brush, tape, shapes, or nothing). The toolbar shows that tool while the button is held, then goes back. The pen's eraser end still always erases. Branch `feature/pen-button`. Done (2026-12-20)
+2. Across pages: writing (any pen, highlighter or freehand tape) and erasing carry on onto the next page without lifting: the stroke ends at the page's edge and a new one starts on the page the pen moved onto. The lasso, shapes, straight lines and moving a selection stay on their page. Branch `feature/across-pages`. Done (2026-12-20)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

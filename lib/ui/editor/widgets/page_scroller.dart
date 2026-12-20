@@ -180,6 +180,21 @@ class PageScrollerState extends State<PageScroller>
     );
   }
 
+  /// Where [globalPosition] is from the top-left corner of the page at
+  /// [index], even off it. Null until the pages are laid out.
+  PagePoint? pointOnPage(int index, Offset globalPosition) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || index < 0 || index >= _tops.length) {
+      return null;
+    }
+    final page = _pageRect(index);
+    return PagePoint(
+      index: index,
+      offset: box.globalToLocal(globalPosition) - page.topLeft,
+      pageSize: page.size,
+    );
+  }
+
   /// Where the page at [index] is in the view.
   Rect _pageRect(int index) => Rect.fromLTWH(
     widget.margin * _zoom - _offset.dx,

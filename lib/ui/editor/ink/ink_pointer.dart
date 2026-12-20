@@ -44,6 +44,23 @@ class InkPointer {
     );
   }
 
+  /// The same pointer at [x], [y] on another page, shown at [scale]
+  /// (widget pixels per page point).
+  InkPointer onAnotherPage(double x, double y, double scale) => InkPointer(
+    pointer: pointer,
+    kind: kind,
+    x: x,
+    y: y,
+    timeStamp: timeStamp,
+    pressure: pressure,
+    tilt: tilt,
+    orientation: orientation,
+    wantsEraser: wantsEraser,
+    sideButton: sideButton,
+    hitRadius: _touchRadius / scale,
+    pixel: 1 / scale,
+  );
+
   /// How near a target, in logical pixels, a touch still counts as on it.
   static const _touchRadius = 24.0;
 

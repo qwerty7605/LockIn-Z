@@ -1818,6 +1818,73 @@ void main() {
   });
 
   group('pages', () {
+    test('writing goes on onto the next page without lifting', () async {
+      final viewModel = await openEditor();
+      viewModel.addPage();
+      final [first, second] = viewModel.pages;
+
+      viewModel
+        ..pointerDown(first, _pen(100, first.height - 40))
+        ..pointerMove(_pen(110, first.height - 20, ms: 8));
+      expect(viewModel.gesturePageOf(9), first);
+      expect(viewModel.carriesAcross(9), isTrue);
+      viewModel
+        ..pointerCrossed(
+          _pen(120, first.height + 10, ms: 16),
+          second,
+          _pen(120, 4, ms: 16),
+        )
+        ..pointerMove(_pen(130, 30, ms: 24))
+        ..pointerUp(_pen(140, 60, ms: 32));
+
+      final before = first.strokes.value.single.stroke;
+      expect(before.points.last.y, first.height);
+      final after = second.strokes.value.single.stroke;
+      expect(after.points.first.y, 4);
+      expect(after.points.last.y, 60);
+      expect(viewModel.gesturePageOf(9), isNull);
+    });
+
+    test('erasing goes on onto the next page too', () async {
+      final viewModel = await openEditor();
+      viewModel.addPage();
+      final [first, second] = viewModel.pages;
+      for (final page in [first, second]) {
+        viewModel
+          ..pointerDown(page, _pen(20, 50))
+          ..pointerMove(_pen(120, 50, ms: 8))
+          ..pointerUp(_pen(220, 50, ms: 16));
+      }
+      viewModel.setTool(EditorTool.eraser);
+
+      viewModel
+        ..pointerDown(first, _pen(120, 0, pointer: 3))
+        ..pointerMove(_pen(120, 60, pointer: 3, ms: 8))
+        ..pointerCrossed(
+          _pen(120, first.height + 5, pointer: 3, ms: 16),
+          second,
+          _pen(120, 2, pointer: 3, ms: 16),
+        )
+        ..pointerMove(_pen(120, 60, pointer: 3, ms: 24))
+        ..pointerUp(_pen(120, 90, pointer: 3, ms: 32));
+
+      expect(first.strokes.value, hasLength(2));
+      expect(second.strokes.value, hasLength(2));
+    });
+
+    test('the lasso and shapes stay on their page', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.lasso)
+        ..pointerDown(viewModel.pages.single, _pen(10, 10));
+      expect(viewModel.carriesAcross(9), isFalse);
+      viewModel
+        ..pointerUp(_pen(10, 10, ms: 8))
+        ..setTool(EditorTool.shapes)
+        ..pointerDown(viewModel.pages.single, _pen(10, 10));
+      expect(viewModel.carriesAcross(9), isFalse);
+    });
+
     void scribble(EditorViewModel viewModel, PageInk page) => viewModel
       ..pointerDown(page, _finger(10, 10))
       ..pointerMove(_finger(20, 20, ms: 8))
