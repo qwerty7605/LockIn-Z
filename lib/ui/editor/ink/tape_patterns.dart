@@ -359,10 +359,13 @@ List<MotifShape> tapeMotifs(Stroke stroke) {
                 Offset(points[i - 1].x, points[i - 1].y))
             .distance;
   }
+  // Rounded ends leave less room at each end.
+  final inset = stroke.roundEnds.clamp(0.0, 1.0) * stroke.width * 0.25;
+  final room = total - 2 * inset;
   // As many as fit whole, spread evenly from end to end.
-  final count = ((total - size) / gap).floor() + 1;
-  if (total < size) return const [];
-  var along = (total - (count - 1) * gap) / 2;
+  if (room < size) return const [];
+  final count = ((room - size) / gap).floor() + 1;
+  var along = inset + (room - (count - 1) * gap) / 2;
   final last = along + (count - 1) * gap;
   var walked = 0.0;
   var index = 0;

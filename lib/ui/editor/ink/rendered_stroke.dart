@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../../../domain/models/stroke.dart';
 import 'stroke_outline.dart';
+import 'tape_outline.dart';
 import 'tape_patterns.dart';
 
 /// A stroke with its path built once, so repainting the page is cheap.
@@ -80,8 +81,23 @@ bool hasRoundEnds(StrokeTool tool) => !tool.isTape;
 bool isPolyline(Stroke stroke) =>
     stroke.tool.isEven && stroke.points.length > 1;
 
+/// Whether [stroke] is tape with rounded ends, drawn filled from its
+/// outline.
+bool isRoundTape(Stroke stroke) =>
+    stroke.tool.isTape && stroke.roundEnds > 0 && stroke.points.length > 1;
+
+/// The outline of tape with rounded ends.
+List<Offset> roundTapeOutline(Stroke stroke) => tapeOutline(
+  [for (final point in stroke.points) Offset(point.x, point.y)],
+  stroke.width,
+  stroke.roundEnds,
+);
+
 Path _pathFor(Stroke stroke, bool isComplete) {
   final points = stroke.points;
+  if (isRoundTape(stroke)) {
+    return Path()..addPolygon(roundTapeOutline(stroke), true);
+  }
   if (isPolyline(stroke)) {
     final path = Path()..moveTo(points.first.x, points.first.y);
     for (final point in points.skip(1)) {
@@ -102,7 +118,7 @@ Paint _paintFor(Stroke stroke) {
   final look = inkLook(stroke.tool);
   final paint = Paint()
     ..color = color.withValues(alpha: color.a * look.opacity);
-  if (isPolyline(stroke)) {
+  if (isPolyline(stroke) && !isRoundTape(stroke)) {
     paint
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke.width

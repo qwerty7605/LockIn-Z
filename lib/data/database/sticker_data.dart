@@ -97,6 +97,7 @@ class StickerData {
               base64Decode(stroke.string('points')),
             ),
             pattern: stroke.stringOrNull('pattern'),
+            roundEnds: stroke.fraction('roundEnds'),
           ),
         );
       }
@@ -195,6 +196,7 @@ class StickerData {
                       const StrokePointsConverter().toSql(stroke.points),
                     ),
                     'pattern': ?stroke.pattern,
+                    if (stroke.roundEnds > 0) 'roundEnds': stroke.roundEnds,
                   },
               ],
               'images': [

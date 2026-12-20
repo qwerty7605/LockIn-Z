@@ -406,6 +406,47 @@ class EditorViewModel extends ChangeNotifier {
     null => false,
   };
 
+  /// How round the selected tape's ends are; null when no tape is
+  /// selected.
+  double? get selectionRoundEnds {
+    final selected = _selectionPage?.selection.value;
+    if (selected == null) return null;
+    for (final rendered in selected.strokes) {
+      if (rendered.stroke.tool.isTape) return rendered.stroke.roundEnds;
+    }
+    return null;
+  }
+
+  /// Rounds the ends of the selected tape by [round], from 0 cut square to
+  /// 1 a half circle, in one undo step.
+  void setSelectionRoundEnds(double round) {
+    _cancelGesture();
+    final page = _selectionPage;
+    final selected = page?.selection.value;
+    if (page == null || selected == null) return;
+    final before = [
+      for (final rendered in selected.strokes)
+        if (rendered.stroke.tool.isTape) rendered.stroke,
+    ];
+    if (before.isEmpty) return;
+    final changed = {
+      for (final stroke in before)
+        stroke.id: stroke.copyWith(roundEnds: round.clamp(0, 1)),
+    };
+    page.replaceSelection(
+      [
+        for (final rendered in selected.strokes)
+          changed[rendered.stroke.id] ?? rendered.stroke,
+      ],
+      updatedImages: selected.images,
+      updatedTexts: selected.texts,
+    );
+    _commit(
+      PageChange(addedStrokes: [...changed.values], removedStrokes: before),
+    );
+    notifyListeners();
+  }
+
   /// Whether something is selected that can be saved as a sticker.
   bool get canSaveSticker => _selectionPage?.selection.value != null;
 
@@ -667,6 +708,15 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The pattern printed on new tape; null for plain.
   TapePattern? get tapePattern => _tools.tapePattern;
+
+  /// How round new tape's ends are: 0 cut square, 1 a half circle.
+  double get tapeRoundEnds => _tools.tapeRoundEnds;
+
+  void setTapeRoundEnds(double round) {
+    _tools = _tools.withTapeRoundEnds(round);
+    notifyListeners();
+    _saveTools();
+  }
 
   /// Prints [pattern] on new tape. A pattern makes it decorate, rather
   /// than hide what's under it, until that's switched back.
@@ -1437,6 +1487,7 @@ class EditorViewModel extends ChangeNotifier {
     width: stroke.width,
     points: stroke.points,
     pattern: stroke.pattern,
+    roundEnds: stroke.roundEnds,
   );
 
   /// Puts a copy of [sticker] on [page], centered on [center] in page
@@ -1529,6 +1580,7 @@ class EditorViewModel extends ChangeNotifier {
               points: ink.points,
               startedAt: now,
               pattern: ink.pattern,
+              roundEnds: ink.roundEnds,
             ),
           ),
       ],
@@ -1967,6 +2019,7 @@ class EditorViewModel extends ChangeNotifier {
       startedAt: _clock(),
       startTime: pointer.timeStamp,
       pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
+      roundEnds: tool == EditorTool.tape ? _tools.tapeRoundEnds : 0,
     );
     _gesture = draft;
     _addPoint(draft, pointer);
@@ -2076,6 +2129,7 @@ class EditorViewModel extends ChangeNotifier {
       ),
       startedAt: draft.startedAt,
       pattern: draft.tool.isTape ? draft.pattern : null,
+      roundEnds: draft.tool.isTape ? draft.roundEnds : 0,
     );
   }
 
@@ -2195,6 +2249,7 @@ class EditorViewModel extends ChangeNotifier {
       startedAt: _clock(),
       from: at,
       pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
+      roundEnds: tool == EditorTool.tape ? _tools.tapeRoundEnds : 0,
     );
     _gesture = draft;
     _showShape(draft);
@@ -2218,6 +2273,7 @@ class EditorViewModel extends ChangeNotifier {
     ),
     startedAt: draft.startedAt,
     pattern: draft.tool.isTape ? draft.pattern : null,
+    roundEnds: draft.tool.isTape ? draft.roundEnds : 0,
   );
 
   void _startErase(PageInk page, InkPointer pointer) {
@@ -2870,10 +2926,14 @@ class _StrokeDraft extends _Gesture {
     required this.startedAt,
     required this.startTime,
     this.pattern,
+    this.roundEnds = 0,
   });
 
   /// For tape, the pattern printed on it.
   final String? pattern;
+
+  /// For tape, how round its ends are.
+  final double roundEnds;
 
   // Captured when the stroke starts, so changing the tool's color or size
   // mid-stroke can't change it.
@@ -2915,10 +2975,14 @@ class _ShapeDraft extends _Gesture {
     required this.startedAt,
     required this.from,
     this.pattern,
+    this.roundEnds = 0,
   }) : to = from;
 
   /// For tape, the pattern printed on it.
   final String? pattern;
+
+  /// For tape, how round its ends are.
+  final double roundEnds;
 
   final ShapeKind kind;
   final bool levels;

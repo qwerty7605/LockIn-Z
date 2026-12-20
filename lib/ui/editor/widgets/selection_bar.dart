@@ -157,6 +157,25 @@ class SelectionBar extends StatelessWidget {
               ),
               const SizedBox(height: 24, child: VerticalDivider(width: 16)),
             ],
+            if (viewModel.selectionRoundEnds case final round?)
+              PopupMenuButton<double>(
+                tooltip: 'Tape ends',
+                icon: const Icon(LucideIcons.rectangleHorizontal),
+                initialValue: round,
+                onSelected: viewModel.setSelectionRoundEnds,
+                itemBuilder: (context) => [
+                  for (final (value, name) in const [
+                    (0.0, 'Square ends'),
+                    (0.5, 'Rounded corners'),
+                    (1.0, 'Round ends'),
+                  ])
+                    CheckedPopupMenuItem(
+                      value: value,
+                      checked: (round - value).abs() < 0.01,
+                      child: Text(name),
+                    ),
+                ],
+              ),
             IconButton(
               tooltip: 'Turn right',
               icon: const Icon(LucideIcons.rotateCwSquare),

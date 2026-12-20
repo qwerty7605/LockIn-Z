@@ -1648,6 +1648,18 @@ class $StrokesTable extends Strokes with TableInfo<$StrokesTable, StrokeRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _roundEndsMeta = const VerificationMeta(
+    'roundEnds',
+  );
+  @override
+  late final GeneratedColumn<double> roundEnds = GeneratedColumn<double>(
+    'round_ends',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
   static const VerificationMeta _startedAtMeta = const VerificationMeta(
     'startedAt',
   );
@@ -1690,6 +1702,7 @@ class $StrokesTable extends Strokes with TableInfo<$StrokesTable, StrokeRow> {
     width,
     points,
     pattern,
+    roundEnds,
     startedAt,
     createdAt,
     updatedAt,
@@ -1739,6 +1752,12 @@ class $StrokesTable extends Strokes with TableInfo<$StrokesTable, StrokeRow> {
       context.handle(
         _patternMeta,
         pattern.isAcceptableOrUnknown(data['pattern']!, _patternMeta),
+      );
+    }
+    if (data.containsKey('round_ends')) {
+      context.handle(
+        _roundEndsMeta,
+        roundEnds.isAcceptableOrUnknown(data['round_ends']!, _roundEndsMeta),
       );
     }
     if (data.containsKey('started_at')) {
@@ -1806,6 +1825,10 @@ class $StrokesTable extends Strokes with TableInfo<$StrokesTable, StrokeRow> {
         DriftSqlType.string,
         data['${effectivePrefix}pattern'],
       ),
+      roundEnds: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}round_ends'],
+      )!,
       startedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}started_at'],
@@ -1847,6 +1870,9 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
   /// For tape, the name of the pattern printed on it.
   final String? pattern;
 
+  /// For tape, how round its ends are: 0 cut square, 1 a half circle.
+  final double roundEnds;
+
   /// When drawing began. Orders the strokes on a page.
   final DateTime startedAt;
   final DateTime createdAt;
@@ -1859,6 +1885,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
     required this.width,
     required this.points,
     this.pattern,
+    required this.roundEnds,
     required this.startedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -1881,6 +1908,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
     if (!nullToAbsent || pattern != null) {
       map['pattern'] = Variable<String>(pattern);
     }
+    map['round_ends'] = Variable<double>(roundEnds);
     map['started_at'] = Variable<DateTime>(startedAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -1898,6 +1926,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
       pattern: pattern == null && nullToAbsent
           ? const Value.absent()
           : Value(pattern),
+      roundEnds: Value(roundEnds),
       startedAt: Value(startedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -1919,6 +1948,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
       width: serializer.fromJson<double>(json['width']),
       points: serializer.fromJson<List<StrokePoint>>(json['points']),
       pattern: serializer.fromJson<String?>(json['pattern']),
+      roundEnds: serializer.fromJson<double>(json['roundEnds']),
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1937,6 +1967,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
       'width': serializer.toJson<double>(width),
       'points': serializer.toJson<List<StrokePoint>>(points),
       'pattern': serializer.toJson<String?>(pattern),
+      'roundEnds': serializer.toJson<double>(roundEnds),
       'startedAt': serializer.toJson<DateTime>(startedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1951,6 +1982,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
     double? width,
     List<StrokePoint>? points,
     Value<String?> pattern = const Value.absent(),
+    double? roundEnds,
     DateTime? startedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -1962,6 +1994,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
     width: width ?? this.width,
     points: points ?? this.points,
     pattern: pattern.present ? pattern.value : this.pattern,
+    roundEnds: roundEnds ?? this.roundEnds,
     startedAt: startedAt ?? this.startedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1975,6 +2008,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
       width: data.width.present ? data.width.value : this.width,
       points: data.points.present ? data.points.value : this.points,
       pattern: data.pattern.present ? data.pattern.value : this.pattern,
+      roundEnds: data.roundEnds.present ? data.roundEnds.value : this.roundEnds,
       startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -1991,6 +2025,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
           ..write('width: $width, ')
           ..write('points: $points, ')
           ..write('pattern: $pattern, ')
+          ..write('roundEnds: $roundEnds, ')
           ..write('startedAt: $startedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -2007,6 +2042,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
     width,
     points,
     pattern,
+    roundEnds,
     startedAt,
     createdAt,
     updatedAt,
@@ -2022,6 +2058,7 @@ class StrokeRow extends DataClass implements Insertable<StrokeRow> {
           other.width == this.width &&
           other.points == this.points &&
           other.pattern == this.pattern &&
+          other.roundEnds == this.roundEnds &&
           other.startedAt == this.startedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -2035,6 +2072,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
   final Value<double> width;
   final Value<List<StrokePoint>> points;
   final Value<String?> pattern;
+  final Value<double> roundEnds;
   final Value<DateTime> startedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -2047,6 +2085,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
     this.width = const Value.absent(),
     this.points = const Value.absent(),
     this.pattern = const Value.absent(),
+    this.roundEnds = const Value.absent(),
     this.startedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2060,6 +2099,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
     required double width,
     required List<StrokePoint> points,
     this.pattern = const Value.absent(),
+    this.roundEnds = const Value.absent(),
     required DateTime startedAt,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -2081,6 +2121,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
     Expression<double>? width,
     Expression<Uint8List>? points,
     Expression<String>? pattern,
+    Expression<double>? roundEnds,
     Expression<DateTime>? startedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -2094,6 +2135,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
       if (width != null) 'width': width,
       if (points != null) 'points': points,
       if (pattern != null) 'pattern': pattern,
+      if (roundEnds != null) 'round_ends': roundEnds,
       if (startedAt != null) 'started_at': startedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2109,6 +2151,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
     Value<double>? width,
     Value<List<StrokePoint>>? points,
     Value<String?>? pattern,
+    Value<double>? roundEnds,
     Value<DateTime>? startedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -2122,6 +2165,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
       width: width ?? this.width,
       points: points ?? this.points,
       pattern: pattern ?? this.pattern,
+      roundEnds: roundEnds ?? this.roundEnds,
       startedAt: startedAt ?? this.startedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2157,6 +2201,9 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
     if (pattern.present) {
       map['pattern'] = Variable<String>(pattern.value);
     }
+    if (roundEnds.present) {
+      map['round_ends'] = Variable<double>(roundEnds.value);
+    }
     if (startedAt.present) {
       map['started_at'] = Variable<DateTime>(startedAt.value);
     }
@@ -2182,6 +2229,7 @@ class StrokesCompanion extends UpdateCompanion<StrokeRow> {
           ..write('width: $width, ')
           ..write('points: $points, ')
           ..write('pattern: $pattern, ')
+          ..write('roundEnds: $roundEnds, ')
           ..write('startedAt: $startedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -5330,6 +5378,18 @@ class $StickerStrokesTable extends StickerStrokes
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _roundEndsMeta = const VerificationMeta(
+    'roundEnds',
+  );
+  @override
+  late final GeneratedColumn<double> roundEnds = GeneratedColumn<double>(
+    'round_ends',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5340,6 +5400,7 @@ class $StickerStrokesTable extends StickerStrokes
     width,
     points,
     pattern,
+    roundEnds,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5396,6 +5457,12 @@ class $StickerStrokesTable extends StickerStrokes
         pattern.isAcceptableOrUnknown(data['pattern']!, _patternMeta),
       );
     }
+    if (data.containsKey('round_ends')) {
+      context.handle(
+        _roundEndsMeta,
+        roundEnds.isAcceptableOrUnknown(data['round_ends']!, _roundEndsMeta),
+      );
+    }
     return context;
   }
 
@@ -5441,6 +5508,10 @@ class $StickerStrokesTable extends StickerStrokes
         DriftSqlType.string,
         data['${effectivePrefix}pattern'],
       ),
+      roundEnds: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}round_ends'],
+      )!,
     );
   }
 
@@ -5471,6 +5542,9 @@ class StickerStrokeRow extends DataClass
 
   /// For tape, the name of the pattern printed on it.
   final String? pattern;
+
+  /// For tape, how round its ends are: 0 cut square, 1 a half circle.
+  final double roundEnds;
   const StickerStrokeRow({
     required this.id,
     required this.stickerId,
@@ -5480,6 +5554,7 @@ class StickerStrokeRow extends DataClass
     required this.width,
     required this.points,
     this.pattern,
+    required this.roundEnds,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5502,6 +5577,7 @@ class StickerStrokeRow extends DataClass
     if (!nullToAbsent || pattern != null) {
       map['pattern'] = Variable<String>(pattern);
     }
+    map['round_ends'] = Variable<double>(roundEnds);
     return map;
   }
 
@@ -5517,6 +5593,7 @@ class StickerStrokeRow extends DataClass
       pattern: pattern == null && nullToAbsent
           ? const Value.absent()
           : Value(pattern),
+      roundEnds: Value(roundEnds),
     );
   }
 
@@ -5536,6 +5613,7 @@ class StickerStrokeRow extends DataClass
       width: serializer.fromJson<double>(json['width']),
       points: serializer.fromJson<List<StrokePoint>>(json['points']),
       pattern: serializer.fromJson<String?>(json['pattern']),
+      roundEnds: serializer.fromJson<double>(json['roundEnds']),
     );
   }
   @override
@@ -5552,6 +5630,7 @@ class StickerStrokeRow extends DataClass
       'width': serializer.toJson<double>(width),
       'points': serializer.toJson<List<StrokePoint>>(points),
       'pattern': serializer.toJson<String?>(pattern),
+      'roundEnds': serializer.toJson<double>(roundEnds),
     };
   }
 
@@ -5564,6 +5643,7 @@ class StickerStrokeRow extends DataClass
     double? width,
     List<StrokePoint>? points,
     Value<String?> pattern = const Value.absent(),
+    double? roundEnds,
   }) => StickerStrokeRow(
     id: id ?? this.id,
     stickerId: stickerId ?? this.stickerId,
@@ -5573,6 +5653,7 @@ class StickerStrokeRow extends DataClass
     width: width ?? this.width,
     points: points ?? this.points,
     pattern: pattern.present ? pattern.value : this.pattern,
+    roundEnds: roundEnds ?? this.roundEnds,
   );
   StickerStrokeRow copyWithCompanion(StickerStrokesCompanion data) {
     return StickerStrokeRow(
@@ -5584,6 +5665,7 @@ class StickerStrokeRow extends DataClass
       width: data.width.present ? data.width.value : this.width,
       points: data.points.present ? data.points.value : this.points,
       pattern: data.pattern.present ? data.pattern.value : this.pattern,
+      roundEnds: data.roundEnds.present ? data.roundEnds.value : this.roundEnds,
     );
   }
 
@@ -5597,14 +5679,24 @@ class StickerStrokeRow extends DataClass
           ..write('color: $color, ')
           ..write('width: $width, ')
           ..write('points: $points, ')
-          ..write('pattern: $pattern')
+          ..write('pattern: $pattern, ')
+          ..write('roundEnds: $roundEnds')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, stickerId, position, tool, color, width, points, pattern);
+  int get hashCode => Object.hash(
+    id,
+    stickerId,
+    position,
+    tool,
+    color,
+    width,
+    points,
+    pattern,
+    roundEnds,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -5616,7 +5708,8 @@ class StickerStrokeRow extends DataClass
           other.color == this.color &&
           other.width == this.width &&
           other.points == this.points &&
-          other.pattern == this.pattern);
+          other.pattern == this.pattern &&
+          other.roundEnds == this.roundEnds);
 }
 
 class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
@@ -5628,6 +5721,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
   final Value<double> width;
   final Value<List<StrokePoint>> points;
   final Value<String?> pattern;
+  final Value<double> roundEnds;
   final Value<int> rowid;
   const StickerStrokesCompanion({
     this.id = const Value.absent(),
@@ -5638,6 +5732,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
     this.width = const Value.absent(),
     this.points = const Value.absent(),
     this.pattern = const Value.absent(),
+    this.roundEnds = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StickerStrokesCompanion.insert({
@@ -5649,6 +5744,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
     required double width,
     required List<StrokePoint> points,
     this.pattern = const Value.absent(),
+    this.roundEnds = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        stickerId = Value(stickerId),
@@ -5666,6 +5762,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
     Expression<double>? width,
     Expression<Uint8List>? points,
     Expression<String>? pattern,
+    Expression<double>? roundEnds,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5677,6 +5774,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
       if (width != null) 'width': width,
       if (points != null) 'points': points,
       if (pattern != null) 'pattern': pattern,
+      if (roundEnds != null) 'round_ends': roundEnds,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5690,6 +5788,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
     Value<double>? width,
     Value<List<StrokePoint>>? points,
     Value<String?>? pattern,
+    Value<double>? roundEnds,
     Value<int>? rowid,
   }) {
     return StickerStrokesCompanion(
@@ -5701,6 +5800,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
       width: width ?? this.width,
       points: points ?? this.points,
       pattern: pattern ?? this.pattern,
+      roundEnds: roundEnds ?? this.roundEnds,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5736,6 +5836,9 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
     if (pattern.present) {
       map['pattern'] = Variable<String>(pattern.value);
     }
+    if (roundEnds.present) {
+      map['round_ends'] = Variable<double>(roundEnds.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5753,6 +5856,7 @@ class StickerStrokesCompanion extends UpdateCompanion<StickerStrokeRow> {
           ..write('width: $width, ')
           ..write('points: $points, ')
           ..write('pattern: $pattern, ')
+          ..write('roundEnds: $roundEnds, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -13346,6 +13450,7 @@ typedef $$StrokesTableCreateCompanionBuilder = StrokesCompanion Function({
   required double width,
   required List<StrokePoint> points,
   Value<String?> pattern,
+  Value<double> roundEnds,
   required DateTime startedAt,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -13359,6 +13464,7 @@ typedef $$StrokesTableUpdateCompanionBuilder = StrokesCompanion Function({
   Value<double> width,
   Value<List<StrokePoint>> points,
   Value<String?> pattern,
+  Value<double> roundEnds,
   Value<DateTime> startedAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -13429,6 +13535,11 @@ class $$StrokesTableFilterComposer
 
   ColumnFilters<String> get pattern => $composableBuilder(
     column: $table.pattern,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get roundEnds => $composableBuilder(
+    column: $table.roundEnds,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13510,6 +13621,11 @@ class $$StrokesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get roundEnds => $composableBuilder(
+    column: $table.roundEnds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get startedAt => $composableBuilder(
     column: $table.startedAt,
     builder: (column) => ColumnOrderings(column),
@@ -13575,6 +13691,9 @@ class $$StrokesTableAnnotationComposer
 
   GeneratedColumn<String> get pattern =>
       $composableBuilder(column: $table.pattern, builder: (column) => column);
+
+  GeneratedColumn<double> get roundEnds =>
+      $composableBuilder(column: $table.roundEnds, builder: (column) => column);
 
   GeneratedColumn<DateTime> get startedAt =>
       $composableBuilder(column: $table.startedAt, builder: (column) => column);
@@ -13644,6 +13763,7 @@ class $$StrokesTableTableManager
                 Value<double> width = const Value.absent(),
                 Value<List<StrokePoint>> points = const Value.absent(),
                 Value<String?> pattern = const Value.absent(),
+                Value<double> roundEnds = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -13656,6 +13776,7 @@ class $$StrokesTableTableManager
                 width: width,
                 points: points,
                 pattern: pattern,
+                roundEnds: roundEnds,
                 startedAt: startedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -13670,6 +13791,7 @@ class $$StrokesTableTableManager
                 required double width,
                 required List<StrokePoint> points,
                 Value<String?> pattern = const Value.absent(),
+                Value<double> roundEnds = const Value.absent(),
                 required DateTime startedAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -13682,6 +13804,7 @@ class $$StrokesTableTableManager
                 width: width,
                 points: points,
                 pattern: pattern,
+                roundEnds: roundEnds,
                 startedAt: startedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -16223,6 +16346,7 @@ typedef $$StickerStrokesTableCreateCompanionBuilder =
       required double width,
       required List<StrokePoint> points,
       Value<String?> pattern,
+      Value<double> roundEnds,
       Value<int> rowid,
     });
 typedef $$StickerStrokesTableUpdateCompanionBuilder =
@@ -16235,6 +16359,7 @@ typedef $$StickerStrokesTableUpdateCompanionBuilder =
       Value<double> width,
       Value<List<StrokePoint>> points,
       Value<String?> pattern,
+      Value<double> roundEnds,
       Value<int> rowid,
     });
 
@@ -16315,6 +16440,11 @@ class $$StickerStrokesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get roundEnds => $composableBuilder(
+    column: $table.roundEnds,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$StickersTableFilterComposer get stickerId {
     final $$StickersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -16383,6 +16513,11 @@ class $$StickerStrokesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get roundEnds => $composableBuilder(
+    column: $table.roundEnds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StickersTableOrderingComposer get stickerId {
     final $$StickersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -16436,6 +16571,9 @@ class $$StickerStrokesTableAnnotationComposer
 
   GeneratedColumn<String> get pattern =>
       $composableBuilder(column: $table.pattern, builder: (column) => column);
+
+  GeneratedColumn<double> get roundEnds =>
+      $composableBuilder(column: $table.roundEnds, builder: (column) => column);
 
   $$StickersTableAnnotationComposer get stickerId {
     final $$StickersTableAnnotationComposer composer = $composerBuilder(
@@ -16499,6 +16637,7 @@ class $$StickerStrokesTableTableManager
                 Value<double> width = const Value.absent(),
                 Value<List<StrokePoint>> points = const Value.absent(),
                 Value<String?> pattern = const Value.absent(),
+                Value<double> roundEnds = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerStrokesCompanion(
                 id: id,
@@ -16509,6 +16648,7 @@ class $$StickerStrokesTableTableManager
                 width: width,
                 points: points,
                 pattern: pattern,
+                roundEnds: roundEnds,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -16521,6 +16661,7 @@ class $$StickerStrokesTableTableManager
                 required double width,
                 required List<StrokePoint> points,
                 Value<String?> pattern = const Value.absent(),
+                Value<double> roundEnds = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerStrokesCompanion.insert(
                 id: id,
@@ -16531,6 +16672,7 @@ class $$StickerStrokesTableTableManager
                 width: width,
                 points: points,
                 pattern: pattern,
+                roundEnds: roundEnds,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

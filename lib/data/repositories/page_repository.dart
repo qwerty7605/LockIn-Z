@@ -322,6 +322,7 @@ class PageRepository {
     points: row.points,
     startedAt: row.startedAt,
     pattern: row.pattern,
+    roundEnds: row.roundEnds,
   );
 
   StrokeRow _toRow(Stroke stroke, DateTime now) => StrokeRow(
@@ -332,6 +333,7 @@ class PageRepository {
     width: stroke.width,
     points: stroke.points,
     pattern: stroke.pattern,
+    roundEnds: stroke.roundEnds,
     startedAt: stroke.startedAt,
     createdAt: now,
     updatedAt: now,

@@ -131,6 +131,7 @@ class ToolPreferences {
     this.holdForShapes = true,
     this.holdTime = defaultHoldTime,
     this.tapePattern,
+    this.tapeRoundEnds = 0,
   });
 
   /// Tape goes on in straight strips, as it does in real life.
@@ -201,8 +202,18 @@ class ToolPreferences {
         _ => defaultHoldTime,
       },
       tapePattern: TapePattern.byName(json['tapePattern'] as String?),
+      tapeRoundEnds: switch (json['tapeRoundEnds']) {
+        final num round => round.toDouble().clamp(0, 1),
+        _ => 0,
+      },
     );
   }
+
+  /// How round new tape's ends are: 0 cut square, 1 a half circle.
+  final double tapeRoundEnds;
+
+  ToolPreferences withTapeRoundEnds(double round) =>
+      _copy(tapeRoundEnds: round.clamp(0, 1));
 
   /// What's printed on the tape tool's tape; null for plain.
   final TapePattern? tapePattern;
@@ -337,6 +348,7 @@ class ToolPreferences {
     bool? holdForShapes,
     Duration? holdTime,
     TapePattern? Function()? tapePattern,
+    double? tapeRoundEnds,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -349,6 +361,7 @@ class ToolPreferences {
     holdForShapes: holdForShapes ?? this.holdForShapes,
     holdTime: holdTime ?? this.holdTime,
     tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
+    tapeRoundEnds: tapeRoundEnds ?? this.tapeRoundEnds,
   );
 
   Map<String, Object> toJson() => {
@@ -371,5 +384,6 @@ class ToolPreferences {
     'holdForShapes': holdForShapes,
     'holdTime': holdTime.inMilliseconds,
     'tapePattern': ?tapePattern?.name,
+    if (tapeRoundEnds > 0) 'tapeRoundEnds': tapeRoundEnds,
   };
 }

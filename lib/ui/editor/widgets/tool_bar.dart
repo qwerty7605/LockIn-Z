@@ -326,6 +326,8 @@ class ToolOptionsPanel extends StatelessWidget {
             if (tool == EditorTool.tape) ...[
               const SizedBox(height: 8),
               TapePatterns(viewModel: viewModel),
+              const SizedBox(height: 8),
+              TapeEnds(viewModel: viewModel),
             ],
             if (tool.hasSize) ...[
               const SizedBox(height: 8),
@@ -714,7 +716,11 @@ class TapePatterns extends StatelessWidget {
                 ),
               ),
               child: CustomPaint(
-                painter: TapeSamplePainter(color: color, pattern: pattern),
+                painter: TapeSamplePainter(
+                  color: color,
+                  pattern: pattern,
+                  roundEnds: viewModel.tapeRoundEnds,
+                ),
               ),
             ),
           ),
@@ -735,10 +741,17 @@ class TapePatterns extends StatelessWidget {
 
 /// A short strip of tape in [color] with [pattern] printed on it.
 class TapeSamplePainter extends CustomPainter {
-  const TapeSamplePainter({required this.color, required this.pattern});
+  const TapeSamplePainter({
+    required this.color,
+    required this.pattern,
+    this.roundEnds = 0,
+  });
 
   final int color;
   final TapePattern? pattern;
+
+  /// How round its ends are, from 0 to 1.
+  final double roundEnds;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -756,6 +769,7 @@ class TapeSamplePainter extends CustomPainter {
         ],
         startedAt: DateTime.utc(2026),
         pattern: pattern?.name,
+        roundEnds: roundEnds,
       ),
     );
     strip.paintOn(canvas, strip.paint);
@@ -763,8 +777,53 @@ class TapeSamplePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(TapeSamplePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.pattern != pattern;
+      oldDelegate.color != color ||
+      oldDelegate.pattern != pattern ||
+      oldDelegate.roundEnds != roundEnds;
 }
+
+/// How round new tape's ends are, from cut square to a half circle.
+class TapeEnds extends StatelessWidget {
+  const TapeEnds({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Ends', style: theme.textTheme.labelLarge),
+        Row(
+          children: [
+            Text('Square', style: small),
+            Expanded(
+              child: Slider(
+                value: viewModel.tapeRoundEnds,
+                divisions: 10,
+                label: tapeEndsName(viewModel.tapeRoundEnds),
+                semanticFormatterCallback: tapeEndsName,
+                onChanged: viewModel.setTapeRoundEnds,
+              ),
+            ),
+            Text('Round', style: small),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// What tape ends [round] are, in words.
+String tapeEndsName(double round) => round <= 0
+    ? 'Square'
+    : round >= 1
+    ? 'Round'
+    : 'Rounded corners';
 
 /// The sizes saved for [tool], to pick with one tap, and a button that
 /// saves the size now. Holding a saved size takes it away.

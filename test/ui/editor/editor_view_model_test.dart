@@ -870,6 +870,37 @@ void main() {
       expect(viewModel.drawsStraight(EditorTool.pen), isFalse);
     });
 
+    test('tape gets round ends, and selected tape can change them', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.tape)
+        ..setTapeRoundEnds(1);
+
+      drawOn(viewModel, const [Offset(20, 100), Offset(90, 100)]);
+      viewModel.pointerUp(_finger(220, 100, ms: 300));
+      final page = viewModel.pages.single;
+      final strip = page.strokes.value.single.stroke;
+      expect(strip.roundEnds, 1);
+
+      viewModel.setTool(EditorTool.lasso);
+      drawOn(viewModel, const [
+        Offset(0, 60),
+        Offset(260, 60),
+        Offset(260, 140),
+        Offset(0, 140),
+        Offset(0, 61),
+      ]);
+      viewModel.pointerUp(_finger(0, 60, ms: 400));
+      expect(viewModel.selectionRoundEnds, 1);
+
+      viewModel.setSelectionRoundEnds(0);
+      expect(viewModel.selectionRoundEnds, 0);
+      viewModel.clearSelection();
+      expect(page.strokes.value.single.stroke.roundEnds, 0);
+      viewModel.undo();
+      expect(page.strokes.value.single.stroke.roundEnds, 1);
+    });
+
     test('straight tape keeps its pattern', () async {
       final viewModel = await openEditor();
       viewModel

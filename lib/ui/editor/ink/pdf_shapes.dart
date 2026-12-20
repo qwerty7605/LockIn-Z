@@ -53,6 +53,16 @@ PdfShape? strokeShape(Stroke stroke, {bool onDark = false}) {
   final base = Color(stroke.color);
   final color = base.withValues(alpha: base.a * look.opacity).toARGB32();
   final path = PdfPathBuilder();
+  if (isRoundTape(stroke)) {
+    final outline = roundTapeOutline(stroke);
+    if (outline.isEmpty) return null;
+    path.moveTo(outline.first.dx, outline.first.dy);
+    for (final point in outline.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    path.closePath();
+    return PdfShape.fill(path.build(), color: color, multiply: multiply);
+  }
   if (isPolyline(stroke)) {
     final points = stroke.points;
     path.moveTo(points.first.x, points.first.y);
