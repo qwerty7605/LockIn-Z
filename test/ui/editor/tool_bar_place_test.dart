@@ -106,7 +106,7 @@ void main() {
 
     expect(_bar(tester).width, greaterThan(_bar(tester).height));
     expect(_bar(tester).right, lessThanOrEqualTo(_phone.width));
-    expect(find.byTooltip('Color').hitTestable(), findsOne);
+    expect(find.byTooltip('Text').hitTestable(), findsOne);
   });
 
   testWidgetsWithDatabase('the next notebook has the tools there too', (
@@ -124,19 +124,28 @@ void main() {
     expect(_bar(tester).left, lessThan(20));
   });
 
-  testWidgetsWithDatabase('tools along a side keep their options', (
-    tester,
-    db,
-  ) async {
+  testWidgetsWithDatabase("tools along a side open their options toward "
+      'the pages', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: _tablet);
-    await _pick(tester, 'Left');
-    expect(find.byType(Slider), findsNothing);
+    for (final side in const ['Left', 'Right']) {
+      await _pick(tester, side);
+      expect(find.byType(Slider), findsNothing);
 
-    await tester.tap(find.byTooltip('Pen options'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Pen'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(Slider), findsOne);
+      expect(find.byType(Slider), findsOne);
+      final options = tester.getRect(find.byType(ToolOptionsPanel));
+      final bar = _bar(tester);
+      if (side == 'Left') {
+        expect(options.left, greaterThanOrEqualTo(bar.right));
+      } else {
+        expect(options.right, lessThanOrEqualTo(bar.left));
+      }
+      await tester.tap(find.byTooltip('Pen'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgetsWithDatabase('tools along a side scroll on a phone on its side', (
@@ -150,6 +159,6 @@ void main() {
     await tester.drag(find.byTooltip('Pen'), const Offset(0, -300));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Color').hitTestable(), findsOne);
+    expect(find.byTooltip('Text').hitTestable(), findsOne);
   });
 }

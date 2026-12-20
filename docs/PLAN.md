@@ -52,10 +52,14 @@ Notes:
 - Perfect shapes: on by default after 0.6 seconds; "Drawing settings" in the editor's menu turns it off or sets 0.2 to 2 seconds. Works with every drawing tool. Dragging on without lifting moves the end of a line or resizes a closed shape. Anything else, such as handwriting, stays as drawn. Lines within 4 degrees of level or upright become exactly so.
 - Straight lines: a switch for each tool, in its options and in "Drawing settings". Straight pencil and highlighter strokes keep those tools' look (`pencilLine`, `highlighterLine`), which is why notebook files and Drive backups are now format version 3. Versions 1 and 2 still open.
 - Tape: drawn like ink (straight strips unless "Straight lines" is off), and covers everything put on the page before it. A tap shows what's under it, and another covers it again, with any tool but the eraser, which removes it. The tape tool's options show or cover all the notebook's tape at once. Which tape is showing isn't saved, so it all covers again when the notebook is next opened. Exports hide what's covered and leave out tape that's showing what's under it.
-- Toolbar: "Toolbar position" in the editor's menu puts it along any side, or floating over the pages, dragged by its handle and turned by tapping the handle. Remembered on this device and left out of backups. Until the user picks, phones have it at the bottom and tablets at the top. Only tablets' top and bottom bars have room for the size slider; elsewhere, tapping the picked tool again (or its options button, on tablets) shows its options.
+- Toolbar: "Toolbar position" in the editor's menu puts it along any side, or floating over the pages, dragged by its handle and turned by tapping the handle. Remembered on this device and left out of backups. Until the user picks, phones have it at the bottom and tablets at the top. The bar holds only the hand and the tools; each tool shows its color as a dot. Picking a tool opens its options (size, colors, and the rest) in a card right beside it, toward the pages; tapping the picked tool again opens or closes them, and touching the page closes them and still draws.
 - Pressure, tilt and palm rejection need a real stylus device; the emulator can't test them.
 - The colorblind-safe palette is Okabe and Ito's. The eyedropper picks the color of the ink under the touch, not of screen pixels.
 - Data rules, needed for Part 4 and any later sync: every notebook, page and stroke gets a UUID and an updated-at time, and ink is stored as vector points (position, pressure, tilt, time), never as images.
+
+## 9. Owner's requests, 2026-12-20
+Asked together; each is its own branch from `develop`.
+1. Tool options beside the tool: picking a tool opens its size, colors and options in a card next to it, instead of at the far end of the bar. Branch `feature/tool-options-popup`. Done (2026-12-20)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

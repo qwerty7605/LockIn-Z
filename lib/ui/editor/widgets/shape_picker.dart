@@ -1,55 +1,18 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/shape_kind.dart';
 import '../ink/shapes.dart';
 import '../view_models/editor_view_model.dart';
 
-/// Shows the shape the shapes tool draws, and opens all of them to pick
-/// another.
-class ShapePicker extends StatelessWidget {
-  const ShapePicker({super.key, required this.viewModel});
-
-  final EditorViewModel viewModel;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Choose a shape',
-    child: OutlinedButton(
-      onPressed: () => showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (context) => ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: SafeArea(top: false, child: ShapeGrid(viewModel: viewModel)),
-          ),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ShapeIcon(viewModel.shape),
-          const SizedBox(width: 8),
-          Text(viewModel.shape.label),
-          const SizedBox(width: 4),
-          const Icon(LucideIcons.chevronDown, size: 18),
-        ],
-      ),
-    ),
-  );
-}
-
-/// All the shapes, by group. Picking one closes the sheet they're in.
+/// All the shapes, by group.
 class ShapeGrid extends StatelessWidget {
-  const ShapeGrid({super.key, required this.viewModel});
+  const ShapeGrid({super.key, required this.viewModel, this.onPicked});
 
   final EditorViewModel viewModel;
+
+  /// Called after a shape is picked. Without it, the route the grid is in
+  /// closes.
+  final VoidCallback? onPicked;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +54,11 @@ class ShapeGrid extends StatelessWidget {
                     ),
                     onPressed: () {
                       viewModel.setShape(kind);
-                      Navigator.pop(context);
+                      if (onPicked case final onPicked?) {
+                        onPicked();
+                      } else {
+                        Navigator.pop(context);
+                      }
                     },
                   ),
             ],
