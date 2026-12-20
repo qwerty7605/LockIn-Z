@@ -1,0 +1,107 @@
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../routing/routes.dart';
+import '../../timer/widgets/study_timer.dart';
+import 'label_widgets.dart';
+
+/// The app's menu, opened with ☰ on the home screen: the parts of the app
+/// first, then what's set up once: labels, backups and AI usage.
+class AppMenu extends StatelessWidget {
+  const AppMenu({
+    super.key,
+    required this.screen,
+    required this.onBackUpEverything,
+    required this.canBackUpEverything,
+  });
+
+  /// The home screen's context, which opens what's picked.
+  final BuildContext screen;
+
+  /// Makes a file of every notebook to keep or share.
+  final VoidCallback onBackUpEverything;
+  final bool canBackUpEverything;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Closes the menu, then opens [then] from the screen under it.
+    void close(void Function(BuildContext context) then) {
+      Navigator.of(context).pop();
+      if (screen.mounted) then(screen);
+    }
+
+    Widget item(
+      IconData icon,
+      String label,
+      void Function(BuildContext context) open, {
+      bool enabled = true,
+      bool here = false,
+    }) => ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      enabled: enabled,
+      selected: here,
+      // Where you are is marked by a tint; its words stay dark.
+      selectedColor: theme.colorScheme.onSurface,
+      selectedTileColor: theme.colorScheme.secondaryContainer,
+      shape: const StadiumBorder(),
+      onTap: () => close(open),
+    );
+
+    return Drawer(
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Text('LockIn Z', style: theme.textTheme.titleLarge),
+            ),
+            item(LucideIcons.notebook, 'Notebooks', (_) {}, here: true),
+            item(
+              LucideIcons.calendarDays,
+              'Planner',
+              (context) => context.go(Routes.plannerPath),
+            ),
+            item(LucideIcons.timer, 'Study timer', showStudyTimer),
+            item(
+              LucideIcons.chartColumn,
+              'Study time',
+              (context) => context.go(Routes.statsPath),
+            ),
+            item(
+              LucideIcons.users,
+              'Study with friends',
+              (context) => context.go(Routes.friendsPath),
+            ),
+            item(
+              LucideIcons.trash2,
+              'Recently deleted',
+              (context) => context.go(Routes.binPath),
+            ),
+            const Divider(indent: 16, endIndent: 16, height: 24),
+            item(LucideIcons.tags, 'Labels', showLabelEditor),
+            item(
+              LucideIcons.cloudUpload,
+              'Google Drive backup',
+              (context) => context.go(Routes.driveBackupPath),
+            ),
+            item(
+              LucideIcons.archive,
+              'Back up everything',
+              (_) => onBackUpEverything(),
+              enabled: canBackUpEverything,
+            ),
+            item(
+              LucideIcons.sparkles,
+              'AI usage',
+              (context) => context.go(Routes.aiPath),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
