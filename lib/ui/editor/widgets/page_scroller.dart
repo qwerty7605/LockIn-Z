@@ -78,7 +78,7 @@ class PageScrollerState extends State<PageScroller>
   static const maxZoom = 5.0;
 
   /// Space between pages at normal zoom, in logical pixels.
-  static const gap = 16.0;
+  static const gap = 8.0;
 
   /// At zoom 1, pages are as wide as the view, less the margins.
   double _zoom = 1;
