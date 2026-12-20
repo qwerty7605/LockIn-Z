@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../ui/bin/view_models/bin_view_model.dart';
 import '../ui/bin/widgets/bin_screen.dart';
+import '../ui/planner/view_models/planner_view_model.dart';
+import '../ui/planner/widgets/planner_screen.dart';
 import '../ui/ai/view_models/ai_usage_view_model.dart';
 import '../ui/ai/widgets/ai_usage_screen.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
@@ -121,6 +123,17 @@ GoRouter createRouter() => GoRouter(
               imageRepository: context.read(),
             ),
             child: const BinScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.planner,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => PlannerViewModel(
+              plannerRepository: context.read(),
+              notebookRepository: context.read(),
+              reminderRepository: context.read(),
+            ),
+            child: const PlannerScreen(),
           ),
         ),
         GoRoute(

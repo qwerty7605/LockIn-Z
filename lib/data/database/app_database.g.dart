@@ -9279,6 +9279,776 @@ class BinnedNotebooksCompanion extends UpdateCompanion<BinnedNotebookRow> {
   }
 }
 
+class $PlanItemsTable extends PlanItems
+    with TableInfo<$PlanItemsTable, PlanItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlanItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<PlanKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<PlanKind>($PlanItemsTable.$converterkind);
+  static const VerificationMeta _startsAtMeta = const VerificationMeta(
+    'startsAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startsAt = GeneratedColumn<DateTime>(
+    'starts_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endsAtMeta = const VerificationMeta('endsAt');
+  @override
+  late final GeneratedColumn<DateTime> endsAt = GeneratedColumn<DateTime>(
+    'ends_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _allDayMeta = const VerificationMeta('allDay');
+  @override
+  late final GeneratedColumn<bool> allDay = GeneratedColumn<bool>(
+    'all_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("all_day" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _repeatsWeeklyMeta = const VerificationMeta(
+    'repeatsWeekly',
+  );
+  @override
+  late final GeneratedColumn<bool> repeatsWeekly = GeneratedColumn<bool>(
+    'repeats_weekly',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("repeats_weekly" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES notebooks (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _doneMeta = const VerificationMeta('done');
+  @override
+  late final GeneratedColumn<bool> done = GeneratedColumn<bool>(
+    'done',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("done" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _remindBeforeMeta = const VerificationMeta(
+    'remindBefore',
+  );
+  @override
+  late final GeneratedColumn<int> remindBefore = GeneratedColumn<int>(
+    'remind_before',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    kind,
+    startsAt,
+    endsAt,
+    allDay,
+    repeatsWeekly,
+    notebookId,
+    done,
+    note,
+    remindBefore,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'plan_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlanItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('starts_at')) {
+      context.handle(
+        _startsAtMeta,
+        startsAt.isAcceptableOrUnknown(data['starts_at']!, _startsAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startsAtMeta);
+    }
+    if (data.containsKey('ends_at')) {
+      context.handle(
+        _endsAtMeta,
+        endsAt.isAcceptableOrUnknown(data['ends_at']!, _endsAtMeta),
+      );
+    }
+    if (data.containsKey('all_day')) {
+      context.handle(
+        _allDayMeta,
+        allDay.isAcceptableOrUnknown(data['all_day']!, _allDayMeta),
+      );
+    }
+    if (data.containsKey('repeats_weekly')) {
+      context.handle(
+        _repeatsWeeklyMeta,
+        repeatsWeekly.isAcceptableOrUnknown(
+          data['repeats_weekly']!,
+          _repeatsWeeklyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    }
+    if (data.containsKey('done')) {
+      context.handle(
+        _doneMeta,
+        done.isAcceptableOrUnknown(data['done']!, _doneMeta),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('remind_before')) {
+      context.handle(
+        _remindBeforeMeta,
+        remindBefore.isAcceptableOrUnknown(
+          data['remind_before']!,
+          _remindBeforeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlanItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlanItemRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      kind: $PlanItemsTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      startsAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}starts_at'],
+      )!,
+      endsAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}ends_at'],
+      ),
+      allDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}all_day'],
+      )!,
+      repeatsWeekly: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}repeats_weekly'],
+      )!,
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      ),
+      done: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}done'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      remindBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}remind_before'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PlanItemsTable createAlias(String alias) {
+    return $PlanItemsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<PlanKind, String, String> $converterkind =
+      const EnumNameConverter<PlanKind>(PlanKind.values);
+}
+
+class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
+  final String id;
+  final String title;
+  final PlanKind kind;
+  final DateTime startsAt;
+  final DateTime? endsAt;
+  final bool allDay;
+  final bool repeatsWeekly;
+
+  /// Left empty when the notebook is deleted.
+  final String? notebookId;
+  final bool done;
+  final String note;
+
+  /// Minutes before the start to remind; null for none.
+  final int? remindBefore;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const PlanItemRow({
+    required this.id,
+    required this.title,
+    required this.kind,
+    required this.startsAt,
+    this.endsAt,
+    required this.allDay,
+    required this.repeatsWeekly,
+    this.notebookId,
+    required this.done,
+    required this.note,
+    this.remindBefore,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['title'] = Variable<String>(title);
+    {
+      map['kind'] = Variable<String>(
+        $PlanItemsTable.$converterkind.toSql(kind),
+      );
+    }
+    map['starts_at'] = Variable<DateTime>(startsAt);
+    if (!nullToAbsent || endsAt != null) {
+      map['ends_at'] = Variable<DateTime>(endsAt);
+    }
+    map['all_day'] = Variable<bool>(allDay);
+    map['repeats_weekly'] = Variable<bool>(repeatsWeekly);
+    if (!nullToAbsent || notebookId != null) {
+      map['notebook_id'] = Variable<String>(notebookId);
+    }
+    map['done'] = Variable<bool>(done);
+    map['note'] = Variable<String>(note);
+    if (!nullToAbsent || remindBefore != null) {
+      map['remind_before'] = Variable<int>(remindBefore);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PlanItemsCompanion toCompanion(bool nullToAbsent) {
+    return PlanItemsCompanion(
+      id: Value(id),
+      title: Value(title),
+      kind: Value(kind),
+      startsAt: Value(startsAt),
+      endsAt: endsAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endsAt),
+      allDay: Value(allDay),
+      repeatsWeekly: Value(repeatsWeekly),
+      notebookId: notebookId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notebookId),
+      done: Value(done),
+      note: Value(note),
+      remindBefore: remindBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remindBefore),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PlanItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlanItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      kind: $PlanItemsTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      startsAt: serializer.fromJson<DateTime>(json['startsAt']),
+      endsAt: serializer.fromJson<DateTime?>(json['endsAt']),
+      allDay: serializer.fromJson<bool>(json['allDay']),
+      repeatsWeekly: serializer.fromJson<bool>(json['repeatsWeekly']),
+      notebookId: serializer.fromJson<String?>(json['notebookId']),
+      done: serializer.fromJson<bool>(json['done']),
+      note: serializer.fromJson<String>(json['note']),
+      remindBefore: serializer.fromJson<int?>(json['remindBefore']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String>(title),
+      'kind': serializer.toJson<String>(
+        $PlanItemsTable.$converterkind.toJson(kind),
+      ),
+      'startsAt': serializer.toJson<DateTime>(startsAt),
+      'endsAt': serializer.toJson<DateTime?>(endsAt),
+      'allDay': serializer.toJson<bool>(allDay),
+      'repeatsWeekly': serializer.toJson<bool>(repeatsWeekly),
+      'notebookId': serializer.toJson<String?>(notebookId),
+      'done': serializer.toJson<bool>(done),
+      'note': serializer.toJson<String>(note),
+      'remindBefore': serializer.toJson<int?>(remindBefore),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PlanItemRow copyWith({
+    String? id,
+    String? title,
+    PlanKind? kind,
+    DateTime? startsAt,
+    Value<DateTime?> endsAt = const Value.absent(),
+    bool? allDay,
+    bool? repeatsWeekly,
+    Value<String?> notebookId = const Value.absent(),
+    bool? done,
+    String? note,
+    Value<int?> remindBefore = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => PlanItemRow(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    kind: kind ?? this.kind,
+    startsAt: startsAt ?? this.startsAt,
+    endsAt: endsAt.present ? endsAt.value : this.endsAt,
+    allDay: allDay ?? this.allDay,
+    repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+    notebookId: notebookId.present ? notebookId.value : this.notebookId,
+    done: done ?? this.done,
+    note: note ?? this.note,
+    remindBefore: remindBefore.present ? remindBefore.value : this.remindBefore,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PlanItemRow copyWithCompanion(PlanItemsCompanion data) {
+    return PlanItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      startsAt: data.startsAt.present ? data.startsAt.value : this.startsAt,
+      endsAt: data.endsAt.present ? data.endsAt.value : this.endsAt,
+      allDay: data.allDay.present ? data.allDay.value : this.allDay,
+      repeatsWeekly: data.repeatsWeekly.present
+          ? data.repeatsWeekly.value
+          : this.repeatsWeekly,
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      done: data.done.present ? data.done.value : this.done,
+      note: data.note.present ? data.note.value : this.note,
+      remindBefore: data.remindBefore.present
+          ? data.remindBefore.value
+          : this.remindBefore,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanItemRow(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('kind: $kind, ')
+          ..write('startsAt: $startsAt, ')
+          ..write('endsAt: $endsAt, ')
+          ..write('allDay: $allDay, ')
+          ..write('repeatsWeekly: $repeatsWeekly, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('done: $done, ')
+          ..write('note: $note, ')
+          ..write('remindBefore: $remindBefore, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    kind,
+    startsAt,
+    endsAt,
+    allDay,
+    repeatsWeekly,
+    notebookId,
+    done,
+    note,
+    remindBefore,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlanItemRow &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.kind == this.kind &&
+          other.startsAt == this.startsAt &&
+          other.endsAt == this.endsAt &&
+          other.allDay == this.allDay &&
+          other.repeatsWeekly == this.repeatsWeekly &&
+          other.notebookId == this.notebookId &&
+          other.done == this.done &&
+          other.note == this.note &&
+          other.remindBefore == this.remindBefore &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
+  final Value<String> id;
+  final Value<String> title;
+  final Value<PlanKind> kind;
+  final Value<DateTime> startsAt;
+  final Value<DateTime?> endsAt;
+  final Value<bool> allDay;
+  final Value<bool> repeatsWeekly;
+  final Value<String?> notebookId;
+  final Value<bool> done;
+  final Value<String> note;
+  final Value<int?> remindBefore;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const PlanItemsCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.startsAt = const Value.absent(),
+    this.endsAt = const Value.absent(),
+    this.allDay = const Value.absent(),
+    this.repeatsWeekly = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.done = const Value.absent(),
+    this.note = const Value.absent(),
+    this.remindBefore = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlanItemsCompanion.insert({
+    required String id,
+    required String title,
+    required PlanKind kind,
+    required DateTime startsAt,
+    this.endsAt = const Value.absent(),
+    this.allDay = const Value.absent(),
+    this.repeatsWeekly = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.done = const Value.absent(),
+    this.note = const Value.absent(),
+    this.remindBefore = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title),
+       kind = Value(kind),
+       startsAt = Value(startsAt),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<PlanItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<String>? kind,
+    Expression<DateTime>? startsAt,
+    Expression<DateTime>? endsAt,
+    Expression<bool>? allDay,
+    Expression<bool>? repeatsWeekly,
+    Expression<String>? notebookId,
+    Expression<bool>? done,
+    Expression<String>? note,
+    Expression<int>? remindBefore,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (kind != null) 'kind': kind,
+      if (startsAt != null) 'starts_at': startsAt,
+      if (endsAt != null) 'ends_at': endsAt,
+      if (allDay != null) 'all_day': allDay,
+      if (repeatsWeekly != null) 'repeats_weekly': repeatsWeekly,
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (done != null) 'done': done,
+      if (note != null) 'note': note,
+      if (remindBefore != null) 'remind_before': remindBefore,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlanItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? title,
+    Value<PlanKind>? kind,
+    Value<DateTime>? startsAt,
+    Value<DateTime?>? endsAt,
+    Value<bool>? allDay,
+    Value<bool>? repeatsWeekly,
+    Value<String?>? notebookId,
+    Value<bool>? done,
+    Value<String>? note,
+    Value<int?>? remindBefore,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PlanItemsCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      kind: kind ?? this.kind,
+      startsAt: startsAt ?? this.startsAt,
+      endsAt: endsAt ?? this.endsAt,
+      allDay: allDay ?? this.allDay,
+      repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+      notebookId: notebookId ?? this.notebookId,
+      done: done ?? this.done,
+      note: note ?? this.note,
+      remindBefore: remindBefore ?? this.remindBefore,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $PlanItemsTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (startsAt.present) {
+      map['starts_at'] = Variable<DateTime>(startsAt.value);
+    }
+    if (endsAt.present) {
+      map['ends_at'] = Variable<DateTime>(endsAt.value);
+    }
+    if (allDay.present) {
+      map['all_day'] = Variable<bool>(allDay.value);
+    }
+    if (repeatsWeekly.present) {
+      map['repeats_weekly'] = Variable<bool>(repeatsWeekly.value);
+    }
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (done.present) {
+      map['done'] = Variable<bool>(done.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (remindBefore.present) {
+      map['remind_before'] = Variable<int>(remindBefore.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlanItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('kind: $kind, ')
+          ..write('startsAt: $startsAt, ')
+          ..write('endsAt: $endsAt, ')
+          ..write('allDay: $allDay, ')
+          ..write('repeatsWeekly: $repeatsWeekly, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('done: $done, ')
+          ..write('note: $note, ')
+          ..write('remindBefore: $remindBefore, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -9305,6 +10075,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BinnedNotebooksTable binnedNotebooks = $BinnedNotebooksTable(
     this,
   );
+  late final $PlanItemsTable planItems = $PlanItemsTable(this);
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -9328,6 +10099,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index versionsByNotebook = Index(
     'versions_by_notebook',
     'CREATE INDEX versions_by_notebook ON notebook_versions (notebook_id, created_at)',
+  );
+  late final Index planItemsByStart = Index(
+    'plan_items_by_start',
+    'CREATE INDEX plan_items_by_start ON plan_items (starts_at)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -9353,12 +10128,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     notebookVersions,
     undoHistories,
     binnedNotebooks,
+    planItems,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
     recordingsByNotebook,
     flashcardsByNotebook,
     versionsByNotebook,
+    planItemsByStart,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -9466,6 +10243,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('binned_notebooks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'notebooks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('plan_items', kind: UpdateKind.update)],
     ),
   ]);
   @override
@@ -9653,6 +10437,24 @@ final class $$NotebooksTableReferences
     final cache = $_typedResult.readTableOrNull(
       _binnedNotebooksRefsTable($_db),
     );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$PlanItemsTable, List<PlanItemRow>>
+  _planItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.planItems,
+    aliasName: 'notebooks__id__plan_items__notebook_id',
+  );
+
+  $$PlanItemsTableProcessedTableManager get planItemsRefs {
+    final manager = $$PlanItemsTableTableManager(
+      $_db,
+      $_db.planItems,
+    ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_planItemsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -9904,6 +10706,31 @@ class $$NotebooksTableFilterComposer
           }) => $$BinnedNotebooksTableFilterComposer(
             $db: $db,
             $table: $db.binnedNotebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> planItemsRefs(
+    Expression<bool> Function($$PlanItemsTableFilterComposer f) f,
+  ) {
+    final $$PlanItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.planItems,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.planItems,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -10189,6 +11016,31 @@ class $$NotebooksTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> planItemsRefs<T extends Object>(
+    Expression<T> Function($$PlanItemsTableAnnotationComposer a) f,
+  ) {
+    final $$PlanItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.planItems,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlanItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.planItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$NotebooksTableTableManager
@@ -10214,6 +11066,7 @@ class $$NotebooksTableTableManager
             bool quizzesRefs,
             bool undoHistoriesRefs,
             bool binnedNotebooksRefs,
+            bool planItemsRefs,
           })
         > {
   $$NotebooksTableTableManager(_$AppDatabase db, $NotebooksTable table)
@@ -10274,6 +11127,7 @@ class $$NotebooksTableTableManager
                 quizzesRefs = false,
                 undoHistoriesRefs = false,
                 binnedNotebooksRefs = false,
+                planItemsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -10287,6 +11141,7 @@ class $$NotebooksTableTableManager
                     if (quizzesRefs) db.quizzes,
                     if (undoHistoriesRefs) db.undoHistories,
                     if (binnedNotebooksRefs) db.binnedNotebooks,
+                    if (planItemsRefs) db.planItems,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -10471,6 +11326,26 @@ class $$NotebooksTableTableManager
                           referencedColumn: 'notebook_id',
                           typedResults: items,
                         ),
+                      if (planItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NotebookRow,
+                          $NotebooksTable,
+                          PlanItemRow,
+                          $PlanItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NotebooksTableReferences
+                              ._planItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NotebooksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).planItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'notebook_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -10501,6 +11376,7 @@ typedef $$NotebooksTableProcessedTableManager =
         bool quizzesRefs,
         bool undoHistoriesRefs,
         bool binnedNotebooksRefs,
+        bool planItemsRefs,
       })
     >;
 typedef $$PdfFilesTableCreateCompanionBuilder = PdfFilesCompanion Function({
@@ -17717,6 +18593,476 @@ typedef $$BinnedNotebooksTableProcessedTableManager =
       BinnedNotebookRow,
       PrefetchHooks Function({bool notebookId})
     >;
+typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
+  required String id,
+  required String title,
+  required PlanKind kind,
+  required DateTime startsAt,
+  Value<DateTime?> endsAt,
+  Value<bool> allDay,
+  Value<bool> repeatsWeekly,
+  Value<String?> notebookId,
+  Value<bool> done,
+  Value<String> note,
+  Value<int?> remindBefore,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$PlanItemsTableUpdateCompanionBuilder = PlanItemsCompanion Function({
+  Value<String> id,
+  Value<String> title,
+  Value<PlanKind> kind,
+  Value<DateTime> startsAt,
+  Value<DateTime?> endsAt,
+  Value<bool> allDay,
+  Value<bool> repeatsWeekly,
+  Value<String?> notebookId,
+  Value<bool> done,
+  Value<String> note,
+  Value<int?> remindBefore,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$PlanItemsTableReferences
+    extends BaseReferences<_$AppDatabase, $PlanItemsTable, PlanItemRow> {
+  $$PlanItemsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $NotebooksTable _notebookIdTable(_$AppDatabase db) =>
+      db.notebooks.createAlias('plan_items__notebook_id__notebooks__id');
+
+  $$NotebooksTableProcessedTableManager? get notebookId {
+    final $_column = $_itemColumn<String>('notebook_id');
+    if ($_column == null) return null;
+    final manager = $$NotebooksTableTableManager(
+      $_db,
+      $_db.notebooks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_notebookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PlanItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $PlanItemsTable> {
+  $$PlanItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<PlanKind, PlanKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<DateTime> get startsAt => $composableBuilder(
+    column: $table.startsAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endsAt => $composableBuilder(
+    column: $table.endsAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get allDay => $composableBuilder(
+    column: $table.allDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get repeatsWeekly => $composableBuilder(
+    column: $table.repeatsWeekly,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get remindBefore => $composableBuilder(
+    column: $table.remindBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$NotebooksTableFilterComposer get notebookId {
+    final $$NotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlanItemsTable> {
+  $$PlanItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startsAt => $composableBuilder(
+    column: $table.startsAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endsAt => $composableBuilder(
+    column: $table.endsAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get allDay => $composableBuilder(
+    column: $table.allDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get repeatsWeekly => $composableBuilder(
+    column: $table.repeatsWeekly,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get remindBefore => $composableBuilder(
+    column: $table.remindBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$NotebooksTableOrderingComposer get notebookId {
+    final $$NotebooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlanItemsTable> {
+  $$PlanItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<PlanKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startsAt =>
+      $composableBuilder(column: $table.startsAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endsAt =>
+      $composableBuilder(column: $table.endsAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get allDay =>
+      $composableBuilder(column: $table.allDay, builder: (column) => column);
+
+  GeneratedColumn<bool> get repeatsWeekly => $composableBuilder(
+    column: $table.repeatsWeekly,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get done =>
+      $composableBuilder(column: $table.done, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<int> get remindBefore => $composableBuilder(
+    column: $table.remindBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$NotebooksTableAnnotationComposer get notebookId {
+    final $$NotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlanItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PlanItemsTable,
+          PlanItemRow,
+          $$PlanItemsTableFilterComposer,
+          $$PlanItemsTableOrderingComposer,
+          $$PlanItemsTableAnnotationComposer,
+          $$PlanItemsTableCreateCompanionBuilder,
+          $$PlanItemsTableUpdateCompanionBuilder,
+          (PlanItemRow, $$PlanItemsTableReferences),
+          PlanItemRow,
+          PrefetchHooks Function({bool notebookId})
+        > {
+  $$PlanItemsTableTableManager(_$AppDatabase db, $PlanItemsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlanItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlanItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlanItemsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<PlanKind> kind = const Value.absent(),
+                Value<DateTime> startsAt = const Value.absent(),
+                Value<DateTime?> endsAt = const Value.absent(),
+                Value<bool> allDay = const Value.absent(),
+                Value<bool> repeatsWeekly = const Value.absent(),
+                Value<String?> notebookId = const Value.absent(),
+                Value<bool> done = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<int?> remindBefore = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlanItemsCompanion(
+                id: id,
+                title: title,
+                kind: kind,
+                startsAt: startsAt,
+                endsAt: endsAt,
+                allDay: allDay,
+                repeatsWeekly: repeatsWeekly,
+                notebookId: notebookId,
+                done: done,
+                note: note,
+                remindBefore: remindBefore,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String title,
+                required PlanKind kind,
+                required DateTime startsAt,
+                Value<DateTime?> endsAt = const Value.absent(),
+                Value<bool> allDay = const Value.absent(),
+                Value<bool> repeatsWeekly = const Value.absent(),
+                Value<String?> notebookId = const Value.absent(),
+                Value<bool> done = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<int?> remindBefore = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PlanItemsCompanion.insert(
+                id: id,
+                title: title,
+                kind: kind,
+                startsAt: startsAt,
+                endsAt: endsAt,
+                allDay: allDay,
+                repeatsWeekly: repeatsWeekly,
+                notebookId: notebookId,
+                done: done,
+                note: note,
+                remindBefore: remindBefore,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PlanItemsTable, PlanItemRow>(table),
+                  $$PlanItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({notebookId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (notebookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.notebookId,
+                        referencedTable: $$PlanItemsTableReferences
+                            ._notebookIdTable(db),
+                        referencedColumn: $$PlanItemsTableReferences
+                            ._notebookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PlanItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PlanItemsTable,
+      PlanItemRow,
+      $$PlanItemsTableFilterComposer,
+      $$PlanItemsTableOrderingComposer,
+      $$PlanItemsTableAnnotationComposer,
+      $$PlanItemsTableCreateCompanionBuilder,
+      $$PlanItemsTableUpdateCompanionBuilder,
+      (PlanItemRow, $$PlanItemsTableReferences),
+      PlanItemRow,
+      PrefetchHooks Function({bool notebookId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -17759,4 +19105,6 @@ class $AppDatabaseManager {
       $$UndoHistoriesTableTableManager(_db, _db.undoHistories);
   $$BinnedNotebooksTableTableManager get binnedNotebooks =>
       $$BinnedNotebooksTableTableManager(_db, _db.binnedNotebooks);
+  $$PlanItemsTableTableManager get planItems =>
+      $$PlanItemsTableTableManager(_db, _db.planItems);
 }

@@ -50,3 +50,17 @@ Future<void> readFilesUntil(
     await readFiles(tester);
   }
 }
+
+/// Pumps frames, letting files be read in between, until nothing more is
+/// drawing, for up to [timeout] of real time. Unlike pumpAndSettle, it
+/// gives slow file reads, such as a picture loading, real time to finish.
+Future<void> settleWithFiles(
+  WidgetTester tester, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final stopwatch = Stopwatch()..start();
+  do {
+    await readFiles(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+  } while (tester.binding.hasScheduledFrame && stopwatch.elapsed < timeout);
+}

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/ui/timer/widgets/study_timer.dart';
@@ -6,15 +7,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/reminders.dart';
 
 void main() {
   testWidgetsWithDatabase(
     'counts down, says when focus is done, and remembers the lengths',
     (tester, db) async {
       final settings = SettingsRepository(db);
+      final reminders = FakeReminders();
       await tester.pumpWidget(
-        Provider.value(
-          value: settings,
+        MultiProvider(
+          providers: [
+            Provider.value(value: settings),
+            Provider(create: (_) => ReminderRepository(reminders)),
+          ],
           child: MaterialApp(
             home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
           ),
@@ -37,6 +43,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Pause'), findsOneWidget);
+      expect(reminders.scheduled.values.single.title, 'Focus done');
       // Closes the sheet; the top bar shows the time left.
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();

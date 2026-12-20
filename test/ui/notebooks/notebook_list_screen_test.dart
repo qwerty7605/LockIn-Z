@@ -4,6 +4,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
@@ -33,6 +34,7 @@ import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 
 /// Pixel 9 and Pixel Tablet (landscape) screen sizes, in logical pixels.
 const _phone = Size(412, 915);
@@ -149,8 +151,11 @@ Future<void> _pumpScreen(
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    Provider(
-      create: (_) => SettingsRepository(db),
+    MultiProvider(
+      providers: [
+        Provider(create: (_) => SettingsRepository(db)),
+        Provider(create: (_) => ReminderRepository(FakeReminders())),
+      ],
       child: MaterialApp.router(routerConfig: router),
     ),
   );

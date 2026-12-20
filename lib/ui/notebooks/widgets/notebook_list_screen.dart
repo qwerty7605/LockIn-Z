@@ -183,6 +183,12 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             if (!_searching) const StudyTimerButton(),
             if (!_searching)
               IconButton(
+                tooltip: 'Planner',
+                icon: const Icon(LucideIcons.calendarDays),
+                onPressed: () => context.go(Routes.plannerPath),
+              ),
+            if (!_searching)
+              IconButton(
                 tooltip: 'Search',
                 onPressed: () => setState(() => _searching = true),
                 icon: const Icon(LucideIcons.search),
@@ -893,6 +899,8 @@ Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   messenger.showSnackBar(
     SnackBar(
       content: Text('Moved "${notebook.title}" to Recently deleted.'),
+      // Goes away by itself, Undo button and all.
+      persist: false,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () => viewModel.restoreFromBin(notebook.id),
