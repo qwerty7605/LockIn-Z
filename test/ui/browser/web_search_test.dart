@@ -194,6 +194,12 @@ void main() {
     pages.last.hold(_pictureAddress(), name: 'A cell');
     await readFiles(tester);
     await finger.up();
+    // The picture loads first, which takes longer on slow computers.
+    await readFilesUntil(
+      tester,
+      () async =>
+          find.text('Add this picture to your page?').evaluate().isNotEmpty,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Add this picture to your page?'), findsOneWidget);

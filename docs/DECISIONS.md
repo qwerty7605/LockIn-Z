@@ -100,3 +100,6 @@ Saved sizes and the picked kind of ink are part of the tool settings (`ToolPrefe
 
 ## Recently deleted (2026-12-20)
 A notebook in the bin stays in its tables with a row in `binned_notebooks`, so nothing about it changes and restoring is one delete; the list leaves binned notebooks out. Its folder and pin stay in the library, so it comes back where it was. Backups still carry it until it's deleted for good. A confirmation dialog was dropped for an Undo button, since a delete can now be undone.
+
+## Study timer (2026-12-20)
+The timer is a setting (`study_timer`) holding its end time, not a running clock, so it's right after the app closes and on every screen at once. Each screen showing it has its own view model; when a part ends, they all try to move it on in one database transaction, and only the one whose change moved it tells the user. Focus time is kept per day for 60 days, on the device.

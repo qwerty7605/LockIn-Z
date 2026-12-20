@@ -4,6 +4,7 @@ import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
 import '../../domain/models/library.dart';
 import '../../domain/models/search_engine.dart';
+import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
@@ -26,6 +27,7 @@ class SettingsRepository {
   static const _searchEngine = 'search_engine';
   static const _aiUsage = 'ai_usage';
   static const _library = 'library';
+  static const _studyTimer = 'study_timer';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -103,6 +105,26 @@ class SettingsRepository {
       );
 
   Future<void> setLibrary(Library value) => _write(_library, value.toJson());
+
+  /// The study timer, emitted again after each change.
+  Stream<StudyTimer> watchStudyTimer() =>
+      (_db.select(
+        _db.settings,
+      )..where((s) => s.key.equals(_studyTimer))).watchSingleOrNull().map(
+        (row) =>
+            StudyTimer.fromJson(row == null ? null : jsonDecode(row.value)),
+      );
+
+  /// Changes the study timer as [change] says, one change at a time, and
+  /// returns the timer before and after.
+  Future<({StudyTimer before, StudyTimer after})> changeStudyTimer(
+    StudyTimer Function(StudyTimer timer) change,
+  ) => _db.transaction(() async {
+    final before = StudyTimer.fromJson(await _read(_studyTimer));
+    final after = change(before);
+    await _write(_studyTimer, after.toJson());
+    return (before: before, after: after);
+  });
 
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the website web search

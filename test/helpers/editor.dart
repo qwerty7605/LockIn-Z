@@ -62,6 +62,7 @@ Future<void> pumpEditor(
       providers: [
         Provider.value(value: stickers),
         Provider.value(value: keptFonts),
+        Provider(create: (_) => SettingsRepository(db)),
       ],
       child: MaterialApp(
         home: MultiProvider(

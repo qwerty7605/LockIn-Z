@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../data/repositories/settings_repository.dart';
+import '../../../domain/models/study_timer.dart';
+
+/// State and actions for the study timer, shown on several screens at once;
+/// they all show the same saved timer.
+class StudyTimerViewModel extends ChangeNotifier {
+  StudyTimerViewModel({
+    required this._settingsRepository,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
+    _subscription = _settingsRepository.watchStudyTimer().listen((timer) {
+      _timer = timer;
+      _isLoading = false;
+      _updateTicker();
+      notifyListeners();
+    }, onError: _report);
+  }
+
+  final SettingsRepository _settingsRepository;
+  final DateTime Function() _clock;
+  late final StreamSubscription<StudyTimer> _subscription;
+  final _finished = StreamController<TimerPhase>.broadcast();
+  Timer? _ticker;
+  bool _isLoading = true;
+  bool _isFinishing = false;
+  bool _isDisposed = false;
+
+  StudyTimer _timer = const StudyTimer();
+
+  StudyTimer get timer => _timer;
+  bool get isLoading => _isLoading;
+
+  /// What's left of the part shown.
+  Duration get left => _timer.leftAt(_clock());
+
+  /// Whether the timer is running or paused, rather than waiting at the
+  /// start of a round.
+  bool get isActive => !_timer.isWaiting;
+
+  int get focusMinutesToday => _timer.focusMinutesOn(_clock());
+
+  /// The part that just ended, once, on one of the screens showing it.
+  Stream<TimerPhase> get finished => _finished.stream;
+
+  Future<void> start() => _change((timer) => timer.started(_clock()));
+  Future<void> pause() => _change((timer) => timer.paused(_clock()));
+  Future<void> skip() => _change((timer) => timer.skipped(_clock()));
+  Future<void> stop() => _change((timer) => timer.stopped(_clock()));
+
+  Future<void> setLengths({
+    Duration? focus,
+    Duration? shortBreak,
+    Duration? longBreak,
+    int? rounds,
+  }) => _change(
+    (timer) => timer.withLengths(
+      focus: focus,
+      shortBreak: shortBreak,
+      longBreak: longBreak,
+      rounds: rounds,
+    ),
+  );
+
+  Future<void> _change(StudyTimer Function(StudyTimer) change) async {
+    final result = await _settingsRepository.changeStudyTimer(change);
+    if (_isDisposed) return;
+    _timer = result.after;
+    _updateTicker();
+    notifyListeners();
+  }
+
+  void _updateTicker() {
+    if (_timer.isRunning) {
+      _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+      if (_timer.isOverAt(_clock())) unawaited(_finish());
+    } else {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
+
+  void _tick() {
+    if (_timer.isOverAt(_clock())) {
+      unawaited(_finish());
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Moves on from the part that ended. Only the screen whose change moves
+  /// it on tells the user.
+  Future<void> _finish() async {
+    if (_isFinishing) return;
+    _isFinishing = true;
+    try {
+      final now = _clock();
+      final result = await _settingsRepository.changeStudyTimer(
+        (timer) => timer.finishedAt(now),
+      );
+      if (_isDisposed) return;
+      if (result.before.isOverAt(now)) _finished.add(result.before.phase);
+      _timer = result.after;
+      _updateTicker();
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    } finally {
+      _isFinishing = false;
+    }
+  }
+
+  static void _report(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'study timer',
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _ticker?.cancel();
+    _subscription.cancel();
+    _finished.close();
+    super.dispose();
+  }
+}
