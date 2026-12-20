@@ -9055,6 +9055,230 @@ class UndoHistoriesCompanion extends UpdateCompanion<UndoHistoryRow> {
   }
 }
 
+class $BinnedNotebooksTable extends BinnedNotebooks
+    with TableInfo<$BinnedNotebooksTable, BinnedNotebookRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BinnedNotebooksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES notebooks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [notebookId, deletedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'binned_notebooks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BinnedNotebookRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deletedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {notebookId};
+  @override
+  BinnedNotebookRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BinnedNotebookRow(
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BinnedNotebooksTable createAlias(String alias) {
+    return $BinnedNotebooksTable(attachedDatabase, alias);
+  }
+}
+
+class BinnedNotebookRow extends DataClass
+    implements Insertable<BinnedNotebookRow> {
+  final String notebookId;
+  final DateTime deletedAt;
+  const BinnedNotebookRow({required this.notebookId, required this.deletedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['deleted_at'] = Variable<DateTime>(deletedAt);
+    return map;
+  }
+
+  BinnedNotebooksCompanion toCompanion(bool nullToAbsent) {
+    return BinnedNotebooksCompanion(
+      notebookId: Value(notebookId),
+      deletedAt: Value(deletedAt),
+    );
+  }
+
+  factory BinnedNotebookRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BinnedNotebookRow(
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      deletedAt: serializer.fromJson<DateTime>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'notebookId': serializer.toJson<String>(notebookId),
+      'deletedAt': serializer.toJson<DateTime>(deletedAt),
+    };
+  }
+
+  BinnedNotebookRow copyWith({String? notebookId, DateTime? deletedAt}) =>
+      BinnedNotebookRow(
+        notebookId: notebookId ?? this.notebookId,
+        deletedAt: deletedAt ?? this.deletedAt,
+      );
+  BinnedNotebookRow copyWithCompanion(BinnedNotebooksCompanion data) {
+    return BinnedNotebookRow(
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BinnedNotebookRow(')
+          ..write('notebookId: $notebookId, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(notebookId, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BinnedNotebookRow &&
+          other.notebookId == this.notebookId &&
+          other.deletedAt == this.deletedAt);
+}
+
+class BinnedNotebooksCompanion extends UpdateCompanion<BinnedNotebookRow> {
+  final Value<String> notebookId;
+  final Value<DateTime> deletedAt;
+  final Value<int> rowid;
+  const BinnedNotebooksCompanion({
+    this.notebookId = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BinnedNotebooksCompanion.insert({
+    required String notebookId,
+    required DateTime deletedAt,
+    this.rowid = const Value.absent(),
+  }) : notebookId = Value(notebookId),
+       deletedAt = Value(deletedAt);
+  static Insertable<BinnedNotebookRow> custom({
+    Expression<String>? notebookId,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BinnedNotebooksCompanion copyWith({
+    Value<String>? notebookId,
+    Value<DateTime>? deletedAt,
+    Value<int>? rowid,
+  }) {
+    return BinnedNotebooksCompanion(
+      notebookId: notebookId ?? this.notebookId,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BinnedNotebooksCompanion(')
+          ..write('notebookId: $notebookId, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -9078,6 +9302,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $UndoHistoriesTable undoHistories = $UndoHistoriesTable(this);
+  late final $BinnedNotebooksTable binnedNotebooks = $BinnedNotebooksTable(
+    this,
+  );
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -9125,6 +9352,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     quizzes,
     notebookVersions,
     undoHistories,
+    binnedNotebooks,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
@@ -9231,6 +9459,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('undo_histories', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'notebooks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('binned_notebooks', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -9398,6 +9633,26 @@ final class $$NotebooksTableReferences
     ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_undoHistoriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BinnedNotebooksTable, List<BinnedNotebookRow>>
+  _binnedNotebooksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.binnedNotebooks,
+    aliasName: 'notebooks__id__binned_notebooks__notebook_id',
+  );
+
+  $$BinnedNotebooksTableProcessedTableManager get binnedNotebooksRefs {
+    final manager = $$BinnedNotebooksTableTableManager(
+      $_db,
+      $_db.binnedNotebooks,
+    ).filter((f) => f.notebookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _binnedNotebooksRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -9624,6 +9879,31 @@ class $$NotebooksTableFilterComposer
           }) => $$UndoHistoriesTableFilterComposer(
             $db: $db,
             $table: $db.undoHistories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> binnedNotebooksRefs(
+    Expression<bool> Function($$BinnedNotebooksTableFilterComposer f) f,
+  ) {
+    final $$BinnedNotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.binnedNotebooks,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BinnedNotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.binnedNotebooks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -9884,6 +10164,31 @@ class $$NotebooksTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> binnedNotebooksRefs<T extends Object>(
+    Expression<T> Function($$BinnedNotebooksTableAnnotationComposer a) f,
+  ) {
+    final $$BinnedNotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.binnedNotebooks,
+      getReferencedColumn: (t) => t.notebookId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BinnedNotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.binnedNotebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$NotebooksTableTableManager
@@ -9908,6 +10213,7 @@ class $$NotebooksTableTableManager
             bool flashcardsRefs,
             bool quizzesRefs,
             bool undoHistoriesRefs,
+            bool binnedNotebooksRefs,
           })
         > {
   $$NotebooksTableTableManager(_$AppDatabase db, $NotebooksTable table)
@@ -9967,6 +10273,7 @@ class $$NotebooksTableTableManager
                 flashcardsRefs = false,
                 quizzesRefs = false,
                 undoHistoriesRefs = false,
+                binnedNotebooksRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -9979,6 +10286,7 @@ class $$NotebooksTableTableManager
                     if (flashcardsRefs) db.flashcards,
                     if (quizzesRefs) db.quizzes,
                     if (undoHistoriesRefs) db.undoHistories,
+                    if (binnedNotebooksRefs) db.binnedNotebooks,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -10143,6 +10451,26 @@ class $$NotebooksTableTableManager
                           referencedColumn: 'notebook_id',
                           typedResults: items,
                         ),
+                      if (binnedNotebooksRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NotebookRow,
+                          $NotebooksTable,
+                          BinnedNotebookRow,
+                          $BinnedNotebooksTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NotebooksTableReferences
+                              ._binnedNotebooksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NotebooksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).binnedNotebooksRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'notebook_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -10172,6 +10500,7 @@ typedef $$NotebooksTableProcessedTableManager =
         bool flashcardsRefs,
         bool quizzesRefs,
         bool undoHistoriesRefs,
+        bool binnedNotebooksRefs,
       })
     >;
 typedef $$PdfFilesTableCreateCompanionBuilder = PdfFilesCompanion Function({
@@ -17119,6 +17448,275 @@ typedef $$UndoHistoriesTableProcessedTableManager =
       UndoHistoryRow,
       PrefetchHooks Function({bool notebookId})
     >;
+typedef $$BinnedNotebooksTableCreateCompanionBuilder =
+    BinnedNotebooksCompanion Function({
+      required String notebookId,
+      required DateTime deletedAt,
+      Value<int> rowid,
+    });
+typedef $$BinnedNotebooksTableUpdateCompanionBuilder =
+    BinnedNotebooksCompanion Function({
+      Value<String> notebookId,
+      Value<DateTime> deletedAt,
+      Value<int> rowid,
+    });
+
+final class $$BinnedNotebooksTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $BinnedNotebooksTable,
+          BinnedNotebookRow
+        > {
+  $$BinnedNotebooksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $NotebooksTable _notebookIdTable(_$AppDatabase db) =>
+      db.notebooks.createAlias('binned_notebooks__notebook_id__notebooks__id');
+
+  $$NotebooksTableProcessedTableManager get notebookId {
+    final $_column = $_itemColumn<String>('notebook_id')!;
+
+    final manager = $$NotebooksTableTableManager(
+      $_db,
+      $_db.notebooks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_notebookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$BinnedNotebooksTableFilterComposer
+    extends Composer<_$AppDatabase, $BinnedNotebooksTable> {
+  $$BinnedNotebooksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$NotebooksTableFilterComposer get notebookId {
+    final $$NotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BinnedNotebooksTableOrderingComposer
+    extends Composer<_$AppDatabase, $BinnedNotebooksTable> {
+  $$BinnedNotebooksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$NotebooksTableOrderingComposer get notebookId {
+    final $$NotebooksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableOrderingComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BinnedNotebooksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BinnedNotebooksTable> {
+  $$BinnedNotebooksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$NotebooksTableAnnotationComposer get notebookId {
+    final $$NotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.notebookId,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BinnedNotebooksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BinnedNotebooksTable,
+          BinnedNotebookRow,
+          $$BinnedNotebooksTableFilterComposer,
+          $$BinnedNotebooksTableOrderingComposer,
+          $$BinnedNotebooksTableAnnotationComposer,
+          $$BinnedNotebooksTableCreateCompanionBuilder,
+          $$BinnedNotebooksTableUpdateCompanionBuilder,
+          (BinnedNotebookRow, $$BinnedNotebooksTableReferences),
+          BinnedNotebookRow,
+          PrefetchHooks Function({bool notebookId})
+        > {
+  $$BinnedNotebooksTableTableManager(
+    _$AppDatabase db,
+    $BinnedNotebooksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BinnedNotebooksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BinnedNotebooksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BinnedNotebooksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> notebookId = const Value.absent(),
+                Value<DateTime> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BinnedNotebooksCompanion(
+                notebookId: notebookId,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String notebookId,
+                required DateTime deletedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => BinnedNotebooksCompanion.insert(
+                notebookId: notebookId,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BinnedNotebooksTable, BinnedNotebookRow>(table),
+                  $$BinnedNotebooksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({notebookId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (notebookId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.notebookId,
+                        referencedTable: $$BinnedNotebooksTableReferences
+                            ._notebookIdTable(db),
+                        referencedColumn: $$BinnedNotebooksTableReferences
+                            ._notebookIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$BinnedNotebooksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BinnedNotebooksTable,
+      BinnedNotebookRow,
+      $$BinnedNotebooksTableFilterComposer,
+      $$BinnedNotebooksTableOrderingComposer,
+      $$BinnedNotebooksTableAnnotationComposer,
+      $$BinnedNotebooksTableCreateCompanionBuilder,
+      $$BinnedNotebooksTableUpdateCompanionBuilder,
+      (BinnedNotebookRow, $$BinnedNotebooksTableReferences),
+      BinnedNotebookRow,
+      PrefetchHooks Function({bool notebookId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -17159,4 +17757,6 @@ class $AppDatabaseManager {
       $$NotebookVersionsTableTableManager(_db, _db.notebookVersions);
   $$UndoHistoriesTableTableManager get undoHistories =>
       $$UndoHistoriesTableTableManager(_db, _db.undoHistories);
+  $$BinnedNotebooksTableTableManager get binnedNotebooks =>
+      $$BinnedNotebooksTableTableManager(_db, _db.binnedNotebooks);
 }

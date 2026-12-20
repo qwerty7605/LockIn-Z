@@ -97,3 +97,6 @@ The steps are saved as gzipped JSON in an `undo_histories` table, one row per no
 
 ## Saved sizes and kinds of ink (2026-12-20)
 Saved sizes and the picked kind of ink are part of the tool settings (`ToolPreferences`), so they're remembered and go in backups like the rest. The new kinds are new `StrokeTool` values, so each stroke keeps the look it was drawn with; apps from before can't read them, so notebook files and backups went to format 6. A calligraphy pen's width comes from the stroke's direction against a 45° nib: the outline code turns each point's direction into the "pressure" `perfect_freehand` already widens by, so no new drawing code was needed. The look is our own, not copied from another app.
+
+## Recently deleted (2026-12-20)
+A notebook in the bin stays in its tables with a row in `binned_notebooks`, so nothing about it changes and restoring is one delete; the list leaves binned notebooks out. Its folder and pin stay in the library, so it comes back where it was. Backups still carry it until it's deleted for good. A confirmation dialog was dropped for an Undo button, since a delete can now be undone.

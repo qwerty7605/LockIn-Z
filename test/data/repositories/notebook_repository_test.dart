@@ -59,4 +59,38 @@ void main() {
   test('watchNotebook emits null for a missing notebook', () async {
     expect(await repository.watchNotebook('missing').first, isNull);
   });
+
+  test('Recently deleted hides notebooks, gives them back, and deletes '
+      'them for good after 30 days', () async {
+    final biology = await repository.createNotebook('Biology');
+    final chemistry = await repository.createNotebook('Chemistry');
+
+    await repository.moveToBin(biology.id);
+    expect(
+      [for (final n in await repository.watchNotebooks().first) n.title],
+      ['Chemistry'],
+    );
+    expect(
+      [for (final n in await repository.watchBin().first) n.notebook.title],
+      ['Biology'],
+    );
+
+    await repository.restoreFromBin(biology.id);
+    expect(await repository.watchNotebooks().first, hasLength(2));
+    expect(await repository.watchBin().first, isEmpty);
+
+    await repository.moveToBin(biology.id);
+    now = now.add(const Duration(days: 20));
+    await repository.moveToBin(chemistry.id);
+    now = now.add(const Duration(days: 11));
+    expect(await repository.emptyBin(), [biology.id]);
+    expect(
+      [for (final n in await repository.watchBin().first) n.notebook.title],
+      ['Chemistry'],
+    );
+    expect(await db.select(db.pages).get(), hasLength(1));
+
+    expect(await repository.emptyBin(all: true), [chemistry.id]);
+    expect(await db.select(db.notebooks).get(), isEmpty);
+  });
 }

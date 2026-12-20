@@ -37,3 +37,16 @@ Future<void> readFiles(WidgetTester tester) async {
     await tester.pump();
   }
 }
+
+/// Lets files be read until [done] says so, for up to [timeout] of real
+/// time, since slow computers take longer.
+Future<void> readFilesUntil(
+  WidgetTester tester,
+  Future<bool> Function() done, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final stopwatch = Stopwatch()..start();
+  while (!await done() && stopwatch.elapsed < timeout) {
+    await readFiles(tester);
+  }
+}

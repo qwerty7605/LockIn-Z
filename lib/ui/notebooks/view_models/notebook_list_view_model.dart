@@ -55,6 +55,7 @@ class NotebookListViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
+    unawaited(_emptyOldBin());
     _openedSubscription = _notebookFileRepository.filesOpened.listen((_) {
       _fileWaiting = true;
       notifyListeners();
@@ -496,8 +497,33 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Deletes the notebook, then the PDFs, recordings and images no notebook
-  /// uses any more.
+  /// Puts the notebook in Recently deleted. It keeps its folder and pin, for
+  /// when it comes back.
+  Future<void> moveToBin(String id) => _notebookRepository.moveToBin(id);
+
+  Future<void> restoreFromBin(String id) =>
+      _notebookRepository.restoreFromBin(id);
+
+  /// Deletes for good what's been in Recently deleted long enough.
+  Future<void> _emptyOldBin() async {
+    try {
+      final deleted = await _notebookRepository.emptyBin();
+      if (deleted.isEmpty || _isDisposed) return;
+      await _changeLibrary((library) {
+        for (final id in deleted) {
+          library = library.withNotebookIn(id, null).withPinned(id, false);
+        }
+        return library;
+      });
+      await _deleteUnusedFiles();
+    } catch (error, stackTrace) {
+      // It's tried again the next time the list opens.
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Deletes the notebook for good, then the PDFs, recordings and images no
+  /// notebook uses any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
     await _changeLibrary(

@@ -199,7 +199,10 @@ void main() {
     expect(find.text('Add this picture to your page?'), findsOneWidget);
 
     await tester.tap(find.text('Add to page'));
-    await readFiles(tester);
+    await readFilesUntil(
+      tester,
+      () async => (await db.select(db.pageImages).get()).isNotEmpty,
+    );
     await tester.pumpAndSettle();
 
     expect(await db.select(db.pageImages).get(), hasLength(1));
@@ -243,7 +246,10 @@ void main() {
     expect(find.text('Drop on a page'), findsOneWidget);
 
     await finger.up();
-    await readFiles(tester);
+    await readFilesUntil(
+      tester,
+      () async => (await db.select(db.pageImages).get()).isNotEmpty,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Drop on a page'), findsNothing);

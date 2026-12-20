@@ -434,6 +434,18 @@ class UndoHistories extends Table {
   Set<Column> get primaryKey => {notebookId};
 }
 
+/// Notebooks in Recently deleted: hidden from the list, and deleted for
+/// good after a while unless the user brings them back.
+@DataClassName('BinnedNotebookRow')
+class BinnedNotebooks extends Table {
+  TextColumn get notebookId =>
+      text().references(Notebooks, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get deletedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {notebookId};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -454,6 +466,7 @@ class UndoHistories extends Table {
     Quizzes,
     NotebookVersions,
     UndoHistories,
+    BinnedNotebooks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -485,6 +498,7 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(quizzes);
     await migrator.createTable(notebookVersions);
     await migrator.createTable(undoHistories);
+    await migrator.createTable(binnedNotebooks);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',

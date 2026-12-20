@@ -66,6 +66,12 @@ Asked together; each is its own branch from `develop`.
 5. Saved sizes and more kinds of ink: each tool with a size (the eraser too) has sizes saved for one tap, three to start and up to six; the pin button saves the size now, holding a saved size removes it. The pen can be a ballpoint, fineliner, fountain pen or calligraphy pen, and the brush a brush pen or marker; each tool remembers its pick. Its colors start with seven common ones until the user has favorites. Notebook files and backups are format 6. Branch `feature/pinned-sizes`. Done (2026-12-20)
 6. Math handwriting to text: waiting on the owner (it would use the AI server, a small cost each time).
 
+## 10. Owner's requests, 2026-12-20 (second list)
+1. Recently deleted: deleting a notebook puts it in Recently deleted (menu → Recently deleted) for 30 days, with Undo right after; from there it's restored to its folder or deleted for good, and Empty deletes all. Older ones are deleted for good when the list opens. Branch `feature/recently-deleted`. Done (2026-12-20)
+2. Study timer. Next.
+3. Search inside notes: handwriting, typed text and PDFs, across notebooks.
+4. Planner (scheduler).
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

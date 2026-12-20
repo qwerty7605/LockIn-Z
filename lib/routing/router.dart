@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/bin/view_models/bin_view_model.dart';
+import '../ui/bin/widgets/bin_screen.dart';
 import '../ui/ai/view_models/ai_usage_view_model.dart';
 import '../ui/ai/widgets/ai_usage_screen.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
@@ -106,6 +108,19 @@ GoRouter createRouter() => GoRouter(
               settingsRepository: context.read(),
             ),
             child: const PermissionsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.bin,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => BinViewModel(
+              notebookRepository: context.read(),
+              settingsRepository: context.read(),
+              pdfRepository: context.read(),
+              recordingRepository: context.read(),
+              imageRepository: context.read(),
+            ),
+            child: const BinScreen(),
           ),
         ),
         GoRoute(
