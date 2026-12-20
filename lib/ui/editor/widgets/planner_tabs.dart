@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/planner_template.dart';
 import '../../../routing/routes.dart';
+import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 
 /// Tabs down the side of a planner notebook: today, the year, and each
@@ -52,7 +53,9 @@ class PlannerTabs extends StatelessWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+                color: selected
+                    ? textOn(tint ?? colors.primary)
+                    : colors.onSurfaceVariant,
                 fontWeight: selected ? FontWeight.w700 : null,
               ),
             ),

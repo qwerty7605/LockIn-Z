@@ -112,7 +112,7 @@ class FlashcardsTab extends StatelessWidget {
                 ? Text(
                     'New',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.primary,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   )
                 : null,

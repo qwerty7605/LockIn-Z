@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/planner_template.dart';
+import 'package:lockin_z/ui/core/readable_color.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 
 void main() {
@@ -83,5 +84,32 @@ void main() {
       month.map((label) => label.content),
       containsAll(['Biology', 'Essay']),
     );
+  });
+
+  test('every planner color prints text that reads easily', () {
+    for (final accent in PlannerTemplate.accents) {
+      for (final kind in PlannerPageKind.values) {
+        final template = PlannerTemplate(
+          kind: kind,
+          date: DateTime(2027, 1, 4),
+          accent: accent,
+        );
+        final labels = plannerPrint(template, a4).labels;
+        // The title sits on the full color, and is large, which needs 3:1;
+        // the rest is on white or a light tint of it, and needs 4.5:1.
+        expect(
+          contrastOf(Color(labels.first.color), Color(accent)),
+          greaterThanOrEqualTo(3),
+        );
+        final tint = Color.lerp(Color(accent), const Color(0xFFFFFFFF), 0.82)!;
+        for (final label in labels.skip(1)) {
+          expect(
+            contrastOf(Color(label.color), tint),
+            greaterThanOrEqualTo(4.5),
+            reason: '${label.content} on $kind',
+          );
+        }
+      }
+    }
   });
 }
