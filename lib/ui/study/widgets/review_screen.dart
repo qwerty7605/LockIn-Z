@@ -53,9 +53,7 @@ class ReviewScreen extends StatelessWidget {
                                   Text(
                                     card.back,
                                     textAlign: TextAlign.center,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      color: theme.colorScheme.primary,
-                                    ),
+                                    style: theme.textTheme.titleLarge,
                                   ),
                                 ],
                               ],

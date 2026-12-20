@@ -4,6 +4,7 @@ import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_stats.dart';
+import '../../core/readable_color.dart';
 import 'paper_ruling.dart';
 
 /// Where a tap on a planner page goes: the page of [kind] that covers
@@ -45,7 +46,7 @@ const _weekdays = [
 ];
 
 const _ink = 0xFF3B3346;
-const _faint = 0xFF8A8494;
+const _faint = 0xFF5A5463;
 const _margin = 36.0;
 
 /// The weekdays in the planner's order, Monday being 1.
@@ -108,6 +109,12 @@ String _fit(String text, double width, double size) {
   return most < 2 ? '' : '${text.substring(0, most - 1).trimRight()}…';
 }
 
+/// The planner's color, deep enough for headings to read on its light
+/// tint and on white.
+int _headingInk(int accent) =>
+    // A little over 4.5:1, so rounding can't take it under.
+    readableShade(Color(accent), _mix(accent, 0.82), ratio: 4.7).toARGB32();
+
 Color _mix(int accent, double white) =>
     Color.lerp(Color(accent), const Color(0xFFFFFFFF), white)!;
 
@@ -156,7 +163,7 @@ List<Offset> _rect(Rect rect) => [
         band.left + 16,
         band.top + 11,
         size: 18,
-        color: 0xFFFFFFFF,
+        color: textOn(Color(template.accent)).toARGB32(),
         width: band.width - 32,
       ),
     ],
@@ -254,7 +261,7 @@ void _year(
         area.left + 6,
         area.top + 4,
         size: 10,
-        color: template.accent,
+        color: _headingInk(template.accent),
         width: area.width - 12,
       ),
     );
@@ -313,7 +320,7 @@ void _month(
         left + d * cell + 6,
         header.top + 4,
         size: 8,
-        color: template.accent,
+        color: _headingInk(template.accent),
         width: cell - 8,
       ),
     );
@@ -341,7 +348,13 @@ void _month(
     final week = template.weekOf(row.firstWhere((day) => day != null)!);
     // The row's arrow goes to its week.
     labels.add(
-      _label('›', body.left + 4, y + 3, size: 12, color: template.accent),
+      _label(
+        '›',
+        body.left + 4,
+        y + 3,
+        size: 12,
+        color: _headingInk(template.accent),
+      ),
     );
     links.add((
       area: Rect.fromLTWH(body.left, y, gutter, rowHeight),
@@ -426,7 +439,7 @@ void _week(
           box.left + 6,
           box.top + 4,
           size: 10,
-          color: template.accent,
+          color: _headingInk(template.accent),
           width: box.width / 2,
         ),
       );
@@ -492,11 +505,17 @@ void _day(
         schedule.left,
         body.top,
         size: 10,
-        color: template.accent,
+        color: _headingInk(template.accent),
       ),
     )
     ..add(
-      _label('To do', todo.left, body.top, size: 10, color: template.accent),
+      _label(
+        'To do',
+        todo.left,
+        body.top,
+        size: 10,
+        color: _headingInk(template.accent),
+      ),
     );
   final hours = <Offset>[];
   for (var h = plannerFirstHour; h <= plannerLastHour; h++) {
@@ -555,7 +574,9 @@ String _entryText(PlanItem item, DateTime day, {bool time = true}) {
   return '${item.done ? '✓ ' : ''}$when${item.title}';
 }
 
-int _entryColor(PlanItem item) => item.done ? _faint : item.kind.color;
+int _entryColor(PlanItem item) => item.done
+    ? _faint
+    : readableShade(Color(item.kind.color), const Color(0xFFFFFFFF)).toARGB32();
 
 /// The planner's entries and study time printed on [template]'s page, which
 /// change as the planner does. [focusLog] is seconds studied by day.
@@ -651,7 +672,7 @@ List<PageText> plannerEntries(
               box.left + box.width / 2,
               box.top + 6,
               size: 7,
-              color: template.accent,
+              color: _headingInk(template.accent),
               width: box.width / 2 - 6,
             ),
           );
@@ -682,7 +703,7 @@ List<PageText> plannerEntries(
             schedule.right - 120,
             body.top,
             size: 8,
-            color: template.accent,
+            color: _headingInk(template.accent),
             width: 120,
           ),
         );

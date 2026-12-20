@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/menu_label.dart';
+import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
 import 'label_widgets.dart';
 
@@ -291,7 +292,10 @@ class NotebookCover extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 56,
                     fontWeight: FontWeight.w300,
-                    color: _ink.withValues(alpha: 0.75),
+                    // Dark on light covers, white on dark ones.
+                    color: textOn(from) == Colors.white
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : _ink.withValues(alpha: 0.75),
                   ),
                 ),
               ),
