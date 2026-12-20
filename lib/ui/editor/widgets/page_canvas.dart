@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_paper.dart';
@@ -7,6 +8,7 @@ import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
 import '../ink/text_layer_painter.dart';
+import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
 import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
@@ -21,6 +23,7 @@ class PageCanvas extends StatelessWidget {
     super.key,
     required this.ink,
     required this.pictures,
+    this.plannerFill,
     required this.onPointerDown,
     required this.onPointerMove,
     required this.onPointerUp,
@@ -31,6 +34,9 @@ class PageCanvas extends StatelessWidget {
 
   /// The decoded images that [ink]'s images show.
   final PagePictures pictures;
+
+  /// For a planner's page, its entries and study time.
+  final ValueListenable<PlannerFill>? plannerFill;
   final ValueChanged<InkPointer> onPointerDown;
   final ValueChanged<InkPointer> onPointerMove;
   final ValueChanged<InkPointer> onPointerUp;
@@ -73,6 +79,19 @@ class PageCanvas extends StatelessWidget {
                     ),
                   ),
                 ),
+                if ((ink.paper.template, plannerFill) case (
+                  final template?,
+                  final fill?,
+                ))
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      painter: PlannerEntriesPainter(
+                        template,
+                        fill,
+                        pageSize: Size(ink.width, ink.height),
+                      ),
+                    ),
+                  ),
                 // Images lie under all the ink, so writing on them shows.
                 RepaintBoundary(
                   child: CustomPaint(

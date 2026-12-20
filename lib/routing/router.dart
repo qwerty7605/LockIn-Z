@@ -67,6 +67,7 @@ GoRouter createRouter() => GoRouter(
                   settingsRepository: context.read(),
                   versionRepository: context.read(),
                   undoRepository: context.read(),
+                  plannerRepository: context.read(),
                   notebookId: state.pathParameters['id']!,
                 ),
               ),
@@ -142,6 +143,8 @@ GoRouter createRouter() => GoRouter(
               plannerRepository: context.read(),
               notebookRepository: context.read(),
               reminderRepository: context.read(),
+              // From a planner notebook's page.
+              day: DateTime.tryParse(state.uri.queryParameters['day'] ?? ''),
             ),
             child: const PlannerScreen(),
           ),

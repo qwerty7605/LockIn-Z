@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
@@ -31,6 +33,7 @@ class PageRepository {
             spacing: row.paperSpacing,
             color: row.paperColor ?? PagePaper.white,
             lineColor: row.paperLineColor,
+            template: templateFromSql(row.paperTemplate),
           ),
           width: row.width,
           height: row.height,
@@ -70,6 +73,7 @@ class PageRepository {
               paperSpacing: page.paper.spacing,
               paperColor: _savedColor(page.paper),
               paperLineColor: page.paper.lineColor,
+              paperTemplate: templateToSql(page.paper.template),
               width: page.width,
               height: page.height,
               pdfFileId: page.pdf?.fileId,
@@ -126,6 +130,20 @@ class PageRepository {
       }
       await _touchNotebook(notebookId, now);
     });
+  }
+
+  /// [template] as saved; null for none.
+  static String? templateToSql(PlannerTemplate? template) =>
+      template == null ? null : jsonEncode(template.toJson());
+
+  /// A saved template; null for none, or one that can't be read.
+  static PlannerTemplate? templateFromSql(String? json) {
+    if (json == null) return null;
+    try {
+      return PlannerTemplate.fromJson(jsonDecode(json));
+    } on FormatException {
+      return null;
+    }
   }
 
   /// The color to save for [paper]: null if it's white.

@@ -65,6 +65,9 @@ class Pages extends Table {
   IntColumn get paperColor => integer().nullable()();
   IntColumn get paperLineColor => integer().nullable()();
 
+  /// For a planner notebook's page, its `PlannerTemplate` as JSON.
+  TextColumn get paperTemplate => text().nullable()();
+
   /// Size in PDF points.
   RealColumn get width =>
       real().withDefault(const Constant(NotebookPage.a4Width))();
@@ -594,6 +597,7 @@ class AppDatabase extends _$AppDatabase {
       pages.paperSpacing,
       pages.paperColor,
       pages.paperLineColor,
+      pages.paperTemplate,
     ]);
     await addColumns(strokes, [strokes.pattern]);
     await addColumns(stickerStrokes, [stickerStrokes.pattern]);
