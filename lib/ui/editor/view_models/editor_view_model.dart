@@ -1867,10 +1867,28 @@ class EditorViewModel extends ChangeNotifier {
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     final page = gesture.page;
+    var end = Offset(pointer.x, pointer.y);
+    if (gesture case _StrokeDraft(:final points)) {
+      // Points between the pages are off this one: the stroke ends where
+      // it left the page, not bent back along its edge.
+      bool onPage(StrokePoint point) =>
+          point.x >= 0 &&
+          point.x <= page.width &&
+          point.y >= 0 &&
+          point.y <= page.height;
+      while (points.length > 1 && !onPage(points.last)) {
+        points.removeLast();
+      }
+      end = _whereItLeaves(
+        Offset(points.last.x, points.last.y),
+        end,
+        Size(page.width, page.height),
+      );
+    }
     _pointerUp(
       pointer.onAnotherPage(
-        pointer.x.clamp(0, page.width),
-        pointer.y.clamp(0, page.height),
+        end.dx.clamp(0, page.width),
+        end.dy.clamp(0, page.height),
         1 / pointer.pixel,
       ),
     );
@@ -1878,6 +1896,24 @@ class EditorViewModel extends ChangeNotifier {
     pointerDown(next, onNext);
     // Not a tap on tape where it came onto the page.
     _tapeTap = null;
+  }
+
+  /// Where the line from [from], on a page of [size], to [to] leaves the
+  /// page; [to] if it doesn't.
+  static Offset _whereItLeaves(Offset from, Offset to, Size size) {
+    final way = to - from;
+    var t = 1.0;
+    void edge(double start, double move, double limit) {
+      if (move == 0) return;
+      final at = (limit - start) / move;
+      if (at >= 0 && at < t) t = at;
+    }
+
+    if (to.dx > size.width) edge(from.dx, way.dx, size.width);
+    if (to.dx < 0) edge(from.dx, way.dx, 0);
+    if (to.dy > size.height) edge(from.dy, way.dy, size.height);
+    if (to.dy < 0) edge(from.dy, way.dy, 0);
+    return from + way * t;
   }
 
   void pointerUp(InkPointer pointer) {

@@ -1825,7 +1825,9 @@ void main() {
 
       viewModel
         ..pointerDown(first, _pen(100, first.height - 40))
-        ..pointerMove(_pen(110, first.height - 20, ms: 8));
+        ..pointerMove(_pen(110, first.height - 20, ms: 8))
+        // Between the pages.
+        ..pointerMove(_pen(118, first.height + 4, ms: 12));
       expect(viewModel.gesturePageOf(9), first);
       expect(viewModel.carriesAcross(9), isTrue);
       viewModel
@@ -1839,6 +1841,8 @@ void main() {
 
       final before = first.strokes.value.single.stroke;
       expect(before.points.last.y, first.height);
+      // It ends where it left the page, not bent along the edge.
+      expect(before.points.last.x, closeTo(116.7, 0.1));
       final after = second.strokes.value.single.stroke;
       expect(after.points.first.y, 4);
       expect(after.points.last.y, 60);
