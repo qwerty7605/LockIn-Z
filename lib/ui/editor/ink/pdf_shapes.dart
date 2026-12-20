@@ -4,6 +4,7 @@ import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/stroke.dart';
 import '../widgets/paper_ruling.dart';
+import '../widgets/planner_print.dart';
 import 'rendered_stroke.dart';
 import 'stroke_outline.dart';
 import 'tape_patterns.dart';
@@ -112,7 +113,10 @@ List<PdfShape> paperShapes(
           .build(),
       color: paper.color,
     ),
-  for (final marks in paperRuling(paper, pageSize))
+  for (final marks in [
+    ...paperRuling(paper, pageSize),
+    ...plannerMarks(paper, pageSize),
+  ])
     marks.areDots ? _dots(marks) : _lines(marks),
 ];
 

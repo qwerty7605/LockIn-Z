@@ -35,6 +35,7 @@ import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
 import 'find_bar.dart';
 import 'page_overview.dart';
+import 'planner_tabs.dart';
 import 'page_scroller.dart';
 import 'paper_sheet.dart';
 import 'player_bar.dart';
@@ -109,13 +110,20 @@ class _EditorScreenState extends State<EditorScreen> {
       (_) => _offerLanguage(viewModel),
     );
     _lifecycle = AppLifecycleListener(onPause: viewModel.appPaused);
+    _plannerPages = viewModel.pagesToShow.listen(
+      (index) => _scroller.currentState?.showPage(index),
+    );
   }
+
+  /// Pages a planner's links and tabs go to.
+  late final StreamSubscription<int> _plannerPages;
 
   late final AppLifecycleListener _lifecycle;
 
   @override
   void dispose() {
     unawaited(_finderPages?.cancel());
+    unawaited(_plannerPages.cancel());
     _finder?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
@@ -837,6 +845,13 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
+          if (viewModel.isPlanner)
+            Positioned(
+              top: 48,
+              bottom: 8,
+              right: 0,
+              child: Center(child: PlannerTabs(viewModel: viewModel)),
+            ),
           if (_finder case final finder?)
             Positioned(
               top: 0,
@@ -1020,6 +1035,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
     ink: page,
     pictures: viewModel.pictures,
+    plannerFill: viewModel.plannerFill,
     onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
     onPointerMove: viewModel.pointerMove,
     onPointerUp: viewModel.pointerUp,

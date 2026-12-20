@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/binned_notebook.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_page.dart';
+import 'page_repository.dart';
 import '../database/app_database.dart';
 
 /// Reads and writes notebooks. The only code that touches their tables.
@@ -41,7 +42,12 @@ class NotebookRepository {
   }
 
   /// Creates a notebook with one blank page.
-  Future<Notebook> createNotebook(String title) {
+  /// Makes a notebook called [title] with one blank page, or for a
+  /// planner, a page for each of [planner].
+  Future<Notebook> createNotebook(
+    String title, {
+    List<PlannerTemplate> planner = const [],
+  }) {
     final now = _clock();
     final notebook = NotebookRow(
       id: _uuid.v7(),
@@ -51,20 +57,23 @@ class NotebookRepository {
     );
     return _db.transaction(() async {
       await _db.into(_db.notebooks).insert(notebook);
-      await _db
-          .into(_db.pages)
-          .insert(
+      await _db.batch(
+        (batch) => batch.insertAll(_db.pages, [
+          for (final (position, template)
+              in (planner.isEmpty ? const [null] : planner).indexed)
             PageRow(
               id: _uuid.v7(),
               notebookId: notebook.id,
-              position: 0,
+              position: position,
               paper: PaperStyle.blank,
+              paperTemplate: PageRepository.templateToSql(template),
               width: NotebookPage.a4Width,
               height: NotebookPage.a4Height,
               createdAt: now,
               updatedAt: now,
             ),
-          );
+        ]),
+      );
       return _toModel(notebook);
     });
   }

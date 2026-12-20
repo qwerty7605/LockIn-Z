@@ -1,3 +1,7 @@
+import 'planner_template.dart';
+
+export 'planner_template.dart';
+
 /// The ruling printed on a page. Stored by name, so values can be added but
 /// never renamed.
 enum PaperStyle {
@@ -37,7 +41,12 @@ class PagePaper {
     this.spacing,
     this.color = white,
     this.lineColor,
+    this.template,
   });
+
+  /// For a planner notebook's page, the year, month, week or day printed on
+  /// it. It stays with the page whatever paper is picked.
+  final PlannerTemplate? template;
 
   static const white = 0xFFFFFFFF;
 
@@ -66,14 +75,19 @@ class PagePaper {
   double get spacingPoints => spacingMm * _pointsPerMm;
 
   /// Other lines, as far apart as is usual for them.
-  PagePaper withStyle(PaperStyle style) =>
-      PagePaper(style: style, color: color, lineColor: lineColor);
+  PagePaper withStyle(PaperStyle style) => PagePaper(
+    style: style,
+    color: color,
+    lineColor: lineColor,
+    template: template,
+  );
 
   PagePaper withSpacing(double spacing) => PagePaper(
     style: style,
     spacing: spacing,
     color: color,
     lineColor: lineColor,
+    template: template,
   );
 
   PagePaper withColor(int color) => PagePaper(
@@ -81,6 +95,7 @@ class PagePaper {
     spacing: spacing,
     color: color,
     lineColor: lineColor,
+    template: template,
   );
 
   PagePaper withLineColor(int? lineColor) => PagePaper(
@@ -88,7 +103,18 @@ class PagePaper {
     spacing: spacing,
     color: color,
     lineColor: lineColor,
+    template: template,
   );
+
+  /// The same paper without a planner's printing, for a page added after.
+  PagePaper get withoutTemplate => template == null
+      ? this
+      : PagePaper(
+          style: style,
+          spacing: spacing,
+          color: color,
+          lineColor: lineColor,
+        );
 
   @override
   bool operator ==(Object other) =>
@@ -96,10 +122,11 @@ class PagePaper {
       other.style == style &&
       other.spacing == spacing &&
       other.color == color &&
-      other.lineColor == lineColor;
+      other.lineColor == lineColor &&
+      other.template == template;
 
   @override
-  int get hashCode => Object.hash(style, spacing, color, lineColor);
+  int get hashCode => Object.hash(style, spacing, color, lineColor, template);
 
   @override
   String toString() => 'PagePaper($style, $spacing mm, $color, $lineColor)';
