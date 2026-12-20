@@ -6,8 +6,9 @@ import '../../../domain/models/flashcard.dart';
 import '../view_models/study_view_model.dart';
 import 'wait_text.dart';
 
-/// Shows the due flashcards one at a time: the front, then the answer, then
-/// how well it was remembered.
+/// Shows the flashcards one at a time: the front, then, with a tap anywhere
+/// on the card, the answer. In a review, how well it was remembered comes
+/// next; in practice, the next card.
 class ReviewScreen extends StatelessWidget {
   const ReviewScreen({super.key});
 
@@ -20,7 +21,10 @@ class ReviewScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           card == null
-              ? 'Review'
+              ? (viewModel.isPracticing ? 'Practice' : 'Review')
+              : viewModel.isPracticing
+              ? 'Card ${viewModel.practicePlace.at} of '
+                    '${viewModel.practicePlace.of}'
               : viewModel.reviewLeft == 1
               ? '1 card left'
               : '${viewModel.reviewLeft} cards left',
@@ -39,33 +43,51 @@ class ReviewScreen extends StatelessWidget {
                       Expanded(
                         child: Card(
                           margin: const EdgeInsets.all(16),
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              children: [
-                                Text(
-                                  card.front,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.headlineSmall,
-                                ),
-                                if (viewModel.answerShown) ...[
-                                  const Divider(height: 48),
-                                  Text(
-                                    card.back,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      color: theme.colorScheme.primary,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: viewModel.flipCard,
+                            child: SizedBox.expand(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      card.front,
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.headlineSmall,
                                     ),
-                                  ),
-                                ],
-                              ],
+                                    if (viewModel.answerShown) ...[
+                                      const Divider(height: 48),
+                                      Text(
+                                        card.back,
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.titleLarge,
+                                      ),
+                                    ] else ...[
+                                      const SizedBox(height: 32),
+                                      Text(
+                                        'Tap the card to see the answer',
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: viewModel.answerShown
+                        child: viewModel.isPracticing
+                            ? _PracticeButtons(viewModel: viewModel)
+                            : viewModel.answerShown
                             ? _Ratings(viewModel: viewModel)
                             : FilledButton(
                                 style: FilledButton.styleFrom(
@@ -80,6 +102,45 @@ class ReviewScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Back and forward through the cards in practice.
+class _PracticeButtons extends StatelessWidget {
+  const _PracticeButtons({required this.viewModel});
+
+  final StudyViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = viewModel.reviewLeft == 1;
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
+            onPressed: viewModel.practicePlace.at == 1
+                ? null
+                : viewModel.previousCard,
+            icon: const Icon(LucideIcons.chevronLeft),
+            label: const Text('Previous'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
+            onPressed: viewModel.nextCard,
+            icon: Icon(last ? LucideIcons.check : LucideIcons.chevronRight),
+            label: Text(last ? 'Finish' : 'Next'),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -158,20 +219,37 @@ class _Done extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               [
-                if (viewModel.reviewed == 1)
+                if (viewModel.isPracticing)
+                  viewModel.reviewed == 1
+                      ? 'You went through 1 card.'
+                      : 'You went through ${viewModel.reviewed} cards.'
+                else if (viewModel.reviewed == 1)
                   'You reviewed 1 card.'
                 else
                   'You reviewed ${viewModel.reviewed} cards.',
-                if (next != null)
+                if (next != null && !viewModel.isPracticing)
                   'The next ones are due in '
                       '${waitText(next.difference(DateTime.now().toUtc()))}.',
               ].join(' '),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Back to cards'),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                if (viewModel.isPracticing)
+                  OutlinedButton.icon(
+                    onPressed: viewModel.startPractice,
+                    icon: const Icon(LucideIcons.rotateCcw),
+                    label: const Text('Go again'),
+                  ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Back to cards'),
+                ),
+              ],
             ),
           ],
         ),

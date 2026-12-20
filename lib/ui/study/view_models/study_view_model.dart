@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/quiz.dart';
@@ -14,6 +15,7 @@ class StudyViewModel extends ChangeNotifier {
   StudyViewModel({
     required this._studyRepository,
     required this._aiRepository,
+    required this._settingsRepository,
     required NotebookRepository notebookRepository,
     required this.notebookId,
   }) {
@@ -27,6 +29,7 @@ class StudyViewModel extends ChangeNotifier {
 
   final StudyRepository _studyRepository;
   final AiRepository _aiRepository;
+  final SettingsRepository _settingsRepository;
   final String notebookId;
   late final StreamSubscription<Object?> _title;
   bool _isDisposed = false;
@@ -40,6 +43,9 @@ class StudyViewModel extends ChangeNotifier {
   List<Flashcard> _reviewQueue = const [];
   int _reviewed = 0;
   bool _answerShown = false;
+  bool _spacedReview = true;
+  bool _isPracticing = false;
+  int _practiceAt = 0;
   Quiz? _quiz;
   bool _isMakingQuiz = false;
   int? _question;
@@ -109,11 +115,32 @@ class StudyViewModel extends ChangeNotifier {
   /// How many questions have been answered right.
   int get rightAnswers => _rightAnswers;
 
-  /// The card being reviewed; null when the review is done.
-  Flashcard? get reviewCard => _reviewQueue.isEmpty ? null : _reviewQueue.first;
+  /// Whether reviews are rated, so cards come back just before they'd be
+  /// forgotten. Off, Practice flips through every card instead.
+  bool get spacedReview => _spacedReview;
 
-  /// How many cards are left in the review.
-  int get reviewLeft => _reviewQueue.length;
+  Future<void> setSpacedReview(bool value) async {
+    _spacedReview = value;
+    _notify();
+    await _settingsRepository.setSpacedReview(value);
+  }
+
+  /// Whether the cards are being flipped through, unrated, rather than
+  /// reviewed.
+  bool get isPracticing => _isPracticing;
+
+  /// The card being reviewed; null when the review is done.
+  Flashcard? get reviewCard => _isPracticing
+      ? (_practiceAt < _reviewQueue.length ? _reviewQueue[_practiceAt] : null)
+      : (_reviewQueue.isEmpty ? null : _reviewQueue.first);
+
+  /// How many cards are left in the review, counting the one showing.
+  int get reviewLeft =>
+      _isPracticing ? _reviewQueue.length - _practiceAt : _reviewQueue.length;
+
+  /// Where the practice is, from 1, and how many cards it has.
+  ({int at, int of}) get practicePlace =>
+      (at: _practiceAt + 1, of: _reviewQueue.length);
 
   /// How many cards have been answered in the review.
   int get reviewed => _reviewed;
@@ -131,7 +158,9 @@ class StudyViewModel extends ChangeNotifier {
     final summary = await _studyRepository.summary(notebookId);
     final flashcards = await _studyRepository.flashcards(notebookId);
     final quiz = await _studyRepository.quiz(notebookId);
+    final spacedReview = await _settingsRepository.spacedReview();
     if (_isDisposed) return;
+    _spacedReview = spacedReview;
     _quiz = quiz;
     _summary = summary;
     _flashcards = flashcards;
@@ -206,6 +235,18 @@ class StudyViewModel extends ChangeNotifier {
       for (final card in _flashcards)
         if (card.isDue(now)) card,
     ]..sort((a, b) => a.due.compareTo(b.due));
+    _isPracticing = false;
+    _reviewed = 0;
+    _answerShown = false;
+    _notify();
+  }
+
+  /// Starts flipping through every card, in order, without rating them or
+  /// changing when they're due.
+  void startPractice() {
+    _reviewQueue = List.of(_flashcards);
+    _isPracticing = true;
+    _practiceAt = 0;
     _reviewed = 0;
     _answerShown = false;
     _notify();
@@ -213,6 +254,30 @@ class StudyViewModel extends ChangeNotifier {
 
   void showAnswer() {
     _answerShown = true;
+    _notify();
+  }
+
+  /// Turns the card over: shows the answer, or hides it again.
+  void flipCard() {
+    if (reviewCard == null) return;
+    _answerShown = !_answerShown;
+    _notify();
+  }
+
+  /// In practice, goes on to the next card; after the last, it's done.
+  void nextCard() {
+    if (!_isPracticing || reviewCard == null) return;
+    _practiceAt++;
+    _reviewed = _practiceAt;
+    _answerShown = false;
+    _notify();
+  }
+
+  /// In practice, goes back to the card before.
+  void previousCard() {
+    if (!_isPracticing || _practiceAt == 0) return;
+    _practiceAt--;
+    _answerShown = false;
     _notify();
   }
 

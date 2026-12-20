@@ -93,6 +93,7 @@ GoRouter createRouter() => GoRouter(
                 create: (context) => StudyViewModel(
                   studyRepository: context.read(),
                   aiRepository: context.read(),
+                  settingsRepository: context.read(),
                   notebookRepository: context.read(),
                   notebookId: state.pathParameters['id']!,
                 ),
