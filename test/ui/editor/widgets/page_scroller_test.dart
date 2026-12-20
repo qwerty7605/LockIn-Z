@@ -27,9 +27,11 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
   bool panWithOneFinger = true,
   ValueChanged<int>? onCurrentPageChanged,
   ValueGetter<bool>? holdsFingers,
+  List<int>? pageColumns,
+  Size view = const Size(400, 800),
 }) async {
   tester.view
-    ..physicalSize = const Size(400, 800)
+    ..physicalSize = view
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final key = GlobalKey<PageScrollerState>();
@@ -43,6 +45,7 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
         panWithOneFinger: panWithOneFinger,
         onCurrentPageChanged: onCurrentPageChanged,
         holdsFingers: holdsFingers,
+        pageColumns: pageColumns,
         pageBuilder: (context, index) => ColoredBox(
           color: const Color(0xFFFFFFFF),
           child: Text('Page $index'),
@@ -67,6 +70,39 @@ void main() {
     expect(paper.width, 368);
     expect(paper.top, closeTo(slide.bottom + _gap, 1e-6));
     expect(paper.width / paper.height, closeTo(_a4, 1e-6));
+  });
+
+  testWidgets('two pages side by side fit the view like an open book', (
+    tester,
+  ) async {
+    // A lone page, a spread, a page on the right alone, then a spread.
+    final key = await _pumpScroller(
+      tester,
+      aspectRatios: const [_a4, _a4, _a4, _a4, _a4, _a4],
+      pageColumns: const [0, 0, 1, 1, 0, 1],
+      view: const Size(1280, 800),
+    );
+
+    final first = _page(tester, 0);
+    final left = _page(tester, 1);
+    final right = _page(tester, 2);
+    // As tall as the view allows, less the margins, in the middle.
+    expect(first.height, closeTo(800 - 32, 1e-6));
+    expect(left.top, closeTo(first.bottom + _gap, 1e-6));
+    expect(right.top, left.top);
+    expect(right.left, closeTo(left.right + _gap, 1e-6));
+    expect(left.left, first.left);
+    expect((left.left + right.right) / 2, closeTo(640, 1e-6));
+
+    final state = key.currentState!..showPage(3);
+    await tester.pump();
+    final alone = _page(tester, 3);
+    expect(alone.top, 16);
+    expect(alone.left, right.left);
+    final point = state.pointAt(alone.center)!;
+    expect(point.index, 3);
+    // The page on the left of the next row.
+    expect(state.pointAt(Offset(left.center.dx, alone.bottom + 40))?.index, 4);
   });
 
   testWidgets('pages fill the width, and only those in view are built', (

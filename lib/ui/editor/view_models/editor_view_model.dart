@@ -692,6 +692,42 @@ class EditorViewModel extends ChangeNotifier {
     return _enqueue(() => _settings.setDrawWithFinger(value));
   }
 
+  bool? _twoPages;
+
+  /// Whether the pages show two side by side, like an open book, where the
+  /// screen is wide enough. Unless the user says, only planners made in
+  /// spreads do.
+  bool get twoPages =>
+      _twoPages ??
+      _pages.any(
+        (page) =>
+            (page.paper.template?.side ?? PlannerSide.single) !=
+            PlannerSide.single,
+      );
+
+  Future<void> setTwoPages(bool value) {
+    _twoPages = value;
+    notifyListeners();
+    return _enqueue(() => _settings.setTwoPages(notebookId, value));
+  }
+
+  /// Where each page goes when two show side by side: 0 on the left, 1 on
+  /// the right. A planner's spreads keep their sides; other pages pair up
+  /// in turn.
+  List<int> get pageColumns {
+    final columns = <int>[];
+    for (final page in _pages) {
+      final side = page.paper.template?.side ?? PlannerSide.single;
+      final previous = columns.isEmpty ? 1 : columns.last;
+      columns.add(switch (side) {
+        PlannerSide.left => 0,
+        PlannerSide.right => 1,
+        PlannerSide.single => previous == 0 ? 1 : 0,
+      });
+    }
+    return columns;
+  }
+
   /// Picks the tool for the next stroke. A stroke being drawn keeps the
   /// tool, color and size it started with, so a palm brushing the tool bar
   /// can't spoil it. Takes over from the hand, if that's picked.
@@ -2706,6 +2742,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     try {
       _drawWithFinger = await _settings.drawWithFinger();
+      _twoPages = await _settings.twoPages(notebookId);
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
       _toolBar = await _settings.toolBarPreferences();

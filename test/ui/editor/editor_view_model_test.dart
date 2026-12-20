@@ -2536,6 +2536,23 @@ void main() {
       expect(viewModel.plannerHasTabs, isTrue);
     });
 
+    test('shows its spreads side by side unless told not to', () async {
+      final viewModel = await openEditor(notebook: planner);
+
+      expect(viewModel.twoPages, isTrue);
+      expect(viewModel.pageColumns.take(4), [0, 1, 0, 1]);
+      await viewModel.setTwoPages(false);
+      expect(viewModel.twoPages, isFalse);
+
+      final reopened = await openEditor(notebook: planner);
+      expect(reopened.twoPages, isFalse);
+      // Other notebooks still start with one page at a time.
+      final notes = await openEditor();
+      expect(notes.twoPages, isFalse);
+      notes.addPage();
+      expect(notes.pageColumns, [0, 1]);
+    });
+
     test('tapping a paper in the notes section adds a page of it', () async {
       final viewModel = await openEditor(notebook: planner);
       final shown = <int>[];
