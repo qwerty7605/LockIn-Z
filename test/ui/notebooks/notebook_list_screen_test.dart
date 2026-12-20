@@ -6,15 +6,22 @@ import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
+import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
@@ -26,9 +33,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
+import '../../helpers/files.dart';
 import '../../helpers/fonts.dart';
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
+import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
@@ -103,6 +112,23 @@ Future<void> _pumpScreen(
               archive: archive ?? FakeNotebookArchive(),
               openedFiles: openedFiles ?? FakeOpenedFiles(),
             ),
+            searchRepository: SearchRepository(
+              db,
+              notebookRepository: NotebookRepository(db),
+              pageRepository: PageRepository(db),
+              notebookTextRepository: NotebookTextRepository(
+                pageRepository: PageRepository(db),
+                pdfRepository: PdfRepository(
+                  db,
+                  pdfStore,
+                  reader: FakePdfReader(),
+                ),
+                handwritingRepository: HandwritingRepository(
+                  reader: FakeHandwritingReader(),
+                ),
+                settingsRepository: SettingsRepository(db),
+              ),
+            ),
           ),
           child: const NotebookListScreen(),
         ),
@@ -110,8 +136,10 @@ Future<void> _pumpScreen(
           // Stands in for the editor, which has its own tests.
           GoRoute(
             path: Routes.editor,
-            builder: (context, state) =>
-                Text('Editor for ${state.pathParameters['id']}'),
+            builder: (context, state) => Text(
+              'Editor for ${state.pathParameters['id']}'
+              '${state.uri.queryParameters['page'] ?? ''}',
+            ),
           ),
           GoRoute(
             path: Routes.permissions,
@@ -159,6 +187,20 @@ Future<void> _pumpScreen(
       child: MaterialApp.router(routerConfig: router),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// Waits until the notes are read for searching, and searched.
+Future<void> _waitForNoteSearch(WidgetTester tester) async {
+  final viewModel = Provider.of<NotebookListViewModel>(
+    tester.element(find.byType(NotebookListScreen)),
+    listen: false,
+  );
+  await tester.pump(NotebookListViewModel.noteSearchDelay);
+  await readFilesUntil(tester, () async {
+    await tester.pump(NotebookListViewModel.noteSearchDelay);
+    return viewModel.readingNotes == null;
+  });
   await tester.pumpAndSettle();
 }
 
@@ -842,12 +884,52 @@ void main() {
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'alp');
-    await tester.pumpAndSettle();
+    await _waitForNoteSearch(tester);
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Gamma'), findsNothing);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Gamma'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('search finds words inside notes, and opens their '
+      'page', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Physics');
+    final pages = PageRepository(db);
+    await pages.insertPage(
+      NotebookPage(id: 'p2', notebookId: notebook.id, position: 1),
+    );
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          PageText(
+            id: 't',
+            pageId: 'p2',
+            content: "Newton's second law: force equals mass times speed-up.",
+            fontSize: 12,
+            color: 0xFF000000,
+            x: 40,
+            y: 40,
+            width: 200,
+            height: 20,
+            addedAt: DateTime.utc(2026, 12, 20),
+          ),
+        ],
+      ),
+    );
+    await _pumpScreen(tester, db);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'second law');
+    await _waitForNoteSearch(tester);
+
+    expect(find.text('In your notes'), findsOneWidget);
+    expect(find.text('Physics · page 2'), findsOneWidget);
+
+    await tester.tap(find.text('Physics · page 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editor for ${notebook.id}1'), findsOneWidget);
   });
 }
