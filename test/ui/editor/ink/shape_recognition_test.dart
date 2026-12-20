@@ -208,22 +208,72 @@ void main() {
     expect(recognizeShape(_loop(100, 100), onlyLines: true), isNull);
   });
 
-  test('dragging on moves the end of a line, and resizes a circle', () {
+  test('dragging on moves the end of a line', () {
     final line = recognizeShape(
       _drawn(const [Offset(20, 30), Offset(180, 120)]),
     )!.draggedTo(const Offset(100, 200), from: const Offset(180, 120));
     expect(line.outline.last, const Offset(100, 200));
+  });
 
+  group('dragging on stretches a circle like its handles', () {
+    // A circle 100 across around (200, 200), from 150 to 250 each way.
     final circle = recognizeShape(_loop(100, 100, wobble: 0))!;
-    final center = circle.center!;
-    final bigger = circle.draggedTo(
-      center + const Offset(100, 0),
-      from: center + const Offset(50, 0),
-    );
-    expect(bigger.center, center);
-    expect(
-      _boundsOf(bigger.outline).width,
-      closeTo(_boundsOf(circle.outline).width * 2, 1e-6),
-    );
+    final box = _boundsOf(circle.outline);
+
+    test('sideways: only wider, from the side the pen is on', () {
+      final wider = _boundsOf(
+        circle
+            .draggedTo(
+              box.centerRight + const Offset(50, 4),
+              from: box.centerRight,
+            )
+            .outline,
+      );
+      expect(wider.left, closeTo(box.left, 1e-6));
+      expect(wider.width, closeTo(box.width + 50, 1e-6));
+      expect(wider.height, closeTo(box.height, 1e-6));
+
+      // Back toward the middle, it gets narrower.
+      final narrower = _boundsOf(
+        circle
+            .draggedTo(
+              box.centerRight - const Offset(30, 0),
+              from: box.centerRight,
+            )
+            .outline,
+      );
+      expect(narrower.width, closeTo(box.width - 30, 1e-6));
+    });
+
+    test('up or down: only taller, from the top when held at the top', () {
+      final taller = _boundsOf(
+        circle
+            .draggedTo(
+              box.topCenter + const Offset(5, -40),
+              from: box.topCenter,
+            )
+            .outline,
+      );
+      expect(taller.bottom, closeTo(box.bottom, 1e-6));
+      expect(taller.height, closeTo(box.height + 40, 1e-6));
+      expect(taller.width, closeTo(box.width, 1e-6));
+    });
+
+    test('slanted: evenly, from the opposite corner', () {
+      // Held at the top, moving up and to the right: the top right corner
+      // follows, the bottom left stays.
+      final bigger = _boundsOf(
+        circle
+            .draggedTo(
+              box.topCenter + const Offset(40, -40),
+              from: box.topCenter,
+            )
+            .outline,
+      );
+      expect(bigger.bottomLeft.dx, closeTo(box.left, 1e-6));
+      expect(bigger.bottomLeft.dy, closeTo(box.bottom, 1e-6));
+      expect(bigger.width, closeTo(bigger.height, 1e-6));
+      expect(bigger.width, closeTo(box.width + 40, 1e-6));
+    });
   });
 }
