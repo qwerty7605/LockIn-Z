@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/notebook_page.dart';
@@ -114,5 +115,136 @@ List<RulingMarks> paperRuling(PagePaper paper, Size pageSize) {
         width: 1.4,
       ),
     ],
+    PaperStyle.cornell => _cornell(pageSize, spacing, colors),
+    PaperStyle.checklist => _checklist(pageSize, spacing, colors),
+    PaperStyle.music => _music(pageSize, spacing, colors),
+    PaperStyle.isometric => [
+      RulingMarks.dots(
+        [
+          for (
+            var (y, row) = (spacing, 0);
+            y < height;
+            (y, row) = (y + spacing * math.sqrt(3) / 2, row + 1)
+          )
+            for (
+              var x = row.isOdd ? spacing * 1.5 : spacing;
+              x < width;
+              x += spacing
+            )
+              Offset(x, y),
+        ],
+        color: colors.dot,
+        width: 1.4,
+      ),
+    ],
   };
+}
+
+/// Where a Cornell page's cue column ends and its summary starts.
+({double cueRight, double summaryTop}) cornellParts(Size pageSize) =>
+    (cueRight: pageSize.width * 0.3, summaryTop: pageSize.height * 0.8);
+
+List<RulingMarks> _cornell(
+  Size pageSize,
+  double spacing,
+  ({Color line, Color margin, Color dot}) colors,
+) {
+  final Size(:width, :height) = pageSize;
+  final (:cueRight, :summaryTop) = cornellParts(pageSize);
+  return [
+    RulingMarks.lines(
+      [
+        for (var y = paperTopSpace; y < height - spacing; y += spacing) ...[
+          Offset(0, y),
+          Offset(width, y),
+        ],
+      ],
+      color: colors.line,
+      width: 0.6,
+    ),
+    RulingMarks.lines(
+      [
+        const Offset(0, paperTopSpace),
+        Offset(width, paperTopSpace),
+        Offset(cueRight, paperTopSpace),
+        Offset(cueRight, summaryTop),
+        Offset(0, summaryTop),
+        Offset(width, summaryTop),
+      ],
+      color: colors.margin,
+      width: 1.2,
+    ),
+  ];
+}
+
+List<RulingMarks> _checklist(
+  Size pageSize,
+  double spacing,
+  ({Color line, Color margin, Color dot}) colors,
+) {
+  final Size(:width, :height) = pageSize;
+  final box = spacing * 0.5;
+  const left = 36.0;
+  return [
+    RulingMarks.lines(
+      [
+        for (var y = paperTopSpace; y < height - spacing; y += spacing) ...[
+          Offset(0, y),
+          Offset(width, y),
+        ],
+      ],
+      color: colors.line,
+      width: 0.6,
+    ),
+    RulingMarks.lines(
+      [
+        for (
+          var y = paperTopSpace + spacing;
+          y < height - spacing;
+          y += spacing
+        ) ...[
+          // The box sits on the line, like a word.
+          for (final (from, to) in [
+            (Offset(left, y - box * 1.3), Offset(left + box, y - box * 1.3)),
+            (
+              Offset(left + box, y - box * 1.3),
+              Offset(left + box, y - box * 0.3),
+            ),
+            (Offset(left + box, y - box * 0.3), Offset(left, y - box * 0.3)),
+            (Offset(left, y - box * 0.3), Offset(left, y - box * 1.3)),
+          ]) ...[from, to],
+        ],
+      ],
+      color: colors.margin,
+      width: 0.9,
+    ),
+  ];
+}
+
+List<RulingMarks> _music(
+  Size pageSize,
+  double spacing,
+  ({Color line, Color margin, Color dot}) colors,
+) {
+  final Size(:width, :height) = pageSize;
+  const side = 36.0;
+  final staff = spacing * 4;
+  final gap = spacing * 7;
+  return [
+    RulingMarks.lines(
+      [
+        for (
+          var top = paperTopSpace;
+          top + staff < height - side;
+          top += staff + gap
+        )
+          for (var line = 0; line < 5; line++) ...[
+            Offset(side, top + line * spacing),
+            Offset(width - side, top + line * spacing),
+          ],
+      ],
+      color: Color.lerp(colors.line, const Color(0xFF000000), 0.35)!,
+      width: 0.6,
+    ),
+  ];
 }
