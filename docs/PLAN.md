@@ -98,6 +98,7 @@ The owner chose a planner notebook to write in that also fills itself from the p
 
 ## 14. Owner's requests, 2026-12-20 (sixth list)
 1. Pen button: Drawing settings → Pen button picks the tool a pen uses while its side button is held (eraser by default; lasso, highlighter, pen, pencil, brush, tape, shapes, or nothing). The toolbar shows that tool while the button is held, then goes back. The pen's eraser end still always erases. Branch `feature/pen-button`. Done (2026-12-20)
+3. Pages closer together: the space between pages is 8 instead of 16 (`PageScrollerState.gap`). Branch `style/page-gap`. Done (2026-12-20)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

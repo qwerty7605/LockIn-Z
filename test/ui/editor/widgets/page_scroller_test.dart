@@ -6,9 +6,10 @@ import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _a4 = NotebookPage.a4Width / NotebookPage.a4Height;
+const _gap = PageScrollerState.gap;
 
 /// Pages are 368 wide in a 400 x 800 view, with 16 of margin, so A4 pages
-/// are about 520 tall, 536 with the gap.
+/// are about 520 tall, 528 with the gap.
 Future<GlobalKey<PageScrollerState>> _pumpScroller(
   WidgetTester tester, {
   List<double> aspectRatios = const [
@@ -64,7 +65,7 @@ void main() {
     expect(slide.width, 368);
     expect(slide.height, closeTo(368 * 3 / 4, 1e-6));
     expect(paper.width, 368);
-    expect(paper.top, closeTo(slide.bottom + 16, 1e-6));
+    expect(paper.top, closeTo(slide.bottom + _gap, 1e-6));
     expect(paper.width / paper.height, closeTo(_a4, 1e-6));
   });
 
@@ -77,7 +78,7 @@ void main() {
     expect(first.topLeft, const Offset(16, 16));
     expect(first.width, 368);
     expect(first.width / first.height, closeTo(_a4, 1e-6));
-    expect(_page(tester, 1).top, closeTo(first.bottom + 16, 1e-6));
+    expect(_page(tester, 1).top, closeTo(first.bottom + _gap, 1e-6));
     expect(find.text('Page 2'), findsNothing);
   });
 
@@ -128,7 +129,7 @@ void main() {
 
     // The second page starts below the first, and the view shows its top.
     final second = key.currentState!.middleOfPage(1)!;
-    final top = 16 + pageHeight + 16;
+    const top = 16 + pageHeight + _gap;
     expect(second.offset.dy, closeTo((800 - top) / 2, 1e-9));
 
     // A page out of view gives its own middle.
@@ -141,7 +142,7 @@ void main() {
     final key = await _pumpScroller(tester);
     final scroller = key.currentState!;
     const pageHeight = 368 / _a4;
-    const secondTop = 16 + pageHeight + 16;
+    const secondTop = 16 + pageHeight + _gap;
 
     final onFirst = scroller.pointAt(const Offset(116, 66))!;
     expect(onFirst.index, 0);
@@ -155,7 +156,7 @@ void main() {
 
     // In the margin and between pages.
     expect(scroller.pointAt(const Offset(8, 66)), isNull);
-    expect(scroller.pointAt(const Offset(116, secondTop - 8)), isNull);
+    expect(scroller.pointAt(const Offset(116, secondTop - 4)), isNull);
   });
 
   testWidgets('a pen never scrolls', (tester) async {
