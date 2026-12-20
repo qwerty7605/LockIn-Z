@@ -30,18 +30,73 @@ class NeatShape {
   List<Offset> get outline => isLine ? [_from, _to] : points;
 
   /// The shape after the pointer that drew it went on from [from] to [to]
-  /// without lifting: a line ends there, and a closed shape grows or
-  /// shrinks about its middle.
+  /// without lifting: a line ends there. A closed shape stretches like
+  /// dragging the handles around a selection: moved about level, only its
+  /// width changes; about upright, only its height; slanted, both evenly,
+  /// from the opposite corner. The side or corner that moves is the one the
+  /// pointer is on, or, if it's near the middle, the one it moves toward.
   NeatShape draggedTo(Offset to, {required Offset from}) {
     final center = this.center;
     if (center == null) return NeatShape.line(_from, levelled(_from, to));
-    final before = (from - center).distance;
-    if (before == 0) return this;
-    final scale = math.max(0.1, (to - center).distance / before);
+    final box = _boundsOf(points);
+    if (box.width == 0 || box.height == 0) return this;
+    final move = to - from;
+    // Which way each side lies: 1 for right or down, -1 for left or up.
+    double side(double at, double middle, double size, double moved) {
+      if ((at - middle).abs() > size * 0.15) return (at - middle).sign;
+      return moved >= 0 ? 1 : -1;
+    }
+
+    final across = side(from.dx, box.center.dx, box.width, move.dx);
+    final down = side(from.dy, box.center.dy, box.height, move.dy);
+    final level = move.dy.abs() <= move.dx.abs() * _oneWay;
+    final upright = move.dx.abs() <= move.dy.abs() * _oneWay;
+    double widthScale = 1;
+    double heightScale = 1;
+    late Offset anchor;
+    if (level) {
+      anchor = Offset(across > 0 ? box.left : box.right, box.center.dy);
+      widthScale = (box.width + move.dx * across) / box.width;
+    } else if (upright) {
+      anchor = Offset(box.center.dx, down > 0 ? box.top : box.bottom);
+      heightScale = (box.height + move.dy * down) / box.height;
+    } else {
+      anchor = Offset(
+        across > 0 ? box.left : box.right,
+        down > 0 ? box.top : box.bottom,
+      );
+      final corner = Offset(
+        across > 0 ? box.right : box.left,
+        down > 0 ? box.bottom : box.top,
+      );
+      final diagonal = corner - anchor;
+      final moved = corner + move - anchor;
+      widthScale = heightScale =
+          (moved.dx * diagonal.dx + moved.dy * diagonal.dy) /
+          diagonal.distanceSquared;
+    }
+    widthScale = math.max(0.1, widthScale);
+    heightScale = math.max(0.1, heightScale);
+    Offset stretched(Offset point) => Offset(
+      anchor.dx + (point.dx - anchor.dx) * widthScale,
+      anchor.dy + (point.dy - anchor.dy) * heightScale,
+    );
     return NeatShape._closed([
-      for (final point in points) center + (point - center) * scale,
-    ], center);
+      for (final point in points) stretched(point),
+    ], stretched(center));
   }
+}
+
+/// How far off level or upright, as a slope, a drag still stretches the
+/// shape only one way: about 22 degrees.
+const _oneWay = 0.4;
+
+Rect _boundsOf(List<Offset> points) {
+  var box = Rect.fromPoints(points.first, points.first);
+  for (final point in points) {
+    box = box.expandToInclude(Rect.fromPoints(point, point));
+  }
+  return box;
 }
 
 /// How near level or upright a line must be to be made exactly so, in
