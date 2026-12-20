@@ -1,0 +1,309 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../domain/models/library.dart';
+import '../../core/color_labels.dart';
+import '../../core/menu_label.dart';
+
+/// One folder in the grid: its color, name, and what's in it.
+class FolderCard extends StatelessWidget {
+  const FolderCard({
+    super.key,
+    required this.folder,
+    required this.notebookCount,
+    required this.folderCount,
+    required this.onOpen,
+    required this.onRename,
+    required this.onColor,
+    required this.onMove,
+    required this.onDelete,
+  });
+
+  final Folder folder;
+  final int notebookCount;
+  final int folderCount;
+  final VoidCallback onOpen;
+  final VoidCallback onRename;
+  final VoidCallback onColor;
+  final VoidCallback onMove;
+  final VoidCallback onDelete;
+
+  static const _ink = Color(0xFF3B2449);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = Color(folder.shownColor);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ColoredBox(
+                color: color.withValues(alpha: 0.35),
+                child: Center(
+                  child: Icon(
+                    LucideIcons.folder,
+                    size: 64,
+                    color: Color.lerp(color, _ink, 0.35),
+                    fill: 1,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          folder.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          _contents(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<_FolderAction>(
+                    tooltip: 'Folder options',
+                    onSelected: (action) => switch (action) {
+                      _FolderAction.rename => onRename(),
+                      _FolderAction.color => onColor(),
+                      _FolderAction.move => onMove(),
+                      _FolderAction.delete => onDelete(),
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: _FolderAction.rename,
+                        child: MenuLabel(LucideIcons.pencil, 'Rename'),
+                      ),
+                      PopupMenuItem(
+                        value: _FolderAction.color,
+                        child: MenuLabel(LucideIcons.palette, 'Color'),
+                      ),
+                      PopupMenuItem(
+                        value: _FolderAction.move,
+                        child: MenuLabel(LucideIcons.folderInput, 'Move to'),
+                      ),
+                      PopupMenuItem(
+                        value: _FolderAction.delete,
+                        child: MenuLabel(LucideIcons.trash2, 'Delete folder'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _contents() {
+    String count(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
+    if (notebookCount == 0 && folderCount == 0) return 'Empty';
+    return [
+      if (notebookCount > 0) count(notebookCount, 'notebook'),
+      if (folderCount > 0) count(folderCount, 'folder'),
+    ].join(', ');
+  }
+}
+
+enum _FolderAction { rename, color, move, delete }
+
+/// Asks for one of [Folder.colors]. Returns null if the user cancels.
+Future<int?> pickFolderColor(BuildContext context, {required int current}) {
+  return showDialog<int>(
+    context: context,
+    builder: (context) {
+      final colors = Theme.of(context).colorScheme;
+      return AlertDialog(
+        title: const Text('Folder color'),
+        content: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final color in Folder.colors)
+              Semantics(
+                button: true,
+                selected: color == current,
+                label: colorName(color),
+                child: InkResponse(
+                  onTap: () => Navigator.pop(context, color),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Color(color),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: color == current
+                            ? colors.primary
+                            : colors.outlineVariant,
+                        width: color == current ? 3 : 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Where something is moved to: a folder, or the home screen.
+sealed class MoveTarget {
+  const MoveTarget();
+}
+
+class MoveHome extends MoveTarget {
+  const MoveHome();
+}
+
+class MoveIntoFolder extends MoveTarget {
+  const MoveIntoFolder(this.folderId);
+
+  final String folderId;
+}
+
+/// Asks where to move something that's now in [from] (null for the home
+/// screen). A folder can't go inside itself, so [moving], if given, and
+/// the folders in it are left out. Returns null if the user cancels.
+Future<MoveTarget?> pickMoveTarget(
+  BuildContext context, {
+  required Library library,
+  required String? from,
+  String? moving,
+}) {
+  final entries = <(Folder, int)>[];
+  void addIn(String? parentId, int depth) {
+    for (final folder in library.foldersIn(parentId)) {
+      if (folder.id == moving) continue;
+      entries.add((folder, depth));
+      addIn(folder.id, depth + 1);
+    }
+  }
+
+  addIn(null, 0);
+  return showDialog<MoveTarget>(
+    context: context,
+    builder: (context) {
+      final theme = Theme.of(context);
+      return SimpleDialog(
+        title: const Text('Move to'),
+        children: [
+          _MoveOption(
+            icon: LucideIcons.house,
+            label: 'Home',
+            here: from == null,
+            onTap: () => Navigator.pop(context, const MoveHome()),
+          ),
+          for (final (folder, depth) in entries)
+            Padding(
+              padding: EdgeInsets.only(left: 20.0 * (depth + 1)),
+              child: _MoveOption(
+                icon: LucideIcons.folder,
+                iconColor: Color(folder.shownColor),
+                label: folder.name,
+                here: folder.id == from,
+                onTap: () => Navigator.pop(context, MoveIntoFolder(folder.id)),
+              ),
+            ),
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+              child: Text(
+                'Make a folder with the + button first.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _MoveOption extends StatelessWidget {
+  const _MoveOption({
+    required this.icon,
+    required this.label,
+    required this.here,
+    required this.onTap,
+    this.iconColor,
+  });
+
+  final IconData icon;
+  final Color? iconColor;
+  final String label;
+
+  /// Whether it's where the thing is now, so moving there does nothing.
+  final bool here;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Icon(icon, color: iconColor),
+      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: here ? const Text("It's here now") : null,
+      enabled: !here,
+      onTap: onTap,
+    );
+  }
+}
+
+/// Asks before deleting the folder called [name], saying what happens to
+/// what's in it. Returns true to delete.
+Future<bool> confirmDeleteFolder(
+  BuildContext context, {
+  required String name,
+  required String movesTo,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Delete folder?'),
+      content: Text(
+        'The folder "$name" will be deleted. The notebooks and folders in '
+        "it won't be: they move to $movesTo.",
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Delete folder'),
+        ),
+      ],
+    ),
+  );
+  return confirmed ?? false;
+}

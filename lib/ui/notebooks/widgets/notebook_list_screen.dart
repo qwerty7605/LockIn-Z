@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../domain/models/drive_backup.dart';
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
@@ -16,10 +17,12 @@ import '../../core/themes/app_theme.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../view_models/notebook_list_view_model.dart';
+import 'folder_widgets.dart';
 import 'notebook_card.dart';
 import 'notebook_dialogs.dart';
 
-/// Home screen: the user's notebooks in a grid sized for phone or tablet.
+/// Home screen: the user's folders and notebooks in a grid sized for phone
+/// or tablet.
 /// Also imports the files other apps open with this one.
 class NotebookListScreen extends StatefulWidget {
   const NotebookListScreen({super.key});
@@ -32,6 +35,8 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   late final NotebookListViewModel _viewModel = context.read();
   late final AppLifecycleListener _lifecycle;
   bool _openingFile = false;
+  final _search = TextEditingController();
+  bool _searching = false;
 
   @override
   void initState() {
@@ -48,6 +53,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _search.dispose();
     _viewModel.removeListener(_openWaitingFile);
     super.dispose();
   }
@@ -94,6 +100,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   Widget build(BuildContext context) {
     final viewModel = context.watch<NotebookListViewModel>();
     final isPhone = WindowSize.of(context) == WindowSize.compact;
+    final folder = viewModel.folder;
 
     final Widget body;
     if (viewModel.isLoading) {
@@ -103,119 +110,181 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         icon: LucideIcons.circleAlert,
         title: "Couldn't load your notebooks",
       );
-    } else if (viewModel.notebooks.isEmpty) {
-      body = const _Message(
-        icon: LucideIcons.notebook,
-        title: 'No notebooks yet',
-        subtitle:
-            'Tap New notebook to start writing, or import a PDF to write '
-            'on it.',
-      );
+    } else if (viewModel.isSearching) {
+      final results = viewModel.searchResults;
+      body = results.isEmpty
+          ? const _Message(
+              icon: LucideIcons.searchX,
+              title: 'No notebooks with that name',
+            )
+          : _LibraryGrid(
+              folders: const [],
+              notebooks: results,
+              isPhone: isPhone,
+            );
+    } else if (viewModel.folders.isEmpty && viewModel.shownNotebooks.isEmpty) {
+      body = folder == null
+          ? const _Message(
+              icon: LucideIcons.notebook,
+              title: 'No notebooks yet',
+              subtitle:
+                  'Tap + to make a notebook or a folder, or to import a PDF '
+                  'to write on.',
+            )
+          : const _Message(
+              icon: LucideIcons.folderOpen,
+              title: 'This folder is empty',
+              subtitle: 'Tap + to make a notebook or a folder in it.',
+            );
     } else {
-      body = _NotebookGrid(notebooks: viewModel.notebooks, isPhone: isPhone);
+      body = _LibraryGrid(
+        folders: viewModel.folders,
+        notebooks: viewModel.shownNotebooks,
+        isPhone: isPhone,
+      );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('LockIn Z'),
-        actions: [
-          if (isPhone)
-            IconButton(
-              tooltip: 'Import PDF',
-              onPressed: viewModel.isImporting
-                  ? null
-                  : () => _importPdf(context),
-              icon: const Icon(LucideIcons.fileText),
-            )
-          else
-            TextButton.icon(
-              onPressed: viewModel.isImporting
-                  ? null
-                  : () => _importPdf(context),
-              icon: const Icon(LucideIcons.fileText),
-              label: const Text('Import PDF'),
-            ),
-          Builder(
-            builder: (button) => PopupMenuButton<_ListAction>(
-              tooltip: 'Menu',
-              enabled: !viewModel.isImporting,
-              onSelected: (action) => switch (action) {
-                _ListAction.openNotebookFile => _pickNotebookFile(context),
-                _ListAction.backUpEverything => _backUpEverything(
-                  context,
-                  _boundsOf(button),
-                ),
-                _ListAction.driveBackup => context.go(Routes.driveBackupPath),
-                _ListAction.ai => context.go(Routes.aiPath),
-              },
+    final busy =
+        viewModel.isImporting || viewModel.isExporting || viewModel.isBackingUp;
+    return PopScope(
+      // Back leaves a search, then goes up a folder, before leaving the app.
+      canPop: folder == null && !_searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_searching) {
+          _stopSearching();
+        } else {
+          viewModel.goUp();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: _searching || folder != null
+              ? IconButton(
+                  tooltip: 'Back',
+                  onPressed: _searching ? _stopSearching : viewModel.goUp,
+                  icon: const Icon(LucideIcons.arrowLeft),
+                )
+              : null,
+          title: _searching
+              ? TextField(
+                  controller: _search,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    hintText: 'Search notebooks',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: viewModel.setSearch,
+                )
+              : Text(folder?.name ?? 'LockIn Z'),
+          actions: [
+            if (!_searching)
+              IconButton(
+                tooltip: 'Search',
+                onPressed: () => setState(() => _searching = true),
+                icon: const Icon(LucideIcons.search),
+              ),
+            PopupMenuButton<NotebookSort>(
+              tooltip: 'Sort',
+              icon: const Icon(LucideIcons.arrowUpDown),
+              initialValue: viewModel.library.sort,
+              onSelected: viewModel.setSort,
               itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: _ListAction.openNotebookFile,
-                  child: MenuLabel(
-                    LucideIcons.folderOpen,
-                    'Open notebook file',
+                for (final (sort, label) in const [
+                  (NotebookSort.edited, 'Last edited'),
+                  (NotebookSort.name, 'Name'),
+                  (NotebookSort.created, 'Newest'),
+                ])
+                  CheckedPopupMenuItem(
+                    value: sort,
+                    checked: viewModel.library.sort == sort,
+                    child: Text(label),
                   ),
-                ),
-                PopupMenuItem(
-                  value: _ListAction.backUpEverything,
-                  enabled:
-                      viewModel.notebooks.isNotEmpty && !viewModel.isExporting,
-                  child: const MenuLabel(
-                    LucideIcons.archive,
-                    'Back up everything',
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: _ListAction.driveBackup,
-                  child: MenuLabel(
-                    LucideIcons.cloudUpload,
-                    'Google Drive backup',
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: _ListAction.ai,
-                  child: MenuLabel(LucideIcons.sparkles, 'AI usage'),
-                ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom:
-            viewModel.isImporting ||
-                viewModel.isExporting ||
-                viewModel.isBackingUp
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(4),
-                child: LinearProgressIndicator(),
+            Builder(
+              builder: (button) => PopupMenuButton<_ListAction>(
+                tooltip: 'Menu',
+                enabled: !viewModel.isImporting,
+                onSelected: (action) => switch (action) {
+                  _ListAction.backUpEverything => _backUpEverything(
+                    context,
+                    _boundsOf(button),
+                  ),
+                  _ListAction.driveBackup => context.go(Routes.driveBackupPath),
+                  _ListAction.ai => context.go(Routes.aiPath),
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _ListAction.backUpEverything,
+                    enabled:
+                        viewModel.notebooks.isNotEmpty &&
+                        !viewModel.isExporting,
+                    child: const MenuLabel(
+                      LucideIcons.archive,
+                      'Back up everything',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: _ListAction.driveBackup,
+                    child: MenuLabel(
+                      LucideIcons.cloudUpload,
+                      'Google Drive backup',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: _ListAction.ai,
+                    child: MenuLabel(LucideIcons.sparkles, 'AI usage'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          bottom: busy
+              ? const PreferredSize(
+                  preferredSize: Size.fromHeight(4),
+                  child: LinearProgressIndicator(),
+                )
+              : null,
+        ),
+        body: Column(
+          children: [
+            if (viewModel.offersBackup) _BackupOffer(viewModel: viewModel),
+            if (folder != null && !_searching)
+              _FolderPath(viewModel: viewModel),
+            Expanded(child: body),
+          ],
+        ),
+        // Phones get the compact button; tablets have room for a label.
+        floatingActionButton: isPhone
+            ? FloatingActionButton(
+                tooltip: 'Create',
+                onPressed: viewModel.isImporting
+                    ? null
+                    : () => _showCreateMenu(context),
+                child: const Icon(LucideIcons.plus),
               )
-            : null,
+            : FloatingActionButton.extended(
+                onPressed: viewModel.isImporting
+                    ? null
+                    : () => _showCreateMenu(context),
+                icon: const Icon(LucideIcons.plus),
+                label: const Text('Create'),
+              ),
       ),
-      body: viewModel.offersBackup
-          ? Column(
-              children: [
-                _BackupOffer(viewModel: viewModel),
-                Expanded(child: body),
-              ],
-            )
-          : body,
-      // Phones get the compact button; tablets have room for a label.
-      floatingActionButton: isPhone
-          ? FloatingActionButton(
-              tooltip: 'New notebook',
-              onPressed: () => _createNotebook(context),
-              child: const Icon(LucideIcons.plus),
-            )
-          : FloatingActionButton.extended(
-              onPressed: () => _createNotebook(context),
-              icon: const Icon(LucideIcons.plus),
-              label: const Text('New notebook'),
-            ),
     );
+  }
+
+  void _stopSearching() {
+    _search.clear();
+    _viewModel.setSearch('');
+    setState(() => _searching = false);
   }
 }
 
-enum _ListAction { openNotebookFile, backUpEverything, driveBackup, ai }
+enum _ListAction { backUpEverything, driveBackup, ai }
 
 /// Offers to back up to Google Drive what changed, for users who asked to
 /// be asked.
@@ -260,14 +329,66 @@ class _BackupOffer extends StatelessWidget {
   }
 }
 
-class _NotebookGrid extends StatelessWidget {
-  const _NotebookGrid({required this.notebooks, required this.isPhone});
+/// Where the folder being shown is, from the home screen down. Tapping a
+/// step goes there.
+class _FolderPath extends StatelessWidget {
+  const _FolderPath({required this.viewModel});
 
+  final NotebookListViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final path = viewModel.path;
+    final steps = <(String?, String)>[
+      (null, 'Home'),
+      for (final folder in path) (folder.id, folder.name),
+    ];
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        reverse: true,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            for (final (index, (id, name)) in steps.indexed) ...[
+              if (index > 0)
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              TextButton(
+                onPressed: index == steps.length - 1
+                    ? null
+                    : () => viewModel.openFolder(id),
+                child: Text(name),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Folders first, then notebooks, in a grid sized for phone or tablet.
+class _LibraryGrid extends StatelessWidget {
+  const _LibraryGrid({
+    required this.folders,
+    required this.notebooks,
+    required this.isPhone,
+  });
+
+  final List<Folder> folders;
   final List<Notebook> notebooks;
   final bool isPhone;
 
   @override
   Widget build(BuildContext context) {
+    final viewModel = context.read<NotebookListViewModel>();
+    final library = viewModel.library;
     final spacing = isPhone ? 12.0 : 24.0;
     const cardRatio = 0.72;
     return GridView.builder(
@@ -286,15 +407,39 @@ class _NotebookGrid extends StatelessWidget {
               crossAxisSpacing: spacing,
               childAspectRatio: cardRatio,
             ),
-      itemCount: notebooks.length,
+      itemCount: folders.length + notebooks.length,
       itemBuilder: (context, index) {
-        final notebook = notebooks[index];
+        if (index < folders.length) {
+          final folder = folders[index];
+          return FolderCard(
+            key: ValueKey('folder ${folder.id}'),
+            folder: folder,
+            notebookCount: viewModel.notebookCountIn(folder.id),
+            folderCount: library.foldersIn(folder.id).length,
+            onOpen: () => viewModel.openFolder(folder.id),
+            onRename: () => _renameFolder(context, folder),
+            onColor: () => _recolorFolder(context, folder),
+            onMove: () => _moveFolder(context, folder),
+            onDelete: () => _deleteFolder(context, folder),
+          );
+        }
+        final notebook = notebooks[index - folders.length];
         return NotebookCard(
           key: ValueKey(notebook.id),
           notebook: notebook,
+          pinned: library.isPinned(notebook.id),
           onOpen: () => context.go(Routes.notebook(notebook.id)),
           onShare: (origin) => _shareNotebook(context, notebook, origin),
           onRename: () => _renameNotebook(context, notebook),
+          onMove: () => _moveNotebook(context, notebook),
+          onPin: () => _tryOrTell(
+            context,
+            () => viewModel.setPinned(
+              notebook.id,
+              !library.isPinned(notebook.id),
+            ),
+            "Couldn't pin the notebook.",
+          ),
           onDelete: () => _deleteNotebook(context, notebook),
         );
       },
@@ -373,6 +518,167 @@ Future<void> _createNotebook(BuildContext context) async {
     context.go(Routes.notebook(notebook.id));
   }
 }
+
+enum _CreateAction { notebook, folder, pdf, notebookFile }
+
+/// What the + button makes: a notebook, a folder, or a notebook from a PDF
+/// or a notebook file, in the folder being shown.
+Future<void> _showCreateMenu(BuildContext context) async {
+  final action = await showModalBottomSheet<_CreateAction>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      // Phones on their side may not fit every choice.
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (action, icon, label, detail) in const [
+              (
+                _CreateAction.notebook,
+                LucideIcons.notebookPen,
+                'New notebook',
+                'Blank pages to write on',
+              ),
+              (
+                _CreateAction.folder,
+                LucideIcons.folderPlus,
+                'New folder',
+                'To keep notebooks together',
+              ),
+              (
+                _CreateAction.pdf,
+                LucideIcons.fileText,
+                'Import PDF',
+                'Write on a PDF',
+              ),
+              (
+                _CreateAction.notebookFile,
+                LucideIcons.folderOpen,
+                'Open notebook file',
+                'A shared notebook or a backup',
+              ),
+            ])
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                subtitle: Text(detail),
+                onTap: () => Navigator.pop(context, action),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (action == null || !context.mounted) return;
+  switch (action) {
+    case _CreateAction.notebook:
+      await _createNotebook(context);
+    case _CreateAction.folder:
+      await _createFolder(context);
+    case _CreateAction.pdf:
+      await _importPdf(context);
+    case _CreateAction.notebookFile:
+      await _pickNotebookFile(context);
+  }
+}
+
+Future<void> _createFolder(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final name = await showNotebookNameDialog(
+    context,
+    title: 'New folder',
+    confirmLabel: 'Create',
+    hint: Folder.defaultName,
+  );
+  if (name == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => viewModel.createFolder(name),
+    "Couldn't create the folder.",
+  );
+}
+
+Future<void> _renameFolder(BuildContext context, Folder folder) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final name = await showNotebookNameDialog(
+    context,
+    title: 'Rename folder',
+    confirmLabel: 'Save',
+    initialName: folder.name,
+    hint: Folder.defaultName,
+  );
+  if (name == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => viewModel.renameFolder(folder.id, name),
+    "Couldn't rename the folder.",
+  );
+}
+
+Future<void> _recolorFolder(BuildContext context, Folder folder) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final color = await pickFolderColor(context, current: folder.shownColor);
+  if (color == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => viewModel.setFolderColor(folder.id, color),
+    "Couldn't change the folder's color.",
+  );
+}
+
+Future<void> _moveFolder(BuildContext context, Folder folder) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final target = await pickMoveTarget(
+    context,
+    library: viewModel.library,
+    from: folder.parentId,
+    moving: folder.id,
+  );
+  if (target == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => viewModel.moveFolder(folder.id, _folderIdOf(target)),
+    "Couldn't move the folder.",
+  );
+}
+
+Future<void> _deleteFolder(BuildContext context, Folder folder) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final parent = viewModel.library.folders[folder.parentId];
+  final confirmed = await confirmDeleteFolder(
+    context,
+    name: folder.name,
+    movesTo: parent == null ? 'Home' : '"${parent.name}"',
+  );
+  if (!confirmed || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => viewModel.deleteFolder(folder.id),
+    "Couldn't delete the folder.",
+  );
+}
+
+Future<void> _moveNotebook(BuildContext context, Notebook notebook) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final target = await pickMoveTarget(
+    context,
+    library: viewModel.library,
+    from: viewModel.library.folderOf(notebook.id),
+  );
+  if (target == null || !context.mounted) return;
+  await _tryOrTell(
+    context,
+    () => viewModel.moveNotebook(notebook.id, _folderIdOf(target)),
+    "Couldn't move the notebook.",
+  );
+}
+
+String? _folderIdOf(MoveTarget target) => switch (target) {
+  MoveHome() => null,
+  MoveIntoFolder(:final folderId) => folderId,
+};
 
 const _pdfFiles = XTypeGroup(
   label: 'PDF',
