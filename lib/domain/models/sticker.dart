@@ -38,9 +38,13 @@ class StickerInk {
     required this.color,
     required this.width,
     required this.points,
+    this.pattern,
   });
 
   final StrokeTool tool;
+
+  /// For tape, its pattern's name; null for plain.
+  final String? pattern;
 
   /// 32-bit ARGB.
   final int color;

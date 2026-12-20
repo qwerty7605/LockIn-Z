@@ -99,6 +99,9 @@ class Strokes extends Table {
   RealColumn get width => real()();
   BlobColumn get points => blob().map(const StrokePointsConverter())();
 
+  /// For tape, the name of the pattern printed on it.
+  TextColumn get pattern => text().nullable()();
+
   /// When drawing began. Orders the strokes on a page.
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get createdAt => dateTime()();
@@ -320,6 +323,9 @@ class StickerStrokes extends Table {
   IntColumn get color => integer()();
   RealColumn get width => real()();
   BlobColumn get points => blob().map(const StrokePointsConverter())();
+
+  /// For tape, the name of the pattern printed on it.
+  TextColumn get pattern => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -567,18 +573,29 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS versions_by_notebook '
       'ON notebook_versions (notebook_id, created_at)',
     );
-    final columns = {
-      for (final row in await customSelect('PRAGMA table_info(pages)').get())
-        row.read<String>('name'),
-    };
-    for (final column in [
+    Future<void> addColumns(
+      TableInfo<Table, Object?> table,
+      List<GeneratedColumn<Object>> wanted,
+    ) async {
+      final columns = {
+        for (final row in await customSelect(
+          'PRAGMA table_info(${table.actualTableName})',
+        ).get())
+          row.read<String>('name'),
+      };
+      for (final column in wanted) {
+        if (!columns.contains(column.name)) {
+          await migrator.addColumn(table, column);
+        }
+      }
+    }
+
+    await addColumns(pages, [
       pages.paperSpacing,
       pages.paperColor,
       pages.paperLineColor,
-    ]) {
-      if (!columns.contains(column.name)) {
-        await migrator.addColumn(pages, column);
-      }
-    }
+    ]);
+    await addColumns(strokes, [strokes.pattern]);
+    await addColumns(stickerStrokes, [stickerStrokes.pattern]);
   }
 }

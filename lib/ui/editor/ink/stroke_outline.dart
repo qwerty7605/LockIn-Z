@@ -99,7 +99,8 @@ double _thinning(StrokeTool tool) => switch (tool) {
   StrokeTool.line ||
   StrokeTool.pencilLine ||
   StrokeTool.highlighterLine ||
-  StrokeTool.tape => 0,
+  StrokeTool.tape ||
+  StrokeTool.washi => 0,
 };
 
 /// Half the drawn width of a stroke where the pressure is [pressure].
@@ -181,7 +182,8 @@ StrokeOptions _optionsFor(
   StrokeTool.line ||
   StrokeTool.pencilLine ||
   StrokeTool.highlighterLine ||
-  StrokeTool.tape => StrokeOptions(
+  StrokeTool.tape ||
+  StrokeTool.washi => StrokeOptions(
     size: width,
     thinning: _thinning(tool),
     smoothing: 0,

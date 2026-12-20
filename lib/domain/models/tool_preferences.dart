@@ -1,7 +1,9 @@
 import 'shape_kind.dart';
 import 'stroke.dart';
+import 'tape_pattern.dart';
 
 export 'shape_kind.dart';
+export 'tape_pattern.dart';
 
 /// The tools the user picks from in the editor. Sizes are in page points.
 /// Stored by name, so values can be added but never renamed.
@@ -106,6 +108,7 @@ enum EditorTool {
   List<StrokeTool> get kinds => switch (this) {
     pen => StrokeTool.penKinds,
     brush => StrokeTool.brushKinds,
+    tape => StrokeTool.tapeKinds,
     _ => const [],
   };
 
@@ -127,6 +130,7 @@ class ToolPreferences {
     this.straight = defaultStraight,
     this.holdForShapes = true,
     this.holdTime = defaultHoldTime,
+    this.tapePattern,
   });
 
   /// Tape goes on in straight strips, as it does in real life.
@@ -196,7 +200,20 @@ class ToolPreferences {
         final int ms => _clampHold(Duration(milliseconds: ms)),
         _ => defaultHoldTime,
       },
+      tapePattern: TapePattern.byName(json['tapePattern'] as String?),
     );
+  }
+
+  /// What's printed on the tape tool's tape; null for plain.
+  final TapePattern? tapePattern;
+
+  /// Prints [pattern] on new tape, or none. A pattern makes the tape
+  /// decorate rather than hide, which can be switched back.
+  ToolPreferences withTapePattern(TapePattern? pattern) {
+    final copy = _copy(tapePattern: () => pattern);
+    return pattern == null
+        ? copy
+        : copy.withKind(EditorTool.tape, StrokeTool.washi);
   }
 
   final EditorTool tool;
@@ -319,6 +336,7 @@ class ToolPreferences {
     Set<EditorTool>? straight,
     bool? holdForShapes,
     Duration? holdTime,
+    TapePattern? Function()? tapePattern,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -330,6 +348,7 @@ class ToolPreferences {
     straight: straight ?? this.straight,
     holdForShapes: holdForShapes ?? this.holdForShapes,
     holdTime: holdTime ?? this.holdTime,
+    tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
   );
 
   Map<String, Object> toJson() => {
@@ -351,5 +370,6 @@ class ToolPreferences {
     'straight': [for (final tool in straight) tool.name],
     'holdForShapes': holdForShapes,
     'holdTime': holdTime.inMilliseconds,
+    'tapePattern': ?tapePattern?.name,
   };
 }

@@ -6,10 +6,42 @@ import '../../../domain/models/stroke.dart';
 import '../widgets/paper_ruling.dart';
 import 'rendered_stroke.dart';
 import 'stroke_outline.dart';
+import 'tape_patterns.dart';
 
 /// How far a cubic curve's handles reach to draw a quarter circle, as a
 /// share of the radius.
 const _circleHandle = 0.5522847498;
+
+/// [stroke] as PDF shapes that look as it does on screen: its ink, then
+/// the pictures printed on patterned tape.
+List<PdfShape> strokeShapes(Stroke stroke, {bool onDark = false}) => [
+  ?strokeShape(stroke, onDark: onDark),
+  for (final motif in tapeMotifs(stroke)) _motifShape(motif),
+];
+
+PdfShape _motifShape(MotifShape motif) {
+  final path = PdfPathBuilder();
+  for (final step in motif.steps) {
+    switch (step) {
+      case MoveStep(:final to):
+        path.moveTo(to.dx, to.dy);
+      case LineStep(:final to):
+        path.lineTo(to.dx, to.dy);
+      case CurveStep(:final handle1, :final handle2, :final to):
+        path.curveTo(
+          handle1.dx,
+          handle1.dy,
+          handle2.dx,
+          handle2.dy,
+          to.dx,
+          to.dy,
+        );
+      case CloseStep():
+        path.closePath();
+    }
+  }
+  return PdfShape.fill(path.build(), color: motif.color);
+}
 
 /// [stroke] as a PDF shape that looks as it does on screen; null if it
 /// draws nothing. [onDark] is whether it's on dark paper, where ink that

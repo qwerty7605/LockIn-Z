@@ -96,6 +96,7 @@ class StickerData {
             points: const StrokePointsConverter().fromSql(
               base64Decode(stroke.string('points')),
             ),
+            pattern: stroke.stringOrNull('pattern'),
           ),
         );
       }
@@ -193,6 +194,7 @@ class StickerData {
                     'points': base64Encode(
                       const StrokePointsConverter().toSql(stroke.points),
                     ),
+                    'pattern': ?stroke.pattern,
                   },
               ],
               'images': [

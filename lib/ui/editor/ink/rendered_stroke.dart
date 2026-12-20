@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../../../domain/models/stroke.dart';
 import 'stroke_outline.dart';
+import 'tape_patterns.dart';
 
 /// A stroke with its path built once, so repainting the page is cheap.
 class RenderedStroke {
@@ -25,6 +26,22 @@ class RenderedStroke {
   late final Paint shownThroughPaint = _paintFor(stroke)
     ..color = paint.color.withValues(alpha: 0.25);
 
+  /// The pictures printed on patterned tape, drawn over [path], with their
+  /// paints.
+  late final List<(Path, Paint)> motifs = [
+    for (final motif in tapeMotifs(stroke))
+      (motif.toPath(), Paint()..color = Color(motif.color)),
+  ];
+
+  /// Draws the stroke with [paint], and its pictures unless [plain].
+  void paintOn(Canvas canvas, Paint paint, {bool plain = false}) {
+    canvas.drawPath(path, paint);
+    if (plain) return;
+    for (final (path, paint) in motifs) {
+      canvas.drawPath(path, paint);
+    }
+  }
+
   /// The area the stroke covers, in page coordinates.
   late final Rect bounds = isPolyline(stroke)
       ? path.getBounds().inflate(stroke.width / 2)
@@ -41,6 +58,8 @@ class RenderedStroke {
   StrokeTool.calligraphy ||
   StrokeTool.line ||
   StrokeTool.tape => (opacity: 1, multiply: false),
+  // Paper tape: what's under it shows a little.
+  StrokeTool.washi => (opacity: 0.88, multiply: false),
   // Felt-tip ink: crossing strokes show a little darker.
   StrokeTool.marker => (opacity: 0.9, multiply: true),
   // Graphite: slightly see-through, so crossing lines look darker.
@@ -53,7 +72,7 @@ class RenderedStroke {
 
 /// Whether even lines in [tool]'s ink end round, rather than cut straight
 /// like tape.
-bool hasRoundEnds(StrokeTool tool) => tool != StrokeTool.tape;
+bool hasRoundEnds(StrokeTool tool) => !tool.isTape;
 
 /// Whether [stroke] is drawn as an even polyline, so shapes keep sharp
 /// corners. Everything else is a filled outline whose width follows the

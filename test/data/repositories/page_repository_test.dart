@@ -62,6 +62,25 @@ void main() {
     expect(saved.first.points.last.time, 8);
   });
 
+  test('tape keeps its pattern', () async {
+    final washi = Stroke(
+      id: 'w',
+      pageId: pageId,
+      tool: StrokeTool.washi,
+      color: 0xFFF8BBD0,
+      width: 24,
+      points: const [StrokePoint(x: 0, y: 0), StrokePoint(x: 90, y: 0)],
+      startedAt: now,
+      pattern: 'cats',
+    );
+
+    await pages.applyChange(PageChange(addedStrokes: [washi]));
+    final saved = (await pages.getStrokes(pageId)).single;
+
+    expect(saved.tool, StrokeTool.washi);
+    expect(saved.pattern, 'cats');
+  });
+
   test('applying the inverse undoes a change', () async {
     final change = PageChange(addedStrokes: [stroke('a', startedAt: now)]);
 

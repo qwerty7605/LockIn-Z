@@ -26,12 +26,22 @@ enum StrokeTool {
   calligraphy,
 
   /// A brush kind: a broad felt tip with an even width.
-  marker;
+  marker,
+
+  /// Tape that only decorates, often with a pattern, and doesn't hide
+  /// what's under it.
+  washi;
 
   /// The kinds the pen and the brush can draw with, the first being each
   /// one's own.
   static const penKinds = [pen, fineliner, fountain, calligraphy];
   static const brushKinds = [brush, marker];
+
+  /// Tape that hides, for learning by heart, and tape that decorates.
+  static const tapeKinds = [tape, washi];
+
+  /// Whether it's tape of either kind, drawn in strips with square ends.
+  bool get isTape => this == tape || this == washi;
 
   /// What the user calls it.
   String get label => switch (this) {
@@ -46,13 +56,14 @@ enum StrokeTool {
     line => 'Line',
     pencilLine => 'Pencil line',
     highlighterLine => 'Highlighter line',
-    tape => 'Tape',
+    tape => 'Hides to learn',
+    washi => 'Decorates',
   };
 
   /// Whether it draws an even line through the points, corners and all,
   /// rather than one that flows and follows the pressure.
   bool get isEven => switch (this) {
-    line || pencilLine || highlighterLine || tape => true,
+    line || pencilLine || highlighterLine || tape || washi => true,
     pen ||
     pencil ||
     brush ||
@@ -75,6 +86,7 @@ enum StrokeTool {
     pencil || pencilLine => pencilLine,
     highlighter || highlighterLine => highlighterLine,
     tape => tape,
+    washi => washi,
   };
 }
 
@@ -121,11 +133,15 @@ class Stroke {
     required this.width,
     required this.points,
     required this.startedAt,
+    this.pattern,
   });
 
   final String id;
   final String pageId;
   final StrokeTool tool;
+
+  /// For tape, the [TapePattern] printed on it by name; null for plain.
+  final String? pattern;
 
   /// 32-bit ARGB, as returned by `Color.toARGB32()`.
   final int color;
@@ -152,5 +168,6 @@ class Stroke {
     width: width ?? this.width,
     points: points ?? this.points,
     startedAt: startedAt,
+    pattern: pattern,
   );
 }
