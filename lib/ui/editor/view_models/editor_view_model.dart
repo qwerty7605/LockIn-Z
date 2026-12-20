@@ -272,6 +272,13 @@ class EditorViewModel extends ChangeNotifier {
   /// The planner page of [kind] that covers the local date [day], or the
   /// closest bigger one: a week for a day, a month for a week.
   int? plannerPageFor(PlannerPageKind kind, DateTime day) {
+    if (!kind.isDated) {
+      // A section's first page.
+      final index = _pages.indexWhere(
+        (page) => page.paper.template?.kind == kind,
+      );
+      return index < 0 ? null : index;
+    }
     for (var k = kind.index; k >= 0; k--) {
       final want = PlannerPageKind.values[k];
       for (final (i, page) in _pages.indexed) {
@@ -323,8 +330,20 @@ class EditorViewModel extends ChangeNotifier {
   /// The day the page being viewed is about, for a planner: its first.
   DateTime? get plannerDay {
     if (_pages.isEmpty) return null;
-    return _pages[_currentPage].paper.template?.date;
+    final template = _pages[_currentPage].paper.template;
+    if (template == null || template.undated || !template.kind.isDated) {
+      return null;
+    }
+    return template.date;
   }
+
+  /// Whether the planner prints its own tabs, as a binder planner does.
+  bool get plannerHasTabs =>
+      _pages.any((page) => page.paper.template?.binder ?? false);
+
+  /// Whether the planner's pages have dates, so it can go to today.
+  bool get plannerIsDated =>
+      _pages.any((page) => !(page.paper.template?.undated ?? true));
 
   /// Prints the planner's entries and study time on its pages, and keeps
   /// them up to date.
@@ -887,15 +906,29 @@ class EditorViewModel extends ChangeNotifier {
   /// makes it the page being viewed, and returns its index.
   int addPage() {
     final current = _pages.isEmpty ? null : _pages[_currentPage];
-    final index = current == null ? 0 : _currentPage + 1;
+    final template = current?.paper.template;
+    return _insertPage(
+      current == null ? 0 : _currentPage + 1,
+      // A planner's page added for notes doesn't repeat its date; a binder
+      // planner's keeps its cover and tabs.
+      template != null && template.binder
+          ? paper.withTemplate(template.notesPage(template))
+          : paper.withoutTemplate,
+      width: current?.width,
+      height: current?.height,
+    );
+  }
+
+  /// Adds a page of [paper] at [index], makes it the page being viewed, and
+  /// returns its index.
+  int _insertPage(int index, PagePaper paper, {double? width, double? height}) {
     final page = NotebookPage(
       id: _uuid.v7(),
       notebookId: notebookId,
       position: index,
-      // A planner's page added for notes doesn't repeat its date.
-      paper: paper.withoutTemplate,
-      width: current?.width ?? NotebookPage.a4Width,
-      height: current?.height ?? NotebookPage.a4Height,
+      paper: paper,
+      width: width ?? NotebookPage.a4Width,
+      height: height ?? NotebookPage.a4Height,
     );
     _pages = [..._pages]
       ..insert(
@@ -912,6 +945,28 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
     _enqueue(() => _pageRepository.insertPage(page));
     return index;
+  }
+
+  /// Adds a page of [style] to the end of a binder planner's notes section,
+  /// and goes there.
+  void _addNotesPage(PaperStyle style) {
+    var last = -1;
+    for (final (i, page) in _pages.indexed) {
+      final kind = page.paper.template?.kind;
+      if (kind == PlannerPageKind.notes || kind == PlannerPageKind.paper) {
+        last = i;
+      }
+    }
+    if (last < 0) return;
+    final before = _pages[last];
+    final template = before.paper.template!;
+    final index = _insertPage(
+      last + 1,
+      PagePaper(style: style, template: template.notesPage(template)),
+      width: before.width,
+      height: before.height,
+    );
+    _pagesToShow.add(index);
   }
 
   /// Deletes [page] and its ink, which can't be undone. A notebook keeps at
@@ -1928,7 +1983,11 @@ class EditorViewModel extends ChangeNotifier {
         // Not a dot.
         _cancelGesture();
         if (tap.link case final link?) {
-          showPlannerPage(link.kind, link.date);
+          if (link.paper case final style?) {
+            _addNotesPage(style);
+          } else {
+            showPlannerPage(link.kind, link.date);
+          }
           return;
         }
         final shown = tap.page.shownThrough;

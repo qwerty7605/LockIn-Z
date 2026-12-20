@@ -106,6 +106,15 @@ class PagePaper {
     template: template,
   );
 
+  /// The same paper with [template]'s printing.
+  PagePaper withTemplate(PlannerTemplate template) => PagePaper(
+    style: style,
+    spacing: spacing,
+    color: color,
+    lineColor: lineColor,
+    template: template,
+  );
+
   /// The same paper without a planner's printing, for a page added after.
   PagePaper get withoutTemplate => template == null
       ? this

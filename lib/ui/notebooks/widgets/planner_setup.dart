@@ -22,21 +22,25 @@ const _monthNames = [
 
 /// Asks how a new planner should be: when it starts, the first day of the
 /// week, which pages it has, and its color. [today] picks the choices.
+/// [spreads] is whether to split pages into spreads at first, as suits
+/// tablets.
 Future<PlannerSetup?> showPlannerSetup(
   BuildContext context, {
   required DateTime today,
+  bool spreads = false,
 }) => showModalBottomSheet<PlannerSetup>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
   useSafeArea: true,
-  builder: (context) => _PlannerSetupForm(today: today),
+  builder: (context) => _PlannerSetupForm(today: today, spreads: spreads),
 );
 
 class _PlannerSetupForm extends StatefulWidget {
-  const _PlannerSetupForm({required this.today});
+  const _PlannerSetupForm({required this.today, required this.spreads});
 
   final DateTime today;
+  final bool spreads;
 
   @override
   State<_PlannerSetupForm> createState() => _PlannerSetupFormState();
@@ -52,9 +56,14 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
   bool _weeks = true;
   bool _days = false;
   int _accent = PlannerTemplate.defaultAccent;
+  bool _binder = true;
+  bool _rainbow = true;
+  late bool _spreads = widget.spreads;
+  bool _undated = false;
   late final _title = TextEditingController();
 
   String _defaultTitle() {
+    if (_undated) return 'Undated planner';
     final end = DateTime(_start.year, _start.month + 11);
     return _start.month == 1
         ? 'Planner ${_start.year}'
@@ -72,7 +81,11 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
     weekStartsMonday: _mondayFirst,
     accent: _accent,
     hasWeeks: _weeks,
-    hasDays: _days,
+    hasDays: _days && !_undated,
+    binder: _binder,
+    rainbow: _binder && _rainbow,
+    spreads: _binder && _spreads,
+    undated: _undated,
   );
 
   @override
@@ -94,7 +107,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             Text('New planner', style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'A notebook to write in, with a page for the year, each month '
+              'A notebook to write in, with pages for the year, each month '
               'and each week. Your planner entries and study time show on '
               'the right days by themselves.',
               style: theme.textTheme.bodyMedium,
@@ -111,24 +124,66 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               maxLength: 80,
             ),
             const SizedBox(height: 8),
-            DropdownMenu<DateTime>(
-              label: const Text('Starts in'),
-              expandedInsets: EdgeInsets.zero,
-              initialSelection: _start,
-              helperText:
-                  'It covers 12 months. For a school year, '
-                  'start in the month classes begin.',
-              dropdownMenuEntries: [
-                for (final month in _starts)
-                  DropdownMenuEntry(
-                    value: month,
-                    label: '${_monthNames[month.month - 1]} ${month.year}',
-                  ),
+            Text('Look', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('Binder')),
+                ButtonSegment(value: false, label: Text('Simple')),
               ],
-              onSelected: (month) {
-                if (month != null) setState(() => _start = month);
-              },
+              selected: {_binder},
+              onSelectionChanged: (picked) =>
+                  setState(() => _binder = picked.single),
             ),
+            const SizedBox(height: 4),
+            Text(
+              _binder
+                  ? 'Rings, a cover, and tabs to every month and to the '
+                        'to-do list, stickers and notes sections.'
+                  : 'Plain pages with tabs beside them.',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (_binder)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Two pages side by side'),
+                subtitle: const Text(
+                  'For tablets held sideways: each month and week is '
+                  'split over two pages, like an open book.',
+                ),
+                value: _spreads,
+                onChanged: (value) => setState(() => _spreads = value),
+              ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Undated'),
+              subtitle: const Text(
+                'You write the dates in, so you can start any time. '
+                'Planner entries don\'t show on it.',
+              ),
+              value: _undated,
+              onChanged: (value) => setState(() => _undated = value),
+            ),
+            const SizedBox(height: 8),
+            if (!_undated)
+              DropdownMenu<DateTime>(
+                label: const Text('Starts in'),
+                expandedInsets: EdgeInsets.zero,
+                initialSelection: _start,
+                helperText:
+                    'It covers 12 months. For a school year, '
+                    'start in the month classes begin.',
+                dropdownMenuEntries: [
+                  for (final month in _starts)
+                    DropdownMenuEntry(
+                      value: month,
+                      label: '${_monthNames[month.month - 1]} ${month.year}',
+                    ),
+                ],
+                onSelected: (month) {
+                  if (month != null) setState(() => _start = month);
+                },
+              ),
             const SizedBox(height: 16),
             Text('Weeks start on', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
@@ -148,16 +203,17 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               value: _weeks,
               onChanged: (value) => setState(() => _weeks = value),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('A page for each day'),
-              subtitle: const Text(
-                'With a schedule, a to-do list and notes. Adds about 365 '
-                'pages.',
+            if (!_undated)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('A page for each day'),
+                subtitle: const Text(
+                  'With a schedule, a to-do list and notes. Adds about 365 '
+                  'pages.',
+                ),
+                value: _days,
+                onChanged: (value) => setState(() => _days = value),
               ),
-              value: _days,
-              onChanged: (value) => setState(() => _days = value),
-            ),
             const SizedBox(height: 8),
             Text('Color', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
@@ -165,21 +221,57 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               spacing: 10,
               runSpacing: 10,
               children: [
+                if (_binder)
+                  Semantics(
+                    button: true,
+                    selected: _rainbow,
+                    label: 'Rainbow',
+                    child: Tooltip(
+                      message: 'Rainbow: a color for each day and month',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setState(() => _rainbow = true),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: SweepGradient(
+                              colors: [
+                                for (final color in PlannerTemplate.rainbowDays)
+                                  Color(color),
+                                Color(PlannerTemplate.rainbowDays.first),
+                              ],
+                            ),
+                            border: Border.all(
+                              color: _rainbow
+                                  ? theme.colorScheme.onSurface
+                                  : theme.colorScheme.outlineVariant,
+                              width: _rainbow ? 3 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 for (final accent in PlannerTemplate.accents)
                   Semantics(
                     button: true,
-                    selected: accent == _accent,
+                    selected: accent == _accent && !(_binder && _rainbow),
                     label: 'Planner color',
                     child: InkWell(
                       customBorder: const CircleBorder(),
-                      onTap: () => setState(() => _accent = accent),
+                      onTap: () => setState(() {
+                        _accent = accent;
+                        _rainbow = false;
+                      }),
                       child: Container(
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
                           color: Color(accent),
                           shape: BoxShape.circle,
-                          border: accent == _accent
+                          border: accent == _accent && !(_binder && _rainbow)
                               ? Border.all(
                                   color: theme.colorScheme.onSurface,
                                   width: 3,

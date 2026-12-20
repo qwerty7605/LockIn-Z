@@ -734,7 +734,12 @@ Future<void> _createNotebook(BuildContext context) async {
 
 Future<void> _createPlanner(BuildContext context) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final setup = await showPlannerSetup(context, today: DateTime.now());
+  final setup = await showPlannerSetup(
+    context,
+    today: DateTime.now(),
+    // Tablets show two pages side by side.
+    spreads: WindowSize.of(context) != WindowSize.compact,
+  );
   if (setup == null || !context.mounted) return;
   final notebook = await _tryOrTell(
     context,
