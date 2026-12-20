@@ -51,6 +51,7 @@ import '../ink/shape_recognition.dart';
 import '../ink/shapes.dart';
 import '../ink/stroke_outline.dart';
 import '../ink/text_export.dart';
+import '../ink/text_highlight.dart';
 import '../ink/text_layout.dart';
 import '../widgets/paper_ruling.dart';
 import 'page_ink.dart';
@@ -744,6 +745,15 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The pattern printed on new tape; null for plain.
   TapePattern? get tapePattern => _tools.tapePattern;
+
+  /// Whether highlighting on a PDF page snaps to its text.
+  bool get snapHighlights => _tools.snapHighlights;
+
+  void setSnapHighlights(bool snap) {
+    _tools = _tools.withSnapHighlights(snap);
+    notifyListeners();
+    _saveTools();
+  }
 
   /// How round new tape's ends are: 0 cut square, 1 a half circle.
   double get tapeRoundEnds => _tools.tapeRoundEnds;
@@ -1836,10 +1846,13 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         final stroke = _strokeFrom(gesture);
         if (_isSpeckOfTape(stroke)) return;
-        final change = PageChange(addedStrokes: [stroke]);
+        final snapped = gesture.neat == null
+            ? _snapToText(gesture.page, stroke)
+            : null;
+        final change = PageChange(addedStrokes: snapped ?? [stroke]);
         _show(change);
         _commit(change);
-        _noteWritten(stroke);
+        if (snapped == null) _noteWritten(stroke);
         if (gesture.neat != null) {
           // Ready to stretch with its handles, like one picked with the
           // lasso.
@@ -1855,7 +1868,11 @@ class EditorViewModel extends ChangeNotifier {
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
         final shape = _shapeFrom(gesture);
         if (_isSpeckOfTape(shape)) return;
-        final change = PageChange(addedStrokes: [shape]);
+        final change = PageChange(
+          addedStrokes: gesture.kind == ShapeKind.line
+              ? _snapToText(gesture.page, shape) ?? [shape]
+              : [shape],
+        );
         _show(change);
         _commit(change);
       case _Erase():
@@ -2062,9 +2079,75 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  /// Each PDF page's letters, by page ID, read as the highlighter first
+  /// touches the page.
+  final _letters = <String, List<Rect>>{};
+
+  /// Starts reading the letters on [page], if it's a PDF page, so a
+  /// highlighter stroke can snap to them.
+  void _readLetters(PageInk page) {
+    final pdfPage = page.pdfPage;
+    if (pdfPage == null ||
+        tool != EditorTool.highlighter ||
+        !_tools.snapHighlights ||
+        _letters.containsKey(page.pageId)) {
+      return;
+    }
+    _letters[page.pageId] = const [];
+    pdfPage.letterBoxes().then(
+      (letters) => _letters[page.pageId] = letters,
+      onError: (Object error, StackTrace stackTrace) {
+        _report(error, stackTrace);
+        return const <Rect>[];
+      },
+    );
+  }
+
+  /// [stroke] as neat highlights over the words of the PDF page it's on,
+  /// one strip per line; null if it isn't highlighter on a PDF page's text.
+  List<Stroke>? _snapToText(PageInk page, Stroke stroke) {
+    if (!_tools.snapHighlights ||
+        (stroke.tool != StrokeTool.highlighter &&
+            stroke.tool != StrokeTool.highlighterLine)) {
+      return null;
+    }
+    final letters = _letters[page.pageId];
+    if (letters == null || letters.isEmpty) return null;
+    final lines = highlightedLines(letters, [
+      for (final point in stroke.points) Offset(point.x, point.y),
+    ], stroke.width);
+    if (lines.isEmpty) return null;
+    return [
+      for (final (i, line) in lines.indexed)
+        _highlightOver(stroke, line, i == 0 ? stroke.id : _uuid.v7()),
+    ];
+  }
+
+  /// An even highlighter strip covering [line], a line of text, in
+  /// [stroke]'s color.
+  static Stroke _highlightOver(Stroke stroke, Rect line, String id) {
+    final width = line.height * 1.15;
+    // Its round ends reach past its points by half its width; keep most of
+    // that within the words.
+    final inset = math.min(width * 0.35, line.width / 2);
+    return Stroke(
+      id: id,
+      pageId: stroke.pageId,
+      tool: StrokeTool.highlighterLine,
+      color: stroke.color,
+      width: width,
+      points: [
+        StrokePoint(x: line.left + inset, y: line.center.dy),
+        StrokePoint(x: line.right - inset, y: line.center.dy),
+      ],
+      startedAt: stroke.startedAt,
+    );
+  }
+
   void _startDraft(PageInk page, InkPointer pointer) {
     final strokeTool = _tools.strokeToolOf(tool);
     if (strokeTool == null) return;
+    _readLetters(page);
     final draft = _StrokeDraft(
       page: page,
       pointer: pointer.pointer,
@@ -2293,6 +2376,7 @@ class EditorViewModel extends ChangeNotifier {
     required ShapeKind kind,
     bool levels = false,
   }) {
+    _readLetters(page);
     final at = Offset(pointer.x, pointer.y);
     final draft = _ShapeDraft(
       page: page,

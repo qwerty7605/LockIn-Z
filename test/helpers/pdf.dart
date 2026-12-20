@@ -168,6 +168,12 @@ class FakeOpenPdfPage implements OpenPdfPage {
     return png;
   }
 
+  /// The letters [letterBoxes] gives.
+  List<Rect> letters = const [];
+
+  @override
+  Future<List<Rect>> letterBoxes() async => letters;
+
   @override
   PdfDrawing draw(Rect area, double scale) {
     final drawing = FakePdfDrawing(area, scale);

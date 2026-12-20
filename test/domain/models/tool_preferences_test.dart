@@ -153,4 +153,10 @@ void main() {
     final none = lasso.withPenButton(null);
     expect(ToolPreferences.fromJson(none.toJson()).penButton, isNull);
   });
+
+  test('highlights snap to PDF text unless switched off', () {
+    expect(const ToolPreferences().snapHighlights, isTrue);
+    final off = const ToolPreferences().withSnapHighlights(false);
+    expect(ToolPreferences.fromJson(off.toJson()).snapHighlights, isFalse);
+  });
 }

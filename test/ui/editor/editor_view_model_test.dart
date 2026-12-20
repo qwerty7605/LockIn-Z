@@ -2386,6 +2386,34 @@ void main() {
       ).importPdf('/Slides.pdf', fileName: 'Slides.pdf')).id;
     });
 
+    test('highlighting snaps to the words, unless switched off', () async {
+      final viewModel = await openEditor(notebook: slides, pdfReader: reader);
+      final page = viewModel.pages.first;
+      (page.pdfPage! as FakeOpenPdfPage).letters = [
+        for (var i = 0; i < 10; i++) Rect.fromLTWH(100.0 + i * 8, 100, 8, 12),
+      ];
+      viewModel.setTool(EditorTool.highlighter);
+
+      Future<void> highlight(double y) async {
+        viewModel.pointerDown(page, _pen(110, y));
+        // The letters are read as the highlighter touches the page.
+        await Future<void>.delayed(Duration.zero);
+        viewModel
+          ..pointerMove(_pen(140, y + 2, ms: 8))
+          ..pointerUp(_pen(170, y - 1, ms: 16));
+      }
+
+      await highlight(105);
+      final neat = page.strokes.value.single.stroke;
+      expect(neat.tool, StrokeTool.highlighterLine);
+      expect(neat.points.first.y, 106);
+      expect(neat.points.last.y, 106);
+
+      viewModel.setSnapHighlights(false);
+      await highlight(105);
+      expect(page.strokes.value.last.stroke.tool, StrokeTool.highlighter);
+    });
+
     test('open their PDF once and close it with the editor', () async {
       final viewModel = newEditor(notebook: slides, pdfReader: reader);
       await viewModel.ready;

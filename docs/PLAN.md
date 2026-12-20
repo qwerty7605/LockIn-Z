@@ -98,6 +98,7 @@ The owner chose a planner notebook to write in that also fills itself from the p
 
 ## 14. Owner's requests, 2026-12-20 (sixth list)
 1. Pen button: Drawing settings → Pen button picks the tool a pen uses while its side button is held (eraser by default; lasso, highlighter, pen, pencil, brush, tape, shapes, or nothing). The toolbar shows that tool while the button is held, then goes back. The pen's eraser end still always erases. Branch `feature/pen-button`. Done (2026-12-20)
+5. PDF text highlighting: on a PDF page, a highlighter stroke (freehand or straight) over text becomes neat strips over the words it passed, one per line, from the first letter it reached to the last (`text_highlight.dart`, letters from pdfrx's `loadText`). The highlighter's options have "Snap to PDF text" (on by default). Scans and pages without text keep the stroke as drawn. Branch `feature/pdf-text-highlight`. Done (2026-12-20)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
