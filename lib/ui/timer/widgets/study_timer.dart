@@ -18,8 +18,10 @@ class StudyTimerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (context) =>
-        StudyTimerViewModel(settingsRepository: context.read()),
+    create: (context) => StudyTimerViewModel(
+      settingsRepository: context.read(),
+      reminderRepository: context.read(),
+    ),
     child: _TimerButton(onlyWhenActive: onlyWhenActive),
   );
 }
@@ -30,8 +32,10 @@ Future<void> showStudyTimer(BuildContext context) => showModalBottomSheet<void>(
   isScrollControlled: true,
   showDragHandle: true,
   builder: (context) => ChangeNotifierProvider(
-    create: (context) =>
-        StudyTimerViewModel(settingsRepository: context.read()),
+    create: (context) => StudyTimerViewModel(
+      settingsRepository: context.read(),
+      reminderRepository: context.read(),
+    ),
     child: const _TimerSheet(),
   ),
 );

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/study_timer.dart';
 
@@ -10,6 +11,7 @@ import '../../../domain/models/study_timer.dart';
 class StudyTimerViewModel extends ChangeNotifier {
   StudyTimerViewModel({
     required this._settingsRepository,
+    required this._reminderRepository,
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
     _subscription = _settingsRepository.watchStudyTimer().listen((timer) {
@@ -21,6 +23,7 @@ class StudyTimerViewModel extends ChangeNotifier {
   }
 
   final SettingsRepository _settingsRepository;
+  final ReminderRepository _reminderRepository;
   final DateTime Function() _clock;
   late final StreamSubscription<StudyTimer> _subscription;
   final _finished = StreamController<TimerPhase>.broadcast();
@@ -46,7 +49,16 @@ class StudyTimerViewModel extends ChangeNotifier {
   /// The part that just ended, once, on one of the screens showing it.
   Stream<TimerPhase> get finished => _finished.stream;
 
-  Future<void> start() => _change((timer) => timer.started(_clock()));
+  Future<void> start() async {
+    // The phone tells the user when it ends, even with the app closed.
+    try {
+      await _reminderRepository.askToNotify();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+    await _change((timer) => timer.started(_clock()));
+  }
+
   Future<void> pause() => _change((timer) => timer.paused(_clock()));
   Future<void> skip() => _change((timer) => timer.skipped(_clock()));
   Future<void> stop() => _change((timer) => timer.stopped(_clock()));
@@ -67,6 +79,7 @@ class StudyTimerViewModel extends ChangeNotifier {
 
   Future<void> _change(StudyTimer Function(StudyTimer) change) async {
     final result = await _settingsRepository.changeStudyTimer(change);
+    await _syncReminder(result.after);
     if (_isDisposed) return;
     _timer = result.after;
     _updateTicker();
@@ -101,6 +114,8 @@ class StudyTimerViewModel extends ChangeNotifier {
       final result = await _settingsRepository.changeStudyTimer(
         (timer) => timer.finishedAt(now),
       );
+      // The phone's notification has just shown, and stays until the
+      // user clears it or starts the next part.
       if (_isDisposed) return;
       if (result.before.isOverAt(now)) _finished.add(result.before.phase);
       _timer = result.after;
@@ -110,6 +125,14 @@ class StudyTimerViewModel extends ChangeNotifier {
       _report(error, stackTrace);
     } finally {
       _isFinishing = false;
+    }
+  }
+
+  Future<void> _syncReminder(StudyTimer timer) async {
+    try {
+      await _reminderRepository.syncTimer(timer);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
     }
   }
 

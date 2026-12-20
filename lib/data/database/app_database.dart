@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/plan_item.dart';
 import '../../domain/models/stroke.dart';
 import 'stroke_points_converter.dart';
 
@@ -446,6 +447,37 @@ class BinnedNotebooks extends Table {
   Set<Column> get primaryKey => {notebookId};
 }
 
+/// Planner entries: classes, exams, due dates and the like.
+@DataClassName('PlanItemRow')
+@TableIndex(name: 'plan_items_by_start', columns: {#startsAt})
+class PlanItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get title => text()();
+  TextColumn get kind => textEnum<PlanKind>()();
+  DateTimeColumn get startsAt => dateTime()();
+  DateTimeColumn get endsAt => dateTime().nullable()();
+  BoolColumn get allDay => boolean().withDefault(const Constant(false))();
+  BoolColumn get repeatsWeekly =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Left empty when the notebook is deleted.
+  TextColumn get notebookId => text().nullable().references(
+    Notebooks,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// Minutes before the start to remind; null for none.
+  IntColumn get remindBefore => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -467,6 +499,7 @@ class BinnedNotebooks extends Table {
     NotebookVersions,
     UndoHistories,
     BinnedNotebooks,
+    PlanItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -499,6 +532,11 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(notebookVersions);
     await migrator.createTable(undoHistories);
     await migrator.createTable(binnedNotebooks);
+    await migrator.createTable(planItems);
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS plan_items_by_start '
+      'ON plan_items (starts_at)',
+    );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',

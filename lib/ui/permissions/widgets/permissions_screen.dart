@@ -51,8 +51,8 @@ class PermissionsScreen extends StatelessWidget {
                 leading: Icon(LucideIcons.bell),
                 title: Text('Notifications'),
                 subtitle: Text(
-                  "To show that it's still recording while you use another "
-                  'app.',
+                  'For planner reminders and the study timer, and to show '
+                  "that it's still recording while you use another app.",
                 ),
               ),
               ListTile(

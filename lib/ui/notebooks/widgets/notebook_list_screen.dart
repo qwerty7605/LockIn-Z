@@ -183,6 +183,12 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             if (!_searching) const StudyTimerButton(),
             if (!_searching)
               IconButton(
+                tooltip: 'Planner',
+                icon: const Icon(LucideIcons.calendarDays),
+                onPressed: () => context.go(Routes.plannerPath),
+              ),
+            if (!_searching)
+              IconButton(
                 tooltip: 'Search',
                 onPressed: () => setState(() => _searching = true),
                 icon: const Icon(LucideIcons.search),

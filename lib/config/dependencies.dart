@@ -12,6 +12,8 @@ import '../data/repositories/notebook_repository.dart';
 import '../data/repositories/notebook_text_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
+import '../data/repositories/planner_repository.dart';
+import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/settings_repository.dart';
@@ -27,6 +29,7 @@ import '../data/services/open_ai.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
+import '../data/services/reminders.dart';
 import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
@@ -45,6 +48,7 @@ List<SingleChildWidget> appProviders(
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
   OpenAi? openAi,
+  Reminders? reminders,
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -57,6 +61,10 @@ List<SingleChildWidget> appProviders(
     Provider<SettingsRepository>(create: (_) => SettingsRepository(database)),
     Provider<PdfRepository>(create: (_) => PdfRepository(database, pdfs)),
     Provider<UndoRepository>(create: (_) => UndoRepository(database)),
+    Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
+    Provider<ReminderRepository>(
+      create: (_) => ReminderRepository(reminders ?? Reminders()),
+    ),
     Provider<VersionRepository>(
       create: (_) => VersionRepository(database, pdfs, images, recordings),
     ),

@@ -43,4 +43,9 @@ abstract final class Routes {
   static const bin = 'bin';
 
   static const binPath = '/bin';
+
+  /// The planner, nested under [notebooks].
+  static const planner = 'planner';
+
+  static const plannerPath = '/planner';
 }

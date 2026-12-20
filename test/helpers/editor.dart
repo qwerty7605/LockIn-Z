@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/font_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
@@ -21,6 +22,7 @@ import 'images.dart';
 import 'pdf.dart';
 import 'recording.dart';
 import 'web.dart';
+import 'reminders.dart';
 
 /// Opens the notebook [notebookId] in the editor, on a screen of [size].
 Future<void> pumpEditor(
@@ -63,6 +65,7 @@ Future<void> pumpEditor(
         Provider.value(value: stickers),
         Provider.value(value: keptFonts),
         Provider(create: (_) => SettingsRepository(db)),
+        Provider(create: (_) => ReminderRepository(FakeReminders())),
       ],
       child: MaterialApp(
         home: MultiProvider(
