@@ -6,7 +6,20 @@ enum PaperStyle {
   /// 22 points, between college and wide rule.
   lined(22 / _pointsPerMm),
   grid(5),
-  dotted(5);
+  dotted(5),
+
+  /// Cornell notes: a cue column on the left, notes on the right and a
+  /// summary at the bottom, all lined.
+  cornell(22 / _pointsPerMm),
+
+  /// Lines with a box at the start of each, to tick off.
+  checklist(9),
+
+  /// Music staves of five lines; the spacing is between a staff's lines.
+  music(2),
+
+  /// Dots in triangles, for drawing in 3D.
+  isometric(5);
 
   const PaperStyle([this.defaultSpacing = 0]);
 

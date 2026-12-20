@@ -54,6 +54,13 @@ const _linedSpacings = [
   (name: 'Extra wide', mm: 11.0),
 ];
 
+/// Usual staff sizes.
+const _staffSpacings = [
+  (name: 'Small', mm: 2.0),
+  (name: 'Standard', mm: 2.5),
+  (name: 'Large', mm: 3.5),
+];
+
 /// Usual sizes of squares, and spaces between dots.
 const _gridSpacings = [
   (name: 'Small', mm: 4.0),
@@ -105,7 +112,11 @@ class _PaperSheetState extends State<_PaperSheet> {
     final viewModel = widget.viewModel;
     final page = viewModel.pages[viewModel.currentPage];
     final ruled = _paper.style != PaperStyle.blank;
-    final lined = _paper.style == PaperStyle.lined;
+    final lined = switch (_paper.style) {
+      PaperStyle.lined || PaperStyle.cornell || PaperStyle.checklist => true,
+      _ => false,
+    };
+    final music = _paper.style == PaperStyle.music;
     // From a PDF's page, which has no paper color to pick, this would turn
     // the others white.
     final forAll = viewModel.pages.length > 1 && page.pdf == null;
@@ -144,7 +155,8 @@ class _PaperSheetState extends State<_PaperSheet> {
                     _Heading(
                       '${switch (_paper.style) {
                         PaperStyle.grid => 'Size of squares',
-                        PaperStyle.dotted => 'Space between dots',
+                        PaperStyle.dotted || PaperStyle.isometric => 'Space between dots',
+                        PaperStyle.music => 'Space between staff lines',
                         _ => 'Space between lines',
                       }}: ${_mm(_paper.spacingMm)}',
                     ),
@@ -164,7 +176,11 @@ class _PaperSheetState extends State<_PaperSheet> {
                       spacing: 8,
                       children: [
                         for (final (:name, :mm)
-                            in lined ? _linedSpacings : _gridSpacings)
+                            in music
+                                ? _staffSpacings
+                                : lined
+                                ? _linedSpacings
+                                : _gridSpacings)
                           ChoiceChip(
                             label: Text(name),
                             selected: _paper.spacingMm == mm,
@@ -356,5 +372,9 @@ extension PaperStyleLabels on PaperStyle {
     PaperStyle.lined => 'Lined',
     PaperStyle.grid => 'Grid',
     PaperStyle.dotted => 'Dotted',
+    PaperStyle.cornell => 'Cornell notes',
+    PaperStyle.checklist => 'Checklist',
+    PaperStyle.music => 'Music',
+    PaperStyle.isometric => 'Triangle dots',
   };
 }

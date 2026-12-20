@@ -81,6 +81,10 @@ Asked together; each is its own branch from `develop`.
 6. Study with friends, like YPT: menu → Study with friends (also from Study time). The user picks a name and gets a number (`Mia#4821`); friends add each other by name and number, and a request must be accepted. Friends see who's studying now (the study timer's focus is running) and are ranked by study time today, this week or this month, refreshed every 30 seconds while open. The app sends the timer's state 2 seconds after it changes. Served by `server/ai` under `/v1/friends`, in one Durable Object with SQLite storage (free plan). The name's token stays on the device and isn't backed up, so a reinstall means joining again. Branch `feature/study-friends`. Done (2026-12-20)
 7. Home screen widget (Android): "LockIn Z today" shows the date, today's planner entries (all-day ones first, then by time; done to-dos left out), and today's study time, or "Focusing until …" while the timer runs. Tapping it opens the app. The app gives it the next 3 days whenever the planner or timer changes, so it turns over at midnight by itself (it redraws every 30 minutes). Uses `home_widget` (BSD-3); the iPhone widget would need an app group and Swift code later. Branch `feature/home-widget`. Done (2026-12-20)
 
+## 12. Owner's requests, 2026-12-20 (fourth list)
+The owner chose a planner notebook to write in that also fills itself from the planner ("Write + auto-fill"), and patterned tape that only decorates unless asked to hide.
+1. More paper: Cornell notes (cue column, notes, summary), checklist (a box on each line), music staves, and triangle dots, with their own spacing presets. Drawn by the same ruling code as the others, so thumbnails and PDF export show them. Branch `feature/more-paper`. Done (2026-12-20)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
