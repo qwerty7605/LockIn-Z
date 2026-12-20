@@ -1,0 +1,56 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/study_timer.dart';
+import 'package:lockin_z/ui/stats/view_models/study_stats_view_model.dart';
+import 'package:lockin_z/ui/stats/widgets/study_stats_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../helpers/database.dart';
+
+void main() {
+  testWidgetsWithDatabase('shows study time by week, month and year', (
+    tester,
+    db,
+  ) async {
+    final settings = SettingsRepository(db);
+    await settings.changeStudyTimer(
+      (_) => const StudyTimer(
+        focusLog: {'2026-12-14': 1200, '2026-12-20': 5400, '2026-11-02': 600},
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider(
+          create: (_) => StudyStatsViewModel(
+            settingsRepository: settings,
+            clock: () => DateTime(2026, 12, 20, 18),
+          ),
+          child: const StudyStatsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 h 30 min'), findsOneWidget); // Today
+    expect(find.text('1 h 50 min'), findsNWidgets(2)); // This week and month
+    expect(find.text('Dec 14 – 20, 2026'), findsOneWidget);
+    expect(
+      find.text('Total 1 h 50 min · 15 min a day on average'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expect(find.text('December 2026'), findsOneWidget);
+    await tester.tap(find.byTooltip('Before'));
+    await tester.pumpAndSettle();
+    expect(find.text('November 2026'), findsOneWidget);
+    expect(find.textContaining('Total 10 min'), findsOneWidget);
+
+    await tester.tap(find.text('Year'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026'), findsOneWidget);
+    expect(find.textContaining('Total 2 h'), findsOneWidget);
+  });
+}
