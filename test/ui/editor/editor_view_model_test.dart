@@ -56,6 +56,7 @@ InkPointer _pen(
   int ms = 0,
   double pressure = 0.8,
   bool wantsEraser = false,
+  bool sideButton = false,
 }) => InkPointer(
   pointer: pointer,
   kind: PointerDeviceKind.stylus,
@@ -64,6 +65,7 @@ InkPointer _pen(
   pressure: pressure,
   timeStamp: Duration(milliseconds: ms),
   wantsEraser: wantsEraser,
+  sideButton: sideButton,
 );
 
 void main() {
@@ -670,7 +672,38 @@ void main() {
 
       expect(await savedStrokeCount(viewModel), 2);
       expect(viewModel.tool, EditorTool.pen);
+
+      viewModel
+        ..pointerDown(page, _pen(150, 0, sideButton: true))
+        ..pointerMove(_pen(150, 150, ms: 8, sideButton: true))
+        ..pointerUp(_pen(150, 300, ms: 16, sideButton: true));
+      expect(await savedStrokeCount(viewModel), 3);
     });
+
+    test(
+      'the side button uses the tool picked for it, then goes back',
+      () async {
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+        viewModel.setPenButton(EditorTool.highlighter);
+
+        viewModel.pointerDown(page, _pen(20, 20, sideButton: true));
+        expect(viewModel.tool, EditorTool.highlighter);
+        viewModel
+          ..pointerMove(_pen(120, 20, ms: 8, sideButton: true))
+          ..pointerUp(_pen(220, 20, ms: 16, sideButton: true));
+
+        expect(viewModel.tool, EditorTool.pen);
+        expect(page.strokes.value.single.stroke.tool, StrokeTool.highlighter);
+
+        viewModel
+          ..setPenButton(null)
+          ..pointerDown(page, _pen(20, 80, sideButton: true))
+          ..pointerMove(_pen(120, 80, ms: 8, sideButton: true))
+          ..pointerUp(_pen(220, 80, ms: 16, sideButton: true));
+        expect(page.strokes.value.last.stroke.tool, StrokeTool.pen);
+      },
+    );
 
     test('erasing nothing adds no undo step', () async {
       final viewModel = await openEditor();

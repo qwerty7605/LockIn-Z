@@ -130,6 +130,7 @@ class ToolPreferences {
     this.straight = defaultStraight,
     this.holdForShapes = true,
     this.holdTime = defaultHoldTime,
+    this.penButton = EditorTool.eraser,
     this.tapePattern,
     this.tapeRoundEnds = 0,
   });
@@ -197,6 +198,12 @@ class ToolPreferences {
         _ => defaultStraight,
       },
       holdForShapes: json['holdForShapes'] != false,
+      penButton: switch (json['penButton']) {
+        'none' => null,
+        final String name =>
+          EditorTool.values.asNameMap()[name] ?? EditorTool.eraser,
+        _ => EditorTool.eraser,
+      },
       holdTime: switch (json['holdTime']) {
         final int ms => _clampHold(Duration(milliseconds: ms)),
         _ => defaultHoldTime,
@@ -333,6 +340,13 @@ class ToolPreferences {
 
   ToolPreferences withHoldForShapes(bool value) => _copy(holdForShapes: value);
 
+  /// The tool a pen uses while the button on its side is held; null to
+  /// keep the picked tool.
+  final EditorTool? penButton;
+
+  ToolPreferences withPenButton(EditorTool? tool) =>
+      _copy(penButton: () => tool);
+
   ToolPreferences withHoldTime(Duration time) =>
       _copy(holdTime: _clampHold(time));
 
@@ -346,6 +360,7 @@ class ToolPreferences {
     ShapeKind? shape,
     Set<EditorTool>? straight,
     bool? holdForShapes,
+    EditorTool? Function()? penButton,
     Duration? holdTime,
     TapePattern? Function()? tapePattern,
     double? tapeRoundEnds,
@@ -360,6 +375,7 @@ class ToolPreferences {
     straight: straight ?? this.straight,
     holdForShapes: holdForShapes ?? this.holdForShapes,
     holdTime: holdTime ?? this.holdTime,
+    penButton: penButton == null ? this.penButton : penButton(),
     tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
     tapeRoundEnds: tapeRoundEnds ?? this.tapeRoundEnds,
   );
@@ -383,6 +399,7 @@ class ToolPreferences {
     'straight': [for (final tool in straight) tool.name],
     'holdForShapes': holdForShapes,
     'holdTime': holdTime.inMilliseconds,
+    'penButton': penButton?.name ?? 'none',
     'tapePattern': ?tapePattern?.name,
     if (tapeRoundEnds > 0) 'tapeRoundEnds': tapeRoundEnds,
   };
