@@ -9,6 +9,8 @@ import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
+import 'cover_repository.dart';
+import 'planner_repository.dart';
 
 /// Reads and writes app settings, stored as JSON values by key.
 class SettingsRepository {
@@ -28,6 +30,11 @@ class SettingsRepository {
   static const _aiUsage = 'ai_usage';
   static const _library = 'library';
   static const _studyTimer = 'study_timer';
+
+  // Only in backups, from other places.
+  static const _studyTime = 'study_time';
+  static const _planner = 'planner';
+  static const _coverPictures = 'cover_pictures';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -128,19 +135,36 @@ class SettingsRepository {
 
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the website web search
-  /// uses, and the folders. Finger drawing and where the tool bar is depend
-  /// on the device.
-  Future<Map<String, Object?>> userSettings() async => {
-    _tools: (await toolPreferences()).toJson(),
-    _colors: (await colorPreferences()).toJson(),
-    _text: (await textPreferences()).toJson(),
-    _searchEngine: (await searchEngine()).name,
-    _library: (await library()).toJson(),
-  };
+  /// uses, the folders, labels and covers, the planner, and the focus time
+  /// logged. Cover pictures come along when [covers] is given. Finger
+  /// drawing and where the tool bar is depend on the device.
+  Future<Map<String, Object?>> userSettings({CoverRepository? covers}) async {
+    final library = await this.library();
+    final timer = StudyTimer.fromJson(await _read(_studyTimer));
+    return {
+      _tools: (await toolPreferences()).toJson(),
+      _colors: (await colorPreferences()).toJson(),
+      _text: (await textPreferences()).toJson(),
+      _searchEngine: (await searchEngine()).name,
+      _library: library.toJson(),
+      _studyTime: {'focusLog': timer.focusLog},
+      _planner: await PlannerRepository(_db).toJson(),
+      if (covers != null)
+        _coverPictures: {
+          for (final look in library.covers.values)
+            if (look.pictureId case final id?)
+              if (await covers.read(id) case final bytes?)
+                id: base64Encode(bytes),
+        },
+    };
+  }
 
   /// Restores [settings] from [userSettings] in a backup. Leaves out
   /// anything else, and keeps what's usable of damaged values.
-  Future<void> restoreUserSettings(Map<String, Object?> settings) async {
+  Future<void> restoreUserSettings(
+    Map<String, Object?> settings, {
+    CoverRepository? covers,
+  }) async {
     if (settings.containsKey(_tools)) {
       await setToolPreferences(ToolPreferences.fromJson(settings[_tools]));
     }
@@ -158,6 +182,34 @@ class SettingsRepository {
       await setLibrary(
         (await library()).mergedWith(Library.fromJson(settings[_library])),
       );
+    }
+    // Each day keeps the most focus logged here or in the backup.
+    if (settings[_studyTime] case {
+      'focusLog': final Map<String, Object?> log,
+    }) {
+      await changeStudyTimer(
+        (timer) => timer.withFocusLog({
+          ...timer.focusLog,
+          for (final MapEntry(:key, :value) in log.entries)
+            if (value is int && value > (timer.focusLog[key] ?? 0)) key: value,
+        }),
+      );
+    }
+    if (settings.containsKey(_planner)) {
+      await PlannerRepository(_db).restore(settings[_planner]);
+    }
+    if ((covers, settings[_coverPictures]) case (
+      final covers?,
+      final Map<String, Object?> pictures,
+    )) {
+      for (final MapEntry(:key, :value) in pictures.entries) {
+        if (value is! String) continue;
+        try {
+          await covers.restore(key, base64Decode(value));
+        } on FormatException {
+          continue;
+        }
+      }
     }
   }
 

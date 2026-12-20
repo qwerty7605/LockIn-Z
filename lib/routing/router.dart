@@ -163,6 +163,7 @@ GoRouter createRouter() => GoRouter(
           path: Routes.driveBackup,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => DriveBackupViewModel(
+              coverRepository: context.read(),
               driveBackupRepository: context.read(),
               settingsRepository: context.read(),
             ),
@@ -173,6 +174,7 @@ GoRouter createRouter() => GoRouter(
               path: Routes.driveRestore,
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) => DriveRestoreViewModel(
+                  coverRepository: context.read(),
                   driveBackupRepository: context.read(),
                   settingsRepository: context.read(),
                   pdfRepository: context.read(),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
@@ -14,6 +15,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
   DriveRestoreViewModel({
     required this._driveBackupRepository,
     required this._settingsRepository,
+    this._coverRepository,
     required this._pdfRepository,
     required this._recordingRepository,
     required this._imageRepository,
@@ -23,6 +25,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
 
   final DriveBackupRepository _driveBackupRepository;
   final SettingsRepository _settingsRepository;
+  final CoverRepository? _coverRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
@@ -149,7 +152,10 @@ class DriveRestoreViewModel extends ChangeNotifier {
       );
       final settings = restored.settings;
       if (settings != null) {
-        await _settingsRepository.restoreUserSettings(settings);
+        await _settingsRepository.restoreUserSettings(
+          settings,
+          covers: _coverRepository,
+        );
       }
       return (
         notebooks: restored.notebooks.length,
