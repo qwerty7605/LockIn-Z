@@ -45,6 +45,7 @@ class FlashcardsTab extends StatelessWidget {
       );
     }
     final theme = Theme.of(context);
+    final spaced = viewModel.spacedReview;
     final due = viewModel.dueCount;
     final nextDue = viewModel.nextDue;
     return ListView(
@@ -59,7 +60,9 @@ class FlashcardsTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  due == 0
+                  !spaced
+                      ? (cards.length == 1 ? '1 card' : '${cards.length} cards')
+                      : due == 0
                       ? 'All caught up'
                       : due == 1
                       ? '1 card to review'
@@ -68,7 +71,9 @@ class FlashcardsTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  due == 0 && nextDue != null
+                  !spaced
+                      ? 'Flip through them all, in order.'
+                      : due == 0 && nextDue != null
                       ? 'The next ones are due in '
                             '${waitText(nextDue.difference(DateTime.now().toUtc()))}.'
                       : cards.length == 1
@@ -76,10 +81,37 @@ class FlashcardsTab extends StatelessWidget {
                       : '${cards.length} cards in this notebook.',
                 ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: due == 0 ? null : () => _review(context),
-                  icon: const Icon(LucideIcons.play),
-                  label: const Text('Review'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (spaced)
+                      FilledButton.icon(
+                        onPressed: due == 0 ? null : () => _review(context),
+                        icon: const Icon(LucideIcons.play),
+                        label: const Text('Review'),
+                      ),
+                    (spaced ? OutlinedButton.icon : FilledButton.icon)(
+                      onPressed: () => _review(context, practice: true),
+                      icon: const Icon(LucideIcons.layers),
+                      label: Text(spaced ? 'Practice all' : 'Practice'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Smart review'),
+                  subtitle: Text(
+                    spaced
+                        ? 'After each answer, tap Forgot, Hard, Good or Easy. '
+                              "Cards come back just before you'd forget "
+                              'them.'
+                        : 'Off: no rating, cards are just flipped through. '
+                              'Turn on to have them come back on a schedule.',
+                  ),
+                  value: spaced,
+                  onChanged: viewModel.setSpacedReview,
                 ),
               ],
             ),
@@ -122,10 +154,15 @@ class FlashcardsTab extends StatelessWidget {
     );
   }
 
-  void _review(BuildContext context) {
+  /// Reviews the due cards, or with [practice] flips through all of them.
+  void _review(BuildContext context, {bool practice = false}) {
     // It would cover the buttons.
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    viewModel.startReview();
+    if (practice) {
+      viewModel.startPractice();
+    } else {
+      viewModel.startReview();
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChangeNotifierProvider.value(

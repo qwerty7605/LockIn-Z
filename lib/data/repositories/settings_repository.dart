@@ -22,6 +22,7 @@ class SettingsRepository {
   static const _penDetected = 'pen_detected';
   static const _askedForPermissions = 'asked_for_permissions';
   static const _askedAboutDrive = 'asked_about_drive';
+  static const _spacedReview = 'spaced_review';
   static const _tools = 'tools';
   static const _colors = 'colors';
   static const _toolBar = 'tool_bar';
@@ -42,6 +43,13 @@ class SettingsRepository {
       (await _read(_drawWithFinger)) as bool? ?? true;
 
   Future<void> setDrawWithFinger(bool value) => _write(_drawWithFinger, value);
+
+  /// Whether flashcard reviews are rated, so each card comes back just
+  /// before it'd be forgotten. Off, the cards are simply flipped through.
+  Future<bool> spacedReview() async =>
+      (await _read(_spacedReview)) as bool? ?? true;
+
+  Future<void> setSpacedReview(bool value) => _write(_spacedReview, value);
 
   /// Whether a pen has ever been used on this device.
   Future<bool> penDetected() async =>

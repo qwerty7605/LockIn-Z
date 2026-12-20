@@ -86,6 +86,7 @@ Future<void> pumpStudy(
         create: (_) => StudyViewModel(
           studyRepository: studyRepository(db, openAi: openAi),
           aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
+          settingsRepository: SettingsRepository(db),
           notebookRepository: NotebookRepository(db),
           notebookId: notebookId,
         ),
