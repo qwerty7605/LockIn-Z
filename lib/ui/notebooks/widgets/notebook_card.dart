@@ -13,6 +13,9 @@ class NotebookCard extends StatelessWidget {
     required this.onShare,
     required this.onRename,
     required this.onDelete,
+    this.onMove,
+    this.onPin,
+    this.pinned = false,
     this.onOpen,
   });
 
@@ -23,6 +26,13 @@ class NotebookCard extends StatelessWidget {
   final ValueChanged<Rect> onShare;
   final VoidCallback onRename;
   final VoidCallback onDelete;
+
+  /// Moves it to another folder.
+  final VoidCallback? onMove;
+
+  /// Pins it to the top of its folder, or unpins it.
+  final VoidCallback? onPin;
+  final bool pinned;
   final VoidCallback? onOpen;
 
   @override
@@ -39,7 +49,33 @@ class NotebookCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: NotebookCover(notebook: notebook)),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NotebookCover(notebook: notebook),
+                  if (pinned)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Tooltip(
+                        message: 'Pinned',
+                        child: CircleAvatar(
+                          radius: 14,
+                          backgroundColor: colors.surface.withValues(
+                            alpha: 0.85,
+                          ),
+                          child: Icon(
+                            LucideIcons.pin,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
               child: Row(
@@ -74,20 +110,36 @@ class NotebookCard extends StatelessWidget {
                           onShare(card.localToGlobal(Offset.zero) & card.size);
                         case _CardAction.rename:
                           onRename();
+                        case _CardAction.move:
+                          onMove?.call();
+                        case _CardAction.pin:
+                          onPin?.call();
                         case _CardAction.delete:
                           onDelete();
                       }
                     },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
                         value: _CardAction.share,
                         child: MenuLabel(LucideIcons.share2, 'Share'),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: _CardAction.rename,
                         child: MenuLabel(LucideIcons.pencil, 'Rename'),
                       ),
-                      PopupMenuItem(
+                      if (onMove != null)
+                        const PopupMenuItem(
+                          value: _CardAction.move,
+                          child: MenuLabel(LucideIcons.folderInput, 'Move to'),
+                        ),
+                      if (onPin != null)
+                        PopupMenuItem(
+                          value: _CardAction.pin,
+                          child: pinned
+                              ? const MenuLabel(LucideIcons.pinOff, 'Unpin')
+                              : const MenuLabel(LucideIcons.pin, 'Pin to top'),
+                        ),
+                      const PopupMenuItem(
                         value: _CardAction.delete,
                         child: MenuLabel(LucideIcons.trash2, 'Delete'),
                       ),
@@ -103,7 +155,7 @@ class NotebookCard extends StatelessWidget {
   }
 }
 
-enum _CardAction { share, rename, delete }
+enum _CardAction { share, rename, move, pin, delete }
 
 /// A notebook's cover: a soft lilac and blush gradient, picked by the
 /// notebook so neighbors differ, with a spine and the title's first letter.

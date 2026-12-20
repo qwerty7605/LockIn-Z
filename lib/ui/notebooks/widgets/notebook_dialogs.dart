@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 
-/// Asks for a notebook name. Returns null if the user cancels.
+/// Asks for a name for a notebook, or for a folder with [hint]. Returns null
+/// if the user cancels.
 Future<String?> showNotebookNameDialog(
   BuildContext context, {
   required String title,
   required String confirmLabel,
   String initialName = '',
+  String hint = Notebook.defaultTitle,
 }) {
   return showDialog<String>(
     context: context,
@@ -16,6 +18,7 @@ Future<String?> showNotebookNameDialog(
       title: title,
       confirmLabel: confirmLabel,
       initialName: initialName,
+      hint: hint,
     ),
   );
 }
@@ -99,11 +102,13 @@ class _NotebookNameDialog extends StatefulWidget {
     required this.title,
     required this.confirmLabel,
     required this.initialName,
+    required this.hint,
   });
 
   final String title;
   final String confirmLabel;
   final String initialName;
+  final String hint;
 
   @override
   State<_NotebookNameDialog> createState() => _NotebookNameDialogState();
@@ -134,10 +139,7 @@ class _NotebookNameDialogState extends State<_NotebookNameDialog> {
         autofocus: true,
         maxLength: 100,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(
-          labelText: 'Name',
-          hintText: Notebook.defaultTitle,
-        ),
+        decoration: InputDecoration(labelText: 'Name', hintText: widget.hint),
         onSubmitted: (_) => _submit(),
       ),
       actions: [

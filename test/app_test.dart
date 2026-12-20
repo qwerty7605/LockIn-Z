@@ -92,8 +92,10 @@ void main() {
 
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('New notebook'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Biology');
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.widgetWithText(TextButton, 'Create'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PageCanvas), findsOneWidget);

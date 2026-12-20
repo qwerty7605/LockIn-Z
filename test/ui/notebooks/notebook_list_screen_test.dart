@@ -12,9 +12,12 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
+import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -191,6 +194,14 @@ Future<void> _chooseFromMenu(
   await tester.pumpAndSettle();
 }
 
+/// Taps the + button, then [item] in what it offers.
+Future<void> _create(WidgetTester tester, String item) async {
+  await tester.tap(find.byTooltip('Create'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() => SharePlatform.instance = _share);
   setUp(_share.shared.clear);
@@ -210,8 +221,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, db);
 
-    await tester.tap(find.byTooltip('New notebook'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'New notebook');
     await tester.enterText(find.byType(TextField), 'Biology');
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
@@ -280,7 +290,7 @@ void main() {
     final picker = _pickFile(XFile(path, name: 'Biology.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
 
     expect(picker.acceptedTypeGroups!.single.extensions, ['lockinz']);
     expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
@@ -296,7 +306,7 @@ void main() {
     _pickFile(XFile(path, name: 'Biology.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
 
     expect(find.text('Replace "Biology"?'), findsOneWidget);
     expect(
@@ -333,7 +343,7 @@ void main() {
     _pickFile(XFile('/Download/new.lockinz', name: 'new.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
     expect(
       find.text(
         'new.lockinz was made with a newer version of LockIn Z. Update the '
@@ -346,7 +356,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     _pickFile(XFile('/Download/photo.jpg', name: 'photo.jpg'));
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
     expect(
       find.text(
         "photo.jpg couldn't be opened. It may be damaged, or not a LockIn Z "
@@ -422,7 +432,7 @@ void main() {
     _pickFile(XFile(path, name: 'LockIn Z backup.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
 
     expect(
       find.text('Restored 2 notebooks and your pen and color settings.'),
@@ -607,20 +617,19 @@ void main() {
     db,
   ) async {
     await _pumpScreen(tester, db);
-    expect(find.byTooltip('New notebook'), findsOneWidget);
-    expect(find.text('New notebook'), findsNothing);
+    expect(find.byTooltip('Create'), findsOneWidget);
+    expect(find.text('Create'), findsNothing);
 
     tester.view.physicalSize = _tablet;
     await tester.pumpAndSettle();
-    expect(find.text('New notebook'), findsOneWidget);
+    expect(find.text('Create'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('imports a PDF and opens it', (tester, db) async {
     final picker = _pickFile(XFile('/Download/Week 1.pdf', name: 'Week 1.pdf'));
     await _pumpScreen(tester, db);
 
-    await tester.tap(find.byTooltip('Import PDF'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'Import PDF');
 
     expect(picker.acceptedTypeGroups!.single.extensions, ['pdf']);
     final notebook = (await db.select(db.notebooks).get()).single;
@@ -635,8 +644,7 @@ void main() {
     _pickFile(XFile('/Download/notes.pdf', name: 'notes.pdf'));
     await _pumpScreen(tester, db, pdfReader: FakePdfReader(null));
 
-    await tester.tap(find.byTooltip('Import PDF'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'Import PDF');
 
     expect(find.textContaining("notes.pdf couldn't be opened"), findsOneWidget);
     expect(await db.select(db.notebooks).get(), isEmpty);
@@ -649,19 +657,165 @@ void main() {
     _pickFile(null);
     await _pumpScreen(tester, db);
 
-    await tester.tap(find.byTooltip('Import PDF'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'Import PDF');
 
     expect(find.text('No notebooks yet'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgetsWithDatabase('tablets label the import button', (
-    tester,
-    db,
-  ) async {
-    await _pumpScreen(tester, db, size: _tablet);
+  group('folders', () {
+    /// Saves a folder called [name] on the home screen, with [notebooks] in
+    /// it, and returns its ID.
+    Future<String> folderWith(
+      AppDatabase db,
+      String name, [
+      List<String> notebooks = const [],
+    ]) async {
+      final settings = SettingsRepository(db);
+      final folder = Folder(
+        id: 'folder-$name',
+        name: name,
+        createdAt: DateTime.utc(2026),
+      );
+      var library = (await settings.library()).withFolder(folder);
+      for (final id in notebooks) {
+        library = library.withNotebookIn(id, folder.id);
+      }
+      await settings.setLibrary(library);
+      return folder.id;
+    }
 
-    expect(find.widgetWithText(TextButton, 'Import PDF'), findsOneWidget);
+    testWidgetsWithDatabase('a new notebook goes in the open folder', (
+      tester,
+      db,
+    ) async {
+      await _pumpScreen(tester, db);
+
+      await _create(tester, 'New folder');
+      await tester.enterText(find.byType(TextField), 'Biology');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(find.text('Empty'), findsOneWidget);
+
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+      expect(find.text('This folder is empty'), findsOneWidget);
+
+      await _create(tester, 'New notebook');
+      await tester.enterText(find.byType(TextField), 'Cells');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+
+      final notebook = (await db.select(db.notebooks).get()).single;
+      final library = await SettingsRepository(db).library();
+      expect(library.folders[library.folderOf(notebook.id)]?.name, 'Biology');
+    });
+
+    testWidgetsWithDatabase('notebooks move into folders, and Back comes '
+        'out', (tester, db) async {
+      await NotebookRepository(db).createNotebook('Cells');
+      await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+
+      await _chooseFromMenu(tester, 'Move to');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Biology'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cells'), findsNothing);
+      expect(find.text('1 notebook'), findsOneWidget);
+
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cells'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cells'), findsNothing);
+      expect(find.text('Biology'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase("deleting a folder keeps what's in it", (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Cells');
+      await folderWith(db, 'Biology', [notebook.id]);
+      await _pumpScreen(tester, db);
+      expect(find.text('Cells'), findsNothing);
+
+      await _chooseFromMenu(tester, 'Delete folder', menu: 'Folder options');
+      await tester.tap(find.widgetWithText(TextButton, 'Delete folder'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Biology'), findsNothing);
+      expect(find.text('Cells'), findsOneWidget);
+      expect(await db.select(db.notebooks).get(), hasLength(1));
+    });
+
+    testWidgetsWithDatabase('folders take a color', (tester, db) async {
+      final id = await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+      final semantics = tester.ensureSemantics();
+
+      await _chooseFromMenu(tester, 'Color', menu: 'Folder options');
+      await tester.tap(find.bySemanticsLabel(colorName(Folder.colors[3])));
+      await tester.pumpAndSettle();
+
+      final library = await SettingsRepository(db).library();
+      expect(library.folders[id]?.color, Folder.colors[3]);
+      semantics.dispose();
+    });
+  });
+
+  testWidgetsWithDatabase('notebooks sort, pin to the top, and are found by '
+      'name', (tester, db) async {
+    final notebooks = NotebookRepository(db);
+    for (final title in ['Beta', 'Alpha', 'Gamma']) {
+      await notebooks.createNotebook(title);
+    }
+    await _pumpScreen(tester, db, size: _tablet);
+    List<String> order() {
+      final titles = ['Alpha', 'Beta', 'Gamma'];
+      Offset at(String title) => tester.getTopLeft(find.text(title));
+      return titles..sort((a, b) {
+        final byRow = at(a).dy.compareTo(at(b).dy);
+        return byRow != 0 ? byRow : at(a).dx.compareTo(at(b).dx);
+      });
+    }
+
+    expect(order(), ['Gamma', 'Alpha', 'Beta']);
+
+    await tester.tap(find.byTooltip('Sort'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Alpha', 'Beta', 'Gamma']);
+
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(NotebookCard, 'Gamma'),
+        matching: find.byTooltip('More options'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pin to top'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Gamma', 'Alpha', 'Beta']);
+    expect(find.byTooltip('Pinned'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'alp');
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Gamma'), findsNothing);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gamma'), findsOneWidget);
   });
 }

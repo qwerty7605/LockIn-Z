@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/image_repository.dart';
@@ -11,6 +12,7 @@ import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 
@@ -26,7 +28,16 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._settingsRepository,
     required this._driveBackupRepository,
     required this._phoneFolderRepository,
-  }) {
+    this._uuid = const Uuid(),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
+    _librarySubscription = _settingsRepository.watchLibrary().listen((library) {
+      _library = library;
+      // The folder being shown may have been deleted.
+      if (!library.folders.containsKey(_folderId)) _folderId = null;
+      // The notebooks loading tell when they're there.
+      if (!_isLoading) notifyListeners();
+    }, onError: _report);
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
         // The first load checks at once for what changed while away.
@@ -70,7 +81,13 @@ class NotebookListViewModel extends ChangeNotifier {
   final SettingsRepository _settingsRepository;
   final DriveBackupRepository _driveBackupRepository;
   final PhoneFolderRepository _phoneFolderRepository;
+  final Uuid _uuid;
+  final DateTime Function() _clock;
   late final StreamSubscription<List<Notebook>> _subscription;
+  late final StreamSubscription<Library> _librarySubscription;
+  Library _library = const Library();
+  String? _folderId;
+  String _search = '';
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
   Timer? _backupTimer;
@@ -88,8 +105,156 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _fileWaiting = true;
   bool _isDisposed = false;
 
-  /// Most recently edited first.
+  /// Every notebook, in every folder, most recently edited first.
   List<Notebook> get notebooks => _notebooks;
+
+  /// The folders, and how notebooks are kept in them.
+  Library get library => _library;
+
+  /// The folder being shown, or null for the home screen.
+  Folder? get folder => _library.folders[_folderId];
+
+  /// The folders from the home screen down to the one being shown.
+  List<Folder> get path => _library.pathTo(_folderId);
+
+  /// The folders in the one being shown, A to Z.
+  List<Folder> get folders => _library.foldersIn(_folderId);
+
+  /// The notebooks in the folder being shown: pinned ones first, then in
+  /// the order the user picked.
+  List<Notebook> get shownNotebooks => _sorted([
+    for (final notebook in _notebooks)
+      if (_library.folderOf(notebook.id) == _folderId) notebook,
+  ]);
+
+  /// What's being searched for; empty when nothing is.
+  String get search => _search;
+
+  bool get isSearching => _search.trim().isNotEmpty;
+
+  /// Notebooks in any folder whose names contain [search], in the same
+  /// order as [shownNotebooks].
+  List<Notebook> get searchResults {
+    final words = _search.trim().toLowerCase();
+    if (words.isEmpty) return const [];
+    return _sorted([
+      for (final notebook in _notebooks)
+        if (notebook.title.toLowerCase().contains(words)) notebook,
+    ]);
+  }
+
+  /// How many notebooks are right inside folder [id].
+  int notebookCountIn(String id) =>
+      _notebooks.where((n) => _library.folderOf(n.id) == id).length;
+
+  List<Notebook> _sorted(List<Notebook> notebooks) {
+    int byOrder(Notebook a, Notebook b) => switch (_library.sort) {
+      NotebookSort.edited => b.updatedAt.compareTo(a.updatedAt),
+      NotebookSort.created => b.createdAt.compareTo(a.createdAt),
+      NotebookSort.name => a.title.toLowerCase().compareTo(
+        b.title.toLowerCase(),
+      ),
+    };
+    return notebooks..sort((a, b) {
+      final pinned = (_library.isPinned(b.id) ? 1 : 0).compareTo(
+        _library.isPinned(a.id) ? 1 : 0,
+      );
+      return pinned != 0 ? pinned : byOrder(a, b);
+    });
+  }
+
+  /// Shows what's in folder [id], or the home screen for null.
+  void openFolder(String? id) {
+    if (id != null && !_library.folders.containsKey(id)) return;
+    _folderId = id;
+    notifyListeners();
+  }
+
+  /// Shows the folder the one being shown is in. Returns false if the home
+  /// screen is showing already.
+  bool goUp() {
+    final folder = this.folder;
+    if (folder == null) return false;
+    openFolder(folder.parentId);
+    return true;
+  }
+
+  void setSearch(String value) {
+    _search = value;
+    notifyListeners();
+  }
+
+  /// Makes a folder in the one being shown.
+  Future<Folder> createFolder(String name, {int? color}) async {
+    final folder = Folder(
+      id: _uuid.v7(),
+      name: _cleanName(name),
+      createdAt: _clock(),
+      parentId: _folderId,
+      color: color,
+    );
+    await _changeLibrary((library) => library.withFolder(folder));
+    return folder;
+  }
+
+  Future<void> renameFolder(String id, String name) =>
+      _changeFolder(id, (folder) => folder.copyWith(name: _cleanName(name)));
+
+  Future<void> setFolderColor(String id, int color) =>
+      _changeFolder(id, (folder) => folder.copyWith(color: color));
+
+  /// Deletes folder [id]. Its notebooks and folders move to the folder it
+  /// was in; nothing is deleted with it.
+  Future<void> deleteFolder(String id) =>
+      _changeLibrary((library) => library.withoutFolder(id));
+
+  /// Moves folder [id] into [parentId], or to the home screen for null.
+  Future<void> moveFolder(String id, String? parentId) =>
+      _changeLibrary((library) => library.withFolderMoved(id, parentId));
+
+  /// Moves notebook [id] into [folderId], or to the home screen for null.
+  Future<void> moveNotebook(String id, String? folderId) =>
+      _changeLibrary((library) => library.withNotebookIn(id, folderId));
+
+  /// Keeps notebook [id] at the top of its folder, or stops.
+  Future<void> setPinned(String id, bool value) =>
+      _changeLibrary((library) => library.withPinned(id, value));
+
+  Future<void> setSort(NotebookSort sort) =>
+      _changeLibrary((library) => library.withSort(sort));
+
+  Future<void> _changeFolder(String id, Folder Function(Folder) change) =>
+      _changeLibrary((library) {
+        final folder = library.folders[id];
+        return folder == null ? library : library.withFolder(change(folder));
+      });
+
+  /// Saves [change] made to the library. Shows it at once, before the
+  /// database says so.
+  Future<void> _changeLibrary(Library Function(Library) change) async {
+    final library = change(await _settingsRepository.library());
+    _library = library;
+    notifyListeners();
+    await _settingsRepository.setLibrary(library);
+  }
+
+  /// Puts new [notebooks] in the folder being shown.
+  Future<void> _placeHere(Iterable<Notebook> notebooks) async {
+    final folderId = _folderId;
+    if (folderId == null) return;
+    await _changeLibrary(
+      (library) => notebooks.fold(
+        library,
+        (library, notebook) => library.withNotebookIn(notebook.id, folderId),
+      ),
+    );
+  }
+
+  static String _cleanName(String name) {
+    final trimmed = name.trim();
+    return trimmed.isEmpty ? Folder.defaultName : trimmed;
+  }
+
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
 
@@ -99,20 +264,26 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Whether a notebook file is being made.
   bool get isExporting => _isExporting;
 
-  Future<Notebook> createNotebook(String title) =>
-      _notebookRepository.createNotebook(title);
+  /// Makes a notebook in the folder being shown.
+  Future<Notebook> createNotebook(String title) async {
+    final notebook = await _notebookRepository.createNotebook(title);
+    await _placeHere([notebook]);
+    return notebook;
+  }
 
   Future<void> renameNotebook(String id, String title) =>
       _notebookRepository.renameNotebook(id, title);
 
   /// Makes a notebook from the PDF at [path], named after [fileName], with
-  /// one page per PDF page. Returns null if the file isn't a PDF the app
+  /// one page per PDF page, in the folder being shown. Returns null if the file isn't a PDF the app
   /// can read: damaged, or locked with a password.
   Future<Notebook?> importPdf(String path, {required String fileName}) async {
     _isImporting = true;
     notifyListeners();
     try {
-      return await _pdfRepository.importPdf(path, fileName: fileName);
+      final notebook = await _pdfRepository.importPdf(path, fileName: fileName);
+      await _placeHere([notebook]);
+      return notebook;
     } on PdfImportException {
       return null;
     } finally {
@@ -313,6 +484,8 @@ class NotebookListViewModel extends ChangeNotifier {
       );
       if (settings != null) {
         await _settingsRepository.restoreUserSettings(settings);
+      } else {
+        await _placeHere(notebooks);
       }
       // Replaced notebooks leave their files behind.
       await _deleteUnusedFiles();
@@ -327,6 +500,9 @@ class NotebookListViewModel extends ChangeNotifier {
   /// uses any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
+    await _changeLibrary(
+      (library) => library.withNotebookIn(id, null).withPinned(id, false),
+    );
     await _deleteUnusedFiles();
   }
 
@@ -359,6 +535,7 @@ class NotebookListViewModel extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _subscription.cancel();
+    _librarySubscription.cancel();
     _openedSubscription.cancel();
     _backupSubscription.cancel();
     _backupTimer?.cancel();
