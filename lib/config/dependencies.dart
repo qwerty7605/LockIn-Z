@@ -18,6 +18,7 @@ import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/cover_repository.dart';
 import '../data/repositories/friends_repository.dart';
+import '../data/repositories/home_widget_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
@@ -27,6 +28,7 @@ import '../data/repositories/study_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/friends_api.dart';
+import '../data/services/home_screen_widget.dart';
 import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
 import '../data/services/open_ai.dart';
@@ -55,6 +57,7 @@ List<SingleChildWidget> appProviders(
   OpenAi? openAi,
   Reminders? reminders,
   FriendsApi? friendsApi,
+  HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -132,6 +135,16 @@ List<SingleChildWidget> appProviders(
         friendsApi ?? FriendsApi(),
       )..startSyncing(),
       dispose: (_, friends) => friends.dispose(),
+    ),
+    Provider<HomeWidgetRepository>(
+      // Made at once, so the home screen widget keeps up with changes.
+      lazy: false,
+      create: (_) => HomeWidgetRepository(
+        PlannerRepository(database),
+        SettingsRepository(database),
+        homeScreenWidget,
+      )..startSyncing(),
+      dispose: (_, widget) => widget.dispose(),
     ),
     Provider<CoverRepository>(
       create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
