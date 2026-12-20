@@ -729,6 +729,31 @@ class EditorViewModel extends ChangeNotifier {
     page.dispose();
   }
 
+  /// Moves the page at [from] to [to], keeping the page being viewed.
+  void movePage(int from, int to) {
+    if (from == to ||
+        from < 0 ||
+        to < 0 ||
+        from >= _pages.length ||
+        to >= _pages.length) {
+      return;
+    }
+    final viewed = _pages[_currentPage];
+    _pages = [..._pages];
+    _pages.insert(to, _pages.removeAt(from));
+    _currentPage = _pages.indexOf(viewed);
+    notifyListeners();
+    final order = [for (final page in _pages) page.pageId];
+    _enqueue(() => _pageRepository.reorderPages(notebookId, order));
+  }
+
+  /// Deletes [pages], keeping at least one page in the notebook.
+  void deletePages(Iterable<PageInk> pages) {
+    for (final page in pages.toList()) {
+      deletePage(page);
+    }
+  }
+
   /// Gives the page being viewed [paper], or [everyPage]. Other pages from
   /// PDFs stay as they are then, as lines would cover what's on them.
   void setPaper(PagePaper paper, {bool everyPage = false}) {
