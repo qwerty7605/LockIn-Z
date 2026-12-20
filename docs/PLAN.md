@@ -104,6 +104,10 @@ The owner chose a planner notebook to write in that also fills itself from the p
 5. PDF text highlighting: on a PDF page, a highlighter stroke (freehand or straight) over text becomes neat strips over the words it passed, one per line, from the first letter it reached to the last (`text_highlight.dart`, letters from pdfrx's `loadText`). The highlighter's options have "Snap to PDF text" (on by default). Scans and pages without text keep the stroke as drawn. Branch `feature/pdf-text-highlight`. Done (2026-12-20)
 6. App menu: ☰ at the top left of the home screen opens the app's menu: Notebooks, Planner, Study timer, Study time, Study with friends, Recently deleted, then Labels, Google Drive backup, Back up everything and AI usage. The home screen's ⋮ menu is gone. Tablets also show Planner, Study time and Friends by name in the top bar; phones keep the planner button. Branch `feature/app-menu`. Done (2026-12-20)
 
+## 15. Planner like a digital planner, 2026-12-21 (seventh list)
+The owner showed a video of a bought digital planner PDF in another app (binder look, two-page spreads, tabs on both sides, rainbow days, to-do, notes and sticker pages, undated versions) and asked for all of it. Our own design, not a copy.
+1. PDF links: a tap on a PDF's link goes to the page it names (the notebook page showing that PDF page), or, for a website, says where it goes and offers Copy link or Open (in web search). Links are read from pdfrx's `loadLinks` as pages come into view; a tap is any tool's short touch, as for tape and planner links, so it isn't a dot. Branch `feature/pdf-links`. Done (2026-12-21)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
