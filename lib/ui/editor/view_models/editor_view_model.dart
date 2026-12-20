@@ -339,6 +339,12 @@ class EditorViewModel extends ChangeNotifier {
   /// The picked tool's color as 32-bit ARGB, or null if it has none.
   int? get toolColor => _tools.colorOf(tool);
 
+  /// [tool]'s size, in page points, whether it's picked or not.
+  double sizeOf(EditorTool tool) => _tools.sizeOf(tool);
+
+  /// [tool]'s color as 32-bit ARGB, or null if it has none.
+  int? colorOf(EditorTool tool) => _tools.colorOf(tool);
+
   /// Whether the next touch on a page picks the color of the ink there.
   bool get pickingColor => _pickingColor;
 
@@ -483,8 +489,11 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Sets the picked tool's size, kept within the tool's range.
   /// Gives the picked tool [color], as 32-bit ARGB, if it has a color.
-  void setToolColor(int color) {
-    if (toolColor == null) return;
+  void setToolColor(int color) => setColorOf(tool, color);
+
+  /// Gives [tool] [color], as 32-bit ARGB, if it has a color.
+  void setColorOf(EditorTool tool, int color) {
+    if (_tools.colorOf(tool) == null) return;
     _tools = _tools.withColor(tool, color);
     _saveTools();
     _useColor(color);
@@ -517,7 +526,10 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setToolSize(double size) {
+  void setToolSize(double size) => setSizeOf(tool, size);
+
+  /// Sets [tool]'s size, kept within its range.
+  void setSizeOf(EditorTool tool, double size) {
     _tools = _tools.withSize(tool, size);
     notifyListeners();
     _saveTools();

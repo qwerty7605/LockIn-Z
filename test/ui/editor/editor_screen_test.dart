@@ -550,12 +550,36 @@ void main() {
 
       await tester.tap(find.byTooltip('Pen'));
       await tester.pumpAndSettle();
-
       expect(find.byType(Slider), findsOneWidget);
+
+      // Tapping it again closes them.
+      await tester.tap(find.byTooltip('Pen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNothing);
     },
   );
 
-  testWidgetsWithDatabase('phones fit the hand, every tool and the color', (
+  testWidgetsWithDatabase("picking a tool opens its options beside it, and "
+      'the page closes them and still draws', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    expect(find.byType(Slider), findsNothing);
+
+    await tester.tap(find.byTooltip('Highlighter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsOneWidget);
+    final button = tester.getRect(find.byTooltip('Highlighter'));
+    final options = tester.getRect(find.byType(ToolOptionsPanel));
+    expect((options.left - button.left).abs(), lessThan(24));
+    expect(options.top, greaterThanOrEqualTo(button.bottom));
+
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
+    expect(await _strokeCount(db), 1);
+  });
+
+  testWidgetsWithDatabase('phones fit the hand and every tool', (
     tester,
     db,
   ) async {
@@ -568,7 +592,7 @@ void main() {
     for (final width in const [360.0, 375.0, 412.0, 599.0]) {
       await pumpEditor(tester, db, notebook.id, size: Size(width, 800));
       expect(find.byTooltip('Scroll with finger').hitTestable(), findsOne);
-      expect(find.byTooltip('Color').hitTestable(), findsOne);
+      expect(find.byTooltip('Text').hitTestable(), findsOne);
       for (final button in buttons.evaluate()) {
         final box = tester.getRect(find.byWidget(button.widget));
         expect(box.left, greaterThanOrEqualTo(0));
@@ -589,18 +613,6 @@ void main() {
 
     expect(find.byTooltip('Color'), findsNothing);
     expect(tester.getCenter(find.byTooltip('Eraser')), eraser);
-  });
-
-  testWidgetsWithDatabase('tablets show the size beside the tools', (
-    tester,
-    db,
-  ) async {
-    final notebook = await NotebookRepository(db).createNotebook('Biology');
-
-    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
-
-    expect(find.byTooltip('Pen'), findsOneWidget);
-    expect(find.byType(Slider), findsOneWidget);
   });
 
   testWidgetsWithDatabase('the eraser can remove whole strokes', (
@@ -631,8 +643,6 @@ void main() {
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
     await tester.tap(find.byTooltip('Shapes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Choose a shape'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Rectangle'));
     await tester.pumpAndSettle();
@@ -1200,8 +1210,7 @@ void main() {
       // Swatches are found by name, as screen readers announce them.
       final semantics = tester.ensureSemantics();
 
-      await tester.tap(find.byTooltip('Color'));
-      await tester.pumpAndSettle();
+      await _openPenColors(tester);
       await tester.tap(find.text('Pastel'));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Mint'));
@@ -1212,8 +1221,7 @@ void main() {
       await tester.pumpAndSettle();
       expect((await db.select(db.strokes).get()).single.color, 0xFFA5D6A7);
 
-      await tester.tap(find.byTooltip('Color'));
-      await tester.pumpAndSettle();
+      await _openPenColors(tester);
       expect(find.text('Recent'), findsOneWidget);
       semantics.dispose();
     });
@@ -1225,8 +1233,7 @@ void main() {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       await pumpEditor(tester, db, notebook.id);
 
-      await tester.tap(find.byTooltip('Color'));
-      await tester.pumpAndSettle();
+      await _openPenColors(tester);
       await tester.ensureVisible(find.text('Custom'));
       await tester.tap(find.text('Custom'));
       await tester.pumpAndSettle();
@@ -1249,8 +1256,7 @@ void main() {
         (widget) => widget is InkWell && widget.onLongPress != null,
       );
 
-      await tester.tap(find.byTooltip('Color'));
-      await tester.pumpAndSettle();
+      await _openPenColors(tester);
       await tester.tap(find.byTooltip('Add to favorites'));
       await tester.pumpAndSettle();
 
@@ -1274,8 +1280,7 @@ void main() {
       await tester.dragFrom(start, const Offset(80, 40));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Color'));
-      await tester.pumpAndSettle();
+      await _openPenColors(tester);
       await tester.tap(find.byTooltip('Pick a color from the page'));
       await tester.pumpAndSettle();
       expect(find.text('Tap ink to pick its color'), findsOneWidget);
@@ -1325,4 +1330,12 @@ void main() {
       semantics.dispose();
     });
   });
+}
+
+/// Opens the picked pen's options, then its color picker.
+Future<void> _openPenColors(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Pen'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Color'));
+  await tester.pumpAndSettle();
 }

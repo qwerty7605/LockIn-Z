@@ -35,8 +35,20 @@ extension EditorToolLabels on EditorTool {
   };
 }
 
-/// The hand, the tools, and the picked tool's color and size in one row,
-/// along the top or bottom of tablets.
+/// Where a tool's options open, beside its button.
+enum ToolOptionsSide {
+  /// Below the button, or above it if there's no room below.
+  below,
+
+  /// To the right, for tools along the left side.
+  right,
+
+  /// To the left, for tools along the right side.
+  left,
+}
+
+/// The hand and the tools in one row, along the top or bottom of tablets.
+/// A tool's color, size and other options open beside it when it's picked.
 class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
   const WideToolBar({super.key, required this.viewModel});
 
@@ -59,25 +71,6 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
               const SizedBox(height: 24, child: VerticalDivider(width: 17)),
               for (final tool in EditorTool.values)
                 ToolButton(viewModel: viewModel, tool: tool),
-              if (viewModel.toolColor != null) ...[
-                const SizedBox(width: 8),
-                ToolColorButton(viewModel: viewModel),
-              ],
-              if (viewModel.tool.hasSize) ...[
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 200,
-                  child: ToolSizeSlider(viewModel: viewModel),
-                ),
-              ],
-              if (viewModel.tool == EditorTool.shapes) ...[
-                const SizedBox(width: 8),
-                ShapePicker(viewModel: viewModel),
-              ],
-              for (final option in _extraOptions(viewModel)) ...[
-                const SizedBox(width: 8),
-                option,
-              ],
             ],
           ),
         ),
@@ -90,27 +83,24 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
 /// along the sides.
 const toolBarThickness = 56.0;
 
-/// The hand, the tools and the picked tool's color, for phones, for the
-/// sides of the screen, and for floating. There's no room for more, so
-/// tapping the picked tool again opens its options. The buttons share the
-/// length of the bar, so every one fits on narrow phones too; where even
-/// that is too long, such as beside the pages of a phone on its side, the
-/// bar scrolls.
+/// The hand and the tools, for phones, for the sides of the screen, and for
+/// floating. The buttons share the length of the bar, so every one fits on
+/// narrow phones too; where even that is too long, such as beside the pages
+/// of a phone on its side, the bar scrolls.
 class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   const CompactToolBar({
     super.key,
     required this.viewModel,
     this.axis = Axis.horizontal,
-    this.optionsButton = false,
+    this.optionsSide = ToolOptionsSide.below,
     this.handle,
   });
 
   final EditorViewModel viewModel;
   final Axis axis;
 
-  /// Whether to show a button for the picked tool's options too, where
-  /// there's room for one.
-  final bool optionsButton;
+  /// Where the tools' options open.
+  final ToolOptionsSide optionsSide;
 
   /// What the bar is dragged by, if it floats.
   final Widget? handle;
@@ -129,23 +119,7 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
     final vertical = axis == Axis.vertical;
     final buttons = [
       for (final tool in EditorTool.values)
-        ToolButton(
-          viewModel: viewModel,
-          tool: tool,
-          onShowOptions: () => _showToolOptions(context, viewModel),
-        ),
-      // Kept free for tools without a color or options, so the buttons
-      // stay put.
-      Center(child: ToolColorButton(viewModel: viewModel)),
-      if (optionsButton)
-        _hasOptions(viewModel)
-            ? IconButton(
-                tooltip: '${viewModel.tool.label} options',
-                padding: EdgeInsets.zero,
-                icon: const Icon(LucideIcons.slidersHorizontal),
-                onPressed: () => _showToolOptions(context, viewModel),
-              )
-            : const SizedBox.shrink(),
+        ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -205,81 +179,102 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-bool _hasOptions(EditorViewModel viewModel) =>
-    viewModel.tool.hasSize || _extraOptions(viewModel).isNotEmpty;
+/// Whether [tool] has anything to show in its options.
+bool hasToolOptions(EditorTool tool) =>
+    tool.hasSize || tool.defaultColor != null || _extraOptionsFor(tool);
 
-Future<void> _showToolOptions(
-  BuildContext context,
-  EditorViewModel viewModel,
-) async {
-  if (!_hasOptions(viewModel)) return;
-  await showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    // The sheet is outside the editor's provider, so it listens to the
-    // view model directly.
-    builder: (context) => ListenableBuilder(
-      listenable: viewModel,
-      builder: (context, _) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                viewModel.tool.label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (viewModel.tool.hasSize) ...[
-                const SizedBox(height: 8),
-                ToolSizeSlider(viewModel: viewModel),
-              ],
-              if (viewModel.tool == EditorTool.shapes)
-                ShapeGrid(viewModel: viewModel),
-              for (final option in _extraOptions(viewModel)) ...[
-                const SizedBox(height: 8),
-                option,
-              ],
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
+bool _extraOptionsFor(EditorTool tool) => switch (tool) {
+  EditorTool.eraser || EditorTool.tape || EditorTool.shapes => true,
+  _ => tool.drawsFreely,
+};
 
-/// Picks [tool]. Tapping it again while it's picked calls [onShowOptions].
-class ToolButton extends StatelessWidget {
+/// Picks [tool] and opens its options right beside it, so they're a short
+/// reach away. Tapping it again while it's picked opens or closes them.
+/// They close as soon as the page is touched, and that touch still draws.
+class ToolButton extends StatefulWidget {
   const ToolButton({
     super.key,
     required this.viewModel,
     required this.tool,
-    this.onShowOptions,
+    this.optionsSide = ToolOptionsSide.below,
   });
 
   final EditorViewModel viewModel;
   final EditorTool tool;
-  final VoidCallback? onShowOptions;
+  final ToolOptionsSide optionsSide;
+
+  @override
+  State<ToolButton> createState() => _ToolButtonState();
+}
+
+class _ToolButtonState extends State<ToolButton> {
+  final _options = MenuController();
+
+  void _pressed() {
+    final viewModel = widget.viewModel;
+    final tool = widget.tool;
+    final picked = !viewModel.handPicked && tool == viewModel.tool;
+    if (picked) {
+      _options.isOpen ? _options.close() : _open();
+    } else {
+      viewModel.setTool(tool);
+      _open();
+    }
+  }
+
+  void _open() {
+    if (hasToolOptions(widget.tool)) _options.open();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final viewModel = widget.viewModel;
+    final tool = widget.tool;
     final picked = !viewModel.handPicked && tool == viewModel.tool;
-    return _ToolBarButton(
-      label: tool.label,
-      icon: tool.icon,
-      // So nobody is surprised when a drawing turns into letters.
-      makesText: viewModel.textPreferences.auto && _writes(tool),
-      picked: picked,
-      onPressed: () {
-        if (picked) {
-          onShowOptions?.call();
-        } else {
-          viewModel.setTool(tool);
-        }
-      },
+    final (alignment, offset) = switch (widget.optionsSide) {
+      ToolOptionsSide.below => (
+        AlignmentDirectional.bottomStart,
+        const Offset(0, 4),
+      ),
+      ToolOptionsSide.right => (Alignment.topRight, const Offset(8, 0)),
+      ToolOptionsSide.left => (
+        Alignment.topLeft,
+        const Offset(-ToolOptionsPanel.width - 8, 0),
+      ),
+    };
+    return MenuAnchor(
+      controller: _options,
+      // A touch on the page closes the options and still draws.
+      consumeOutsideTap: false,
+      alignmentOffset: offset,
+      style: MenuStyle(
+        alignment: alignment,
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+      ),
+      menuChildren: [
+        // The options are outside the editor's provider, so they listen to
+        // the view model directly.
+        ListenableBuilder(
+          listenable: viewModel,
+          builder: (context, _) => ToolOptionsPanel(
+            viewModel: viewModel,
+            tool: tool,
+            onClose: _options.close,
+          ),
+        ),
+      ],
+      child: _ToolBarButton(
+        label: tool.label,
+        icon: tool.icon,
+        // So nobody is surprised when a drawing turns into letters.
+        makesText: viewModel.textPreferences.auto && _writes(tool),
+        picked: picked,
+        color: viewModel.colorOf(tool),
+        onPressed: _pressed,
+      ),
     );
   }
 }
@@ -288,6 +283,156 @@ bool _writes(EditorTool tool) => switch (tool) {
   EditorTool.pen || EditorTool.pencil || EditorTool.brush => true,
   _ => false,
 };
+
+/// Everything to set for [tool]: its size, color and other options, in a
+/// card that opens beside its button.
+class ToolOptionsPanel extends StatelessWidget {
+  const ToolOptionsPanel({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+    required this.onClose,
+  });
+
+  /// How wide the card is.
+  static const width = 320.0;
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+
+  /// Closes the card.
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final extras = _extraOptions(viewModel, tool);
+    // The menu the card is in scrolls it when it's taller than the screen.
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tool.label, style: theme.textTheme.titleMedium),
+            if (tool.hasSize) ...[
+              const SizedBox(height: 8),
+              ToolSizeSlider(viewModel: viewModel, tool: tool),
+            ],
+            if (viewModel.colorOf(tool) != null) ...[
+              const SizedBox(height: 8),
+              ToolColors(viewModel: viewModel, tool: tool, onClose: onClose),
+            ],
+            if (tool == EditorTool.shapes)
+              ShapeGrid(viewModel: viewModel, onPicked: onClose),
+            if (extras.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: extras),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks [tool]'s color from the favorite and recent colors in one tap, or
+/// opens the color picker for any other.
+class ToolColors extends StatelessWidget {
+  const ToolColors({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+    required this.onClose,
+  });
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+  final VoidCallback onClose;
+
+  /// How many colors fit in a row of quick picks.
+  static const _quick = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = viewModel.colorOf(tool);
+    if (color == null) return const SizedBox.shrink();
+    final quick = <int>{
+      ...viewModel.favoriteColors,
+      ...viewModel.recentColors,
+    }.take(_quick);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final option in quick)
+          _ColorDot(
+            color: option,
+            picked: option == color,
+            onTap: () => viewModel.setColorOf(tool, option),
+          ),
+        Semantics(
+          value: colorName(color),
+          child: IconButton(
+            tooltip: 'Color',
+            icon: const Icon(LucideIcons.palette),
+            onPressed: () async {
+              onClose();
+              final picked = await showColorPicker(
+                context,
+                viewModel: viewModel,
+                initial: color,
+              );
+              if (picked != null) viewModel.setColorOf(tool, picked);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ColorDot extends StatelessWidget {
+  const _ColorDot({
+    required this.color,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final int color;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: picked,
+      label: colorName(color),
+      child: InkResponse(
+        onTap: onTap,
+        radius: 20,
+        child: Container(
+          width: 30,
+          height: 30,
+          margin: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: Color(color),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: picked ? colors.primary : colors.outlineVariant,
+              width: picked ? 3 : 1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Switches one finger between drawing and scrolling. It's picked together
 /// with a tool once there's a pen to use that tool, and instead of one until
@@ -317,11 +462,15 @@ class _ToolBarButton extends StatelessWidget {
     required this.picked,
     required this.onPressed,
     this.makesText = false,
+    this.color,
   });
 
   final String label;
   final IconData icon;
   final bool picked;
+
+  /// The tool's color as 32-bit ARGB, shown as a dot by its icon.
+  final int? color;
 
   /// Whether it's marked as turning writing into text.
   final bool makesText;
@@ -338,7 +487,27 @@ class _ToolBarButton extends StatelessWidget {
         backgroundColor: colors.primary,
         textColor: colors.onPrimary,
         label: const ExcludeSemantics(child: Text('T')),
-        child: Icon(icon),
+        child: color == null
+            ? Icon(icon)
+            : Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon),
+                  Positioned(
+                    right: -3,
+                    bottom: -3,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: Color(color!),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.surface, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       ),
       // Leaves the icon its room where buttons are narrow.
       padding: EdgeInsets.zero,
@@ -359,60 +528,20 @@ class _ToolBarButton extends StatelessWidget {
   }
 }
 
-/// Shows the picked tool's color, and opens the color picker to change it.
-class ToolColorButton extends StatelessWidget {
-  const ToolColorButton({super.key, required this.viewModel});
-
-  final EditorViewModel viewModel;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = viewModel.toolColor;
-    if (color == null) return const SizedBox.shrink();
-    return Semantics(
-      value: colorName(color),
-      child: IconButton(
-        tooltip: 'Color',
-        padding: EdgeInsets.zero,
-        icon: Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            color: Color(color),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outline,
-              width: 1.5,
-            ),
-          ),
-        ),
-        onPressed: () async {
-          final picked = await showColorPicker(
-            context,
-            viewModel: viewModel,
-            initial: color,
-          );
-          if (picked != null) viewModel.setToolColor(picked);
-        },
-      ),
-    );
-  }
-}
-
-/// Options only some tools have, shown after the size.
-List<Widget> _extraOptions(EditorViewModel viewModel) =>
-    switch (viewModel.tool) {
+/// Options only some tools have, shown after the size and color.
+List<Widget> _extraOptions(EditorViewModel viewModel, EditorTool tool) =>
+    switch (tool) {
       EditorTool.eraser => [EraseWholeStrokesChip(viewModel: viewModel)],
       EditorTool.tape => [
-        StraightLinesChip(viewModel: viewModel),
+        StraightLinesChip(viewModel: viewModel, tool: tool),
         AllTapeButton(viewModel: viewModel),
       ],
       EditorTool.pen || EditorTool.pencil || EditorTool.brush => [
         AutoTextChip(viewModel: viewModel),
-        StraightLinesChip(viewModel: viewModel),
+        StraightLinesChip(viewModel: viewModel, tool: tool),
       ],
-      final tool when tool.drawsFreely => [
-        StraightLinesChip(viewModel: viewModel),
+      _ when tool.drawsFreely => [
+        StraightLinesChip(viewModel: viewModel, tool: tool),
       ],
       _ => const [],
     };
@@ -475,16 +604,19 @@ class AutoTextChip extends StatelessWidget {
   );
 }
 
-/// Switches the picked tool between drawing freely and drawing only
-/// straight lines.
+/// Switches [tool] between drawing freely and drawing only straight lines.
 class StraightLinesChip extends StatelessWidget {
-  const StraightLinesChip({super.key, required this.viewModel});
+  const StraightLinesChip({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+  });
 
   final EditorViewModel viewModel;
+  final EditorTool tool;
 
   @override
   Widget build(BuildContext context) {
-    final tool = viewModel.tool;
     return FilterChip(
       label: const Text('Straight lines'),
       selected: viewModel.drawsStraight(tool),
@@ -493,22 +625,26 @@ class StraightLinesChip extends StatelessWidget {
   }
 }
 
-/// A slider for the picked tool's size, beside a preview on white paper.
+/// A slider for [tool]'s size, beside a preview on white paper.
 class ToolSizeSlider extends StatelessWidget {
-  const ToolSizeSlider({super.key, required this.viewModel});
+  const ToolSizeSlider({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+  });
 
   final EditorViewModel viewModel;
+  final EditorTool tool;
 
   /// Sizes go up in half points.
   static const _step = 0.5;
 
   @override
   Widget build(BuildContext context) {
-    final tool = viewModel.tool;
-    final size = viewModel.toolSize;
+    final size = viewModel.sizeOf(tool);
     return Row(
       children: [
-        _SizePreview(tool: tool, size: size, color: viewModel.toolColor),
+        _SizePreview(tool: tool, size: size, color: viewModel.colorOf(tool)),
         Expanded(
           child: Slider(
             value: size,
@@ -518,7 +654,7 @@ class ToolSizeSlider extends StatelessWidget {
             label: _formatSize(size),
             semanticFormatterCallback: (value) =>
                 '${tool.label} size ${_formatSize(value)}',
-            onChanged: viewModel.setToolSize,
+            onChanged: (value) => viewModel.setSizeOf(tool, value),
           ),
         ),
       ],

@@ -118,10 +118,10 @@ void main() {
     await tester.tap(find.text('Download English'));
     await tester.pumpAndSettle();
     expect(find.text('Download English'), findsNothing);
+    // Closes the settings, by tapping above them.
     await tester.tapAt(const Offset(200, 20));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(200, 20));
-    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('T'), findsNWidgets(3));
     expect(find.bySemanticsLabel('T'), findsNothing);
 

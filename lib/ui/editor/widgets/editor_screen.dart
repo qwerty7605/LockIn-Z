@@ -762,12 +762,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           ),
           if (place == ToolBarPlace.floating)
-            Positioned.fill(
-              child: FloatingToolBar(
-                viewModel: viewModel,
-                optionsButton: !isPhone,
-              ),
-            ),
+            Positioned.fill(child: FloatingToolBar(viewModel: viewModel)),
           if (viewModel.imagesDraggedOver)
             const Positioned.fill(child: IgnorePointer(child: _DropHint())),
           if (viewModel.pickingColor)
@@ -790,11 +785,7 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       final onLeft = place == ToolBarPlace.left;
       final onRight = place == ToolBarPlace.right;
-      final sideBar = _SideToolBar(
-        viewModel: viewModel,
-        optionsButton: !isPhone,
-        onLeft: onLeft,
-      );
+      final sideBar = _SideToolBar(viewModel: viewModel, onLeft: onLeft);
       body = LayoutBuilder(
         builder: (context, constraints) {
           // Room for the pages and web search.
@@ -1241,14 +1232,9 @@ class _PanelHandle extends StatelessWidget {
 
 /// The tools along the left or right side of the pages.
 class _SideToolBar extends StatelessWidget {
-  const _SideToolBar({
-    required this.viewModel,
-    required this.optionsButton,
-    required this.onLeft,
-  });
+  const _SideToolBar({required this.viewModel, required this.onLeft});
 
   final EditorViewModel viewModel;
-  final bool optionsButton;
   final bool onLeft;
 
   @override
@@ -1265,7 +1251,9 @@ class _SideToolBar extends StatelessWidget {
             child: CompactToolBar(
               viewModel: viewModel,
               axis: Axis.vertical,
-              optionsButton: optionsButton,
+              optionsSide: onLeft
+                  ? ToolOptionsSide.right
+                  : ToolOptionsSide.left,
             ),
           ),
         ),
