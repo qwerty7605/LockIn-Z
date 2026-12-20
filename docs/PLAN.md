@@ -84,6 +84,7 @@ Asked together; each is its own branch from `develop`.
 ## 12. Owner's requests, 2026-12-20 (fourth list)
 The owner chose a planner notebook to write in that also fills itself from the planner ("Write + auto-fill"), and patterned tape that only decorates unless asked to hide.
 1. More paper: Cornell notes (cue column, notes, summary), checklist (a box on each line), music staves, and triangle dots, with their own spacing presets. Drawn by the same ruling code as the others, so thumbnails and PDF export show them. Branch `feature/more-paper`. Done (2026-12-20)
+2. Patterned tape: the tape tool's options pick plain or one of 11 patterns (cats, paws, bunnies, bears, fish, hearts, stars, flowers, strawberries, clouds, dots), drawn by the app as small vector pictures along the strip in colors from the tape's own, so they show in thumbnails, stickers, backups and PDF exports. Tape now comes in two kinds: "Hides to learn" (the old tape, tap to show) and "Decorates" (washi, slightly see-through, taps do nothing); picking a pattern switches to Decorates, and either kind can have a pattern. The pattern is a new `pattern` column on strokes and sticker strokes, added in place on existing installs. Branch `feature/patterned-tape`. Done (2026-12-20)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

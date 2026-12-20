@@ -120,4 +120,19 @@ void main() {
       isEmpty,
     );
   });
+
+  test('a tape pattern makes tape decorate, and is remembered', () {
+    final prefs = const ToolPreferences().withTapePattern(TapePattern.cats);
+
+    expect(prefs.tapePattern, TapePattern.cats);
+    expect(prefs.strokeToolOf(EditorTool.tape), StrokeTool.washi);
+    final read = ToolPreferences.fromJson(prefs.toJson());
+    expect(read.tapePattern, TapePattern.cats);
+    expect(read.strokeToolOf(EditorTool.tape), StrokeTool.washi);
+
+    final hides = read.withKind(EditorTool.tape, StrokeTool.tape);
+    expect(hides.tapePattern, TapePattern.cats);
+    expect(hides.strokeToolOf(EditorTool.tape), StrokeTool.tape);
+    expect(hides.withTapePattern(null).tapePattern, isNull);
+  });
 }

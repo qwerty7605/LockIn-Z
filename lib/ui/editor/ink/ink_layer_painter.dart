@@ -33,13 +33,15 @@ class InkLayerPainter extends CustomPainter {
       ..scale(size.width / pageWidth);
     final shown = shownThrough?.value ?? const <String>{};
     for (final stroke in layer) {
-      canvas.drawPath(
-        stroke.path,
-        shown.contains(stroke.stroke.id)
+      final showsThrough = shown.contains(stroke.stroke.id);
+      stroke.paintOn(
+        canvas,
+        showsThrough
             ? stroke.shownThroughPaint
             : onDark
             ? stroke.onDarkPaint
             : stroke.paint,
+        plain: showsThrough,
       );
     }
     canvas.restore();

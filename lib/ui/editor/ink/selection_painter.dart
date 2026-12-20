@@ -274,8 +274,8 @@ class SelectionPainter extends CustomPainter {
         final stretched = RenderedStroke(
           transform.applyToStroke(stroke.stroke),
         );
-        canvas.drawPath(
-          stretched.path,
+        stretched.paintOn(
+          canvas,
           onDark ? stretched.onDarkPaint : stretched.paint,
         );
       }
@@ -293,10 +293,7 @@ class SelectionPainter extends CustomPainter {
     }
     if (!rebuilds) {
       for (final stroke in current.strokes) {
-        canvas.drawPath(
-          stroke.path,
-          onDark ? stroke.onDarkPaint : stroke.paint,
-        );
+        stroke.paintOn(canvas, onDark ? stroke.onDarkPaint : stroke.paint);
       }
     }
     canvas.restore();

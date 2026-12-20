@@ -84,7 +84,7 @@ class StickerPainter extends CustomPainter {
       );
     }
     for (final stroke in ink) {
-      canvas.drawPath(stroke.path, stroke.paint);
+      stroke.paintOn(canvas, stroke.paint);
     }
     canvas.restore();
   }

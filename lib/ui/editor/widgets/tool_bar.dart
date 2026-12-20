@@ -1,7 +1,9 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/stroke.dart';
 import '../../../domain/models/tool_preferences.dart';
+import '../ink/rendered_stroke.dart';
 import '../../core/color_labels.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
@@ -320,6 +322,10 @@ class ToolOptionsPanel extends StatelessWidget {
             if (tool.kinds.isNotEmpty) ...[
               const SizedBox(height: 8),
               InkKinds(viewModel: viewModel, tool: tool),
+            ],
+            if (tool == EditorTool.tape) ...[
+              const SizedBox(height: 8),
+              TapePatterns(viewModel: viewModel),
             ],
             if (tool.hasSize) ...[
               const SizedBox(height: 8),
@@ -671,6 +677,93 @@ class InkKinds extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The pictures to print on tape, as samples of tape in its color.
+class TapePatterns extends StatelessWidget {
+  const TapePatterns({super.key, required this.viewModel});
+
+  final EditorViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = viewModel.tapePattern;
+    final color = viewModel.colorOf(EditorTool.tape)!;
+    final colors = Theme.of(context).colorScheme;
+    Widget sample(TapePattern? pattern) {
+      final selected = pattern == picked;
+      return Tooltip(
+        message: pattern?.label ?? 'Plain',
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: pattern?.label ?? 'Plain',
+          excludeSemantics: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => viewModel.setTapePattern(pattern),
+            child: Container(
+              width: 64,
+              height: 30,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: selected ? colors.primary : colors.outlineVariant,
+                  width: selected ? 2 : 1,
+                ),
+              ),
+              child: CustomPaint(
+                painter: TapeSamplePainter(color: color, pattern: pattern),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        sample(null),
+        for (final pattern in TapePattern.values) sample(pattern),
+      ],
+    );
+  }
+}
+
+/// A short strip of tape in [color] with [pattern] printed on it.
+class TapeSamplePainter extends CustomPainter {
+  const TapeSamplePainter({required this.color, required this.pattern});
+
+  final int color;
+  final TapePattern? pattern;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    final strip = RenderedStroke(
+      Stroke(
+        id: '',
+        pageId: '',
+        tool: StrokeTool.washi,
+        color: color,
+        width: size.height,
+        points: [
+          StrokePoint(x: 0, y: y),
+          StrokePoint(x: size.width, y: y),
+        ],
+        startedAt: DateTime.utc(2026),
+        pattern: pattern?.name,
+      ),
+    );
+    strip.paintOn(canvas, strip.paint);
+  }
+
+  @override
+  bool shouldRepaint(TapeSamplePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.pattern != pattern;
 }
 
 /// The sizes saved for [tool], to pick with one tap, and a button that

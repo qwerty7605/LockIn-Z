@@ -81,6 +81,7 @@ class StickerRepository {
           color: row.color,
           width: row.width,
           points: row.points,
+          pattern: row.pattern,
         ),
       );
     }
@@ -258,6 +259,7 @@ class StickerRepository {
               color: stroke.color,
               width: stroke.width,
               points: stroke.points,
+              pattern: stroke.pattern,
             ),
         ])
         ..insertAll(_db.stickerImages, [

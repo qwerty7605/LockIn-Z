@@ -217,6 +217,7 @@ class NotebookData {
             points: const StrokePointsConverter().fromSql(
               base64Decode(stroke.string('points')),
             ),
+            pattern: stroke.stringOrNull('pattern'),
             startedAt: stroke.time('startedAt'),
             createdAt: stroke.time('createdAt'),
             updatedAt: stroke.time('updatedAt'),
@@ -428,6 +429,7 @@ class NotebookData {
                     'points': base64Encode(
                       const StrokePointsConverter().toSql(stroke.points),
                     ),
+                    'pattern': ?stroke.pattern,
                     'startedAt': jsonTime(stroke.startedAt),
                     'createdAt': jsonTime(stroke.createdAt),
                     'updatedAt': jsonTime(stroke.updatedAt),

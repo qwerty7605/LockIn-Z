@@ -568,6 +568,17 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
+  /// The pattern printed on new tape; null for plain.
+  TapePattern? get tapePattern => _tools.tapePattern;
+
+  /// Prints [pattern] on new tape. A pattern makes it decorate, rather
+  /// than hide what's under it, until that's switched back.
+  void setTapePattern(TapePattern? pattern) {
+    _tools = _tools.withTapePattern(pattern);
+    notifyListeners();
+    _saveTools();
+  }
+
   /// [tool]'s saved sizes, smallest first.
   List<double> pinnedSizesOf(EditorTool tool) => _tools.pinnedSizesOf(tool);
 
@@ -1327,6 +1338,7 @@ class EditorViewModel extends ChangeNotifier {
     color: stroke.color,
     width: stroke.width,
     points: stroke.points,
+    pattern: stroke.pattern,
   );
 
   /// Puts a copy of [sticker] on [page], centered on [center] in page
@@ -1418,6 +1430,7 @@ class EditorViewModel extends ChangeNotifier {
               width: ink.width,
               points: ink.points,
               startedAt: now,
+              pattern: ink.pattern,
             ),
           ),
       ],
@@ -1673,7 +1686,7 @@ class EditorViewModel extends ChangeNotifier {
   /// Whether [stroke] is tape too short to cover anything, left by a tap
   /// that wobbled.
   static bool _isSpeckOfTape(Stroke stroke) {
-    if (stroke.tool != StrokeTool.tape) return false;
+    if (!stroke.tool.isTape) return false;
     final from = Offset(stroke.points.first.x, stroke.points.first.y);
     return stroke.points.every(
       (point) => (Offset(point.x, point.y) - from).distance < _minTapeLength,
@@ -1839,6 +1852,7 @@ class EditorViewModel extends ChangeNotifier {
       id: _uuid.v7(),
       startedAt: _clock(),
       startTime: pointer.timeStamp,
+      pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
     );
     _gesture = draft;
     _addPoint(draft, pointer);
@@ -1868,7 +1882,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_gesture != draft) return;
     final neat = recognizeShape([
       for (final point in draft.points) Offset(point.x, point.y),
-    ], onlyLines: draft.tool == StrokeTool.tape);
+    ], onlyLines: draft.tool.isTape);
     if (neat == null) return;
     draft
       ..neat = neat
@@ -1947,6 +1961,7 @@ class EditorViewModel extends ChangeNotifier {
               ],
       ),
       startedAt: draft.startedAt,
+      pattern: draft.tool.isTape ? draft.pattern : null,
     );
   }
 
@@ -2491,7 +2506,7 @@ class EditorViewModel extends ChangeNotifier {
       for (final rendered in page.allStrokes)
         // Tape that shows what's under it would hide it.
         if (!page.shownThrough.value.contains(rendered.stroke.id))
-          ?strokeShape(rendered.stroke, onDark: onDark),
+          ...strokeShapes(rendered.stroke, onDark: onDark),
     ];
     final files = await _imageRepository.filesOf({
       for (final image in images) image.fileId,
@@ -2713,7 +2728,11 @@ class _StrokeDraft extends _Gesture {
     required this.id,
     required this.startedAt,
     required this.startTime,
+    this.pattern,
   });
+
+  /// For tape, the pattern printed on it.
+  final String? pattern;
 
   // Captured when the stroke starts, so changing the tool's color or size
   // mid-stroke can't change it.

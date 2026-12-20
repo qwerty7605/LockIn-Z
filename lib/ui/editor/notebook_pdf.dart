@@ -70,7 +70,7 @@ class NotebookPdf {
           texts: texts,
           ink: [
             for (final stroke in await _pages.getStrokes(page.id))
-              ?strokeShape(stroke, onDark: onDark),
+              ...strokeShapes(stroke, onDark: onDark),
           ],
         ),
       );

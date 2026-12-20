@@ -50,6 +50,7 @@ class StickersViewModel extends ChangeNotifier {
           width: ink.width,
           points: ink.points,
           startedAt: sticker.createdAt,
+          pattern: ink.pattern,
         ),
       ),
   ];
