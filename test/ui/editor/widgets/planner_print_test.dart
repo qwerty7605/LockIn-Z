@@ -112,4 +112,98 @@ void main() {
       }
     }
   });
+
+  group('binder', () {
+    final book = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      spreads: true,
+    );
+
+    test('tabs go to every month and to the sections', () {
+      final right = book[3];
+      expect(
+        (right.kind, right.side),
+        (PlannerPageKind.month, PlannerSide.right),
+      );
+      final months = plannerPrint(
+        right,
+        a4,
+      ).links.where((link) => link.kind == PlannerPageKind.month).toList();
+      expect(
+        [for (final link in months) link.date.month],
+        [for (var m = 1; m <= 12; m++) m],
+      );
+      // Down the outer edge.
+      expect(months.every((link) => link.area.right > a4.width - 10), isTrue);
+
+      final left = plannerPrint(book[2], a4).links;
+      for (final kind in [
+        PlannerPageKind.year,
+        PlannerPageKind.todo,
+        PlannerPageKind.stickers,
+        PlannerPageKind.notes,
+      ]) {
+        expect(
+          left.where((link) => link.kind == kind && link.area.left < 10),
+          hasLength(1),
+          reason: kind.name,
+        );
+      }
+    });
+
+    test("a spread's month shows each day once over its two pages", () {
+      int days(PlannerTemplate page) => plannerPrint(
+        page,
+        a4,
+      ).labels.where((label) => int.tryParse(label.content) != null).length;
+
+      expect(days(book[2]) + days(book[3]), 31);
+    });
+
+    test("entries show on the half of the month with their day", () {
+      final items = [
+        PlanItem(
+          id: 'a',
+          title: 'Sunday exam',
+          kind: PlanKind.exam,
+          startsAt: DateTime(2027, 1, 3, 9).toUtc(),
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      ];
+      String texts(PlannerTemplate page) => [
+        for (final label in plannerEntries(page, a4, items, const {}))
+          label.content,
+      ].join();
+
+      expect(texts(book[2]), isNot(contains('Sunday exam')));
+      expect(texts(book[3]), contains('Sunday exam'));
+    });
+
+    test('the notes section adds pages of the paper tapped', () {
+      final papers = plannerPrint(book.last, a4).links
+          .where((link) => link.paper != null)
+          .map((link) => link.paper)
+          .toList();
+      expect(papers, PlannerTemplate.notesPapers);
+    });
+
+    test('undated pages have no day numbers or entries', () {
+      final undated = PlannerTemplate.book(
+        start: DateTime(2027, 1),
+        binder: true,
+        undated: true,
+      );
+      final month = undated[1];
+      expect(plannerTitle(month), 'January');
+      expect(
+        plannerPrint(
+          month,
+          a4,
+        ).labels.where((label) => int.tryParse(label.content) != null),
+        isEmpty,
+      );
+    });
+  });
 }

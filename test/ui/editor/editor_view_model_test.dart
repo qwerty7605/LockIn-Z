@@ -11,6 +11,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
@@ -2468,6 +2469,99 @@ void main() {
       expect(viewModel.isListening, isFalse);
       expect(viewModel.recordings, isEmpty);
       expect(recordingParts.store.files, isEmpty);
+    });
+  });
+
+  group('binder planner', () {
+    late String planner;
+    final book = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      spreads: true,
+    );
+
+    setUp(() async {
+      planner = (await NotebookRepository(
+        db,
+      ).createNotebook('Planner', planner: book)).id;
+    });
+
+    Future<void> tap(EditorViewModel viewModel, int index, PlannerLink link) {
+      final page = viewModel.pages[index];
+      final at = link.area.center;
+      viewModel
+        ..pointerDown(page, _pen(at.dx, at.dy))
+        ..pointerUp(_pen(at.dx, at.dy, ms: 50));
+      return pumpEventQueue();
+    }
+
+    PlannerLink linkOn(
+      EditorViewModel viewModel,
+      int index,
+      bool Function(PlannerLink) which,
+    ) {
+      final page = viewModel.pages[index];
+      return plannerPrint(
+        page.paper.template!,
+        Size(page.width, page.height),
+      ).links.firstWhere(which);
+    }
+
+    test('its tabs go to the months and the sections', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <int>[];
+      viewModel.pagesToShow.listen(shown.add);
+
+      await tap(
+        viewModel,
+        3,
+        linkOn(
+          viewModel,
+          3,
+          (link) => link.kind == PlannerPageKind.month && link.date.month == 3,
+        ),
+      );
+      await tap(
+        viewModel,
+        2,
+        linkOn(viewModel, 2, (link) => link.kind == PlannerPageKind.stickers),
+      );
+
+      expect(viewModel.pages[shown[0]].paper.template!.date, DateTime(2027, 3));
+      expect(viewModel.pages[shown[0]].paper.template!.side, PlannerSide.left);
+      expect(
+        viewModel.pages[shown[1]].paper.template!.kind,
+        PlannerPageKind.stickers,
+      );
+      expect(viewModel.plannerHasTabs, isTrue);
+    });
+
+    test('tapping a paper in the notes section adds a page of it', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <int>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final notes = viewModel.pages.length - 1;
+      PlannerLink paper(PaperStyle style) =>
+          linkOn(viewModel, notes, (link) => link.paper == style);
+
+      await tap(viewModel, notes, paper(PaperStyle.grid));
+      await tap(viewModel, notes, paper(PaperStyle.dotted));
+
+      expect(viewModel.pages, hasLength(book.length + 2));
+      final added = viewModel.pages.skip(notes + 1).toList();
+      expect(
+        [for (final page in added) page.paper.style],
+        [PaperStyle.grid, PaperStyle.dotted],
+      );
+      expect(
+        [for (final page in added) page.paper.template!.side],
+        [PlannerSide.right, PlannerSide.left],
+      );
+      expect(shown, [notes + 1, notes + 2]);
+      expect(viewModel.pages[notes].strokes.value, isEmpty);
+      // Kept.
+      final pages = await PageRepository(db).getPages(planner);
+      expect(pages.last.paper.style, PaperStyle.dotted);
     });
   });
 

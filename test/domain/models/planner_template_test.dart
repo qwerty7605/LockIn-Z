@@ -48,4 +48,71 @@ void main() {
     expect(PlannerTemplate.fromJson({'kind': 'decade'}), isNull);
     expect(PlannerTemplate.fromJson(null), isNull);
   });
+
+  test('a binder book splits years, months and weeks over spreads', () {
+    final book = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      rainbow: true,
+      spreads: true,
+    );
+    String name(PlannerTemplate page) => '${page.kind.name}:${page.side.name}';
+
+    expect(book.take(6).map(name), [
+      'year:left',
+      'year:right',
+      'month:left',
+      'month:right',
+      'week:left',
+      'week:right',
+    ]);
+    expect(book.skip(book.length - 3).map(name), [
+      'todo:left',
+      'stickers:right',
+      'notes:left',
+    ]);
+    expect(book.every((page) => page.binder && page.rainbow), isTrue);
+    expect(book.every((page) => page.start == DateTime(2027)), isTrue);
+    final notes = book.last;
+    expect(notes.notesPage(notes).side, PlannerSide.right);
+    expect(notes.notesPage(notes).kind, PlannerPageKind.paper);
+    // Sections aren't about dates.
+    expect(notes.covers(DateTime(2027)), isFalse);
+  });
+
+  test('an undated book has twelve months of five weeks', () {
+    final book = PlannerTemplate.book(
+      start: DateTime(2027, 6),
+      binder: true,
+      undated: true,
+      hasDays: true,
+    );
+    final months = book.where((page) => page.kind == PlannerPageKind.month);
+    final weeks = book.where((page) => page.kind == PlannerPageKind.week);
+
+    expect(months.first.date, DateTime(PlannerTemplate.undatedYear));
+    expect(months, hasLength(12));
+    expect(weeks, hasLength(60));
+    expect(book.where((page) => page.kind == PlannerPageKind.day), isEmpty);
+    expect(book.every((page) => page.undated), isTrue);
+  });
+
+  test('binder templates are saved and read back', () {
+    final template = PlannerTemplate(
+      kind: PlannerPageKind.month,
+      date: DateTime(2027, 3),
+      binder: true,
+      rainbow: true,
+      side: PlannerSide.right,
+      undated: true,
+      start: DateTime(2027),
+    );
+
+    expect(PlannerTemplate.fromJson(template.toJson()), template);
+    // Older planners read as before.
+    expect(
+      PlannerTemplate.fromJson({'kind': 'month', 'date': '2027-03-01'}),
+      PlannerTemplate(kind: PlannerPageKind.month, date: DateTime(2027, 3)),
+    );
+  });
 }

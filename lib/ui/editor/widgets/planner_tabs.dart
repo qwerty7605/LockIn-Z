@@ -8,7 +8,9 @@ import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 
 /// Tabs down the side of a planner notebook: today, the year, and each
-/// month, and a button to plan something on the page's day.
+/// month, and a button to plan something on the page's day. A binder
+/// planner prints its own tabs, so it only gets today and the button; an
+/// undated one has neither.
 class PlannerTabs extends StatelessWidget {
   const PlannerTabs({super.key, required this.viewModel});
 
@@ -17,7 +19,10 @@ class PlannerTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final tabs = viewModel.plannerTabs;
+    final tabs = viewModel.plannerHasTabs
+        ? const <({String label, int index, PlannerTemplate template})>[]
+        : viewModel.plannerTabs;
+    final dated = viewModel.plannerIsDated;
     final day = viewModel.plannerDay;
     final current = viewModel.pages.isEmpty
         ? null
@@ -68,17 +73,18 @@ class PlannerTabs extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Tooltip(
-            message: 'Today',
-            child: tab(
-              'Today',
-              false,
-              () => viewModel.showPlannerPage(
-                PlannerPageKind.day,
-                DateTime.now(),
+          if (dated)
+            Tooltip(
+              message: 'Today',
+              child: tab(
+                'Today',
+                false,
+                () => viewModel.showPlannerPage(
+                  PlannerPageKind.day,
+                  DateTime.now(),
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 6),
           for (final (:label, index: _, :template) in tabs) ...[
             tab(
@@ -90,43 +96,44 @@ class PlannerTabs extends StatelessWidget {
             const SizedBox(height: 2),
           ],
           const SizedBox(height: 6),
-          Tooltip(
-            message: 'Plan something on this day',
-            child: Material(
-              color: colors.primaryContainer,
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(10),
-              ),
-              child: InkWell(
+          if (dated)
+            Tooltip(
+              message: 'Plan something on this day',
+              child: Material(
+                color: colors.primaryContainer,
                 borderRadius: const BorderRadius.horizontal(
                   left: Radius.circular(10),
                 ),
-                onTap: () {
-                  final date = day ?? DateTime.now();
-                  context.push(
-                    Uri(
-                      path: Routes.plannerPath,
-                      queryParameters: {
-                        'day':
-                            '${date.year.toString().padLeft(4, '0')}-'
-                            '${date.month.toString().padLeft(2, '0')}-'
-                            '${date.day.toString().padLeft(2, '0')}',
-                      },
-                    ).toString(),
-                  );
-                },
-                child: SizedBox(
-                  width: 44,
-                  height: 36,
-                  child: Icon(
-                    LucideIcons.calendarPlus,
-                    size: 20,
-                    color: colors.onPrimaryContainer,
+                child: InkWell(
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(10),
+                  ),
+                  onTap: () {
+                    final date = day ?? DateTime.now();
+                    context.push(
+                      Uri(
+                        path: Routes.plannerPath,
+                        queryParameters: {
+                          'day':
+                              '${date.year.toString().padLeft(4, '0')}-'
+                              '${date.month.toString().padLeft(2, '0')}-'
+                              '${date.day.toString().padLeft(2, '0')}',
+                        },
+                      ).toString(),
+                    );
+                  },
+                  child: SizedBox(
+                    width: 44,
+                    height: 36,
+                    child: Icon(
+                      LucideIcons.calendarPlus,
+                      size: 20,
+                      color: colors.onPrimaryContainer,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

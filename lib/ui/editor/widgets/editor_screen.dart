@@ -887,12 +887,20 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
-          if (viewModel.isPlanner)
+          if (viewModel.isPlanner && !viewModel.plannerHasTabs)
             Positioned(
               top: 48,
               bottom: 8,
               right: 0,
               child: Center(child: PlannerTabs(viewModel: viewModel)),
+            )
+          // A binder planner's own tabs are down the page's edge, so these
+          // keep out of their way at the bottom.
+          else if (viewModel.isPlanner && viewModel.plannerIsDated)
+            Positioned(
+              bottom: 96,
+              right: 0,
+              child: PlannerTabs(viewModel: viewModel),
             ),
           if (_finder case final finder?)
             Positioned(
