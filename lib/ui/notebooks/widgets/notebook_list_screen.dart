@@ -113,15 +113,24 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       );
     } else if (viewModel.isSearching) {
       final results = viewModel.searchResults;
-      body = results.isEmpty
-          ? const _Message(
+      body =
+          results.isEmpty &&
+              viewModel.noteMatches.isEmpty &&
+              viewModel.readingNotes == null
+          ? _Message(
               icon: LucideIcons.searchX,
-              title: 'No notebooks with that name',
+              title: 'Nothing found',
+              subtitle: viewModel.handwritingUnread
+                  ? "Some handwriting isn't searched yet: download its "
+                        'language in a notebook, under More options → '
+                        'Writing to text.'
+                  : null,
             )
           : _LibraryGrid(
               folders: const [],
               notebooks: results,
               isPhone: isPhone,
+              after: _noteMatchSlivers(context, viewModel, isPhone: isPhone),
             );
     } else if (viewModel.folders.isEmpty && viewModel.shownNotebooks.isEmpty) {
       body = folder == null
@@ -173,7 +182,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   autofocus: true,
                   textInputAction: TextInputAction.search,
                   decoration: const InputDecoration(
-                    hintText: 'Search notebooks',
+                    hintText: 'Search notebooks and notes',
                     border: InputBorder.none,
                   ),
                   onChanged: viewModel.setSearch,
@@ -190,7 +199,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             if (!_searching)
               IconButton(
                 tooltip: 'Search',
-                onPressed: () => setState(() => _searching = true),
+                onPressed: () {
+                  setState(() => _searching = true);
+                  unawaited(viewModel.startSearching());
+                },
                 icon: const Icon(LucideIcons.search),
               ),
             PopupMenuButton<NotebookSort>(
@@ -392,11 +404,15 @@ class _LibraryGrid extends StatelessWidget {
     required this.folders,
     required this.notebooks,
     required this.isPhone,
+    this.after = const [],
   });
 
   final List<Folder> folders;
   final List<Notebook> notebooks;
   final bool isPhone;
+
+  /// What comes below the grid, as slivers.
+  final List<Widget> after;
 
   @override
   Widget build(BuildContext context) {
@@ -404,60 +420,167 @@ class _LibraryGrid extends StatelessWidget {
     final library = viewModel.library;
     final spacing = isPhone ? 12.0 : 24.0;
     const cardRatio = 0.72;
-    return GridView.builder(
-      // The bottom padding keeps the last row clear of the floating button.
-      padding: EdgeInsets.fromLTRB(spacing, spacing, spacing, 96),
-      gridDelegate: isPhone
-          ? SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              childAspectRatio: cardRatio,
-            )
-          : SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 220,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              childAspectRatio: cardRatio,
+    final itemCount = folders.length + notebooks.length;
+    return CustomScrollView(
+      slivers: [
+        if (itemCount > 0)
+          SliverPadding(
+            padding: EdgeInsets.all(spacing),
+            sliver: SliverGrid.builder(
+              gridDelegate: isPhone
+                  ? SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: spacing,
+                      crossAxisSpacing: spacing,
+                      childAspectRatio: cardRatio,
+                    )
+                  : SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 220,
+                      mainAxisSpacing: spacing,
+                      crossAxisSpacing: spacing,
+                      childAspectRatio: cardRatio,
+                    ),
+              itemCount: itemCount,
+              itemBuilder: (context, index) {
+                if (index < folders.length) {
+                  final folder = folders[index];
+                  return FolderCard(
+                    key: ValueKey('folder ${folder.id}'),
+                    folder: folder,
+                    notebookCount: viewModel.notebookCountIn(folder.id),
+                    folderCount: library.foldersIn(folder.id).length,
+                    onOpen: () => viewModel.openFolder(folder.id),
+                    onRename: () => _renameFolder(context, folder),
+                    onColor: () => _recolorFolder(context, folder),
+                    onMove: () => _moveFolder(context, folder),
+                    onDelete: () => _deleteFolder(context, folder),
+                  );
+                }
+                final notebook = notebooks[index - folders.length];
+                return NotebookCard(
+                  key: ValueKey(notebook.id),
+                  notebook: notebook,
+                  pinned: library.isPinned(notebook.id),
+                  onOpen: () => context.go(Routes.notebook(notebook.id)),
+                  onShare: (origin) =>
+                      _shareNotebook(context, notebook, origin),
+                  onRename: () => _renameNotebook(context, notebook),
+                  onMove: () => _moveNotebook(context, notebook),
+                  onPin: () => _tryOrTell(
+                    context,
+                    () => viewModel.setPinned(
+                      notebook.id,
+                      !library.isPinned(notebook.id),
+                    ),
+                    "Couldn't pin the notebook.",
+                  ),
+                  onDelete: () => _deleteNotebook(context, notebook),
+                );
+              },
             ),
-      itemCount: folders.length + notebooks.length,
-      itemBuilder: (context, index) {
-        if (index < folders.length) {
-          final folder = folders[index];
-          return FolderCard(
-            key: ValueKey('folder ${folder.id}'),
-            folder: folder,
-            notebookCount: viewModel.notebookCountIn(folder.id),
-            folderCount: library.foldersIn(folder.id).length,
-            onOpen: () => viewModel.openFolder(folder.id),
-            onRename: () => _renameFolder(context, folder),
-            onColor: () => _recolorFolder(context, folder),
-            onMove: () => _moveFolder(context, folder),
-            onDelete: () => _deleteFolder(context, folder),
-          );
-        }
-        final notebook = notebooks[index - folders.length];
-        return NotebookCard(
-          key: ValueKey(notebook.id),
-          notebook: notebook,
-          pinned: library.isPinned(notebook.id),
-          onOpen: () => context.go(Routes.notebook(notebook.id)),
-          onShare: (origin) => _shareNotebook(context, notebook, origin),
-          onRename: () => _renameNotebook(context, notebook),
-          onMove: () => _moveNotebook(context, notebook),
-          onPin: () => _tryOrTell(
-            context,
-            () => viewModel.setPinned(
-              notebook.id,
-              !library.isPinned(notebook.id),
-            ),
-            "Couldn't pin the notebook.",
           ),
-          onDelete: () => _deleteNotebook(context, notebook),
-        );
-      },
+        ...after,
+        // Keeps the end clear of the floating button.
+        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+      ],
     );
   }
+}
+
+/// Pages whose words have what's searched for, under the notebooks found
+/// by name.
+List<Widget> _noteMatchSlivers(
+  BuildContext context,
+  NotebookListViewModel viewModel, {
+  required bool isPhone,
+}) {
+  final theme = Theme.of(context);
+  final matches = viewModel.noteMatches;
+  final reading = viewModel.readingNotes;
+  final side = isPhone ? 12.0 : 24.0;
+  return [
+    SliverPadding(
+      padding: EdgeInsets.fromLTRB(side, 8, side, 4),
+      sliver: SliverToBoxAdapter(
+        child: Text('In your notes', style: theme.textTheme.titleMedium),
+      ),
+    ),
+    if (reading != null)
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                reading.total == 0
+                    ? 'Getting your notes ready to search…'
+                    : 'Reading your notes: page ${reading.done + 1} of '
+                          '${reading.total}',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: reading.total == 0 ? null : reading.done / reading.total,
+              ),
+            ],
+          ),
+        ),
+      )
+    else if (matches.isEmpty)
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
+        sliver: SliverToBoxAdapter(
+          child: Text(
+            'No pages with that.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    SliverList.builder(
+      itemCount: matches.length,
+      itemBuilder: (context, index) {
+        final match = matches[index];
+        return ListTile(
+          contentPadding: EdgeInsets.symmetric(horizontal: side),
+          leading: const Icon(LucideIcons.fileText),
+          title: Text('${match.notebookTitle} · page ${match.pageIndex + 1}'),
+          subtitle: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: match.before),
+                TextSpan(
+                  text: match.match,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                  ),
+                ),
+                TextSpan(text: match.after),
+              ],
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: () =>
+              context.go(Routes.notebookAt(match.notebookId, match.pageIndex)),
+        );
+      },
+    ),
+    if (viewModel.handwritingUnread && reading == null)
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+        sliver: SliverToBoxAdapter(
+          child: Text(
+            "Some handwriting isn't searched yet: download its language in "
+            'a notebook, under More options → Writing to text.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      ),
+  ];
 }
 
 class _Message extends StatelessWidget {

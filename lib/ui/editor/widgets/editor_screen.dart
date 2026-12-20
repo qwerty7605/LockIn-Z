@@ -50,7 +50,10 @@ import 'tool_bar_place_dialog.dart';
 /// top. Web search opens beside the pages on tablets, and over them on
 /// phones.
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
+  const EditorScreen({super.key, this.initialPage});
+
+  /// The page to show first, from 0, such as one a search found.
+  final int? initialPage;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -78,6 +81,9 @@ class _EditorScreenState extends State<EditorScreen> {
   /// goes back there. The touch reaches web search before the screen.
   bool _browserTouched = false;
   bool _touchInBrowser = false;
+
+  /// Whether [EditorScreen.initialPage] still needs showing.
+  late bool _initialPageWaiting = widget.initialPage != null;
 
   @override
   void initState() {
@@ -654,6 +660,21 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       );
 
+  /// Shows the page asked for once the pages are laid out, which takes a
+  /// frame or two after they load.
+  void _showInitialPage({required int tries}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final scroller = _scroller.currentState;
+      final page = widget.initialPage!;
+      if (!mounted) return;
+      if (scroller != null && scroller.middleOfPage(page) != null) {
+        scroller.showPage(page);
+      } else if (tries > 1) {
+        _showInitialPage(tries: tries - 1);
+      }
+    });
+  }
+
   void _addPage(EditorViewModel viewModel) {
     final index = viewModel.addPage();
     // Scroll once the new page is laid out.
@@ -709,6 +730,10 @@ class _EditorScreenState extends State<EditorScreen> {
     final viewModel = context.watch<EditorViewModel>();
     final notebook = viewModel.notebook;
     final isPhone = WindowSize.of(context) == WindowSize.compact;
+    if (_initialPageWaiting && !viewModel.isLoading) {
+      _initialPageWaiting = false;
+      _showInitialPage(tries: 3);
+    }
     final place =
         viewModel.toolBar.place ??
         (isPhone ? ToolBarPlace.bottom : ToolBarPlace.top);

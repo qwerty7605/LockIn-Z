@@ -16,6 +16,7 @@ import '../data/repositories/planner_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
+import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
@@ -116,6 +117,14 @@ List<SingleChildWidget> appProviders(
         pdfRepository: PdfRepository(database, pdfs),
         handwritingRepository: const HandwritingRepository(),
         settingsRepository: SettingsRepository(database),
+      ),
+    ),
+    Provider<SearchRepository>(
+      create: (context) => SearchRepository(
+        database,
+        notebookRepository: NotebookRepository(database),
+        pageRepository: PageRepository(database),
+        notebookTextRepository: context.read(),
       ),
     ),
     Provider<AiRepository>(

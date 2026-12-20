@@ -478,6 +478,26 @@ class PlanItems extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The words on each page, kept for search: PDF text, typed text and
+/// handwriting. Read again once the page changes.
+@DataClassName('PageWordsRow')
+class PageWords extends Table {
+  TextColumn get pageId =>
+      text().references(Pages, #id, onDelete: KeyAction.cascade)();
+  TextColumn get notebookId => text()();
+  TextColumn get words => text()();
+
+  /// The page's updatedAt when its words were read.
+  DateTimeColumn get pageUpdatedAt => dateTime()();
+
+  /// False if it has handwriting that couldn't be read yet, because its
+  /// language wasn't on the phone.
+  BoolColumn get handwritingRead => boolean()();
+
+  @override
+  Set<Column> get primaryKey => {pageId};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -500,6 +520,7 @@ class PlanItems extends Table {
     UndoHistories,
     BinnedNotebooks,
     PlanItems,
+    PageWords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -537,6 +558,7 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS plan_items_by_start '
       'ON plan_items (starts_at)',
     );
+    await migrator.createTable(pageWords);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',

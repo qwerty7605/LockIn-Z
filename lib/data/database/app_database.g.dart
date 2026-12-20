@@ -10049,6 +10049,394 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   }
 }
 
+class $PageWordsTable extends PageWords
+    with TableInfo<$PageWordsTable, PageWordsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PageWordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _pageIdMeta = const VerificationMeta('pageId');
+  @override
+  late final GeneratedColumn<String> pageId = GeneratedColumn<String>(
+    'page_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES pages (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _wordsMeta = const VerificationMeta('words');
+  @override
+  late final GeneratedColumn<String> words = GeneratedColumn<String>(
+    'words',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageUpdatedAtMeta = const VerificationMeta(
+    'pageUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> pageUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'page_updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _handwritingReadMeta = const VerificationMeta(
+    'handwritingRead',
+  );
+  @override
+  late final GeneratedColumn<bool> handwritingRead = GeneratedColumn<bool>(
+    'handwriting_read',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("handwriting_read" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    pageId,
+    notebookId,
+    words,
+    pageUpdatedAt,
+    handwritingRead,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'page_words';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PageWordsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('page_id')) {
+      context.handle(
+        _pageIdMeta,
+        pageId.isAcceptableOrUnknown(data['page_id']!, _pageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIdMeta);
+    }
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('words')) {
+      context.handle(
+        _wordsMeta,
+        words.isAcceptableOrUnknown(data['words']!, _wordsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_wordsMeta);
+    }
+    if (data.containsKey('page_updated_at')) {
+      context.handle(
+        _pageUpdatedAtMeta,
+        pageUpdatedAt.isAcceptableOrUnknown(
+          data['page_updated_at']!,
+          _pageUpdatedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_pageUpdatedAtMeta);
+    }
+    if (data.containsKey('handwriting_read')) {
+      context.handle(
+        _handwritingReadMeta,
+        handwritingRead.isAcceptableOrUnknown(
+          data['handwriting_read']!,
+          _handwritingReadMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_handwritingReadMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {pageId};
+  @override
+  PageWordsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PageWordsRow(
+      pageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}page_id'],
+      )!,
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      words: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}words'],
+      )!,
+      pageUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}page_updated_at'],
+      )!,
+      handwritingRead: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}handwriting_read'],
+      )!,
+    );
+  }
+
+  @override
+  $PageWordsTable createAlias(String alias) {
+    return $PageWordsTable(attachedDatabase, alias);
+  }
+}
+
+class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
+  final String pageId;
+  final String notebookId;
+  final String words;
+
+  /// The page's updatedAt when its words were read.
+  final DateTime pageUpdatedAt;
+
+  /// False if it has handwriting that couldn't be read yet, because its
+  /// language wasn't on the phone.
+  final bool handwritingRead;
+  const PageWordsRow({
+    required this.pageId,
+    required this.notebookId,
+    required this.words,
+    required this.pageUpdatedAt,
+    required this.handwritingRead,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['page_id'] = Variable<String>(pageId);
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['words'] = Variable<String>(words);
+    map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt);
+    map['handwriting_read'] = Variable<bool>(handwritingRead);
+    return map;
+  }
+
+  PageWordsCompanion toCompanion(bool nullToAbsent) {
+    return PageWordsCompanion(
+      pageId: Value(pageId),
+      notebookId: Value(notebookId),
+      words: Value(words),
+      pageUpdatedAt: Value(pageUpdatedAt),
+      handwritingRead: Value(handwritingRead),
+    );
+  }
+
+  factory PageWordsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PageWordsRow(
+      pageId: serializer.fromJson<String>(json['pageId']),
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      words: serializer.fromJson<String>(json['words']),
+      pageUpdatedAt: serializer.fromJson<DateTime>(json['pageUpdatedAt']),
+      handwritingRead: serializer.fromJson<bool>(json['handwritingRead']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'pageId': serializer.toJson<String>(pageId),
+      'notebookId': serializer.toJson<String>(notebookId),
+      'words': serializer.toJson<String>(words),
+      'pageUpdatedAt': serializer.toJson<DateTime>(pageUpdatedAt),
+      'handwritingRead': serializer.toJson<bool>(handwritingRead),
+    };
+  }
+
+  PageWordsRow copyWith({
+    String? pageId,
+    String? notebookId,
+    String? words,
+    DateTime? pageUpdatedAt,
+    bool? handwritingRead,
+  }) => PageWordsRow(
+    pageId: pageId ?? this.pageId,
+    notebookId: notebookId ?? this.notebookId,
+    words: words ?? this.words,
+    pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
+    handwritingRead: handwritingRead ?? this.handwritingRead,
+  );
+  PageWordsRow copyWithCompanion(PageWordsCompanion data) {
+    return PageWordsRow(
+      pageId: data.pageId.present ? data.pageId.value : this.pageId,
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      words: data.words.present ? data.words.value : this.words,
+      pageUpdatedAt: data.pageUpdatedAt.present
+          ? data.pageUpdatedAt.value
+          : this.pageUpdatedAt,
+      handwritingRead: data.handwritingRead.present
+          ? data.handwritingRead.value
+          : this.handwritingRead,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PageWordsRow(')
+          ..write('pageId: $pageId, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('words: $words, ')
+          ..write('pageUpdatedAt: $pageUpdatedAt, ')
+          ..write('handwritingRead: $handwritingRead')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(pageId, notebookId, words, pageUpdatedAt, handwritingRead);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PageWordsRow &&
+          other.pageId == this.pageId &&
+          other.notebookId == this.notebookId &&
+          other.words == this.words &&
+          other.pageUpdatedAt == this.pageUpdatedAt &&
+          other.handwritingRead == this.handwritingRead);
+}
+
+class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
+  final Value<String> pageId;
+  final Value<String> notebookId;
+  final Value<String> words;
+  final Value<DateTime> pageUpdatedAt;
+  final Value<bool> handwritingRead;
+  final Value<int> rowid;
+  const PageWordsCompanion({
+    this.pageId = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.words = const Value.absent(),
+    this.pageUpdatedAt = const Value.absent(),
+    this.handwritingRead = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PageWordsCompanion.insert({
+    required String pageId,
+    required String notebookId,
+    required String words,
+    required DateTime pageUpdatedAt,
+    required bool handwritingRead,
+    this.rowid = const Value.absent(),
+  }) : pageId = Value(pageId),
+       notebookId = Value(notebookId),
+       words = Value(words),
+       pageUpdatedAt = Value(pageUpdatedAt),
+       handwritingRead = Value(handwritingRead);
+  static Insertable<PageWordsRow> custom({
+    Expression<String>? pageId,
+    Expression<String>? notebookId,
+    Expression<String>? words,
+    Expression<DateTime>? pageUpdatedAt,
+    Expression<bool>? handwritingRead,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (pageId != null) 'page_id': pageId,
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (words != null) 'words': words,
+      if (pageUpdatedAt != null) 'page_updated_at': pageUpdatedAt,
+      if (handwritingRead != null) 'handwriting_read': handwritingRead,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PageWordsCompanion copyWith({
+    Value<String>? pageId,
+    Value<String>? notebookId,
+    Value<String>? words,
+    Value<DateTime>? pageUpdatedAt,
+    Value<bool>? handwritingRead,
+    Value<int>? rowid,
+  }) {
+    return PageWordsCompanion(
+      pageId: pageId ?? this.pageId,
+      notebookId: notebookId ?? this.notebookId,
+      words: words ?? this.words,
+      pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
+      handwritingRead: handwritingRead ?? this.handwritingRead,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (pageId.present) {
+      map['page_id'] = Variable<String>(pageId.value);
+    }
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (words.present) {
+      map['words'] = Variable<String>(words.value);
+    }
+    if (pageUpdatedAt.present) {
+      map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt.value);
+    }
+    if (handwritingRead.present) {
+      map['handwriting_read'] = Variable<bool>(handwritingRead.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PageWordsCompanion(')
+          ..write('pageId: $pageId, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('words: $words, ')
+          ..write('pageUpdatedAt: $pageUpdatedAt, ')
+          ..write('handwritingRead: $handwritingRead, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -10076,6 +10464,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $PlanItemsTable planItems = $PlanItemsTable(this);
+  late final $PageWordsTable pageWords = $PageWordsTable(this);
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -10129,6 +10518,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     undoHistories,
     binnedNotebooks,
     planItems,
+    pageWords,
     pagesByNotebook,
     strokesByPage,
     pageImagesByPage,
@@ -10250,6 +10640,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('plan_items', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'pages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('page_words', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -11922,6 +12319,24 @@ final class $$PagesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$PageWordsTable, List<PageWordsRow>>
+  _pageWordsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.pageWords,
+    aliasName: 'pages__id__page_words__page_id',
+  );
+
+  $$PageWordsTableProcessedTableManager get pageWordsRefs {
+    final manager = $$PageWordsTableTableManager(
+      $_db,
+      $_db.pageWords,
+    ).filter((f) => f.pageId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pageWordsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
@@ -12100,6 +12515,31 @@ class $$PagesTableFilterComposer extends Composer<_$AppDatabase, $PagesTable> {
           }) => $$PageTextsTableFilterComposer(
             $db: $db,
             $table: $db.pageTexts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> pageWordsRefs(
+    Expression<bool> Function($$PageWordsTableFilterComposer f) f,
+  ) {
+    final $$PageWordsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pageWords,
+      getReferencedColumn: (t) => t.pageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PageWordsTableFilterComposer(
+            $db: $db,
+            $table: $db.pageWords,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -12391,6 +12831,31 @@ class $$PagesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> pageWordsRefs<T extends Object>(
+    Expression<T> Function($$PageWordsTableAnnotationComposer a) f,
+  ) {
+    final $$PageWordsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pageWords,
+      getReferencedColumn: (t) => t.pageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PageWordsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pageWords,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PagesTableTableManager
@@ -12412,6 +12877,7 @@ class $$PagesTableTableManager
             bool strokesRefs,
             bool pageImagesRefs,
             bool pageTextsRefs,
+            bool pageWordsRefs,
           })
         > {
   $$PagesTableTableManager(_$AppDatabase db, $PagesTable table)
@@ -12504,6 +12970,7 @@ class $$PagesTableTableManager
                 strokesRefs = false,
                 pageImagesRefs = false,
                 pageTextsRefs = false,
+                pageWordsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -12511,6 +12978,7 @@ class $$PagesTableTableManager
                     if (strokesRefs) db.strokes,
                     if (pageImagesRefs) db.pageImages,
                     if (pageTextsRefs) db.pageTexts,
+                    if (pageWordsRefs) db.pageWords,
                   ],
                   addJoins:
                       <
@@ -12611,6 +13079,26 @@ class $$PagesTableTableManager
                           referencedColumn: 'page_id',
                           typedResults: items,
                         ),
+                      if (pageWordsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PageRow,
+                          $PagesTable,
+                          PageWordsRow,
+                          $PageWordsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PagesTableReferences
+                              ._pageWordsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pageWordsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'page_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -12637,6 +13125,7 @@ typedef $$PagesTableProcessedTableManager =
         bool strokesRefs,
         bool pageImagesRefs,
         bool pageTextsRefs,
+        bool pageWordsRefs,
       })
     >;
 typedef $$StrokesTableCreateCompanionBuilder = StrokesCompanion Function({
@@ -19063,6 +19552,325 @@ typedef $$PlanItemsTableProcessedTableManager =
       PlanItemRow,
       PrefetchHooks Function({bool notebookId})
     >;
+typedef $$PageWordsTableCreateCompanionBuilder = PageWordsCompanion Function({
+  required String pageId,
+  required String notebookId,
+  required String words,
+  required DateTime pageUpdatedAt,
+  required bool handwritingRead,
+  Value<int> rowid,
+});
+typedef $$PageWordsTableUpdateCompanionBuilder = PageWordsCompanion Function({
+  Value<String> pageId,
+  Value<String> notebookId,
+  Value<String> words,
+  Value<DateTime> pageUpdatedAt,
+  Value<bool> handwritingRead,
+  Value<int> rowid,
+});
+
+final class $$PageWordsTableReferences
+    extends BaseReferences<_$AppDatabase, $PageWordsTable, PageWordsRow> {
+  $$PageWordsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PagesTable _pageIdTable(_$AppDatabase db) =>
+      db.pages.createAlias('page_words__page_id__pages__id');
+
+  $$PagesTableProcessedTableManager get pageId {
+    final $_column = $_itemColumn<String>('page_id')!;
+
+    final manager = $$PagesTableTableManager(
+      $_db,
+      $_db.pages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_pageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PageWordsTableFilterComposer
+    extends Composer<_$AppDatabase, $PageWordsTable> {
+  $$PageWordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get words => $composableBuilder(
+    column: $table.words,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get handwritingRead => $composableBuilder(
+    column: $table.handwritingRead,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PagesTableFilterComposer get pageId {
+    final $$PagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableFilterComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PageWordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PageWordsTable> {
+  $$PageWordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get words => $composableBuilder(
+    column: $table.words,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get handwritingRead => $composableBuilder(
+    column: $table.handwritingRead,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PagesTableOrderingComposer get pageId {
+    final $$PagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PageWordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PageWordsTable> {
+  $$PageWordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get words =>
+      $composableBuilder(column: $table.words, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get handwritingRead => $composableBuilder(
+    column: $table.handwritingRead,
+    builder: (column) => column,
+  );
+
+  $$PagesTableAnnotationComposer get pageId {
+    final $$PagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pageId,
+      referencedTable: $db.pages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PageWordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PageWordsTable,
+          PageWordsRow,
+          $$PageWordsTableFilterComposer,
+          $$PageWordsTableOrderingComposer,
+          $$PageWordsTableAnnotationComposer,
+          $$PageWordsTableCreateCompanionBuilder,
+          $$PageWordsTableUpdateCompanionBuilder,
+          (PageWordsRow, $$PageWordsTableReferences),
+          PageWordsRow,
+          PrefetchHooks Function({bool pageId})
+        > {
+  $$PageWordsTableTableManager(_$AppDatabase db, $PageWordsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PageWordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PageWordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PageWordsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> pageId = const Value.absent(),
+                Value<String> notebookId = const Value.absent(),
+                Value<String> words = const Value.absent(),
+                Value<DateTime> pageUpdatedAt = const Value.absent(),
+                Value<bool> handwritingRead = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PageWordsCompanion(
+                pageId: pageId,
+                notebookId: notebookId,
+                words: words,
+                pageUpdatedAt: pageUpdatedAt,
+                handwritingRead: handwritingRead,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String pageId,
+                required String notebookId,
+                required String words,
+                required DateTime pageUpdatedAt,
+                required bool handwritingRead,
+                Value<int> rowid = const Value.absent(),
+              }) => PageWordsCompanion.insert(
+                pageId: pageId,
+                notebookId: notebookId,
+                words: words,
+                pageUpdatedAt: pageUpdatedAt,
+                handwritingRead: handwritingRead,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PageWordsTable, PageWordsRow>(table),
+                  $$PageWordsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({pageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (pageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.pageId,
+                        referencedTable: $$PageWordsTableReferences
+                            ._pageIdTable(db),
+                        referencedColumn: $$PageWordsTableReferences
+                            ._pageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PageWordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PageWordsTable,
+      PageWordsRow,
+      $$PageWordsTableFilterComposer,
+      $$PageWordsTableOrderingComposer,
+      $$PageWordsTableAnnotationComposer,
+      $$PageWordsTableCreateCompanionBuilder,
+      $$PageWordsTableUpdateCompanionBuilder,
+      (PageWordsRow, $$PageWordsTableReferences),
+      PageWordsRow,
+      PrefetchHooks Function({bool pageId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -19107,4 +19915,6 @@ class $AppDatabaseManager {
       $$BinnedNotebooksTableTableManager(_db, _db.binnedNotebooks);
   $$PlanItemsTableTableManager get planItems =>
       $$PlanItemsTableTableManager(_db, _db.planItems);
+  $$PageWordsTableTableManager get pageWords =>
+      $$PageWordsTableTableManager(_db, _db.pageWords);
 }

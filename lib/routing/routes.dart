@@ -7,6 +7,10 @@ abstract final class Routes {
 
   static String notebook(String id) => '/notebooks/$id';
 
+  /// The notebook [id], showing the page at [pageIndex].
+  static String notebookAt(String id, int pageIndex) =>
+      '/notebooks/$id?page=$pageIndex';
+
   /// A notebook's study tools, nested under [editor].
   static const study = 'study';
 

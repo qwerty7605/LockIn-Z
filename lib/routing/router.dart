@@ -40,6 +40,7 @@ GoRouter createRouter() => GoRouter(
           settingsRepository: context.read(),
           driveBackupRepository: context.read(),
           phoneFolderRepository: context.read(),
+          searchRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),
@@ -73,7 +74,11 @@ GoRouter createRouter() => GoRouter(
                 ),
               ),
             ],
-            child: const EditorScreen(),
+            child: EditorScreen(
+              initialPage: int.tryParse(
+                state.uri.queryParameters['page'] ?? '',
+              ),
+            ),
           ),
           routes: [
             GoRoute(

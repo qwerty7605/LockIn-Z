@@ -10,11 +10,13 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
+import '../../../domain/models/note_match.dart';
 
 /// State and actions for the notebook list. Follows the database, so the list
 /// updates by itself after every change.
@@ -28,6 +30,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._settingsRepository,
     required this._driveBackupRepository,
     required this._phoneFolderRepository,
+    this._searchRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -78,6 +81,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
+  final SearchRepository? _searchRepository;
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
   final DriveBackupRepository _driveBackupRepository;
@@ -89,6 +93,10 @@ class NotebookListViewModel extends ChangeNotifier {
   Library _library = const Library();
   String? _folderId;
   String _search = '';
+  List<NoteMatch> _noteMatches = const [];
+  Timer? _noteSearch;
+  ({int done, int total})? _reading;
+  bool _handwritingUnread = false;
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
   Timer? _backupTimer;
@@ -183,6 +191,60 @@ class NotebookListViewModel extends ChangeNotifier {
   void setSearch(String value) {
     _search = value;
     notifyListeners();
+    _noteSearch?.cancel();
+    // Waits for a pause in typing.
+    _noteSearch = Timer(noteSearchDelay, () => unawaited(_searchNotes()));
+  }
+
+  /// How long searching notes waits after the last letter typed.
+  static const noteSearchDelay = Duration(milliseconds: 300);
+
+  /// Pages whose words have what's searched for.
+  List<NoteMatch> get noteMatches => isSearching ? _noteMatches : const [];
+
+  /// How far reading the notes' words has come, while it's reading.
+  ({int done, int total})? get readingNotes => _reading;
+
+  /// Whether some handwriting isn't searched, because its language isn't
+  /// on the phone.
+  bool get handwritingUnread => _handwritingUnread;
+
+  /// Gets the notes ready to search: reads the words of pages that changed
+  /// since the last search.
+  Future<void> startSearching() async {
+    final search = _searchRepository;
+    if (search == null || _reading != null) return;
+    _reading = (done: 0, total: 0);
+    notifyListeners();
+    try {
+      _handwritingUnread = await search.readChangedPages(
+        onProgress: (done, total) {
+          if (_isDisposed) return;
+          _reading = (done: done, total: total);
+          notifyListeners();
+        },
+      );
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    } finally {
+      _reading = null;
+      if (!_isDisposed) notifyListeners();
+    }
+    await _searchNotes();
+  }
+
+  Future<void> _searchNotes() async {
+    final search = _searchRepository;
+    if (search == null || _isDisposed) return;
+    final query = _search;
+    try {
+      final matches = await search.search(query);
+      if (_isDisposed || query != _search) return;
+      _noteMatches = matches;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
   }
 
   /// Makes a folder in the one being shown.
@@ -566,6 +628,7 @@ class NotebookListViewModel extends ChangeNotifier {
     _backupSubscription.cancel();
     _backupTimer?.cancel();
     _folderTimer?.cancel();
+    _noteSearch?.cancel();
     super.dispose();
   }
 }
