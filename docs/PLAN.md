@@ -96,6 +96,9 @@ The owner chose a planner notebook to write in that also fills itself from the p
 5. Tape ends: an "Ends" slider in the tape options, from square to round (a stadium), for new tape; each strip keeps its own (`strokes.roundEnds`, 0–1, also in stickers, backups, files and undo), and selected tape has a "Tape ends" menu (square, rounded corners, round) in one undo step. Rounded tape is drawn filled from its own outline (`tape_outline.dart`), on screen and in PDFs, as long as it was drawn; pictures on it keep clear of the rounded ends. Branch `feature/tape-round-ends`. Done (2026-12-20)
 6. Scrolling glides: a flick keeps the pages gliding (further than before, `flingFriction` 0.35), also after a two-finger swipe, which used to stop dead because the gesture reports no speed when one of two fingers lifts (the scroller now measures it). Flicking again while it glides adds to its speed, up to 30,000 pixels a second. Branch `fix/scroll-momentum`. Done (2026-12-20)
 
+## 14. Owner's requests, 2026-12-20 (sixth list)
+1. Pen button: Drawing settings → Pen button picks the tool a pen uses while its side button is held (eraser by default; lasso, highlighter, pen, pencil, brush, tape, shapes, or nothing). The toolbar shows that tool while the button is held, then goes back. The pen's eraser end still always erases. Branch `feature/pen-button`. Done (2026-12-20)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

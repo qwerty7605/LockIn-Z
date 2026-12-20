@@ -12,6 +12,7 @@ class InkPointer {
     this.tilt = 0,
     this.orientation = 0,
     this.wantsEraser = false,
+    this.sideButton = false,
     this.hitRadius = 12,
     this.pixel = 0.5,
   });
@@ -34,11 +35,10 @@ class InkPointer {
           : null,
       tilt: event.tilt,
       orientation: event.orientation,
-      wantsEraser:
-          event.kind == PointerDeviceKind.invertedStylus ||
-          (event.kind == PointerDeviceKind.stylus &&
-              event.buttons & (kPrimaryStylusButton | kSecondaryStylusButton) !=
-                  0),
+      wantsEraser: event.kind == PointerDeviceKind.invertedStylus,
+      sideButton:
+          event.kind == PointerDeviceKind.stylus &&
+          event.buttons & (kPrimaryStylusButton | kSecondaryStylusButton) != 0,
       hitRadius: _touchRadius / scale,
       pixel: 1 / scale,
     );
@@ -59,9 +59,12 @@ class InkPointer {
   final double tilt;
   final double orientation;
 
-  /// Whether the pen is erasing: turned over to its eraser end, or
-  /// touching down with a side button held.
+  /// Whether the pen is turned over to its eraser end.
   final bool wantsEraser;
+
+  /// Whether the pen touched down with a button on its side held, to use
+  /// the tool picked for it.
+  final bool sideButton;
 
   /// How near a target, in page points, the pointer still counts as on
   /// it. Fingers are imprecise, so this is wider than the eye might expect.

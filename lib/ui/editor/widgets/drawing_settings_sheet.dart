@@ -4,8 +4,9 @@ import '../../../domain/models/tool_preferences.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
 
-/// Opens the settings for drawing neatly: turning strokes into perfect
-/// shapes by holding still, and tools that draw only straight lines.
+/// Opens the settings for drawing: turning strokes into perfect shapes by
+/// holding still, tools that draw only straight lines, and the tool the
+/// pen's side button picks.
 Future<void> showDrawingSettings(
   BuildContext context,
   EditorViewModel viewModel,
@@ -116,9 +117,58 @@ class _DrawingSettings extends StatelessWidget {
                 ],
               ),
             ),
+            const Divider(indent: 24, endIndent: 24),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              child: Text('Pen button', style: texts.bodyLarge),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'Hold the button on the side of your pen while you touch the '
+                'page to use this tool. Let go, and you are back to the tool '
+                "you had. Only for pens with a button that your tablet knows "
+                'as a pen.',
+                style: texts.bodyMedium,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final tool in penButtonTools)
+                    ChoiceChip(
+                      avatar: Icon(tool.icon, size: 18),
+                      showCheckmark: false,
+                      label: Text(tool.label),
+                      selected: viewModel.penButton == tool,
+                      onSelected: (_) => viewModel.setPenButton(tool),
+                    ),
+                  ChoiceChip(
+                    label: const Text('Nothing'),
+                    selected: viewModel.penButton == null,
+                    onSelected: (_) => viewModel.setPenButton(null),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 }
+
+/// The tools the pen's side button can switch to.
+const penButtonTools = [
+  EditorTool.eraser,
+  EditorTool.lasso,
+  EditorTool.highlighter,
+  EditorTool.pen,
+  EditorTool.pencil,
+  EditorTool.brush,
+  EditorTool.tape,
+  EditorTool.shapes,
+];

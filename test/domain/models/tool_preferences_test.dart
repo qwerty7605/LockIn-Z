@@ -142,4 +142,15 @@ void main() {
     expect(ToolPreferences.fromJson(prefs.toJson()).tapeRoundEnds, 0.7);
     expect(const ToolPreferences().withTapeRoundEnds(3).tapeRoundEnds, 1);
   });
+
+  test("the pen button's tool is remembered, nothing included", () {
+    expect(const ToolPreferences().penButton, EditorTool.eraser);
+    final lasso = const ToolPreferences().withPenButton(EditorTool.lasso);
+    expect(
+      ToolPreferences.fromJson(lasso.toJson()).penButton,
+      EditorTool.lasso,
+    );
+    final none = lasso.withPenButton(null);
+    expect(ToolPreferences.fromJson(none.toJson()).penButton, isNull);
+  });
 }

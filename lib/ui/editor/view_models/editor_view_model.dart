@@ -498,7 +498,36 @@ class EditorViewModel extends ChangeNotifier {
   /// Where the tool bar is.
   ToolBarPreferences get toolBar => _toolBar;
 
-  EditorTool get tool => _tools.tool;
+  /// The picked tool, or while a pen's side button is held, the one picked
+  /// for it.
+  EditorTool get tool => _buttonTool ?? _tools.tool;
+
+  /// The tool in use while a pen's side button is held down.
+  EditorTool? _buttonTool;
+
+  /// The tool a pen uses while the button on its side is held; null to
+  /// keep the picked tool.
+  EditorTool? get penButton => _tools.penButton;
+
+  void setPenButton(EditorTool? tool) {
+    _tools = _tools.withPenButton(tool);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Starts or stops using the pen button's tool, as [pointer] touches.
+  void _useButtonTool(InkPointer pointer) {
+    final held = pointer.isPen && pointer.sideButton ? _tools.penButton : null;
+    if (held == _buttonTool) return;
+    _buttonTool = held;
+    notifyListeners();
+  }
+
+  void _dropButtonTool() {
+    if (_buttonTool == null) return;
+    _buttonTool = null;
+    notifyListeners();
+  }
 
   /// The picked tool's size, in page points.
   double get toolSize => _tools.sizeOf(tool);
@@ -1651,8 +1680,9 @@ class EditorViewModel extends ChangeNotifier {
       _pickColorAt(page, pointer);
       return;
     }
-    _watchForTapeTap(page, pointer);
     final gesture = _gesture;
+    if (pointer.isPen && gesture?.isPen != true) _useButtonTool(pointer);
+    _watchForTapeTap(page, pointer);
     if (pointer.isPen) {
       _notePenUsed();
       if (gesture != null) {
@@ -1768,6 +1798,11 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerUp(InkPointer pointer) {
+    _pointerUp(pointer);
+    if (pointer.isPen && _gesture == null) _dropButtonTool();
+  }
+
+  void _pointerUp(InkPointer pointer) {
     if (_tapeTap case final tap? when tap.pointer == pointer.pointer) {
       _tapeTap = null;
       if (pointer.timeStamp - tap.time <= _tapTime) {
@@ -1921,6 +1956,7 @@ class EditorViewModel extends ChangeNotifier {
   void pointerCancel(int pointer) {
     if (_tapeTap?.pointer == pointer) _tapeTap = null;
     if (_gesture?.pointer == pointer) _cancelGesture();
+    if (_gesture == null) _dropButtonTool();
   }
 
   /// Makes [change], already shown on the page, undoable and saves it.
@@ -1976,7 +2012,8 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _startGesture(PageInk page, InkPointer pointer) {
-    // The pen's eraser end or side button erases whatever tool is picked.
+    // The pen's eraser end erases whatever tool is picked, and so does its
+    // side button unless another tool is picked for it.
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
       _deselect();
       _startErase(page, pointer);

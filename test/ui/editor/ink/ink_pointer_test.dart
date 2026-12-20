@@ -36,27 +36,23 @@ void main() {
     expect(pointer.pressure, isNull);
   });
 
-  test("wants the eraser for the pen's eraser end or side button", () {
-    bool wantsEraser(PointerDeviceKind kind, {int buttons = kPrimaryButton}) =>
-        InkPointer.fromEvent(
-          PointerDownEvent(kind: kind, buttons: buttons),
-          1,
-        ).wantsEraser;
+  test("knows the pen's eraser end and side button", () {
+    InkPointer from(PointerDeviceKind kind, {int buttons = kPrimaryButton}) =>
+        InkPointer.fromEvent(PointerDownEvent(kind: kind, buttons: buttons), 1);
 
-    expect(wantsEraser(PointerDeviceKind.invertedStylus), isTrue);
-    expect(
-      wantsEraser(
-        PointerDeviceKind.stylus,
-        buttons: kPrimaryButton | kPrimaryStylusButton,
-      ),
-      isTrue,
+    expect(from(PointerDeviceKind.invertedStylus).wantsEraser, isTrue);
+    final button = from(
+      PointerDeviceKind.stylus,
+      buttons: kPrimaryButton | kPrimaryStylusButton,
     );
-    expect(wantsEraser(PointerDeviceKind.stylus), isFalse);
+    expect(button.sideButton, isTrue);
+    expect(button.wantsEraser, isFalse);
+    expect(from(PointerDeviceKind.stylus).sideButton, isFalse);
     expect(
-      wantsEraser(
+      from(
         PointerDeviceKind.touch,
         buttons: kPrimaryButton | kSecondaryButton,
-      ),
+      ).sideButton,
       isFalse,
     );
   });
