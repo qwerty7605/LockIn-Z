@@ -15,6 +15,7 @@ import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/undo_repository.dart';
 import '../../../data/repositories/version_repository.dart';
 import '../../../data/repositories/sticker_repository.dart';
 import '../../../data/services/handwriting_lines.dart';
@@ -74,6 +75,7 @@ class EditorViewModel extends ChangeNotifier {
     required SettingsRepository settingsRepository,
     required this.notebookId,
     this._versionRepository,
+    this._undoRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _settings = settingsRepository,
@@ -117,6 +119,15 @@ class EditorViewModel extends ChangeNotifier {
   /// Saves the notebook's version history; none in some tests.
   final VersionRepository? _versionRepository;
   Timer? _versionTimer;
+
+  /// Saves the undo steps, so they work after the app is closed; none in
+  /// some tests.
+  final UndoRepository? _undoRepository;
+  Timer? _undoSaveTimer;
+
+  /// How long the undo steps wait to be saved after the last change, so
+  /// they aren't saved after every stroke.
+  static const undoSaveDelay = Duration(seconds: 2);
 
   /// How often the notebook is checked for changes to save as a version.
   static const versionCheck = Duration(minutes: 5);
@@ -681,6 +692,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_gesture?.page == page) _cancelGesture();
     if (_selectionPage == page) _deselect();
     _history.forgetPage(page.pageId);
+    _saveUndoSoon();
     _pages = [..._pages]..removeAt(index);
     if (index < _currentPage || _currentPage == _pages.length) {
       _currentPage--;
@@ -1394,6 +1406,7 @@ class EditorViewModel extends ChangeNotifier {
     if (change == null) return;
     _show(change);
     _save(change);
+    _saveUndoSoon();
     notifyListeners();
   }
 
@@ -1404,6 +1417,7 @@ class EditorViewModel extends ChangeNotifier {
     if (change == null) return;
     _show(change);
     _save(change);
+    _saveUndoSoon();
     notifyListeners();
   }
 
@@ -1675,6 +1689,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     _history.record(change);
     _save(change);
+    _saveUndoSoon();
     // Rebuild only when the undo and redo buttons change.
     if ((canUndo, canRedo) != before) notifyListeners();
   }
@@ -2116,6 +2131,7 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     _pages = pages;
+    await _loadUndo();
     _readyFonts([
       ?_text.font,
       for (final page in pages)
@@ -2522,9 +2538,51 @@ class EditorViewModel extends ChangeNotifier {
     );
   }
 
-  /// Saves a version, if it changed, when the app goes to the background,
-  /// where Android may close it.
-  void appPaused() => unawaited(_saveVersion());
+  /// Saves a version, if it changed, and the undo steps when the app goes
+  /// to the background, where Android may close it.
+  void appPaused() => saveNow();
+
+  /// Saves the undo steps now, and a version if it changed and the last is
+  /// old enough.
+  void saveNow() {
+    _saveUndoNow();
+    unawaited(_saveVersion());
+  }
+
+  /// Puts back the undo steps saved when the notebook was last open.
+  Future<void> _loadUndo() async {
+    final repository = _undoRepository;
+    if (repository == null || _hasError) return;
+    try {
+      final saved = await repository.load(notebookId);
+      if (saved == null || _disposed) return;
+      _history.restore(undoable: saved.undoable, redoable: saved.redoable);
+    } catch (error, stackTrace) {
+      // Undo starts empty instead.
+      _report(error, stackTrace);
+    }
+  }
+
+  void _saveUndoSoon() {
+    if (_undoRepository == null) return;
+    _undoSaveTimer?.cancel();
+    _undoSaveTimer = Timer(undoSaveDelay, _saveUndoNow);
+  }
+
+  /// Saves the undo steps after the changes waiting to be saved, so they
+  /// match the pages.
+  void _saveUndoNow() {
+    final repository = _undoRepository;
+    final timer = _undoSaveTimer;
+    if (repository == null || timer == null) return;
+    timer.cancel();
+    _undoSaveTimer = null;
+    final undoable = _history.undoable;
+    final redoable = _history.redoable;
+    _enqueue(
+      () => repository.save(notebookId, undoable: undoable, redoable: redoable),
+    );
+  }
 
   Future<void> _saveVersion() async {
     try {
@@ -2539,6 +2597,7 @@ class EditorViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _versionTimer?.cancel();
+    _saveUndoNow();
     // What was written last is in the history next time it opens, if not
     // now.
     unawaited(_saveVersion());

@@ -110,6 +110,13 @@ class _EditorScreenState extends State<EditorScreen> {
     super.dispose();
   }
 
+  void _openVersions(EditorViewModel viewModel) {
+    // Saved before, so bringing back a version can't be followed by undo
+    // steps for the notebook as it was.
+    viewModel.saveNow();
+    context.go(Routes.versionsPath(viewModel.notebookId));
+  }
+
   /// Lets the user type text where the text tool tapped, or change the
   /// text it tapped.
   Future<void> _typeText(
@@ -1011,9 +1018,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.study => context.go(
                 Routes.studyPath(viewModel.notebookId),
               ),
-              _MenuItem.versions => context.go(
-                Routes.versionsPath(viewModel.notebookId),
-              ),
+              _MenuItem.versions => _openVersions(viewModel),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
