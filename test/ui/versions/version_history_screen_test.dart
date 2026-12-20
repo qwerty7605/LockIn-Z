@@ -100,12 +100,15 @@ void main() {
     await tester.tap(find.text('Biology · 1 page'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore this version'));
-    // The database works between frames; settling at once would leave it
-    // no time to.
-    for (var frame = 0; frame < 20; frame++) {
+    // Let the test's clock run until the notebook opens again.
+    final editor = find.text('Editor for ${notebook.id}');
+    for (var frame = 0; frame < 200 && editor.evaluate().isEmpty; frame++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     await tester.pumpAndSettle();
+    // Drift tidies up after the closed screen on the test's clock; the
+    // checks below wait for it.
+    await tester.pump(const Duration(seconds: 5));
 
     expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
     expect(await db.select(db.strokes).get(), hasLength(1));

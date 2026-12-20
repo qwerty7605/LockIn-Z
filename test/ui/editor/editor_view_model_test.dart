@@ -218,16 +218,24 @@ void main() {
     );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
-    await pumpEventQueue();
-    expect(await versions.watchVersions(notebookId).first, hasLength(1));
+    Future<int> count() async =>
+        (await versions.watchVersions(notebookId).first).length;
+    // Saving runs in the background: wait for it, up to a few seconds.
+    Future<int> countOnce(int wanted) async {
+      for (var tries = 0; tries < 100 && await count() < wanted; tries++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return count();
+    }
+
+    expect(await countOnce(1), 1);
 
     drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
     await viewModel.saved;
     now = now.add(VersionRepository.gap);
     viewModel.appPaused();
-    await pumpEventQueue();
 
-    expect(await versions.watchVersions(notebookId).first, hasLength(2));
+    expect(await countOnce(2), 2);
   });
 
   test('exports pages as they look', () async {
