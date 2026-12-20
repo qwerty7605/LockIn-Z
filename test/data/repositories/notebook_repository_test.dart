@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/domain/models/planner_template.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 
 void main() {
@@ -26,6 +28,20 @@ void main() {
     final page = (await db.select(db.pages).get()).single;
     expect(page.notebookId, notebook.id);
     expect(page.position, 0);
+  });
+
+  test('creates a planner with a printed page for each part', () async {
+    final book = PlannerTemplate.book(start: DateTime(2027, 1));
+    final notebook = await repository.createNotebook(
+      'Planner 2027',
+      planner: book,
+    );
+    final pages = await PageRepository(db).getPages(notebook.id);
+
+    expect(pages.map((page) => page.paper.template), book);
+    expect(pages.map((page) => page.position), [
+      for (var i = 0; i < book.length; i++) i,
+    ]);
   });
 
   test('uses the default name when the name is blank', () async {

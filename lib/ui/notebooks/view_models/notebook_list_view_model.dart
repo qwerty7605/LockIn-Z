@@ -13,6 +13,7 @@ import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../domain/models/planner_template.dart';
 import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
@@ -479,6 +480,20 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Makes a notebook in the folder being shown.
   Future<Notebook> createNotebook(String title) async {
     final notebook = await _notebookRepository.createNotebook(title);
+    await _placeHere([notebook]);
+    return notebook;
+  }
+
+  /// Makes a planner notebook with [pages] in the folder being shown, its
+  /// cover in its color.
+  Future<Notebook> createPlanner(
+    String title,
+    List<PlannerTemplate> pages,
+  ) async {
+    final notebook = await _notebookRepository.createNotebook(
+      title,
+      planner: pages,
+    );
     await _placeHere([notebook]);
     return notebook;
   }

@@ -20,6 +20,7 @@ import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_card.dart';
+import 'planner_setup.dart';
 import 'label_widgets.dart';
 import 'notebook_dialogs.dart';
 
@@ -723,7 +724,21 @@ Future<void> _createNotebook(BuildContext context) async {
   }
 }
 
-enum _CreateAction { notebook, folder, pdf, notebookFile }
+Future<void> _createPlanner(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final setup = await showPlannerSetup(context, today: DateTime.now());
+  if (setup == null || !context.mounted) return;
+  final notebook = await _tryOrTell(
+    context,
+    () => viewModel.createPlanner(setup.title, setup.pages),
+    "Couldn't create the planner.",
+  );
+  if (notebook != null && context.mounted) {
+    context.go(Routes.notebook(notebook.id));
+  }
+}
+
+enum _CreateAction { notebook, planner, folder, pdf, notebookFile }
 
 /// What the + button makes: a notebook, a folder, or a notebook from a PDF
 /// or a notebook file, in the folder being shown.
@@ -743,6 +758,12 @@ Future<void> _showCreateMenu(BuildContext context) async {
                 LucideIcons.notebookPen,
                 'New notebook',
                 'Blank pages to write on',
+              ),
+              (
+                _CreateAction.planner,
+                LucideIcons.calendarDays,
+                'New planner',
+                'Year, month and week pages that fill in by themselves',
               ),
               (
                 _CreateAction.folder,
@@ -779,6 +800,8 @@ Future<void> _showCreateMenu(BuildContext context) async {
   switch (action) {
     case _CreateAction.notebook:
       await _createNotebook(context);
+    case _CreateAction.planner:
+      await _createPlanner(context);
     case _CreateAction.folder:
       await _createFolder(context);
     case _CreateAction.pdf:

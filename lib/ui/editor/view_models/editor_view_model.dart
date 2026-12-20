@@ -14,6 +14,10 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/planner_repository.dart';
+import '../../../domain/models/plan_item.dart';
+import '../../../domain/models/study_timer.dart';
+import '../widgets/planner_print.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/undo_repository.dart';
 import '../../../data/repositories/version_repository.dart';
@@ -76,6 +80,7 @@ class EditorViewModel extends ChangeNotifier {
     required this.notebookId,
     this._versionRepository,
     this._undoRepository,
+    this._plannerRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _settings = settingsRepository,
@@ -246,8 +251,100 @@ class EditorViewModel extends ChangeNotifier {
   Future<void> _saving = Future.value();
   _Gesture? _gesture;
 
-  /// The touch that may be a tap on tape.
+  /// The touch that may be a tap on tape, or on a planner page's link.
   _TapeTap? _tapeTap;
+
+  /// For a planner notebook: its entries and study time, printed on its
+  /// pages.
+  final PlannerRepository? _plannerRepository;
+  final plannerFill = ValueNotifier(const PlannerFill());
+  StreamSubscription<List<PlanItem>>? _planSubscription;
+  StreamSubscription<StudyTimer>? _studySubscription;
+  final _pagesToShow = StreamController<int>.broadcast();
+
+  /// Pages the screen should scroll to, such as one a planner link goes to.
+  Stream<int> get pagesToShow => _pagesToShow.stream;
+
+  /// Whether this is a planner notebook.
+  bool get isPlanner => _pages.any((page) => page.paper.template != null);
+
+  /// The planner page of [kind] that covers the local date [day], or the
+  /// closest bigger one: a week for a day, a month for a week.
+  int? plannerPageFor(PlannerPageKind kind, DateTime day) {
+    for (var k = kind.index; k >= 0; k--) {
+      final want = PlannerPageKind.values[k];
+      for (final (i, page) in _pages.indexed) {
+        final template = page.paper.template;
+        if (template != null && template.kind == want && template.covers(day)) {
+          return i;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Scrolls to the page of [kind] for [day], if the planner has one.
+  void showPlannerPage(PlannerPageKind kind, DateTime day) {
+    if (plannerPageFor(kind, day) case final index?) _pagesToShow.add(index);
+  }
+
+  /// The planner's year and month pages, for tabs to go to them.
+  List<({String label, int index, PlannerTemplate template})> get plannerTabs =>
+      [
+        for (final (i, page) in _pages.indexed)
+          if (page.paper.template case final template?
+              when template.kind == PlannerPageKind.year ||
+                  template.kind == PlannerPageKind.month)
+            (
+              label: template.kind == PlannerPageKind.year
+                  ? 'Year'
+                  : _monthShort[template.date.month - 1],
+              index: i,
+              template: template,
+            ),
+      ];
+
+  static const _monthShort = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  /// The day the page being viewed is about, for a planner: its first.
+  DateTime? get plannerDay {
+    if (_pages.isEmpty) return null;
+    return _pages[_currentPage].paper.template?.date;
+  }
+
+  /// Prints the planner's entries and study time on its pages, and keeps
+  /// them up to date.
+  void _fillPlanner() {
+    final planner = _plannerRepository;
+    if (planner == null || !isPlanner || _planSubscription != null) return;
+    _planSubscription = planner.watchItems().listen(
+      (items) => plannerFill.value = PlannerFill(
+        items: items,
+        focusLog: plannerFill.value.focusLog,
+      ),
+      onError: _report,
+    );
+    _studySubscription = _settings.watchStudyTimer().listen(
+      (timer) => plannerFill.value = PlannerFill(
+        items: plannerFill.value.items,
+        focusLog: timer.focusLog,
+      ),
+      onError: _report,
+    );
+  }
 
   /// Runs while the pointer drawing a stroke holds still.
   Timer? _holdTimer;
@@ -699,7 +796,8 @@ class EditorViewModel extends ChangeNotifier {
       id: _uuid.v7(),
       notebookId: notebookId,
       position: index,
-      paper: paper,
+      // A planner's page added for notes doesn't repeat its date.
+      paper: paper.withoutTemplate,
       width: current?.width ?? NotebookPage.a4Width,
       height: current?.height ?? NotebookPage.a4Height,
     );
@@ -1530,10 +1628,21 @@ class EditorViewModel extends ChangeNotifier {
     final at = Offset(pointer.x, pointer.y);
     if (page.selection.value?.covers(at) ?? false) return;
     final tape = page.tapeAt(at);
-    if (tape == null) return;
+    final link = tape == null
+        ? switch (page.paper.template) {
+            final template? => plannerLinkAt(
+              template,
+              Size(page.width, page.height),
+              at,
+            ),
+            null => null,
+          }
+        : null;
+    if (tape == null && link == null) return;
     _tapeTap = _TapeTap(
       page: page,
-      tapeId: tape.id,
+      tapeId: tape?.id,
+      link: link,
       pointer: pointer.pointer,
       at: at,
       time: pointer.timeStamp,
@@ -1602,10 +1711,15 @@ class EditorViewModel extends ChangeNotifier {
       if (pointer.timeStamp - tap.time <= _tapTime) {
         // Not a dot.
         _cancelGesture();
+        if (tap.link case final link?) {
+          showPlannerPage(link.kind, link.date);
+          return;
+        }
         final shown = tap.page.shownThrough;
-        shown.value = shown.value.contains(tap.tapeId)
-            ? ({...shown.value}..remove(tap.tapeId))
-            : {...shown.value, tap.tapeId};
+        final tapeId = tap.tapeId!;
+        shown.value = shown.value.contains(tapeId)
+            ? ({...shown.value}..remove(tapeId))
+            : {...shown.value, tapeId};
         notifyListeners();
         return;
       }
@@ -2198,6 +2312,7 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     _pages = pages;
+    _fillPlanner();
     await _loadUndo();
     _readyFonts([
       ?_text.font,
@@ -2516,7 +2631,21 @@ class EditorViewModel extends ChangeNotifier {
     final texts = <TextExport>[];
     // Text the PDF can't show goes in as pictures.
     final drawnTexts = <ImageExport>[];
-    for (final text in page.texts.value) {
+    final pageSize = Size(page.width, page.height);
+    final planner = switch (page.paper.template) {
+      final template? => [
+        ...plannerPrint(template, pageSize).labels,
+        ...plannerEntries(
+          template,
+          pageSize,
+          plannerFill.value.items,
+          plannerFill.value.focusLog,
+        ),
+      ],
+      null => const <PageText>[],
+    };
+    // A planner's printing lies under what's typed on it.
+    for (final text in [...planner, ...page.texts.value]) {
       final font = fonts[text.font] ??= await _fontRepository.bytesOf(
         text.font,
       );
@@ -2663,6 +2792,10 @@ class EditorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_planSubscription?.cancel());
+    unawaited(_studySubscription?.cancel());
+    unawaited(_pagesToShow.close());
+    plannerFill.dispose();
     _versionTimer?.cancel();
     _saveUndoNow();
     // What was written last is in the history next time it opens, if not
@@ -2696,14 +2829,18 @@ class EditorViewModel extends ChangeNotifier {
 class _TapeTap {
   const _TapeTap({
     required this.page,
-    required this.tapeId,
+    this.tapeId,
+    this.link,
     required this.pointer,
     required this.at,
     required this.time,
   });
 
   final PageInk page;
-  final String tapeId;
+
+  /// The tape tapped, or where on a planner page the tap goes.
+  final String? tapeId;
+  final PlannerLink? link;
   final int pointer;
   final Offset at;
   final Duration time;
@@ -2887,4 +3024,13 @@ class _Erase extends _Gesture {
       _added[stroke.id] = stroke;
     }
   }
+}
+
+/// What a planner notebook prints on its pages that changes: the planner's
+/// entries and the seconds studied each day.
+class PlannerFill {
+  const PlannerFill({this.items = const [], this.focusLog = const {}});
+
+  final List<PlanItem> items;
+  final Map<String, int> focusLog;
 }

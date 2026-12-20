@@ -1,0 +1,87 @@
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/planner_template.dart';
+import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
+
+void main() {
+  const a4 = Size(595.28, 841.89);
+  final january = PlannerTemplate(
+    kind: PlannerPageKind.month,
+    date: DateTime(2027, 1),
+  );
+
+  test('titles name the page', () {
+    expect(plannerTitle(january), 'January 2027');
+    expect(
+      plannerTitle(january.other(PlannerPageKind.week, DateTime(2026, 12, 28))),
+      'Dec 28, 2026 – Jan 3, 2027',
+    );
+    expect(
+      plannerTitle(january.other(PlannerPageKind.week, DateTime(2027, 1, 4))),
+      'Jan 4 – 10, 2027',
+    );
+    expect(
+      plannerTitle(january.other(PlannerPageKind.day, DateTime(2027, 1, 5))),
+      'Tuesday, January 5, 2027',
+    );
+    expect(
+      plannerTitle(january.other(PlannerPageKind.year, DateTime(2026, 8))),
+      'August 2026 – July 2027',
+    );
+  });
+
+  test("a month's days go to their week, and its heading to the year", () {
+    final print = plannerPrint(january, a4);
+    final fifth = print.links.firstWhere(
+      (link) =>
+          link.kind == PlannerPageKind.week &&
+          link.date == DateTime(2027, 1, 5),
+    );
+
+    expect(
+      plannerLinkAt(january, a4, fifth.area.center)?.date,
+      DateTime(2027, 1, 5),
+    );
+    expect(
+      plannerLinkAt(january, a4, const Offset(100, 50))?.kind,
+      PlannerPageKind.year,
+    );
+    // Everything stays on the page.
+    for (final label in print.labels) {
+      expect(label.x + 1, inInclusiveRange(0, a4.width));
+      expect(label.y, inInclusiveRange(0, a4.height));
+    }
+  });
+
+  test('entries and study time show on their days', () {
+    PlanItem item(String title, PlanKind kind, DateTime at) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: at.toUtc(),
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    final items = [
+      item('Biology', PlanKind.lesson, DateTime(2027, 1, 5, 9)),
+      item('Essay', PlanKind.due, DateTime(2027, 1, 5, 17)),
+      item('Later', PlanKind.event, DateTime(2027, 2, 1, 9)),
+    ];
+    final day = january.other(PlannerPageKind.day, DateTime(2027, 1, 5));
+    final texts = plannerEntries(day, a4, items, const {
+      '2027-01-05': 5400,
+    }).map((label) => label.content);
+
+    expect(texts, contains('9:00 AM Biology'));
+    expect(texts, contains('5:00 PM Essay'));
+    expect(texts, contains('1 h 30 min studied'));
+    expect(texts.any((text) => text.contains('Later')), isFalse);
+    final month = plannerEntries(january, a4, items, const {});
+    expect(
+      month.map((label) => label.content),
+      containsAll(['Biology', 'Essay']),
+    );
+  });
+}

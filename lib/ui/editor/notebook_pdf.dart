@@ -6,9 +6,11 @@ import '../../data/repositories/image_repository.dart';
 import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/pdf_repository.dart';
 import '../../domain/models/page_export.dart';
+import '../../domain/models/page_text.dart';
 import 'ink/pdf_shapes.dart';
 import 'ink/text_export.dart';
 import 'widgets/paper_ruling.dart';
+import 'widgets/planner_print.dart';
 
 /// Writes a notebook as a PDF, from what's saved, as the editor's "Export
 /// as PDF" does with what it shows: such as for a copy in Google Drive that
@@ -34,7 +36,14 @@ class NotebookPdf {
       });
       final texts = <TextExport>[];
       final drawnTexts = <ImageExport>[];
-      for (final text in await _pages.getTexts(page.id)) {
+      final printed = switch (page.paper.template) {
+        final template? => plannerPrint(
+          template,
+          Size(page.width, page.height),
+        ).labels,
+        null => const <PageText>[],
+      };
+      for (final text in [...printed, ...await _pages.getTexts(page.id)]) {
         final font = fonts[text.font] ??= await _fonts.bytesOf(text.font);
         if (textExport(text, font) case final export?) {
           texts.add(export);

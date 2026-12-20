@@ -18,10 +18,11 @@ class PlannerViewModel extends ChangeNotifier {
     required this._notebookRepository,
     required this._reminderRepository,
     DateTime Function()? clock,
+    DateTime? day,
   }) : _clock = clock ?? DateTime.now {
-    final today = _today;
-    _day = today;
-    _month = DateTime(today.year, today.month);
+    final start = day ?? _today;
+    _day = DateTime(start.year, start.month, start.day);
+    _month = DateTime(start.year, start.month);
     _itemsSubscription = _plannerRepository.watchItems().listen(
       (items) {
         final first = _isLoading;
