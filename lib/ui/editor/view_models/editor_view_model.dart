@@ -899,7 +899,61 @@ class EditorViewModel extends ChangeNotifier {
   void setCurrentPage(int index) {
     if (index == _currentPage || index < 0 || index >= _pages.length) return;
     _currentPage = index;
+    _readLinksNear(index);
     notifyListeners();
+  }
+
+  /// Each PDF page's links, by page ID, read as the page comes into view.
+  final _pdfLinks = <String, List<PdfPageLink>>{};
+
+  /// Web addresses a tapped PDF link goes to, for the screen to offer.
+  final _webLinks = StreamController<Uri>.broadcast();
+  Stream<Uri> get webLinks => _webLinks.stream;
+
+  /// Starts reading the links of the PDF pages around [index], so a tap on
+  /// one can follow it.
+  void _readLinksNear(int index) {
+    for (var i = index - 1; i <= index + 2; i++) {
+      if (i >= 0 && i < _pages.length) _readLinks(_pages[i]);
+    }
+  }
+
+  void _readLinks(PageInk page) {
+    final pdfPage = page.pdfPage;
+    if (pdfPage == null || _pdfLinks.containsKey(page.pageId)) return;
+    _pdfLinks[page.pageId] = const [];
+    pdfPage.links().then(
+      (links) => _pdfLinks[page.pageId] = links,
+      onError: (Object error, StackTrace stackTrace) {
+        _report(error, stackTrace);
+        return const <PdfPageLink>[];
+      },
+    );
+  }
+
+  /// The link of [page]'s PDF at [at], if any.
+  PdfPageLink? _pdfLinkAt(PageInk page, Offset at) {
+    for (final link in _pdfLinks[page.pageId] ?? const <PdfPageLink>[]) {
+      // A little slack around small links, for fingers.
+      if (link.areas.any((area) => area.inflate(2).contains(at))) return link;
+    }
+    return null;
+  }
+
+  /// Goes where [link], on [page], leads: to the notebook page showing the
+  /// PDF page it names, or offers its web address.
+  void _followPdfLink(PageInk page, PdfPageLink link) {
+    if (link.url case final url?) {
+      _webLinks.add(url);
+      return;
+    }
+    final fileId = page.pdf?.fileId;
+    final target = link.page;
+    if (fileId == null || target == null) return;
+    final index = _pages.indexWhere(
+      (other) => other.pdf?.fileId == fileId && other.pdf?.index == target,
+    );
+    if (index >= 0) _pagesToShow.add(index);
   }
 
   /// Adds a page after the one being viewed, with the same paper and size,
@@ -1832,11 +1886,14 @@ class EditorViewModel extends ChangeNotifier {
             null => null,
           }
         : null;
-    if (tape == null && link == null) return;
+    _readLinks(page);
+    final pdfLink = tape == null && link == null ? _pdfLinkAt(page, at) : null;
+    if (tape == null && link == null && pdfLink == null) return;
     _tapeTap = _TapeTap(
       page: page,
       tapeId: tape?.id,
       link: link,
+      pdfLink: pdfLink,
       pointer: pointer.pointer,
       at: at,
       time: pointer.timeStamp,
@@ -1988,6 +2045,10 @@ class EditorViewModel extends ChangeNotifier {
           } else {
             showPlannerPage(link.kind, link.date);
           }
+          return;
+        }
+        if (tap.pdfLink case final link?) {
+          _followPdfLink(tap.page, link);
           return;
         }
         final shown = tap.page.shownThrough;
@@ -2681,6 +2742,7 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     _pages = pages;
+    _readLinksNear(_currentPage);
     _fillPlanner();
     await _loadUndo();
     _readyFonts([
@@ -3164,6 +3226,7 @@ class EditorViewModel extends ChangeNotifier {
     unawaited(_planSubscription?.cancel());
     unawaited(_studySubscription?.cancel());
     unawaited(_pagesToShow.close());
+    unawaited(_webLinks.close());
     plannerFill.dispose();
     _versionTimer?.cancel();
     _saveUndoNow();
@@ -3200,6 +3263,7 @@ class _TapeTap {
     required this.page,
     this.tapeId,
     this.link,
+    this.pdfLink,
     required this.pointer,
     required this.at,
     required this.time,
@@ -3210,6 +3274,9 @@ class _TapeTap {
   /// The tape tapped, or where on a planner page the tap goes.
   final String? tapeId;
   final PlannerLink? link;
+
+  /// The PDF's link tapped.
+  final PdfPageLink? pdfLink;
   final int pointer;
   final Offset at;
   final Duration time;

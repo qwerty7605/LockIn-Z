@@ -119,9 +119,15 @@ class FakePdfReader implements PdfReader {
       page < texts.length ? texts[page] : '',
   ];
 
+  /// Each page's links.
+  List<List<PdfPageLink>> links = const [];
+
   @override
   Future<OpenPdf> open(String path) async {
     final pdf = FakeOpenPdf(path, _sizes());
+    for (final (i, page) in pdf.pages.indexed) {
+      if (i < links.length) page.pageLinks = links[i];
+    }
     opened.add(pdf);
     return pdf;
   }
@@ -173,6 +179,12 @@ class FakeOpenPdfPage implements OpenPdfPage {
 
   @override
   Future<List<Rect>> letterBoxes() async => letters;
+
+  /// The links [links] gives.
+  List<PdfPageLink> pageLinks = const [];
+
+  @override
+  Future<List<PdfPageLink>> links() async => pageLinks;
 
   @override
   PdfDrawing draw(Rect area, double scale) {

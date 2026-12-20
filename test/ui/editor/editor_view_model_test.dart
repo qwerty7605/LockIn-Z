@@ -2606,6 +2606,46 @@ void main() {
       expect(page.strokes.value.last.stroke.tool, StrokeTool.highlighter);
     });
 
+    test('a tap on a link goes to its page or offers its website', () async {
+      reader.links = [
+        [
+          (areas: [const Rect.fromLTWH(600, 20, 60, 20)], page: 1, url: null),
+          (
+            areas: [const Rect.fromLTWH(20, 500, 100, 12)],
+            page: null,
+            url: Uri.parse('https://example.com/a'),
+          ),
+        ],
+      ];
+      final viewModel = await openEditor(notebook: slides, pdfReader: reader);
+      await pumpEventQueue();
+      final shown = <int>[];
+      final websites = <Uri>[];
+      viewModel.pagesToShow.listen(shown.add);
+      viewModel.webLinks.listen(websites.add);
+      final page = viewModel.pages.first;
+
+      viewModel
+        ..pointerDown(page, _pen(630, 30))
+        ..pointerUp(_pen(631, 30, ms: 50));
+      viewModel
+        ..pointerDown(page, _pen(50, 505))
+        ..pointerUp(_pen(50, 505, ms: 50));
+      await pumpEventQueue();
+
+      expect(shown, [1]);
+      expect(websites, [Uri.parse('https://example.com/a')]);
+      // Taps on links aren't dots.
+      expect(page.strokes.value, isEmpty);
+
+      // Writing across a link still writes.
+      viewModel
+        ..pointerDown(page, _pen(610, 30))
+        ..pointerMove(_pen(640, 34, ms: 200))
+        ..pointerUp(_pen(700, 40, ms: 500));
+      expect(page.strokes.value, hasLength(1));
+    });
+
     test('open their PDF once and close it with the editor', () async {
       final viewModel = newEditor(notebook: slides, pdfReader: reader);
       await viewModel.ready;

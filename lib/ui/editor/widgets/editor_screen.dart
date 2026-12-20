@@ -115,6 +115,45 @@ class _EditorScreenState extends State<EditorScreen> {
     _plannerPages = viewModel.pagesToShow.listen(
       (index) => _scroller.currentState?.showPage(index),
     );
+    _webLinks = viewModel.webLinks.listen(_offerWebLink);
+  }
+
+  /// Web addresses that PDF links tapped go to.
+  late final StreamSubscription<Uri> _webLinks;
+
+  /// Says where a PDF's link to a website goes, and offers to open it in
+  /// web search or copy it, rather than leaving the notes unasked.
+  Future<void> _offerWebLink(Uri url) async {
+    final web = url.isScheme('http') || url.isScheme('https');
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Link to a website'),
+        content: SelectableText(url.toString()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              unawaited(Clipboard.setData(ClipboardData(text: '$url')));
+              Navigator.pop(context, false);
+            },
+            child: const Text('Copy link'),
+          ),
+          if (web)
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Open'),
+            ),
+        ],
+      ),
+    );
+    if (open != true || !mounted) return;
+    unawaited(context.read<BrowserViewModel>().submit('$url'));
+    final isPhone = WindowSize.of(context) == WindowSize.compact;
+    if (isPhone || !_browserOpen) _toggleBrowser(isPhone: isPhone);
   }
 
   /// Pages a planner's links and tabs go to.
@@ -126,6 +165,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     unawaited(_finderPages?.cancel());
     unawaited(_plannerPages.cancel());
+    unawaited(_webLinks.cancel());
     _finder?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
