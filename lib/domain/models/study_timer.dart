@@ -152,6 +152,9 @@ class StudyTimer {
       ._copy(phase: TimerPhase.focus, round: 1, endsAt: null, pausedLeft: null);
 
   /// New lengths; a part that hasn't started takes its new length.
+  /// This timer with [log] as its focus time per day.
+  StudyTimer withFocusLog(Map<String, int> log) => _copy(focusLog: log);
+
   StudyTimer withLengths({
     Duration? focus,
     Duration? shortBreak,

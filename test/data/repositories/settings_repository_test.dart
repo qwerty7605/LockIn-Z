@@ -1,3 +1,12 @@
+import '../../helpers/images.dart';
+
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/cover_repository.dart';
+
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -165,5 +174,51 @@ void main() {
       saved.withHoldTime(Duration.zero).holdTime,
       ToolPreferences.minHoldTime,
     );
+  });
+
+  test('backups carry the planner, focus time and cover pictures', () async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await PlannerRepository(db).add(
+      PlanItem(
+        id: '',
+        title: 'Exam',
+        kind: PlanKind.exam,
+        startsAt: DateTime.utc(2026, 12, 22, 9),
+        notebookId: notebook.id,
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    await settings.changeStudyTimer(
+      (timer) => timer.withFocusLog({'2026-12-19': 600, '2026-12-20': 60}),
+    );
+    final coverStore = MemoryImageStore();
+    final covers = CoverRepository(coverStore);
+    await covers.restore('pic', Uint8List.fromList([1, 2, 3]));
+    await settings.setLibrary(
+      const Library().withCover(notebook.id, const CoverLook(pictureId: 'pic')),
+    );
+
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings(covers: covers)),
+    ) as Map<String, Object?>;
+
+    // Another phone, with more focus logged on the 20th and no notebook.
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = SettingsRepository(otherDb);
+    await other.changeStudyTimer(
+      (timer) => timer.withFocusLog({'2026-12-20': 900}),
+    );
+    final otherCovers = CoverRepository(MemoryImageStore());
+    await other.restoreUserSettings(backup, covers: otherCovers);
+
+    final items = await PlannerRepository(otherDb).items();
+    expect(items.single.title, 'Exam');
+    expect(items.single.notebookId, isNull);
+    final timer = await other.watchStudyTimer().first;
+    expect(timer.focusLog, {'2026-12-19': 600, '2026-12-20': 900});
+    expect(await otherCovers.read('pic'), [1, 2, 3]);
+    expect((await other.library()).coverOf(notebook.id).pictureId, 'pic');
   });
 }

@@ -73,6 +73,44 @@ class PlannerRepository {
     await (_db.delete(_db.planItems)..where((row) => row.id.equals(id))).go();
   }
 
+  /// Every entry, for backups.
+  Future<List<Object?>> toJson() async => [
+    for (final row in await _db.select(_db.planItems).get()) row.toJson(),
+  ];
+
+  /// Adds the entries from a backup's [json], made by [toJson]. Where an
+  /// entry is here already, the one changed last stays. A link to a
+  /// notebook that isn't here is dropped, and damaged entries are left out.
+  Future<void> restore(Object? json) async {
+    if (json is! List<Object?>) return;
+    final notebookIds = {
+      for (final row in await _db.select(_db.notebooks).get()) row.id,
+    };
+    await _db.transaction(() async {
+      for (final entry in json) {
+        if (entry is! Map<String, Object?>) continue;
+        final PlanItemRow row;
+        try {
+          row = PlanItemRow.fromJson(entry);
+        } on Object {
+          continue;
+        }
+        final here = await (_db.select(
+          _db.planItems,
+        )..where((item) => item.id.equals(row.id))).getSingleOrNull();
+        if (here != null && !row.updatedAt.isAfter(here.updatedAt)) continue;
+        final notebookId = row.notebookId;
+        await _db
+            .into(_db.planItems)
+            .insertOnConflictUpdate(
+              notebookId == null || notebookIds.contains(notebookId)
+                  ? row
+                  : row.copyWith(notebookId: const Value(null)),
+            );
+      }
+    });
+  }
+
   static String _cleanTitle(String title) {
     final trimmed = title.trim();
     return trimmed.isEmpty ? 'Untitled' : trimmed;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
@@ -12,6 +13,7 @@ class DriveBackupViewModel extends ChangeNotifier {
   DriveBackupViewModel({
     required this._driveBackupRepository,
     required this._settingsRepository,
+    this._coverRepository,
   }) {
     _subscription = _driveBackupRepository.changes.listen((_) => _load());
     _load();
@@ -19,6 +21,7 @@ class DriveBackupViewModel extends ChangeNotifier {
 
   final DriveBackupRepository _driveBackupRepository;
   final SettingsRepository _settingsRepository;
+  final CoverRepository? _coverRepository;
   late final StreamSubscription<void> _subscription;
   bool _isDisposed = false;
 
@@ -110,7 +113,9 @@ class DriveBackupViewModel extends ChangeNotifier {
   /// [DriveBackupException] if it fails.
   Future<void> backUpNow() async {
     await _driveBackupRepository.backUp(
-      settings: await _settingsRepository.userSettings(),
+      settings: await _settingsRepository.userSettings(
+        covers: _coverRepository,
+      ),
     );
   }
 

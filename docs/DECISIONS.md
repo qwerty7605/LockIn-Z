@@ -112,3 +112,6 @@ Everything stays on the phone: handwriting is read with the same on-device ML Ki
 
 ## Labels and covers (2026-12-20)
 Labels and cover looks live in the `library` setting beside folders and pins, so they need no table and travel with it. Cover pictures are copied, shrunk to 720 pixels on the long side as JPEG, into their own `covers` folder rather than the notebook's images, whose clean-up deletes pictures no page shows. Unused cover pictures are deleted when the list opens.
+
+## What backups hold (2026-12-20)
+The planner, the focus log and cover pictures (base64 JPEGs, at most 720 pixels) ride in the backed-up settings, so Drive backups and backup files carry them with no new files. Version history doesn't: each notebook keeps up to 60 gzipped copies, and the pictures and recordings old copies show may no longer be in the notebook, so backing it up would multiply the backup's size and still not restore it whole.

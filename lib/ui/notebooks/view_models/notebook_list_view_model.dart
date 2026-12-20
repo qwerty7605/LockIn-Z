@@ -541,7 +541,9 @@ class NotebookListViewModel extends ChangeNotifier {
         _report(error, stackTrace);
       }
       return await _notebookFileRepository.exportEverything(
-        settings: await _settingsRepository.userSettings(),
+        settings: await _settingsRepository.userSettings(
+          covers: _coverRepository,
+        ),
       );
     } finally {
       _isExporting = false;
@@ -588,7 +590,9 @@ class NotebookListViewModel extends ChangeNotifier {
     _offersBackup = false;
     notifyListeners();
     await _driveBackupRepository.backUp(
-      settings: await _settingsRepository.userSettings(),
+      settings: await _settingsRepository.userSettings(
+        covers: _coverRepository,
+      ),
     );
   }
 
@@ -635,7 +639,9 @@ class NotebookListViewModel extends ChangeNotifier {
     if (_isDisposed || _driveBackupRepository.isBackingUp) return;
     try {
       final mode = await _driveBackupRepository.mode();
-      final settings = await _settingsRepository.userSettings();
+      final settings = await _settingsRepository.userSettings(
+        covers: _coverRepository,
+      );
       final changed =
           mode != DriveBackupMode.off &&
           await _driveBackupRepository.hasChanges(settings: settings);
@@ -695,7 +701,10 @@ class NotebookListViewModel extends ChangeNotifier {
         existing: existing,
       );
       if (settings != null) {
-        await _settingsRepository.restoreUserSettings(settings);
+        await _settingsRepository.restoreUserSettings(
+          settings,
+          covers: _coverRepository,
+        );
       } else {
         await _placeHere(notebooks);
       }

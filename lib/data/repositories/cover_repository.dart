@@ -58,6 +58,19 @@ class CoverRepository {
   /// Where cover picture [id] is kept.
   Future<String> pathOf(String id) => _store.pathOf(id, ImageFormat.jpeg);
 
+  /// The kept JPEG of cover picture [id]; null if it's gone.
+  Future<Uint8List?> read(String id) async {
+    try {
+      return await _store.read(id, ImageFormat.jpeg);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Keeps [bytes] from a backup as cover picture [id].
+  Future<void> restore(String id, Uint8List bytes) =>
+      _store.write(id, ImageFormat.jpeg, bytes);
+
   /// Deletes the kept pictures not in [keep].
   Future<void> deleteUnused(Set<String> keep) async {
     for (final id in await _store.fileIds()) {
