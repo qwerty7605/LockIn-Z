@@ -81,6 +81,67 @@ void main() {
     expect(saved.pattern, 'cats');
   });
 
+  test("a notebook's content comes back by page, as page by page", () async {
+    final planner = await notebooks.createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+    );
+    final plannerPages = await pages.getPages(planner.id);
+    final first = plannerPages[3].id;
+    final second = plannerPages[40].id;
+    Stroke on(String page, String id, int second) => Stroke(
+      id: id,
+      pageId: page,
+      tool: StrokeTool.pen,
+      color: 0xFF000000,
+      width: 2,
+      points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
+      startedAt: now.add(Duration(seconds: second)),
+    );
+    List<String> ids(Iterable<Object> items) => [
+      for (final item in items)
+        switch (item) {
+          Stroke(:final id) || PageText(:final id) => id,
+          _ => '?',
+        },
+    ];
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [
+          on(first, 'b', 2),
+          on(first, 'a', 1),
+          on(second, 'c', 0),
+          // Another notebook's ink stays out.
+          on(pageId, 'd', 0),
+        ],
+        addedTexts: [
+          PageText(
+            id: 't',
+            pageId: second,
+            content: 'Exam',
+            fontSize: 12,
+            color: 0xFF000000,
+            x: 10,
+            y: 10,
+            width: 100,
+            height: 16,
+            addedAt: now,
+          ),
+        ],
+      ),
+    );
+
+    final content = await pages.getNotebookContent(planner.id);
+
+    expect(content.keys, unorderedEquals([first, second]));
+    for (final page in [first, second]) {
+      expect(ids(content[page]!.strokes), ids(await pages.getStrokes(page)));
+      expect(ids(content[page]!.texts), ids(await pages.getTexts(page)));
+      expect(content[page]!.images, isEmpty);
+    }
+    expect(content[first]!.strokes.map((s) => s.id), ['a', 'b']);
+  });
+
   test('applying the inverse undoes a change', () async {
     final change = PageChange(addedStrokes: [stroke('a', startedAt: now)]);
 

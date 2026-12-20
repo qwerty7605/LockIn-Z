@@ -2284,13 +2284,15 @@ class EditorViewModel extends ChangeNotifier {
       _toolBar = await _settings.toolBarPreferences();
       _colors = await _settings.colorPreferences();
       _text = await _settings.textPreferences();
+      final content = await _pageRepository.getNotebookContent(notebookId);
       for (final page in await _pageRepository.getPages(notebookId)) {
+        final onPage = content[page.id];
         pages.add(
           PageInk(
             page.id,
-            await _pageRepository.getStrokes(page.id),
-            images: await _pageRepository.getImages(page.id),
-            texts: await _pageRepository.getTexts(page.id),
+            onPage?.strokes ?? const [],
+            images: onPage?.images ?? const [],
+            texts: onPage?.texts ?? const [],
             paper: page.paper,
             width: page.width,
             height: page.height,
