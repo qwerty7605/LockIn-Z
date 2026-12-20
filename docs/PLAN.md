@@ -68,7 +68,7 @@ Asked together; each is its own branch from `develop`.
 
 ## 10. Owner's requests, 2026-12-20 (second list)
 1. Recently deleted: deleting a notebook puts it in Recently deleted (menu → Recently deleted) for 30 days, with Undo right after; from there it's restored to its folder or deleted for good, and Empty deletes all. Older ones are deleted for good when the list opens. Branch `feature/recently-deleted`. Done (2026-12-20)
-2. Study timer. Next.
+2. Study timer: a focus timer (25 minutes of focus, then a 5-minute break, and a 15-minute break after 4 rounds; all can be changed) in the notebook list's top bar and the notebook's More options. While it runs or is paused, the time left shows in the top bar of the list and of every notebook; tapping it opens the controls (start, pause, skip, stop) and today's focus time. It keeps counting while the app is closed, since it's saved with its end time; when a part ends the phone buzzes and a message offers the next one. Branch `feature/study-timer`. Done (2026-12-20)
 3. Search inside notes: handwriting, typed text and PDFs, across notebooks.
 4. Planner (scheduler).
 

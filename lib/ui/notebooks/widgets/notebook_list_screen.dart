@@ -16,6 +16,7 @@ import '../../core/menu_label.dart';
 import '../../core/themes/app_theme.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
+import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_card.dart';
@@ -179,6 +180,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                 )
               : Text(folder?.name ?? 'LockIn Z'),
           actions: [
+            if (!_searching) const StudyTimerButton(),
             if (!_searching)
               IconButton(
                 tooltip: 'Search',

@@ -24,6 +24,7 @@ import '../../browser/view_models/browser_view_model.dart';
 import '../../browser/widgets/browser_screen.dart';
 import '../../browser/widgets/browser_view.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
+import '../../timer/widgets/study_timer.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'auto_text_sheet.dart';
@@ -969,6 +970,7 @@ class _EditorScreenState extends State<EditorScreen> {
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
+          const StudyTimerButton(onlyWhenActive: true),
           if (canEdit)
             IconButton(
               tooltip: showBrowser ? 'Close web search' : 'Web search',
@@ -1018,6 +1020,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.study => context.go(
                 Routes.studyPath(viewModel.notebookId),
               ),
+              _MenuItem.studyTimer => showStudyTimer(context),
               _MenuItem.versions => _openVersions(viewModel),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
@@ -1042,6 +1045,10 @@ class _EditorScreenState extends State<EditorScreen> {
               const PopupMenuItem(
                 value: _MenuItem.study,
                 child: MenuLabel(LucideIcons.graduationCap, 'Study'),
+              ),
+              const PopupMenuItem(
+                value: _MenuItem.studyTimer,
+                child: MenuLabel(LucideIcons.timer, 'Study timer'),
               ),
               const PopupMenuDivider(),
               PopupMenuItem(
@@ -1281,6 +1288,7 @@ class _SideToolBar extends StatelessWidget {
 
 enum _MenuItem {
   study,
+  studyTimer,
   versions,
   drawWithFinger,
   autoText,
