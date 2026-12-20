@@ -6,9 +6,11 @@ import android.content.SharedPreferences
 import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONArray
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -27,7 +29,7 @@ class TodayWidget : HomeWidgetProvider() {
         val now = Date()
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
         val title = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(now)
-        val plan = widgetData.getString("plan_$day", null)
+        val plan = planText(context, widgetData.getString("plan_$day", null))
         val minutes = widgetData.getInt("study_$day", 0)
         val endsAt = widgetData.getLong("focus_ends", 0L)
 
@@ -43,7 +45,7 @@ class TodayWidget : HomeWidgetProvider() {
                 setTextViewText(R.id.widget_title, title)
                 setTextViewText(
                     R.id.widget_plan,
-                    if (plan.isNullOrEmpty()) "Nothing planned today" else plan,
+                    plan.ifEmpty { "Nothing planned today" },
                 )
                 setTextViewText(R.id.widget_study, study)
                 setViewVisibility(R.id.widget_study, View.VISIBLE)
@@ -54,5 +56,32 @@ class TodayWidget : HomeWidgetProvider() {
             }
             appWidgetManager.updateAppWidget(id, views)
         }
+    }
+
+    /** One line an entry, its time in the phone's clock style. */
+    private fun planText(context: Context, json: String?): String {
+        if (json.isNullOrEmpty()) return ""
+        val entries = try {
+            JSONArray(json)
+        } catch (e: org.json.JSONException) {
+            return ""
+        }
+        val format = DateFormat.getTimeFormat(context)
+        val lines = mutableListOf<String>()
+        for (i in 0 until entries.length()) {
+            val entry = entries.getJSONObject(i)
+            val minutes = entry.optInt("m", -1)
+            val text = entry.optString("t")
+            lines += if (minutes < 0) {
+                text
+            } else {
+                val time = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, minutes / 60)
+                    set(Calendar.MINUTE, minutes % 60)
+                }
+                format.format(time.time) + "  " + text
+            }
+        }
+        return lines.joinToString("\n")
     }
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/home_widget_repository.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
@@ -43,9 +45,14 @@ void main() {
 
     final values = HomeWidgetRepository.valuesFor(items, timer, now);
 
-    expect(values['plan_2026-12-21'], 'Due · Essay\n9:00 Class · Cell biology');
-    expect(values['plan_2026-12-22'], '13:30 Exam · Chemistry');
-    expect(values['plan_2026-12-23'], '');
+    expect(jsonDecode(values['plan_2026-12-21']! as String), [
+      {'m': -1, 't': 'Due · Essay'},
+      {'m': 540, 't': 'Class · Cell biology'},
+    ]);
+    expect(jsonDecode(values['plan_2026-12-22']! as String), [
+      {'m': 810, 't': 'Exam · Chemistry'},
+    ]);
+    expect(values['plan_2026-12-23'], '[]');
     expect(values['study_2026-12-21'], 25);
     expect(
       values['focus_ends'],

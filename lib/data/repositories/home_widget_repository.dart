@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/study_stats.dart';
@@ -85,8 +86,10 @@ class HomeWidgetRepository {
     };
   }
 
-  /// [day]'s entries, one a line, timed ones in order after all-day ones,
-  /// like "9:00 Class · Cell biology". Done to-dos are left out.
+  /// [day]'s entries as JSON, all-day ones first and then timed ones in
+  /// order, like `{"m": 540, "t": "Class · Cell biology"}` for 9:00. "m" is
+  /// minutes after midnight, -1 for all day; the widget writes the time in
+  /// the phone's own clock style. Done to-dos are left out.
   static String planText(List<PlanItem> items, DateTime day) {
     final today = [
       for (final item in items)
@@ -99,16 +102,10 @@ class HomeWidgetRepository {
     }
 
     today.sort((a, b) => minutes(a).compareTo(minutes(b)));
-    String time(PlanItem item) {
-      final start = item.startOn(day).toLocal();
-      return '${start.hour}:${start.minute.toString().padLeft(2, '0')}';
-    }
-
-    return [
+    return jsonEncode([
       for (final item in today)
-        '${item.allDay ? '' : '${time(item)} '}${item.kind.label} · '
-            '${item.title}',
-    ].join('\n');
+        {'m': minutes(item), 't': '${item.kind.label} · ${item.title}'},
+    ]);
   }
 
   void dispose() {
