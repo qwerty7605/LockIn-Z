@@ -869,6 +869,21 @@ void main() {
       // The pen still draws freely.
       expect(viewModel.drawsStraight(EditorTool.pen), isFalse);
     });
+
+    test('straight tape keeps its pattern', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.tape)
+        ..setDrawsStraight(EditorTool.tape, true)
+        ..setTapePattern(TapePattern.cats);
+
+      drawOn(viewModel, const [Offset(20, 100), Offset(90, 160)]);
+      viewModel.pointerUp(_finger(220, 104, ms: 300));
+
+      final strip = viewModel.pages.single.strokes.value.single.stroke;
+      expect(strip.tool, StrokeTool.washi);
+      expect(strip.pattern, 'cats');
+    });
   });
 
   group('typed text', () {
