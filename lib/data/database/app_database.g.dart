@@ -10624,6 +10624,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $PlanItemsTable planItems = $PlanItemsTable(this);
   late final $PageWordsTable pageWords = $PageWordsTable(this);
+  late final Index pdfFilesByNotebook = Index(
+    'pdf_files_by_notebook',
+    'CREATE INDEX pdf_files_by_notebook ON pdf_files (notebook_id)',
+  );
   late final Index pagesByNotebook = Index(
     'pages_by_notebook',
     'CREATE INDEX pages_by_notebook ON pages (notebook_id, position)',
@@ -10632,13 +10636,33 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'strokes_by_page',
     'CREATE INDEX strokes_by_page ON strokes (page_id, started_at)',
   );
+  late final Index imageFilesByNotebook = Index(
+    'image_files_by_notebook',
+    'CREATE INDEX image_files_by_notebook ON image_files (notebook_id)',
+  );
   late final Index pageImagesByPage = Index(
     'page_images_by_page',
     'CREATE INDEX page_images_by_page ON page_images (page_id, added_at)',
   );
+  late final Index pageTextsByPage = Index(
+    'page_texts_by_page',
+    'CREATE INDEX page_texts_by_page ON page_texts (page_id, added_at)',
+  );
   late final Index recordingsByNotebook = Index(
     'recordings_by_notebook',
     'CREATE INDEX recordings_by_notebook ON recordings (notebook_id, started_at)',
+  );
+  late final Index stickerStrokesBySticker = Index(
+    'sticker_strokes_by_sticker',
+    'CREATE INDEX sticker_strokes_by_sticker ON sticker_strokes (sticker_id)',
+  );
+  late final Index stickerImagesBySticker = Index(
+    'sticker_images_by_sticker',
+    'CREATE INDEX sticker_images_by_sticker ON sticker_images (sticker_id)',
+  );
+  late final Index stickerTextsBySticker = Index(
+    'sticker_texts_by_sticker',
+    'CREATE INDEX sticker_texts_by_sticker ON sticker_texts (sticker_id)',
   );
   late final Index flashcardsByNotebook = Index(
     'flashcards_by_notebook',
@@ -10678,10 +10702,16 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     binnedNotebooks,
     planItems,
     pageWords,
+    pdfFilesByNotebook,
     pagesByNotebook,
     strokesByPage,
+    imageFilesByNotebook,
     pageImagesByPage,
+    pageTextsByPage,
     recordingsByNotebook,
+    stickerStrokesBySticker,
+    stickerImagesBySticker,
+    stickerTextsBySticker,
     flashcardsByNotebook,
     versionsByNotebook,
     planItemsByStart,

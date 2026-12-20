@@ -37,8 +37,14 @@ class NotebookTextRepository {
     var handwritingUnread = false;
     final pdfTexts = <String, List<String>>{};
     final parts = <String>[];
+    final content = await _pageRepository.getNotebookContent(notebookId);
     for (final page in pages) {
-      final words = await pageWords(page, reader: reader, pdfTexts: pdfTexts);
+      final words = await pageWords(
+        page,
+        reader: reader,
+        pdfTexts: pdfTexts,
+        content: content[page.id] ?? (strokes: [], images: [], texts: []),
+      );
       handwritingUnread |= words.handwritingUnread;
       if (words.text.isNotEmpty) {
         parts.add('Page ${page.position + 1}\n${words.text}');
@@ -65,21 +71,25 @@ class NotebookTextRepository {
 
   /// The words on [page]: its PDF text first, then its typed text and
   /// handwriting from the top down. [pdfTexts] keeps each PDF's text for
-  /// the next pages. Says if there's handwriting it couldn't read.
+  /// the next pages. [content] is what's on the page, if it's been read
+  /// already. Says if there's handwriting it couldn't read.
   Future<({String text, bool handwritingUnread})> pageWords(
     NotebookPage page, {
     required HandwritingLanguage reader,
     required Map<String, List<String>> pdfTexts,
+    PageContent? content,
   }) async {
     var handwritingUnread = false;
     final pieces = <({double top, double left, String text})>[
-      for (final text in await _pageRepository.getTexts(page.id))
+      for (final text
+          in content?.texts ?? await _pageRepository.getTexts(page.id))
         if (text.content.trim().isNotEmpty)
           (top: text.y, left: text.x, text: text.content.trim()),
     ];
-    final writing = (await _pageRepository.getStrokes(page.id))
-        .where(HandwritingRepository.isWriting)
-        .toList();
+    final writing =
+        (content?.strokes ?? await _pageRepository.getStrokes(page.id))
+            .where(HandwritingRepository.isWriting)
+            .toList();
     if (writing.isNotEmpty && !reader.canRead) {
       handwritingUnread = true;
     } else if (writing.isNotEmpty) {

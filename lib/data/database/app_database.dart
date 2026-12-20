@@ -29,6 +29,7 @@ class Notebooks extends Table {
 /// named by the ID, and never changes it. Deleting the notebook deletes
 /// this record; the repository deletes the copy.
 @DataClassName('PdfFileRow')
+@TableIndex(name: 'pdf_files_by_notebook', columns: {#notebookId})
 class PdfFiles extends Table {
   TextColumn get id => text()();
   TextColumn get notebookId =>
@@ -116,6 +117,7 @@ class Strokes extends Table {
 
 /// An image file a notebook keeps, named by its ID, which its pages show.
 @DataClassName('ImageFileRow')
+@TableIndex(name: 'image_files_by_notebook', columns: {#notebookId})
 class ImageFiles extends Table {
   TextColumn get id => text()();
   TextColumn get notebookId =>
@@ -169,6 +171,7 @@ class PageImages extends Table {
 
 /// Typed text on a page.
 @DataClassName('PageTextRow')
+@TableIndex(name: 'page_texts_by_page', columns: {#pageId, #addedAt})
 class PageTexts extends Table {
   TextColumn get id => text()();
   TextColumn get pageId =>
@@ -313,6 +316,7 @@ class Stickers extends Table {
 /// A stroke of ink in a sticker, with its points from the sticker's top
 /// left. Deleting the sticker deletes it.
 @DataClassName('StickerStrokeRow')
+@TableIndex(name: 'sticker_strokes_by_sticker', columns: {#stickerId})
 class StickerStrokes extends Table {
   TextColumn get id => text()();
   TextColumn get stickerId =>
@@ -337,6 +341,7 @@ class StickerStrokes extends Table {
 /// Typed text in a sticker, with its frame from the sticker's top left.
 /// Deleting the sticker deletes it.
 @DataClassName('StickerTextRow')
+@TableIndex(name: 'sticker_texts_by_sticker', columns: {#stickerId})
 class StickerTexts extends Table {
   TextColumn get id => text()();
   TextColumn get stickerId =>
@@ -368,6 +373,7 @@ class StickerTexts extends Table {
 /// app keeps its file with the stickers', named by the ID. Deleting the
 /// sticker deletes this record; the repository deletes the file.
 @DataClassName('StickerImageRow')
+@TableIndex(name: 'sticker_images_by_sticker', columns: {#stickerId})
 class StickerImages extends Table {
   TextColumn get id => text()();
   TextColumn get stickerId =>
@@ -576,6 +582,20 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS versions_by_notebook '
       'ON notebook_versions (notebook_id, created_at)',
     );
+    // Without these, finding a page's text or a sticker's parts reads
+    // every row.
+    for (final (name, table, columns) in const [
+      ('page_texts_by_page', 'page_texts', 'page_id, added_at'),
+      ('sticker_strokes_by_sticker', 'sticker_strokes', 'sticker_id'),
+      ('sticker_texts_by_sticker', 'sticker_texts', 'sticker_id'),
+      ('sticker_images_by_sticker', 'sticker_images', 'sticker_id'),
+      ('pdf_files_by_notebook', 'pdf_files', 'notebook_id'),
+      ('image_files_by_notebook', 'image_files', 'notebook_id'),
+    ]) {
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS $name ON $table ($columns)',
+      );
+    }
     Future<void> addColumns(
       TableInfo<Table, Object?> table,
       List<GeneratedColumn<Object>> wanted,

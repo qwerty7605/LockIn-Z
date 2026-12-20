@@ -200,6 +200,55 @@ class PageRepository {
     return [for (final row in await query.get()) _toText(row)];
   }
 
+  /// The strokes, images and text of every page in the notebook, by page
+  /// ID, each bottom first as in getStrokes, getImages and getTexts. Three
+  /// queries in all, however many pages there are.
+  Future<Map<String, PageContent>> getNotebookContent(String notebookId) async {
+    Expression<bool> inNotebook(GeneratedColumn<String> pageId) =>
+        pageId.isInQuery(
+          _db.selectOnly(_db.pages)
+            ..addColumns([_db.pages.id])
+            ..where(_db.pages.notebookId.equals(notebookId)),
+        );
+    final strokes =
+        await (_db.select(_db.strokes)
+              ..where((s) => inNotebook(s.pageId))
+              ..orderBy([
+                (s) => OrderingTerm.asc(s.startedAt),
+                (s) => OrderingTerm.asc(s.id),
+              ]))
+            .get();
+    final images =
+        await (_db.select(_db.pageImages)
+              ..where((i) => inNotebook(i.pageId))
+              ..orderBy([
+                (i) => OrderingTerm.asc(i.addedAt),
+                (i) => OrderingTerm.asc(i.id),
+              ]))
+            .get();
+    final texts =
+        await (_db.select(_db.pageTexts)
+              ..where((t) => inNotebook(t.pageId))
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.addedAt),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
+            .get();
+    final content = <String, PageContent>{};
+    PageContent of(String pageId) =>
+        content[pageId] ??= (strokes: [], images: [], texts: []);
+    for (final row in strokes) {
+      of(row.pageId).strokes.add(_toStroke(row));
+    }
+    for (final row in images) {
+      of(row.pageId).images.add(_toImage(row));
+    }
+    for (final row in texts) {
+      of(row.pageId).texts.add(_toText(row));
+    }
+    return content;
+  }
+
   /// Saves [change] in one transaction, and marks the pages and notebooks it
   /// touches as edited. The files of the images it adds must be kept
   /// already; see ImageRepository.
@@ -351,3 +400,10 @@ class PageRepository {
     updatedAt: now,
   );
 }
+
+/// What's on a page: its ink, images and typed text, each bottom first.
+typedef PageContent = ({
+  List<Stroke> strokes,
+  List<PageImage> images,
+  List<PageText> texts,
+});
