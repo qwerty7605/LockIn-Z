@@ -71,6 +71,25 @@ class StudyRepository {
       'but fix obvious reading mistakes. Write in the language the notes '
       'are mostly in.';
 
+  /// The most a student's request about what to focus on can be.
+  static const maxFocusLength = 500;
+
+  /// [instructions] with the student's own request added, if they made
+  /// one: a topic to focus on, a style, a level.
+  static String _withFocus(String instructions, String? focus) {
+    var asked = focus?.trim() ?? '';
+    if (asked.isEmpty) return instructions;
+    if (asked.length > maxFocusLength) {
+      asked = asked.substring(0, maxFocusLength);
+    }
+    return '$instructions\n\nThe student asked for this, in their own '
+        'words. Follow it as closely as the notes allow, within the rules '
+        'above. If it names a topic, cover that topic and leave out the '
+        "rest; if the notes say nothing about it, say so in what you write "
+        'and work on the closest parts of the notes instead.\n'
+        'Student: ${jsonEncode(asked)}';
+  }
+
   /// The latest summary of [notebookId]; null if there's none.
   Future<NotebookSummary?> summary(String notebookId) async {
     final row = await (_db.select(
@@ -87,15 +106,20 @@ class StudyRepository {
   /// Has the AI summarize [notebookId]'s notes, and keeps the summary in
   /// place of the one before. Throws [NothingToStudyException] if the
   /// notebook has no words, or [AiException] if the AI can't answer.
-  Future<Made<NotebookSummary>> makeSummary(String notebookId) async {
+  Future<Made<NotebookSummary>> makeSummary(
+    String notebookId, {
+    String? focus,
+  }) async {
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
-      instructions:
-          '$_aboutNotes\n\nSummarize the main ideas for revising. Group them '
-          'into sections, in the order the notes cover them, each with a '
-          'short heading and a few short points of one sentence or less. '
-          'Use more sections for longer notes, and leave nothing important '
-          'out.',
+      instructions: _withFocus(
+        '$_aboutNotes\n\nSummarize the main ideas for revising. Group them '
+        'into sections, in the order the notes cover them, each with a '
+        'short heading and a few short points of one sentence or less. '
+        'Use more sections for longer notes, and leave nothing important '
+        'out.',
+        focus,
+      ),
       text: notes.text,
       schemaName: 'summary',
       schema: _object({
@@ -148,7 +172,10 @@ class StudyRepository {
   /// Has the AI make about [flashcardsAtOnce] flashcards of [notebookId]'s
   /// notes, unlike the ones it has, and adds them. Throws
   /// [NothingToStudyException] or [AiException] like [makeSummary].
-  Future<Made<List<Flashcard>>> makeFlashcards(String notebookId) async {
+  Future<Made<List<Flashcard>>> makeFlashcards(
+    String notebookId, {
+    String? focus,
+  }) async {
     final notes = await _notes(notebookId);
     final existing = await flashcards(notebookId);
     final fronts = [for (final card in existing) '- ${card.front}'];
@@ -157,12 +184,14 @@ class StudyRepository {
         : "\n\nThe student already has cards with these fronts. Don't "
               'repeat them; cover other things:\n${fronts.join('\n')}';
     final answer = await _aiRepository.ask(
-      instructions:
-          '$_aboutNotes\n\nMake about $flashcardsAtOnce flashcards for '
-          'remembering the most important ideas, fewer if the notes are '
-          'short. Each card tests one thing. The front is a clear question '
-          'or a term; the back is the answer, as short as it can be while '
-          'still complete.$unlike',
+      instructions: _withFocus(
+        '$_aboutNotes\n\nMake about $flashcardsAtOnce flashcards for '
+        'remembering the most important ideas, fewer if the notes are '
+        'short. Each card tests one thing. The front is a clear question '
+        'or a term; the back is the answer, as short as it can be while '
+        'still complete.$unlike',
+        focus,
+      ),
       text: notes.text,
       schemaName: 'flashcards',
       schema: _object({
@@ -365,17 +394,19 @@ class StudyRepository {
 
   /// Has the AI write a multiple-choice quiz on [notebookId]'s notes, and
   /// keeps it in place of the one before. Throws like [makeSummary].
-  Future<Made<Quiz>> makeQuiz(String notebookId) async {
+  Future<Made<Quiz>> makeQuiz(String notebookId, {String? focus}) async {
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
-      instructions:
-          '$_aboutNotes\n\nWrite a multiple-choice quiz of $quizLength '
-          'questions, fewer if the notes are short, that checks '
-          'understanding of the most important ideas, not just wording. Each '
-          'question has 4 choices, exactly one of them right; the wrong ones '
-          'are believable mistakes. Give the number of the right choice, '
-          'counting from 0, and a one or two sentence explanation of why '
-          "it's right.",
+      instructions: _withFocus(
+        '$_aboutNotes\n\nWrite a multiple-choice quiz of $quizLength '
+        'questions, fewer if the notes are short, that checks '
+        'understanding of the most important ideas, not just wording. Each '
+        'question has 4 choices, exactly one of them right; the wrong ones '
+        'are believable mistakes. Give the number of the right choice, '
+        'counting from 0, and a one or two sentence explanation of why '
+        "it's right.",
+        focus,
+      ),
       text: notes.text,
       schemaName: 'quiz',
       schema: _object({

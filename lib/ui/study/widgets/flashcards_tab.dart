@@ -7,6 +7,7 @@ import '../view_models/study_view_model.dart';
 import 'review_screen.dart';
 import 'study_messages.dart';
 import 'wait_text.dart';
+import 'focus_sheet.dart';
 
 /// The notebook's flashcards: making, writing and reviewing them.
 class FlashcardsTab extends StatelessWidget {
@@ -16,7 +17,7 @@ class FlashcardsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void make() => makeWithAi(context, viewModel, viewModel.makeFlashcards);
+    void make() => askThenMake(context, viewModel, StudyMaking.flashcards);
     if (viewModel.isMakingFlashcards) {
       return const Making('Reading your notes and writing flashcards…');
     }

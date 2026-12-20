@@ -30,6 +30,8 @@ void main() {
 
     await tester.tap(find.text('Make flashcards'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
+    await tester.pumpAndSettle();
 
     expect(find.text('2 cards to review'), findsOneWidget);
     expect(find.text('What makes ATP?'), findsOneWidget);

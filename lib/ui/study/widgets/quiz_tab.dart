@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
+import 'focus_sheet.dart';
 
 /// A multiple-choice quiz on the notebook's notes.
 class QuizTab extends StatelessWidget {
@@ -12,7 +13,7 @@ class QuizTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void make() => makeWithAi(context, viewModel, viewModel.makeQuiz);
+    void make() => askThenMake(context, viewModel, StudyMaking.quiz);
     if (viewModel.isMakingQuiz) {
       return const Making('Reading your notes and writing a quiz…');
     }
