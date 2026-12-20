@@ -72,6 +72,15 @@ Asked together; each is its own branch from `develop`.
 3. Search inside notes: the list's search now also looks through the words on every page (PDF text, typed text and handwriting) and lists the pages it finds under "In your notes", with the words around each match highlighted; tapping one opens the notebook at that page. Each page's words are read once, on the phone, and kept in the `page_words` table; opening search reads only pages that changed since, with a progress bar. Handwriting in a language not on the phone is skipped and the search says so; it's read once the language is downloaded. Not in backups (it's rebuilt on the phone). Branch `feature/note-search`. Done (2026-12-20)
 4. Planner: the calendar button in the notebook list opens a month calendar with each day's classes, exams, due dates, study sessions, events and to-dos (colored dots), the chosen day's list, and "Coming up" (exams and due dates in the next two weeks). Entries can be all day or timed, repeat every week (classes), link to a notebook (tapping opens it), carry notes, and be ticked off. Reminders (at the start, 10 or 30 minutes, an hour or a day before) come as phone notifications even with the app closed; weekly ones are set eight weeks ahead and moved on each time the planner opens. If the phone hasn't allowed exact times, a card offers to. The study timer also notifies when a part ends. Uses `flutter_local_notifications` (BSD-3) and `timezone` (BSD-2); `compileSdk` is 37 for it. Kept on the device; not in backups yet. Branch `feature/planner`. Done (2026-12-20)
 
+## 11. Owner's requests, 2026-12-20 (third list)
+1. Page overview: More options → All pages shows every page small. Tap one to go there, hold and drag one to move it, or pick pages and delete them. Branch `feature/page-overview`. Done (2026-12-20)
+2. Labels and covers: color labels on notebooks to group them across folders, and a cover color or picture per notebook.
+3. Search inside a notebook: find words on its pages and jump between them.
+4. Backups: planner, focus history and version history in Drive backups and notebook files.
+5. Study time: a chart of focus time by day, week and month.
+6. Study with friends, like YPT: a nickname with a number (`Name#1234`), friend requests that must be accepted, who's studying now, and friends' totals. Needs a small free server (Cloudflare Worker with a D1 database).
+7. Home screen widget: today's plan and study time.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

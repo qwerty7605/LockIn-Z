@@ -31,6 +31,7 @@ import 'auto_text_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
+import 'page_overview.dart';
 import 'page_scroller.dart';
 import 'paper_sheet.dart';
 import 'player_bar.dart';
@@ -683,6 +684,12 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _openPageOverview() async {
+    final index = await showPageOverview(context);
+    if (index == null || !mounted) return;
+    _scroller.currentState?.showPage(index);
+  }
+
   Future<void> _deletePage(EditorViewModel viewModel) async {
     final page = viewModel.pages[viewModel.currentPage];
     final confirmed = await showDialog<bool>(
@@ -1047,6 +1054,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               _MenuItem.studyTimer => showStudyTimer(context),
               _MenuItem.versions => _openVersions(viewModel),
+              _MenuItem.pages => _openPageOverview(),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
@@ -1106,6 +1114,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.addPage,
                 enabled: canEdit,
                 child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.pages,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.layoutGrid, 'All pages'),
               ),
               PopupMenuItem(
                 value: _MenuItem.deletePage,
@@ -1315,6 +1328,7 @@ enum _MenuItem {
   study,
   studyTimer,
   versions,
+  pages,
   drawWithFinger,
   autoText,
   drawingSettings,

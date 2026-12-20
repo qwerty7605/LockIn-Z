@@ -106,6 +106,28 @@ class PageRepository {
     });
   }
 
+  /// Puts the pages of [notebookId] in the order of [pageIds], which holds
+  /// all of them.
+  Future<void> reorderPages(String notebookId, List<String> pageIds) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      // Out of the way first, as two pages can't share a position.
+      await (_db.update(
+        _db.pages,
+      )..where((p) => p.notebookId.equals(notebookId))).write(
+        PagesCompanion.custom(
+          position: -_db.pages.position - const Constant(1),
+        ),
+      );
+      for (final (index, id) in pageIds.indexed) {
+        await (_db.update(_db.pages)..where((p) => p.id.equals(id))).write(
+          PagesCompanion(position: Value(index)),
+        );
+      }
+      await _touchNotebook(notebookId, now);
+    });
+  }
+
   /// The color to save for [paper]: null if it's white.
   static int? _savedColor(PagePaper paper) =>
       paper.color == PagePaper.white ? null : paper.color;
