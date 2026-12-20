@@ -29,7 +29,9 @@ class PageInk {
     this.height = NotebookPage.a4Height,
     this.pdf,
     this.pdfPage,
-  }) : strokes = ValueNotifier([
+    String? bookmark,
+  }) : bookmark = ValueNotifier(bookmark),
+       strokes = ValueNotifier([
          for (final stroke in strokes) RenderedStroke(stroke),
        ]),
        images = ValueNotifier(
@@ -52,6 +54,10 @@ class PageInk {
   /// comes from, and the open page that draws it.
   final PdfPageRef? pdf;
   final OpenPdfPage? pdfPage;
+
+  /// The page's bookmark's name, empty if it has none; null when the page
+  /// isn't bookmarked.
+  final ValueNotifier<String?> bookmark;
 
   /// Finished strokes, in drawing order.
   final ValueNotifier<List<RenderedStroke>> strokes;
@@ -254,6 +260,7 @@ class PageInk {
   }
 
   void dispose() {
+    bookmark.dispose();
     strokes.dispose();
     images.dispose();
     texts.dispose();

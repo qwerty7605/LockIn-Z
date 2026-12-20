@@ -69,6 +69,10 @@ class Pages extends Table {
   /// For a planner notebook's page, its `PlannerTemplate` as JSON.
   TextColumn get paperTemplate => text().nullable()();
 
+  /// For a bookmarked page, its bookmark's name, empty if it has none;
+  /// null when the page isn't bookmarked.
+  TextColumn get bookmark => text().nullable()();
+
   /// Size in PDF points.
   RealColumn get width =>
       real().withDefault(const Constant(NotebookPage.a4Width))();
@@ -624,6 +628,7 @@ class AppDatabase extends _$AppDatabase {
       pages.paperColor,
       pages.paperLineColor,
       pages.paperTemplate,
+      pages.bookmark,
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
     await addColumns(stickerStrokes, [

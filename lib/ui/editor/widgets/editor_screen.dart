@@ -30,6 +30,7 @@ import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'auto_text_sheet.dart';
+import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
@@ -1094,6 +1095,17 @@ class _EditorScreenState extends State<EditorScreen> {
               icon: const Icon(LucideIcons.mic),
               onPressed: () => _startRecording(viewModel),
             ),
+          IconButton(
+            tooltip: 'Bookmarks',
+            isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
+            icon: const Icon(LucideIcons.bookmark),
+            selectedIcon: const Icon(LucideIcons.bookmarkCheck),
+            onPressed: () => showBookmarksSheet(
+              context,
+              viewModel,
+              goTo: (index) => _scroller.currentState?.showPage(index),
+            ),
+          ),
           IconButton(
             tooltip: 'Undo',
             icon: const Icon(LucideIcons.undo2),

@@ -206,6 +206,17 @@ void main() {
     expect(saved.updatedAt, now);
   });
 
+  test('a page can be bookmarked, renamed and unbookmarked', () async {
+    expect((await pages.getPages(notebook.id)).single.bookmark, isNull);
+
+    await pages.setBookmark(pageId, '');
+    expect((await pages.getPages(notebook.id)).single.bookmark, '');
+    await pages.setBookmark(pageId, 'Exam notes');
+    expect((await pages.getPages(notebook.id)).single.bookmark, 'Exam notes');
+    await pages.setBookmark(pageId, null);
+    expect((await pages.getPages(notebook.id)).single.bookmark, isNull);
+  });
+
   group('images', () {
     const fileId = 'file';
 
