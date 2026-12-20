@@ -33,6 +33,8 @@ void main() {
 
     await tester.tap(find.text('Make quiz'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
+    await tester.pumpAndSettle();
     expect(find.text('2 questions'), findsOneWidget);
 
     await tester.tap(find.text('Start quiz'));

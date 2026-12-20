@@ -44,6 +44,15 @@ void main() {
       final messages = chat['messages'] as List;
       expect((messages[0] as Map)['content'], contains('Summarize'));
       expect((messages[1] as Map)['content'], 'Page 1\nMitochondria make ATP.');
+      expect((messages[0] as Map)['content'], isNot(contains('Student:')));
+
+      await study(openAi)
+          .makeSummary(notebook.id, focus: '  Only ATP, in simple words ');
+      final focused = (openAi.chats.last['messages'] as List)[0] as Map;
+      expect(
+        focused['content'],
+        endsWith('Student: "Only ATP, in simple words"'),
+      );
       final format = chat['response_format'] as Map;
       expect((format['json_schema'] as Map)['strict'], isTrue);
 

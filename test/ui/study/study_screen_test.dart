@@ -49,12 +49,53 @@ void main() {
 
     await tester.tap(find.text('Make summary'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Energy'), findsOneWidget);
     expect(find.text('Cells use ATP.'), findsOneWidget);
     // 1,000 × $0.15 + 200 × $0.60 per million.
     expect(find.text('Used 1,200 tokens, about \$0.0003.'), findsOneWidget);
     expect(find.text('Make again'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('tells the AI what to focus on', (tester, db) async {
+    final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+    final openAi = FakeOpenAi(
+      (_) => chatAnswer({
+        'sections': [
+          {
+            'heading': 'Energy',
+            'points': ['Mitochondria make ATP.'],
+          },
+        ],
+      }),
+    );
+    await pumpStudy(tester, db, notebook.id, openAi: openAi);
+
+    await tester.tap(find.text('Make summary'));
+    await tester.pumpAndSettle();
+    // Closing it makes nothing.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(openAi.chats, isEmpty);
+
+    await tester.tap(find.text('Make summary'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Only ATP');
+    await tester.tap(find.text('In simple words'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
+    await tester.pumpAndSettle();
+
+    final instructions = (openAi.chats.single['messages'] as List)[0] as Map;
+    expect(instructions['content'], contains('"Only ATP. In simple words"'));
+    expect(find.text('Energy'), findsOneWidget);
+
+    // It remembers the request for next time.
+    await tester.tap(find.text('Make again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Only ATP. In simple words'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('says why nothing was made', (tester, db) async {
@@ -67,6 +108,8 @@ void main() {
     );
 
     await tester.tap(find.text('Make summary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('run out of OpenAI credit'), findsOneWidget);
