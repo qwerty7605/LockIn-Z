@@ -6,12 +6,19 @@
 //
 // Only chat requests pass, with only the fields the app sends, so the key
 // can't be used for anything else.
+//
+// It also holds study with friends, under /v1/friends (see friends.js).
+
+export { FriendsHub } from './friends.js';
 
 const openAi = 'https://api.openai.com/v1/chat/completions';
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/v1/friends' || url.pathname.startsWith('/v1/friends/')) {
+      return friends(request, env);
+    }
     if (url.pathname !== '/v1/chat/completions') {
       return problem(404, 'not_found', 'Nothing here.');
     }
@@ -58,6 +65,19 @@ export default {
     });
   },
 };
+
+/** Passes [request] to the one FriendsHub, with the address it came from. */
+function friends(request, env) {
+  if (!env.FRIENDS) {
+    return problem(500, 'no_friends', 'The server has no friends storage.');
+  }
+  const forwarded = new Request(request);
+  forwarded.headers.set(
+    'X-Friends-Address',
+    request.headers.get('CF-Connecting-IP') ?? 'unknown',
+  );
+  return env.FRIENDS.get(env.FRIENDS.idFromName('all')).fetch(forwarded);
+}
 
 function problem(status, code, message) {
   return Response.json(

@@ -250,6 +250,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   _ListAction.ai => context.go(Routes.aiPath),
                   _ListAction.bin => context.go(Routes.binPath),
                   _ListAction.labels => showLabelEditor(context),
+                  _ListAction.friends => context.go(Routes.friendsPath),
                 },
                 itemBuilder: (context) => [
                   PopupMenuItem(
@@ -268,6 +269,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       LucideIcons.cloudUpload,
                       'Google Drive backup',
                     ),
+                  ),
+                  const PopupMenuItem(
+                    value: _ListAction.friends,
+                    child: MenuLabel(LucideIcons.users, 'Study with friends'),
                   ),
                   const PopupMenuItem(
                     value: _ListAction.labels,
@@ -330,7 +335,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { backUpEverything, driveBackup, ai, bin, labels }
+enum _ListAction { backUpEverything, driveBackup, ai, bin, labels, friends }
 
 /// The labels, to show the notebooks with one from every folder.
 class _LabelBar extends StatelessWidget {

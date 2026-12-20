@@ -1,7 +1,9 @@
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../routing/routes.dart';
 import '../view_models/study_stats_view_model.dart';
 
 /// How much the user focused with the study timer, by week, month and
@@ -14,7 +16,17 @@ class StudyStatsScreen extends StatelessWidget {
     final viewModel = context.watch<StudyStatsViewModel>();
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Study time')),
+      appBar: AppBar(
+        title: const Text('Study time'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => context.push(Routes.friendsPath),
+            icon: const Icon(LucideIcons.users),
+            label: const Text('Friends'),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
