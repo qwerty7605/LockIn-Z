@@ -93,10 +93,14 @@ class _EditorScreenState extends State<EditorScreen> {
     _languageMissing = viewModel.onLanguageMissing.listen(
       (_) => _offerLanguage(viewModel),
     );
+    _lifecycle = AppLifecycleListener(onPause: viewModel.appPaused);
   }
+
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
     _soundLost.cancel();
@@ -1007,6 +1011,9 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.study => context.go(
                 Routes.studyPath(viewModel.notebookId),
               ),
+              _MenuItem.versions => context.go(
+                Routes.versionsPath(viewModel.notebookId),
+              ),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
@@ -1098,6 +1105,11 @@ class _EditorScreenState extends State<EditorScreen> {
                     viewModel.recordings.isNotEmpty &&
                     !viewModel.isRecording,
                 child: const MenuLabel(LucideIcons.audioLines, 'Recordings'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.versions,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.history, 'Version history'),
               ),
               PopupMenuItem(
                 value: _MenuItem.exportPdf,
@@ -1264,6 +1276,7 @@ class _SideToolBar extends StatelessWidget {
 
 enum _MenuItem {
   study,
+  versions,
   drawWithFinger,
   autoText,
   drawingSettings,

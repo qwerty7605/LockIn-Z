@@ -16,6 +16,8 @@ import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
 import '../ui/study/view_models/study_view_model.dart';
 import '../ui/study/widgets/study_screen.dart';
+import '../ui/versions/view_models/version_history_view_model.dart';
+import '../ui/versions/widgets/version_history_screen.dart';
 import 'routes.dart';
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
@@ -53,6 +55,7 @@ GoRouter createRouter() => GoRouter(
                   fontRepository: context.read(),
                   handwritingRepository: context.read(),
                   settingsRepository: context.read(),
+                  versionRepository: context.read(),
                   notebookId: state.pathParameters['id']!,
                 ),
               ),
@@ -78,6 +81,17 @@ GoRouter createRouter() => GoRouter(
                   notebookId: state.pathParameters['id']!,
                 ),
                 child: const StudyScreen(),
+              ),
+            ),
+            GoRoute(
+              path: Routes.versions,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => VersionHistoryViewModel(
+                  versionRepository: context.read(),
+                  settingsRepository: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+                child: const VersionHistoryScreen(),
               ),
             ),
           ],

@@ -16,6 +16,7 @@ import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
+import '../data/repositories/version_repository.dart';
 import '../data/repositories/study_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
@@ -54,6 +55,9 @@ List<SingleChildWidget> appProviders(
     Provider<PageRepository>(create: (_) => PageRepository(database)),
     Provider<SettingsRepository>(create: (_) => SettingsRepository(database)),
     Provider<PdfRepository>(create: (_) => PdfRepository(database, pdfs)),
+    Provider<VersionRepository>(
+      create: (_) => VersionRepository(database, pdfs, images, recordings),
+    ),
     Provider<RecordingRepository>(
       create: (_) => RecordingRepository(database, recordings),
     ),

@@ -70,10 +70,14 @@ class NotebookRepository {
     );
   }
 
-  /// Deletes the notebook; the database deletes its pages with it.
-  Future<void> deleteNotebook(String id) async {
+  /// Deletes the notebook, and its saved versions; the database deletes
+  /// its pages with it.
+  Future<void> deleteNotebook(String id) => _db.transaction(() async {
     await (_db.delete(_db.notebooks)..where((n) => n.id.equals(id))).go();
-  }
+    await (_db.delete(
+      _db.notebookVersions,
+    )..where((version) => version.notebookId.equals(id))).go();
+  });
 
   String _cleanTitle(String title) {
     final trimmed = title.trim();

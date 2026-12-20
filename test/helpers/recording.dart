@@ -30,6 +30,11 @@ class MemoryRecordingStore implements RecordingStore {
       files.add(await pathOf(id));
 
   @override
+  Future<void> copy(String fromId, String toId) async {
+    if (files.contains(await pathOf(fromId))) files.add(await pathOf(toId));
+  }
+
+  @override
   Future<void> deleteCapture(String id) async =>
       files.remove(await capturePath(id));
 

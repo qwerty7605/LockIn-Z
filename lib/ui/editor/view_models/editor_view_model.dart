@@ -15,6 +15,7 @@ import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/version_repository.dart';
 import '../../../data/repositories/sticker_repository.dart';
 import '../../../data/services/handwriting_lines.dart';
 import '../../../data/services/pdf_reader.dart';
@@ -72,6 +73,7 @@ class EditorViewModel extends ChangeNotifier {
     required this._handwritingRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
+    this._versionRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _settings = settingsRepository,
@@ -85,6 +87,10 @@ class EditorViewModel extends ChangeNotifier {
         .watchNotebook(notebookId)
         .listen(_onNotebook, onError: _onNotebookError);
     ready = _loadPages();
+    // A version from before this session's changes, if something else
+    // changed it, then one now and then while it's edited.
+    unawaited(ready.then((_) => _saveVersion()));
+    _versionTimer = Timer.periodic(versionCheck, (_) => _saveVersion());
     _recordingsSubscription = _recordingRepository
         .watchRecordings(notebookId)
         .listen((recordings) {
@@ -107,6 +113,13 @@ class EditorViewModel extends ChangeNotifier {
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
+
+  /// Saves the notebook's version history; none in some tests.
+  final VersionRepository? _versionRepository;
+  Timer? _versionTimer;
+
+  /// How often the notebook is checked for changes to save as a version.
+  static const versionCheck = Duration(minutes: 5);
   final Uuid _uuid;
   final DateTime Function() _clock;
   late final StreamSubscription<Notebook?> _notebookSubscription;
@@ -2509,9 +2522,26 @@ class EditorViewModel extends ChangeNotifier {
     );
   }
 
+  /// Saves a version, if it changed, when the app goes to the background,
+  /// where Android may close it.
+  void appPaused() => unawaited(_saveVersion());
+
+  Future<void> _saveVersion() async {
+    try {
+      await _versionRepository?.saveIfChanged(notebookId);
+    } catch (error, stackTrace) {
+      // The next check tries again.
+      _report(error, stackTrace);
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _versionTimer?.cancel();
+    // What was written last is in the history next time it opens, if not
+    // now.
+    unawaited(_saveVersion());
     _acceptDrops(false);
     _imagesOverSubscription.cancel();
     _notebookSubscription.cancel();

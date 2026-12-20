@@ -12,6 +12,12 @@ abstract final class Routes {
 
   static String studyPath(String notebookId) => '/notebooks/$notebookId/study';
 
+  /// A notebook's version history, nested under [editor].
+  static const versions = 'versions';
+
+  static String versionsPath(String notebookId) =>
+      '/notebooks/$notebookId/versions';
+
   /// What the app uses on the device, pushed over [notebooks] the first
   /// time it opens.
   static const permissions = 'permissions';

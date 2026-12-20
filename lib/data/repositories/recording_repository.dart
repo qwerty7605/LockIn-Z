@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/recording.dart';
 import '../database/app_database.dart';
+import '../database/kept_files.dart';
 import '../services/background_recording.dart';
 import '../services/call_status.dart';
 import '../services/device_permissions.dart';
@@ -150,6 +151,8 @@ class RecordingRepository {
   Future<void> deleteUnusedFiles() => _oneAtATime(() async {
     final kept = {
       for (final row in await _db.select(_db.recordings).get()) row.id,
+      // Saved versions may still have deleted recordings.
+      ...await filesKeptForHistory(_db),
     };
     for (final id in await _store.fileIds()) {
       if (!kept.contains(id) && !_recording.contains(id)) {

@@ -1,0 +1,133 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/version_repository.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/versions/view_models/version_history_view_model.dart';
+import 'package:lockin_z/ui/versions/widgets/version_history_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../helpers/database.dart';
+import '../../helpers/images.dart';
+import '../../helpers/pdf.dart';
+import '../../helpers/recording.dart';
+
+Future<void> _pump(WidgetTester tester, AppDatabase db, String id) async {
+  final versions = VersionRepository(
+    db,
+    MemoryPdfStore(),
+    MemoryImageStore(),
+    MemoryRecordingStore(),
+  );
+  final router = GoRouter(
+    initialLocation: Routes.versionsPath(id),
+    routes: [
+      GoRoute(
+        path: Routes.notebooks,
+        builder: (_, _) => const Text('Notebooks'),
+        routes: [
+          GoRoute(
+            path: Routes.editor,
+            builder: (_, state) =>
+                Text('Editor for ${state.pathParameters['id']}'),
+            routes: [
+              GoRoute(
+                path: Routes.versions,
+                builder: (_, state) => ChangeNotifierProvider(
+                  create: (_) => VersionHistoryViewModel(
+                    versionRepository: versions,
+                    settingsRepository: SettingsRepository(db),
+                    notebookId: state.pathParameters['id']!,
+                  ),
+                  child: const VersionHistoryScreen(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _draw(AppDatabase db, String pageId, int n) =>
+    PageRepository(db).applyChange(
+      PageChange(
+        addedStrokes: [
+          Stroke(
+            id: '01936f1e-0000-7000-8000-${'$n'.padLeft(12, '0')}',
+            pageId: pageId,
+            tool: StrokeTool.pen,
+            color: 0xFF000000,
+            width: 2,
+            points: const [StrokePoint(x: 1, y: 2, pressure: 0.5)],
+            startedAt: DateTime.now().toUtc(),
+          ),
+        ],
+      ),
+    );
+
+void main() {
+  testWidgetsWithDatabase('saves a version, then brings it back', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final pageId = (await PageRepository(db).getPages(notebook.id)).single.id;
+    await _draw(db, pageId, 1);
+    await _pump(tester, db, notebook.id);
+    expect(find.textContaining('No versions yet'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Save a version now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Biology · 1 page'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Save a version now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing changed since the last version.'), findsOne);
+
+    await _draw(db, pageId, 2);
+    await tester.tap(find.text('Biology · 1 page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore this version'));
+    // The database works between frames; settling at once would leave it
+    // no time to.
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
+    expect(await db.select(db.strokes).get(), hasLength(1));
+    // How it was before is a version too.
+    expect(await db.select(db.notebookVersions).get(), hasLength(2));
+  });
+
+  testWidgetsWithDatabase('opens a version as a copy', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pump(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('Save a version now'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Biology · 1 page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open as a copy'));
+    await tester.pumpAndSettle();
+
+    final notebooks = await db.select(db.notebooks).get();
+    expect(notebooks, hasLength(2));
+    final copy = notebooks.firstWhere((row) => row.id != notebook.id);
+    expect(copy.title, startsWith('Biology (Today, '));
+    expect(find.text('Editor for ${copy.id}'), findsOneWidget);
+  });
+}
