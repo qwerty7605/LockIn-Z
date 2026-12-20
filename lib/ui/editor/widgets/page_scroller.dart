@@ -124,7 +124,7 @@ class PageScrollerState extends State<PageScroller>
 
   /// How quickly a glide slows down: the share of its speed left after a
   /// second. Higher glides further.
-  static const flingFriction = 0.25;
+  static const flingFriction = 0.35;
 
   /// The fastest a glide goes, in pixels a second, after flicking again
   /// and again.
