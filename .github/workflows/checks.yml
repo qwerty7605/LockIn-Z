@@ -38,19 +38,27 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
-          names, errors = {}, {}
+          names, errors, prints = {}, {}, {}
           for line in open('test-results.json'):
               event = json.loads(line)
               if event.get('type') == 'testStart':
                   names[event['test']['id']] = event['test']['name']
               elif event.get('type') == 'error':
                   errors.setdefault(event['testID'], event['error'])
+              elif event.get('type') == 'print':
+                  prints.setdefault(event['testID'], []).append(event['message'])
+          # Flutter prints what went wrong, and the error only points to it.
+          for test, error in errors.items():
+              printed = '\n'.join(prints.get(test, []))
+              start = printed.find('EXCEPTION CAUGHT')
+              if start >= 0:
+                  errors[test] = printed[start:start + 3000]
           def escape(text, title=False):
               text = text.replace('%', '%25')
               return text.replace(':', '%3A').replace(',', '%2C') if title else text
           for test, error in errors.items():
               title = escape(str(names.get(test, test)), title=True)
-              message = escape(' '.join(error.split())[:900])
+              message = escape(' '.join(error.split())[:3000])
               print(f"::error title={title}::{message}")
           PY
 
