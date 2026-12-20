@@ -850,6 +850,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 for (final page in pages) page.width / page.height,
               ],
               pageKey: (index) => ValueKey(pages[index].pageId),
+              pageColumns: viewModel.twoPages && _isWide(context)
+                  ? viewModel.pageColumns
+                  : null,
               margin: isPhone ? 12 : 32,
               panWithOneFinger: !viewModel.drawWithFinger,
               holdsFingers: () => viewModel.dragsWithFinger,
@@ -1218,6 +1221,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.studyTimer => showStudyTimer(context),
               _MenuItem.versions => _openVersions(viewModel),
               _MenuItem.pages => _openPageOverview(),
+              _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
               _MenuItem.find => _openFind(),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
@@ -1289,6 +1293,15 @@ class _EditorScreenState extends State<EditorScreen> {
                 enabled: canEdit,
                 child: const MenuLabel(LucideIcons.layoutGrid, 'All pages'),
               ),
+              if (_isWide(context))
+                PopupMenuItem(
+                  value: _MenuItem.twoPages,
+                  child: MenuLabel(
+                    LucideIcons.bookOpen,
+                    'Two pages side by side',
+                    checked: viewModel.twoPages,
+                  ),
+                ),
               PopupMenuItem(
                 value: _MenuItem.deletePage,
                 enabled: canEdit && viewModel.pages.length > 1,
@@ -1493,11 +1506,19 @@ class _SideToolBar extends StatelessWidget {
   }
 }
 
+/// Whether the screen is wide enough for two pages side by side: a tablet
+/// held sideways.
+bool _isWide(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width > size.height && size.width >= 840;
+}
+
 enum _MenuItem {
   study,
   studyTimer,
   versions,
   pages,
+  twoPages,
   find,
   drawWithFinger,
   autoText,

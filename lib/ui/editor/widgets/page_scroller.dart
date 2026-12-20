@@ -24,6 +24,7 @@ class PageScroller extends StatefulWidget {
     required this.pageKey,
     required this.pageBuilder,
     required this.panWithOneFinger,
+    this.pageColumns,
     this.margin = 16,
     this.onCurrentPageChanged,
     this.holdsFingers,
@@ -31,6 +32,12 @@ class PageScroller extends StatefulWidget {
 
   /// Each page's width over its height.
   final List<double> pageAspectRatios;
+
+  /// To show pages two side by side, like an open book: each page's place
+  /// in its row, 0 on the left or 1 on the right. A page starts a new row
+  /// unless it's further right than the one before. At normal zoom the
+  /// rows are as tall as the view at most. Null for one page per row.
+  final List<int>? pageColumns;
 
   /// Identifies the page at an index, so a page keeps its widgets when pages
   /// before it are added or removed.
@@ -90,7 +97,10 @@ class PageScrollerState extends State<PageScroller>
 
   // The column at zoom 1, worked out by _layOut.
   List<double> _aspects = const [];
+  List<int>? _columns;
   List<double> _tops = const [];
+  List<double> _lefts = const [];
+  double _spreadWidth = 0;
   double _columnHeight = 0;
 
   // The touch gesture in progress.
@@ -170,14 +180,23 @@ class PageScrollerState extends State<PageScroller>
       return null;
     }
     final local = box.globalToLocal(globalPosition);
-    final index = _pageAt((local.dy + _offset.dy) / _zoom);
-    final page = _pageRect(index);
-    if (!page.contains(local)) return null;
-    return PagePoint(
-      index: index,
-      offset: local - page.topLeft,
-      pageSize: page.size,
-    );
+    final y = (local.dy + _offset.dy) / _zoom;
+    // The pages of the row there.
+    for (
+      var index = _pageAt(y);
+      index < _tops.length && _tops[index] <= y;
+      index++
+    ) {
+      final page = _pageRect(index);
+      if (page.contains(local)) {
+        return PagePoint(
+          index: index,
+          offset: local - page.topLeft,
+          pageSize: page.size,
+        );
+      }
+    }
+    return null;
   }
 
   /// Where [globalPosition] is from the top-left corner of the page at
@@ -197,17 +216,21 @@ class PageScrollerState extends State<PageScroller>
 
   /// Where the page at [index] is in the view.
   Rect _pageRect(int index) => Rect.fromLTWH(
-    widget.margin * _zoom - _offset.dx,
+    _lefts[index] * _zoom - _offset.dx,
     _pageTop(index) * _zoom - _offset.dy,
     _pageWidth * _zoom,
     _pageHeight(index) * _zoom,
   );
 
-  double get _pageWidth => math.max(0, _viewport.width - 2 * widget.margin);
+  /// Every page's width at zoom 1.
+  double get _pageWidth => _columns == null
+      ? math.max(0, _viewport.width - 2 * widget.margin)
+      : _spreadWidth;
   double _pageHeight(int index) => _pageWidth / _aspects[index];
   double _pageTop(int index) => _tops[index];
 
-  /// The last page that starts at or above [y], in the column at zoom 1.
+  /// The first page of the last row that starts at or above [y], in the
+  /// column at zoom 1.
   int _pageAt(double y) {
     var low = 0;
     var high = _tops.length - 1;
@@ -218,6 +241,9 @@ class PageScrollerState extends State<PageScroller>
       } else {
         high = middle - 1;
       }
+    }
+    while (low > 0 && _tops[low - 1] == _tops[low]) {
+      low--;
     }
     return low;
   }
@@ -280,17 +306,54 @@ class PageScrollerState extends State<PageScroller>
   /// Fits the column to a new view size or new pages, during build.
   void _layOut(Size viewport) {
     final aspects = widget.pageAspectRatios;
-    if (viewport == _viewport && listEquals(aspects, _aspects)) return;
+    final columns = widget.pageColumns;
+    if (viewport == _viewport &&
+        listEquals(aspects, _aspects) &&
+        listEquals(columns, _columns)) {
+      return;
+    }
     final oldWidth = _viewport.width;
     _viewport = viewport;
     _aspects = List.of(aspects);
+    _columns = columns == null || columns.length != aspects.length
+        ? null
+        : List.of(columns);
     final tops = <double>[];
+    final lefts = <double>[];
     var top = widget.margin;
-    for (var i = 0; i < _aspects.length; i++) {
-      tops.add(top);
-      top += _pageHeight(i) + gap;
+    final columnsOf = _columns;
+    if (columnsOf == null) {
+      for (var i = 0; i < _aspects.length; i++) {
+        tops.add(top);
+        lefts.add(widget.margin);
+        top += _pageHeight(i) + gap;
+      }
+    } else {
+      // Two pages to a row, as wide as fits, and no taller than the view so
+      // a whole spread shows; the rows in the middle.
+      final tallest = _aspects.isEmpty ? 1.0 : 1 / _aspects.reduce(math.min);
+      _spreadWidth = math.max(
+        0,
+        math.min(
+          (viewport.width - 2 * widget.margin - gap) / 2,
+          (viewport.height - 2 * widget.margin) / tallest,
+        ),
+      );
+      final start = (viewport.width - 2 * _spreadWidth - gap) / 2;
+      var rowHeight = 0.0;
+      for (var i = 0; i < _aspects.length; i++) {
+        if (i > 0 && columnsOf[i] <= columnsOf[i - 1]) {
+          top += rowHeight + gap;
+          rowHeight = 0;
+        }
+        tops.add(top);
+        lefts.add(start + columnsOf[i].clamp(0, 1) * (_spreadWidth + gap));
+        rowHeight = math.max(rowHeight, _pageHeight(i));
+      }
+      top += rowHeight + gap;
     }
     _tops = tops;
+    _lefts = lefts;
     _columnHeight = tops.isEmpty ? 0 : top - gap + widget.margin;
     // The column scales with the view's width, so keep the same spot in it.
     if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
@@ -448,7 +511,6 @@ class PageScrollerState extends State<PageScroller>
       builder: (context, constraints) {
         _layOut(constraints.biggest);
         final width = _pageWidth * _zoom;
-        final left = widget.margin * _zoom - _offset.dx;
         final pages = <Widget>[];
         for (
           var i = _tops.isEmpty ? 0 : _pageAt(_offset.dy / _zoom);
@@ -462,7 +524,7 @@ class PageScrollerState extends State<PageScroller>
           pages.add(
             Positioned(
               key: widget.pageKey(i),
-              left: left,
+              left: _lefts[i] * _zoom - _offset.dx,
               top: top,
               width: width,
               height: height,

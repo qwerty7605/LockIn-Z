@@ -108,6 +108,7 @@ The owner chose a planner notebook to write in that also fills itself from the p
 ## 15. Planner like a digital planner, 2026-12-21 (seventh list)
 The owner showed a video of a bought digital planner PDF in another app (binder look, two-page spreads, tabs on both sides, rainbow days, to-do, notes and sticker pages, undated versions) and asked for all of it. Our own design, not a copy.
 1. PDF links: a tap on a PDF's link goes to the page it names (the notebook page showing that PDF page), or, for a website, says where it goes and offers Copy link or Open (in web search). Links are read from pdfrx's `loadLinks` as pages come into view; a tap is any tool's short touch, as for tape and planner links, so it isn't a dot. Branch `feature/pdf-links`. Done (2026-12-21)
+3. Two pages side by side: on a wide screen (a tablet held sideways), ⋮ → "Two pages side by side" shows pages in pairs like an open book, each row as tall as the view at most and in the middle. A binder planner's spreads keep their sides; other pages pair up in turn. On by default only for planners made in spreads; the choice is kept per notebook (setting `two_pages`). Branch `feature/two-pages`. Done (2026-12-21)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

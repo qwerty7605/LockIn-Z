@@ -32,6 +32,7 @@ class SettingsRepository {
   static const _library = 'library';
   static const _studyTimer = 'study_timer';
   static const _friendsAccount = 'friends_account';
+  static const _twoPages = 'two_pages';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -50,6 +51,23 @@ class SettingsRepository {
       (await _read(_spacedReview)) as bool? ?? true;
 
   Future<void> setSpacedReview(bool value) => _write(_spacedReview, value);
+
+  /// Whether the notebook [notebookId] shows two pages side by side on a
+  /// wide screen; null if the user hasn't said.
+  Future<bool?> twoPages(String notebookId) async =>
+      switch (await _read(_twoPages)) {
+        final Map<String, Object?> chosen => chosen[notebookId] as bool?,
+        _ => null,
+      };
+
+  Future<void> setTwoPages(String notebookId, bool value) async {
+    final chosen = switch (await _read(_twoPages)) {
+      final Map<String, Object?> chosen => {...chosen},
+      _ => <String, Object?>{},
+    };
+    chosen[notebookId] = value;
+    await _write(_twoPages, chosen);
+  }
 
   /// Whether a pen has ever been used on this device.
   Future<bool> penDetected() async =>
