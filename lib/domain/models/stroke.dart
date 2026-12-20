@@ -134,6 +134,7 @@ class Stroke {
     required this.points,
     required this.startedAt,
     this.pattern,
+    this.roundEnds = 0,
   });
 
   final String id;
@@ -142,6 +143,10 @@ class Stroke {
 
   /// For tape, the [TapePattern] printed on it by name; null for plain.
   final String? pattern;
+
+  /// For tape, how round its ends are: 0 cut square, 1 a half circle, like
+  /// a stadium. The tape stays as long either way.
+  final double roundEnds;
 
   /// 32-bit ARGB, as returned by `Color.toARGB32()`.
   final int color;
@@ -160,6 +165,7 @@ class Stroke {
     int? color,
     double? width,
     List<StrokePoint>? points,
+    double? roundEnds,
   }) => Stroke(
     id: id ?? this.id,
     pageId: pageId,
@@ -169,5 +175,6 @@ class Stroke {
     points: points ?? this.points,
     startedAt: startedAt,
     pattern: pattern,
+    roundEnds: roundEnds ?? this.roundEnds,
   );
 }

@@ -146,6 +146,7 @@ void main() {
         ..insert(
           db.strokes,
           StrokeRow(
+            roundEnds: 0,
             id: _id(5),
             pageId: _id(3),
             tool: StrokeTool.highlighter,
@@ -249,6 +250,7 @@ void main() {
         ..insert(
           db.strokes,
           StrokeRow(
+            roundEnds: 0,
             id: _id(11),
             pageId: _id(10),
             tool: StrokeTool.pen,

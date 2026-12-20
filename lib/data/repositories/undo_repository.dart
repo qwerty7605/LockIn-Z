@@ -191,6 +191,7 @@ class UndoRepository {
     'points': base64.encode(_points.toSql(stroke.points)),
     'startedAt': stroke.startedAt.toUtc().toIso8601String(),
     'pattern': ?stroke.pattern,
+    if (stroke.roundEnds > 0) 'roundEnds': stroke.roundEnds,
   };
 
   static Stroke _stroke(Map<String, Object?> json) => Stroke(
@@ -202,6 +203,7 @@ class UndoRepository {
     points: _points.fromSql(base64.decode(json['points']! as String)),
     startedAt: DateTime.parse(json['startedAt']! as String).toUtc(),
     pattern: json['pattern'] as String?,
+    roundEnds: (json['roundEnds'] as num?)?.toDouble() ?? 0,
   );
 
   static Map<String, Object?> _imageJson(PageImage image) => {

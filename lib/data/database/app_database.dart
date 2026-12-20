@@ -106,6 +106,9 @@ class Strokes extends Table {
   /// For tape, the name of the pattern printed on it.
   TextColumn get pattern => text().nullable()();
 
+  /// For tape, how round its ends are: 0 cut square, 1 a half circle.
+  RealColumn get roundEnds => real().withDefault(const Constant(0.0))();
+
   /// When drawing began. Orders the strokes on a page.
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get createdAt => dateTime()();
@@ -333,6 +336,9 @@ class StickerStrokes extends Table {
 
   /// For tape, the name of the pattern printed on it.
   TextColumn get pattern => text().nullable()();
+
+  /// For tape, how round its ends are: 0 cut square, 1 a half circle.
+  RealColumn get roundEnds => real().withDefault(const Constant(0.0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -619,7 +625,10 @@ class AppDatabase extends _$AppDatabase {
       pages.paperLineColor,
       pages.paperTemplate,
     ]);
-    await addColumns(strokes, [strokes.pattern]);
-    await addColumns(stickerStrokes, [stickerStrokes.pattern]);
+    await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
+    await addColumns(stickerStrokes, [
+      stickerStrokes.pattern,
+      stickerStrokes.roundEnds,
+    ]);
   }
 }

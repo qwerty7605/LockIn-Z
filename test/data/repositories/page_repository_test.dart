@@ -79,6 +79,23 @@ void main() {
 
     expect(saved.tool, StrokeTool.washi);
     expect(saved.pattern, 'cats');
+    expect(saved.roundEnds, 0);
+
+    final round = Stroke(
+      id: 'r',
+      pageId: pageId,
+      tool: StrokeTool.tape,
+      color: 0xFFF8BBD0,
+      width: 24,
+      points: const [StrokePoint(x: 0, y: 0), StrokePoint(x: 90, y: 0)],
+      startedAt: now,
+      roundEnds: 0.5,
+    );
+    await pages.applyChange(PageChange(addedStrokes: [round]));
+    expect(
+      (await pages.getStrokes(pageId)).firstWhere((s) => s.id == 'r').roundEnds,
+      0.5,
+    );
   });
 
   test("a notebook's content comes back by page, as page by page", () async {

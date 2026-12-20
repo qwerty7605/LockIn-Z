@@ -219,6 +219,7 @@ class NotebookData {
               base64Decode(stroke.string('points')),
             ),
             pattern: stroke.stringOrNull('pattern'),
+            roundEnds: stroke.fraction('roundEnds'),
             startedAt: stroke.time('startedAt'),
             createdAt: stroke.time('createdAt'),
             updatedAt: stroke.time('updatedAt'),
@@ -432,6 +433,7 @@ class NotebookData {
                       const StrokePointsConverter().toSql(stroke.points),
                     ),
                     'pattern': ?stroke.pattern,
+                    if (stroke.roundEnds > 0) 'roundEnds': stroke.roundEnds,
                     'startedAt': jsonTime(stroke.startedAt),
                     'createdAt': jsonTime(stroke.createdAt),
                     'updatedAt': jsonTime(stroke.updatedAt),
@@ -659,6 +661,15 @@ extension type const CheckedJson(Map<String, Object?> _map) {
   double? sizeOrNull(String key) => _map[key] == null ? null : size(key);
 
   int? colorOrNull(String key) => _map[key] == null ? null : color(key);
+
+  /// A number from 0 to 1; 0 if it's missing.
+  double fraction(String key) => _map[key] == null
+      ? 0
+      : _check(
+          key,
+          _value<num>(key).toDouble(),
+          (value) => value >= 0 && value <= 1,
+        );
 
   /// A finite number above 0.
   double size(String key) => _check(

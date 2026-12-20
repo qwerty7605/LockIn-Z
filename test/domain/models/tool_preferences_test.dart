@@ -135,4 +135,11 @@ void main() {
     expect(hides.strokeToolOf(EditorTool.tape), StrokeTool.tape);
     expect(hides.withTapePattern(null).tapePattern, isNull);
   });
+
+  test('how round tape ends are is remembered, between 0 and 1', () {
+    expect(const ToolPreferences().tapeRoundEnds, 0);
+    final prefs = const ToolPreferences().withTapeRoundEnds(0.7);
+    expect(ToolPreferences.fromJson(prefs.toJson()).tapeRoundEnds, 0.7);
+    expect(const ToolPreferences().withTapeRoundEnds(3).tapeRoundEnds, 1);
+  });
 }
