@@ -323,6 +323,17 @@ class ToolOptionsPanel extends StatelessWidget {
               const SizedBox(height: 8),
               InkKinds(viewModel: viewModel, tool: tool),
             ],
+            if (tool == EditorTool.highlighter)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Snap to PDF text'),
+                subtitle: const Text(
+                  'On PDF pages, highlighting covers the words neatly.',
+                ),
+                value: viewModel.snapHighlights,
+                onChanged: viewModel.setSnapHighlights,
+              ),
             if (tool == EditorTool.tape) ...[
               const SizedBox(height: 8),
               TapePatterns(viewModel: viewModel),

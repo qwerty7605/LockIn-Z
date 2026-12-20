@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show Offset, Rect, Size;
@@ -67,6 +68,11 @@ abstract interface class OpenPdfPage {
   /// Draws the whole page on white at [scale] pixels per point, as a PNG
   /// image. Throws if the page can't be drawn.
   Future<Uint8List> drawPng(double scale);
+
+  /// Where each letter of the page's text is, in points from its top-left
+  /// corner; spaces left out. Empty for a page with no text, such as a
+  /// scan.
+  Future<List<Rect>> letterBoxes();
 }
 
 /// A drawing of part of a PDF page, finished or not.
@@ -115,6 +121,20 @@ class _PdfrxPage implements OpenPdfPage {
 
   @override
   Size get size => Size(_page.width, _page.height);
+
+  Future<List<Rect>>? _letters;
+
+  @override
+  Future<List<Rect>> letterBoxes() => _letters ??= () async {
+    final text = await _page.loadText();
+    if (text == null) return const <Rect>[];
+    final count = math.min(text.fullText.length, text.charRects.length);
+    return [
+      for (var i = 0; i < count; i++)
+        if (text.fullText[i].trim().isNotEmpty)
+          text.charRects[i].toRect(page: _page),
+    ];
+  }();
 
   @override
   Future<Uint8List> drawPng(double scale) async {

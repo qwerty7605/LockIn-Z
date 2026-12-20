@@ -131,6 +131,7 @@ class ToolPreferences {
     this.holdForShapes = true,
     this.holdTime = defaultHoldTime,
     this.penButton = EditorTool.eraser,
+    this.snapHighlights = true,
     this.tapePattern,
     this.tapeRoundEnds = 0,
   });
@@ -198,6 +199,7 @@ class ToolPreferences {
         _ => defaultStraight,
       },
       holdForShapes: json['holdForShapes'] != false,
+      snapHighlights: json['snapHighlights'] != false,
       penButton: switch (json['penButton']) {
         'none' => null,
         final String name =>
@@ -344,6 +346,12 @@ class ToolPreferences {
   /// keep the picked tool.
   final EditorTool? penButton;
 
+  /// Whether highlighting on a PDF page snaps to its text, in neat boxes
+  /// over the words.
+  final bool snapHighlights;
+
+  ToolPreferences withSnapHighlights(bool snap) => _copy(snapHighlights: snap);
+
   ToolPreferences withPenButton(EditorTool? tool) =>
       _copy(penButton: () => tool);
 
@@ -361,6 +369,7 @@ class ToolPreferences {
     Set<EditorTool>? straight,
     bool? holdForShapes,
     EditorTool? Function()? penButton,
+    bool? snapHighlights,
     Duration? holdTime,
     TapePattern? Function()? tapePattern,
     double? tapeRoundEnds,
@@ -376,6 +385,7 @@ class ToolPreferences {
     holdForShapes: holdForShapes ?? this.holdForShapes,
     holdTime: holdTime ?? this.holdTime,
     penButton: penButton == null ? this.penButton : penButton(),
+    snapHighlights: snapHighlights ?? this.snapHighlights,
     tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
     tapeRoundEnds: tapeRoundEnds ?? this.tapeRoundEnds,
   );
@@ -400,6 +410,7 @@ class ToolPreferences {
     'holdForShapes': holdForShapes,
     'holdTime': holdTime.inMilliseconds,
     'penButton': penButton?.name ?? 'none',
+    'snapHighlights': snapHighlights,
     'tapePattern': ?tapePattern?.name,
     if (tapeRoundEnds > 0) 'tapeRoundEnds': tapeRoundEnds,
   };

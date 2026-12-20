@@ -101,6 +101,7 @@ The owner chose a planner notebook to write in that also fills itself from the p
 2. Across pages: writing (any pen, highlighter or freehand tape) and erasing carry on onto the next page without lifting: the stroke ends at the page's edge and a new one starts on the page the pen moved onto. The lasso, shapes, straight lines and moving a selection stay on their page. Branch `feature/across-pages`. Done (2026-12-20)
 3. Pages closer together: the space between pages is 8 instead of 16 (`PageScrollerState.gap`). Branch `style/page-gap`. Done (2026-12-20)
 4. Bookmarks: the bookmark button over the pages opens Bookmarks: bookmark the page being viewed (or take it away), and the bookmarked pages, named "Page N" until renamed; tap one to go there, or rename or remove it from its menu. Bookmarked pages show a ribbon on their corner. Saved in `pages.bookmark` (null not bookmarked, empty no name), in notebook files and backups. Branch `feature/bookmarks`. Done (2026-12-20)
+5. PDF text highlighting: on a PDF page, a highlighter stroke (freehand or straight) over text becomes neat strips over the words it passed, one per line, from the first letter it reached to the last (`text_highlight.dart`, letters from pdfrx's `loadText`). The highlighter's options have "Snap to PDF text" (on by default). Scans and pages without text keep the stroke as drawn. Branch `feature/pdf-text-highlight`. Done (2026-12-20)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
