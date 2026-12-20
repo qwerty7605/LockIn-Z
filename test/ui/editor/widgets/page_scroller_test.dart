@@ -190,6 +190,56 @@ void main() {
     expect(_page(tester, 0).top, 16);
   });
 
+  testWidgets('a two-finger flick glides on after the fingers lift', (
+    tester,
+  ) async {
+    await _pumpScroller(
+      tester,
+      panWithOneFinger: false,
+      aspectRatios: List.filled(40, _a4),
+    );
+
+    final first = await tester.startGesture(const Offset(150, 600));
+    final second = await tester.startGesture(const Offset(250, 600));
+    for (var i = 1; i <= 5; i++) {
+      final at = Duration(milliseconds: 10 * i);
+      await first.moveBy(const Offset(0, -40), timeStamp: at);
+      await second.moveBy(const Offset(0, -40), timeStamp: at);
+    }
+    await first.up(timeStamp: const Duration(milliseconds: 60));
+    await second.up(timeStamp: const Duration(milliseconds: 80));
+    await tester.pumpAndSettle();
+
+    // The fingers moved 200; the glide takes it pages further.
+    expect(find.text('Page 0'), findsNothing);
+    expect(find.text('Page 3'), findsNothing);
+  });
+
+  testWidgets('flicking again while it glides goes further', (tester) async {
+    Future<void> flick() =>
+        tester.flingFrom(const Offset(200, 600), const Offset(0, -300), 3000);
+    final pages = <int>[];
+    final key = await _pumpScroller(
+      tester,
+      aspectRatios: List.filled(200, _a4),
+      onCurrentPageChanged: pages.add,
+    );
+    expect(key.currentState, isNotNull);
+
+    await flick();
+    await tester.pumpAndSettle();
+    final once = pages.last;
+
+    await flick();
+    await tester.pump(const Duration(milliseconds: 100));
+    final before = pages.last;
+    await flick();
+    await tester.pumpAndSettle();
+    // A flick from rest went [once] pages; one on a gliding page goes
+    // much further.
+    expect(pages.last - before, greaterThan(once * 1.5));
+  });
+
   testWidgets('two fingers pinch to zoom, even when fingers draw', (
     tester,
   ) async {

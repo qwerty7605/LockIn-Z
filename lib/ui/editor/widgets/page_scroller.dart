@@ -107,6 +107,33 @@ class PageScrollerState extends State<PageScroller>
   Offset _flingStart = Offset.zero;
   Offset _flingDirection = Offset.zero;
 
+  /// How fast the fingers are going, measured here since the gesture
+  /// reports no speed when one of two fingers lifts.
+  VelocityTracker _tracker = VelocityTracker.withKind(PointerDeviceKind.touch);
+  Duration? _lastMoveAt;
+
+  /// How fast the fingers were going when one of two lifted, and when, so
+  /// the page still glides once the other lifts too.
+  Offset? _liftedVelocity;
+  Duration _liftedAt = Duration.zero;
+  final _fingersDown = <int>{};
+
+  /// How fast the page was gliding when a finger caught it, so flicking
+  /// again the same way goes faster still, as in most apps.
+  Offset _caughtVelocity = Offset.zero;
+
+  /// How quickly a glide slows down: the share of its speed left after a
+  /// second. Higher glides further.
+  static const flingFriction = 0.35;
+
+  /// The fastest a glide goes, in pixels a second, after flicking again
+  /// and again.
+  static const maxFlingSpeed = 30000.0;
+
+  /// How long one finger can stay after the other lifts and still let the
+  /// page glide.
+  static const liftGap = Duration(milliseconds: 300);
+
   double get zoom => _zoom;
 
   /// Scrolls the top of the page at [index] to the top of the view, and makes
@@ -259,6 +286,7 @@ class PageScrollerState extends State<PageScroller>
   }
 
   void _onPointerDown(PointerDownEvent event) {
+    _fingersDown.add(event.pointer);
     if (event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus) {
       _pensDown.add(event.pointer);
@@ -267,15 +295,36 @@ class PageScrollerState extends State<PageScroller>
     }
   }
 
-  void _onPointerGone(PointerEvent event) => _pensDown.remove(event.pointer);
+  void _onPointerGone(PointerEvent event) {
+    _pensDown.remove(event.pointer);
+    _fingersDown.remove(event.pointer);
+    // The finger left after another lifted may never have moved, so the
+    // gesture won't end for it: glide when it lifts.
+    final lifted = _liftedVelocity;
+    if (_fingersDown.isEmpty && lifted != null) {
+      _liftedVelocity = null;
+      if (event.timeStamp - _liftedAt < liftGap && !_fling.isAnimating) {
+        _glide(lifted);
+      }
+    }
+  }
 
   void _onScaleStart(ScaleStartDetails details) {
+    final stillLifting = _liftedVelocity != null;
+    if (!stillLifting) {
+      // A finger landing on a gliding page stops it, and keeps how fast it
+      // was going, so a quick flick after it adds to that speed.
+      _caughtVelocity = _fling.isAnimating
+          ? _flingDirection * _fling.velocity
+          : Offset.zero;
+      _panned = false;
+      _penTouched = _pensDown.isNotEmpty;
+    }
     _fling.stop();
     _zoomAtStart = _zoom;
     _lastFocal = details.localFocalPoint;
     _trackpad = details.kind == PointerDeviceKind.trackpad;
-    _panned = false;
-    _penTouched = _pensDown.isNotEmpty;
+    _tracker = VelocityTracker.withKind(PointerDeviceKind.touch);
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
@@ -287,6 +336,10 @@ class PageScrollerState extends State<PageScroller>
       return;
     }
     _panned = true;
+    if (details.sourceTimeStamp case final at?) {
+      _tracker.addPosition(at, focal);
+      _lastMoveAt = at;
+    }
     final zoom = twoFingers
         ? (_zoomAtStart * details.scale).clamp(minZoom, maxZoom)
         : _zoom;
@@ -298,17 +351,47 @@ class PageScrollerState extends State<PageScroller>
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
-    // Lifting one of two fingers ends the gesture too; fling only once all
-    // are up, so the page doesn't slide under a finger still resting on it.
-    if (!_panned || _penTouched || details.pointerCount > 0) return;
-    final velocity = details.velocity.pixelsPerSecond;
-    final speed = velocity.distance;
-    if (speed < kMinFlingVelocity) return;
+    // Lifting one of two fingers ends the gesture too, and starts another
+    // for the finger left. Glide only once all are up, so the page doesn't
+    // slide under a finger still resting on it, but remember how fast the
+    // fingers went.
+    final measured = _lastMoveAt == null
+        ? Offset.zero
+        : _tracker.getVelocity().pixelsPerSecond;
+    if (details.pointerCount > 0) {
+      if (_panned && !_penTouched && _lastMoveAt != null) {
+        _liftedVelocity = measured;
+        _liftedAt = _lastMoveAt!;
+      }
+      _lastMoveAt = null;
+      return;
+    }
+    _lastMoveAt = null;
+    final lifted = _liftedVelocity;
+    _liftedVelocity = null;
+    if (!_panned || _penTouched) return;
+    var velocity = details.velocity.pixelsPerSecond;
+    for (final other in [measured, ?lifted]) {
+      if (other.distance > velocity.distance) velocity = other;
+    }
+    _glide(velocity);
+  }
+
+  /// Lets the page glide on at [velocity], the fingers' speed, slowing down
+  /// as it goes. Flicking again the way it was gliding speeds it up.
+  void _glide(Offset velocity) {
+    if (velocity.distance < kMinFlingVelocity) return;
+    final caught = _caughtVelocity;
+    _caughtVelocity = Offset.zero;
+    if (caught.dx * velocity.dx + caught.dy * velocity.dy > 0) {
+      velocity += caught;
+    }
+    final speed = math.min(velocity.distance, maxFlingSpeed);
     _flingStart = _offset;
-    _flingDirection = velocity / speed;
+    _flingDirection = velocity / velocity.distance;
     _fling
       ..value = 0
-      ..animateWith(FrictionSimulation(0.135, 0, speed));
+      ..animateWith(FrictionSimulation(flingFriction, 0, speed));
   }
 
   void _onFlingTick() {
