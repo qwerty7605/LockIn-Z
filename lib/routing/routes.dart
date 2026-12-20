@@ -52,4 +52,9 @@ abstract final class Routes {
   static const planner = 'planner';
 
   static const plannerPath = '/planner';
+
+  /// Study time, nested under [notebooks].
+  static const stats = 'stats';
+
+  static const statsPath = '/stats';
 }

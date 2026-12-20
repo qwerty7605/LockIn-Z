@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/study_timer.dart';
+import '../../../routing/routes.dart';
 import '../view_models/study_timer_view_model.dart';
 
 /// The study timer's button for a top bar: the time left while it runs or
@@ -206,9 +208,24 @@ class _TimerSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            Text(
-              'Focused today: ${_minutes(viewModel.focusMinutesToday)}',
-              style: theme.textTheme.bodyLarge,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Focused today: ${_minutes(viewModel.focusMinutesToday)}',
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.of(context);
+                    Navigator.pop(context);
+                    unawaited(router.push(Routes.statsPath));
+                  },
+                  icon: const Icon(LucideIcons.chartColumn),
+                  label: const Text('Study time'),
+                ),
+              ],
             ),
             const Divider(height: 32),
             _Stepper(

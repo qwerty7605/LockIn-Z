@@ -69,7 +69,7 @@ class StudyTimer {
   static const maxRounds = 12;
 
   /// How many days of focus time are kept.
-  static const logDays = 60;
+  static const logDays = 800;
 
   final Duration focus;
   final Duration shortBreak;

@@ -77,7 +77,7 @@ Asked together; each is its own branch from `develop`.
 2. Labels and covers: a notebook's menu → Labels gives it colored labels (made right there); they show on its card, and a bar of labels at the top of the list shows one label's notebooks from every folder. Menu → Labels renames, recolors and deletes them. A notebook's menu → Cover picks a color or a picture from the phone, kept small (720 pixels) in the app's `covers` folder. Labels and covers are saved with the folders (`library` setting). Branch `feature/labels-covers`. Done (2026-12-20)
 3. Search inside a notebook: More options → Find in notebook opens a bar over the pages. It finds words in the typed text, handwriting and PDF text (the same kept words as the list's search, reading only changed pages), shows "2 of 5" with the words around the match, and the arrows go to each page that has them. Branch `feature/find-in-notebook`. Done (2026-12-20)
 4. Backups: planner, focus history and version history in Drive backups and notebook files.
-5. Study time: a chart of focus time by day, week and month.
+5. Study time: the study timer's sheet → Study time opens totals for today, this week and this month, the streak of days in a row, and a bar chart by week (days), month (days) or year (months), with arrows to earlier periods and the daily average. Focus time is now kept for 800 days instead of 60. Branch `feature/study-stats`. Done (2026-12-20)
 6. Study with friends, like YPT: a nickname with a number (`Name#1234`), friend requests that must be accepted, who's studying now, and friends' totals. Needs a small free server (Cloudflare Worker with a D1 database).
 7. Home screen widget: today's plan and study time.
 
