@@ -19,6 +19,13 @@ class ImageStore {
   /// support folder.
   ImageStore.stickers() : _findDirectory = _stickersDirectory;
 
+  /// Keeps notebooks' cover pictures, apart from what's on their pages.
+  ImageStore.covers() : _findDirectory = _coversDirectory;
+
+  static Future<Directory> _coversDirectory() async => Directory(
+    p.join((await getApplicationSupportDirectory()).path, 'covers'),
+  );
+
   static Future<Directory> _appDirectory() async => Directory(
     p.join((await getApplicationSupportDirectory()).path, 'images'),
   );

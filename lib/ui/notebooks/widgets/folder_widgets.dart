@@ -127,19 +127,25 @@ class FolderCard extends StatelessWidget {
 
 enum _FolderAction { rename, color, move, delete }
 
-/// Asks for one of [Folder.colors]. Returns null if the user cancels.
-Future<int?> pickFolderColor(BuildContext context, {required int current}) {
+/// Asks for one of [choices], [Folder.colors] by default. Returns null if
+/// the user cancels.
+Future<int?> pickFolderColor(
+  BuildContext context, {
+  required int current,
+  String title = 'Folder color',
+  List<int> choices = Folder.colors,
+}) {
   return showDialog<int>(
     context: context,
     builder: (context) {
       final colors = Theme.of(context).colorScheme;
       return AlertDialog(
-        title: const Text('Folder color'),
+        title: Text(title),
         content: Wrap(
           spacing: 12,
           runSpacing: 12,
           children: [
-            for (final color in Folder.colors)
+            for (final color in choices)
               Semantics(
                 button: true,
                 selected: color == current,

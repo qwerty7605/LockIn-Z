@@ -28,6 +28,7 @@ Future<void> _pumpApp(
         pdfStore: MemoryPdfStore(),
         recordingStore: MemoryRecordingStore(),
         imageStore: MemoryImageStore(),
+        coverStore: MemoryImageStore(),
         fontStore: MemoryFontStore(),
         pictureDecoder: FakePictureDecoder(),
         googleAccount: googleAccount,

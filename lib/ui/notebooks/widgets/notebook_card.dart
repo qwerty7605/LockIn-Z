@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/menu_label.dart';
 import '../../core/themes/app_theme.dart';
+import 'label_widgets.dart';
 
 /// One notebook in the grid: a cover, the name, and when it was last edited.
 class NotebookCard extends StatelessWidget {
@@ -17,7 +21,23 @@ class NotebookCard extends StatelessWidget {
     this.onPin,
     this.pinned = false,
     this.onOpen,
+    this.onLabels,
+    this.onCover,
+    this.labels = const [],
+    this.cover = const CoverLook(),
+    this.coverPicturePath,
   });
+
+  /// Opens the labels to pick from.
+  final VoidCallback? onLabels;
+
+  /// Opens the cover's colors and picture.
+  final VoidCallback? onCover;
+  final List<NotebookLabel> labels;
+  final CoverLook cover;
+
+  /// Where the cover's picture is kept, once known.
+  final String? coverPicturePath;
 
   final Notebook notebook;
 
@@ -53,7 +73,25 @@ class NotebookCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  NotebookCover(notebook: notebook),
+                  NotebookCover(
+                    notebook: notebook,
+                    look: cover,
+                    picturePath: coverPicturePath,
+                  ),
+                  if (labels.isNotEmpty)
+                    Positioned(
+                      left: 22,
+                      right: 8,
+                      bottom: 8,
+                      child: Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final label in labels.take(3))
+                            LabelChip(label: label),
+                        ],
+                      ),
+                    ),
                   if (pinned)
                     Positioned(
                       top: 8,
@@ -114,6 +152,10 @@ class NotebookCard extends StatelessWidget {
                           onMove?.call();
                         case _CardAction.pin:
                           onPin?.call();
+                        case _CardAction.labels:
+                          onLabels?.call();
+                        case _CardAction.cover:
+                          onCover?.call();
                         case _CardAction.delete:
                           onDelete();
                       }
@@ -139,6 +181,16 @@ class NotebookCard extends StatelessWidget {
                               ? const MenuLabel(LucideIcons.pinOff, 'Unpin')
                               : const MenuLabel(LucideIcons.pin, 'Pin to top'),
                         ),
+                      if (onLabels != null)
+                        const PopupMenuItem(
+                          value: _CardAction.labels,
+                          child: MenuLabel(LucideIcons.tag, 'Labels'),
+                        ),
+                      if (onCover != null)
+                        const PopupMenuItem(
+                          value: _CardAction.cover,
+                          child: MenuLabel(LucideIcons.palette, 'Cover'),
+                        ),
                       const PopupMenuItem(
                         value: _CardAction.delete,
                         child: MenuLabel(LucideIcons.trash2, 'Delete'),
@@ -155,14 +207,23 @@ class NotebookCard extends StatelessWidget {
   }
 }
 
-enum _CardAction { share, rename, move, pin, delete }
+enum _CardAction { share, rename, move, pin, labels, cover, delete }
 
 /// A notebook's cover: a soft lilac and blush gradient, picked by the
 /// notebook so neighbors differ, with a spine and the title's first letter.
 class NotebookCover extends StatelessWidget {
-  const NotebookCover({super.key, required this.notebook});
+  const NotebookCover({
+    super.key,
+    required this.notebook,
+    this.look = const CoverLook(),
+    this.picturePath,
+  });
 
   final Notebook notebook;
+  final CoverLook look;
+
+  /// Where [look]'s picture is kept, once known.
+  final String? picturePath;
 
   static const _ink = Color(0xFF3B2449);
 
@@ -176,9 +237,16 @@ class NotebookCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (from, to) =
+    final (from, to) = switch (look.color) {
+      final color? => (
+        Color(color),
+        Color.lerp(Color(color), Colors.white, 0.35)!,
+      ),
+      null =>
         _covers[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
-            _covers.length];
+            _covers.length],
+    };
+    final picture = look.pictureId == null ? null : picturePath;
     final title = notebook.title.trim();
     final letter = title.isEmpty ? '' : title.characters.first.toUpperCase();
     return DecoratedBox(
@@ -190,7 +258,16 @@ class NotebookCover extends StatelessWidget {
         ),
       ),
       child: Stack(
+        fit: StackFit.expand,
         children: [
+          if (picture != null)
+            Image.file(
+              File(picture),
+              fit: BoxFit.cover,
+              // A picture that's gone leaves the color showing.
+              errorBuilder: (context, error, stackTrace) =>
+                  const SizedBox.shrink(),
+            ),
           // The spine.
           Positioned(
             left: 0,
@@ -206,27 +283,29 @@ class NotebookCover extends StatelessWidget {
             width: 2,
             child: ColoredBox(color: Colors.white.withValues(alpha: 0.5)),
           ),
-          Center(
-            child: ExcludeSemantics(
-              child: Text(
-                letter,
-                style: TextStyle(
-                  fontSize: 56,
-                  fontWeight: FontWeight.w300,
-                  color: _ink.withValues(alpha: 0.75),
+          if (picture == null)
+            Center(
+              child: ExcludeSemantics(
+                child: Text(
+                  letter,
+                  style: TextStyle(
+                    fontSize: 56,
+                    fontWeight: FontWeight.w300,
+                    color: _ink.withValues(alpha: 0.75),
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            right: 12,
-            bottom: 10,
-            child: Icon(
-              LucideIcons.sparkles,
-              size: 18,
-              color: Colors.white.withValues(alpha: 0.8),
+          if (picture == null)
+            Positioned(
+              right: 12,
+              bottom: 10,
+              child: Icon(
+                LucideIcons.sparkles,
+                size: 18,
+                color: Colors.white.withValues(alpha: 0.8),
+              ),
             ),
-          ),
         ],
       ),
     );
