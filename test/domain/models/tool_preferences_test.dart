@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
 void main() {
@@ -63,5 +64,60 @@ void main() {
     expect(EditorTool.values.where((tool) => !tool.hasSize), [
       EditorTool.lasso,
     ]);
+  });
+
+  test('each tool has sizes saved for one tap, which the user changes', () {
+    const start = ToolPreferences();
+    expect(start.pinnedSizesOf(EditorTool.pen), [1, 2, 4]);
+    expect(start.pinnedSizesOf(EditorTool.eraser), [8, 16, 40]);
+
+    var tools = start
+        .withPinnedSize(EditorTool.eraser, 24)
+        .withPinnedSize(EditorTool.eraser, 24)
+        .withoutPinnedSize(EditorTool.eraser, 8);
+    expect(tools.pinnedSizesOf(EditorTool.eraser), [16, 24, 40]);
+    expect(tools.pinnedSizesOf(EditorTool.pen), [1, 2, 4]);
+
+    for (final size in [5.0, 6.0, 7.0, 8.0]) {
+      tools = tools.withPinnedSize(EditorTool.pen, size);
+    }
+    expect(
+      tools.pinnedSizesOf(EditorTool.pen),
+      hasLength(ToolPreferences.maxPinnedSizes),
+    );
+
+    final read = ToolPreferences.fromJson(tools.toJson());
+    expect(read.pinnedSizesOf(EditorTool.eraser), [16, 24, 40]);
+    expect(read.pinnedSizesOf(EditorTool.pen), [1, 2, 4, 5, 6, 7]);
+    // Sizes out of range are brought in; junk is left out.
+    final damaged = ToolPreferences.fromJson({
+      'pinnedSizes': {
+        'pen': [100, 'big', 2],
+        'lasso': [1],
+      },
+    });
+    expect(damaged.pinnedSizesOf(EditorTool.pen), [2, 10]);
+    expect(damaged.pinnedSizesOf(EditorTool.lasso), isEmpty);
+  });
+
+  test('the pen and brush remember the kind of ink picked', () {
+    const start = ToolPreferences();
+    expect(start.strokeToolOf(EditorTool.pen), StrokeTool.pen);
+
+    final tools = start
+        .withKind(EditorTool.pen, StrokeTool.fountain)
+        .withKind(EditorTool.brush, StrokeTool.marker)
+        // Not a pencil kind.
+        .withKind(EditorTool.pencil, StrokeTool.marker);
+    final read = ToolPreferences.fromJson(tools.toJson());
+    expect(read.strokeToolOf(EditorTool.pen), StrokeTool.fountain);
+    expect(read.strokeToolOf(EditorTool.brush), StrokeTool.marker);
+    expect(read.strokeToolOf(EditorTool.pencil), StrokeTool.pencil);
+    expect(
+      ToolPreferences.fromJson({
+        'kinds': {'pen': 'marker', 'brush': 'unknown'},
+      }).kinds,
+      isEmpty,
+    );
   });
 }

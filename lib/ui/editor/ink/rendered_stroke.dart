@@ -36,8 +36,13 @@ class RenderedStroke {
 ({double opacity, bool multiply}) inkLook(StrokeTool tool) => switch (tool) {
   StrokeTool.pen ||
   StrokeTool.brush ||
+  StrokeTool.fineliner ||
+  StrokeTool.fountain ||
+  StrokeTool.calligraphy ||
   StrokeTool.line ||
   StrokeTool.tape => (opacity: 1, multiply: false),
+  // Felt-tip ink: crossing strokes show a little darker.
+  StrokeTool.marker => (opacity: 0.9, multiply: true),
   // Graphite: slightly see-through, so crossing lines look darker.
   StrokeTool.pencil || StrokeTool.pencilLine => (opacity: 0.8, multiply: false),
   // See-through, and multiplied so ink underneath stays dark, as with a

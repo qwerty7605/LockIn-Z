@@ -16,18 +16,62 @@ enum StrokeTool {
 
   /// A strip that hides what's under it until it's tapped, for learning
   /// things by heart.
-  tape;
+  tape,
+
+  /// Pen kinds: an even, fine line whatever the pressure; a fountain pen,
+  /// thin to thick with pressure and tapered; and a calligraphy pen, whose
+  /// flat nib draws thick or thin by the stroke's direction.
+  fineliner,
+  fountain,
+  calligraphy,
+
+  /// A brush kind: a broad felt tip with an even width.
+  marker;
+
+  /// The kinds the pen and the brush can draw with, the first being each
+  /// one's own.
+  static const penKinds = [pen, fineliner, fountain, calligraphy];
+  static const brushKinds = [brush, marker];
+
+  /// What the user calls it.
+  String get label => switch (this) {
+    pen => 'Ballpoint',
+    fineliner => 'Fineliner',
+    fountain => 'Fountain pen',
+    calligraphy => 'Calligraphy',
+    brush => 'Brush pen',
+    marker => 'Marker',
+    pencil => 'Pencil',
+    highlighter => 'Highlighter',
+    line => 'Line',
+    pencilLine => 'Pencil line',
+    highlighterLine => 'Highlighter line',
+    tape => 'Tape',
+  };
 
   /// Whether it draws an even line through the points, corners and all,
   /// rather than one that flows and follows the pressure.
   bool get isEven => switch (this) {
     line || pencilLine || highlighterLine || tape => true,
-    pen || pencil || brush || highlighter => false,
+    pen ||
+    pencil ||
+    brush ||
+    highlighter ||
+    fineliner ||
+    fountain ||
+    calligraphy ||
+    marker => false,
   };
 
   /// What draws even lines that look like this tool's.
   StrokeTool get even => switch (this) {
-    pen || brush || line => line,
+    pen ||
+    brush ||
+    line ||
+    fineliner ||
+    fountain ||
+    calligraphy ||
+    marker => line,
     pencil || pencilLine => pencilLine,
     highlighter || highlighterLine => highlighterLine,
     tape => tape,

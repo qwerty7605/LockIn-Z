@@ -317,8 +317,14 @@ class ToolOptionsPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(tool.label, style: theme.textTheme.titleMedium),
+            if (tool.kinds.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              InkKinds(viewModel: viewModel, tool: tool),
+            ],
             if (tool.hasSize) ...[
               const SizedBox(height: 8),
+              PinnedSizes(viewModel: viewModel, tool: tool),
+              const SizedBox(height: 4),
               ToolSizeSlider(viewModel: viewModel, tool: tool),
             ],
             if (viewModel.colorOf(tool) != null) ...[
@@ -355,13 +361,27 @@ class ToolColors extends StatelessWidget {
   /// How many colors fit in a row of quick picks.
   static const _quick = 8;
 
+  /// Black, blue, red, green, purple, orange and yellow.
+  static const _starters = [
+    0xFF1B1B1F,
+    0xFF1E5BD8,
+    0xFFD32F2F,
+    0xFF2E7D32,
+    0xFF7B1FA2,
+    0xFFF57C00,
+    0xFFFFE135,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final color = viewModel.colorOf(tool);
     if (color == null) return const SizedBox.shrink();
+    // Favorites and recent colors first; a few to start with fill the row.
     final quick = <int>{
       ...viewModel.favoriteColors,
       ...viewModel.recentColors,
+      ?tool.defaultColor,
+      ..._starters,
     }.take(_quick);
     return Wrap(
       spacing: 4,
@@ -626,6 +646,111 @@ class StraightLinesChip extends StatelessWidget {
 }
 
 /// A slider for [tool]'s size, beside a preview on white paper.
+/// The kinds of ink [tool] can draw with, such as a fountain pen, as
+/// samples to tap.
+class InkKinds extends StatelessWidget {
+  const InkKinds({super.key, required this.viewModel, required this.tool});
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = viewModel.kindOf(tool);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final kind in tool.kinds)
+          ChoiceChip(
+            label: Text(kind.label),
+            selected: kind == picked,
+            showCheckmark: false,
+            onSelected: (_) => viewModel.setKind(tool, kind),
+          ),
+      ],
+    );
+  }
+}
+
+/// The sizes saved for [tool], to pick with one tap, and a button that
+/// saves the size now. Holding a saved size takes it away.
+class PinnedSizes extends StatelessWidget {
+  const PinnedSizes({super.key, required this.viewModel, required this.tool});
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final size = viewModel.sizeOf(tool);
+    final pinned = viewModel.pinnedSizesOf(tool);
+    final ink = Color(viewModel.colorOf(tool) ?? 0x99000000);
+    final canPin =
+        !pinned.contains(size) &&
+        pinned.length < ToolPreferences.maxPinnedSizes;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final option in pinned)
+          Tooltip(
+            message:
+                'Size ${ToolSizeSlider.formatSize(option)}. Hold to remove.',
+            child: Semantics(
+              button: true,
+              selected: option == size,
+              label: '${tool.label} size ${ToolSizeSlider.formatSize(option)}',
+              child: InkResponse(
+                onTap: () => viewModel.setSizeOf(tool, option),
+                onLongPress: () => viewModel.unpinSize(tool, option),
+                radius: 24,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: option == size
+                          ? colors.primary
+                          : colors.outlineVariant,
+                      width: option == size ? 3 : 1,
+                    ),
+                  ),
+                  child: Container(
+                    // The biggest saved size fills the circle.
+                    width: (option / pinned.last * 28).clamp(4.0, 28.0),
+                    height: (option / pinned.last * 28).clamp(4.0, 28.0),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: viewModel.colorOf(tool) == null
+                          ? null
+                          : tool == EditorTool.highlighter
+                          ? ink.withValues(alpha: ink.a * 0.4)
+                          : ink,
+                      border: viewModel.colorOf(tool) == null
+                          ? Border.all(color: ink, width: 1.5)
+                          : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        IconButton(
+          tooltip: 'Save this size',
+          onPressed: canPin ? () => viewModel.pinSize(tool) : null,
+          icon: const Icon(LucideIcons.pin),
+        ),
+      ],
+    );
+  }
+}
+
 class ToolSizeSlider extends StatelessWidget {
   const ToolSizeSlider({
     super.key,
@@ -660,6 +785,8 @@ class ToolSizeSlider extends StatelessWidget {
       ],
     );
   }
+
+  static String formatSize(double size) => _formatSize(size);
 
   static String _formatSize(double size) => size == size.roundToDouble()
       ? size.toStringAsFixed(0)

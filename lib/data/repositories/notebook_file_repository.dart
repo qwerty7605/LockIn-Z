@@ -86,10 +86,11 @@ class NotebookFileRepository {
   /// older formats still read the new one correctly. Version 2 added
   /// images, which older apps would leave out, version 3 kinds of ink they
   /// don't know: straight pencil and highlighter lines, and tape, and
-  /// version 4 typed text, and spacing and colors of paper, and version 5
-  /// summaries, flashcards and quizzes.
-  static const version = 5;
-  static const minReaderVersion = 5;
+  /// version 4 typed text, and spacing and colors of paper, version 5
+  /// summaries, flashcards and quizzes, and version 6 more kinds of ink:
+  /// fineliner, fountain pen, calligraphy and marker.
+  static const version = 6;
+  static const minReaderVersion = 6;
 
   static const _type = 'lockinz';
   static const _manifest = 'manifest.json';

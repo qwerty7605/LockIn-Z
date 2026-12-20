@@ -39,8 +39,26 @@ import '../../helpers/recording.dart';
 /// A spot on the first page with room around it, on screen whatever the
 /// page's size: pages fill the width, so on tablets they reach below the
 /// screen.
-Offset _onPage(WidgetTester tester) =>
-    tester.getTopLeft(find.byType(PageCanvas).first) + const Offset(150, 150);
+/// A place on the first page to draw from, clear of a tool's open options.
+Offset _onPage(WidgetTester tester) {
+  final page = tester.getRect(find.byType(PageCanvas).first);
+  final options = find.byType(ToolOptionsPanel);
+  final covered = options.evaluate().isEmpty
+      ? Rect.zero
+      : tester.getRect(options).inflate(8);
+  final places = [
+    page.topLeft + const Offset(150, 150),
+    page.bottomLeft + const Offset(150, -200),
+    page.topRight + const Offset(-250, 150),
+    page.bottomRight + const Offset(-250, -200),
+  ];
+  return places.firstWhere(
+    (place) =>
+        !covered.contains(place) &&
+        !covered.contains(place + const Offset(80, 40)),
+    orElse: () => places.first,
+  );
+}
 
 Future<int> _strokeCount(AppDatabase db) async =>
     (await db.select(db.strokes).get()).length;
@@ -453,11 +471,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(_picked(tester), ['Scroll with finger']);
 
-    // The pen is picked again, rather than opening its options.
+    // The pen is picked again, with its options beside it.
     await tester.tap(find.byTooltip('Pen'));
     await tester.pumpAndSettle();
     expect(_picked(tester), ['Pen']);
     expect(find.byType(BottomSheet), findsNothing);
+    // On a phone they cover the page; tapping the pen again closes them.
+    await tester.tap(find.byTooltip('Pen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolOptionsPanel), findsNothing);
 
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
@@ -577,6 +599,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
     expect(await _strokeCount(db), 1);
+  });
+
+  testWidgetsWithDatabase('the pen draws with the kind of ink picked', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+
+    await tester.tap(find.byTooltip('Pen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calligraphy'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
+
+    expect(
+      (await db.select(db.strokes).get()).single.tool,
+      StrokeTool.calligraphy,
+    );
+  });
+
+  testWidgetsWithDatabase('saved sizes are one tap away, and stay', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
+    await tester.tap(find.byTooltip('Eraser'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Eraser size 40'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 40);
+    expect(
+      tester
+          .widget<IconButton>(find.widgetWithIcon(IconButton, LucideIcons.pin))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.longPress(find.bySemanticsLabel('Eraser size 8'));
+    await tester.pumpAndSettle();
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(30);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save this size'));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 1));
+    final tools = await SettingsRepository(db).toolPreferences();
+    expect(tools.pinnedSizesOf(EditorTool.eraser), [16, 30, 40]);
   });
 
   testWidgetsWithDatabase('phones fit the hand and every tool', (

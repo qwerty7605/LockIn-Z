@@ -4,6 +4,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
+import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -124,6 +125,11 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('T'), findsNWidgets(3));
     expect(find.bySemanticsLabel('T'), findsNothing);
+    // The pen's options close, to write where they were.
+    if (find.byType(ToolOptionsPanel).evaluate().isNotEmpty) {
+      await tester.tap(find.byTooltip('Pen'));
+      await tester.pumpAndSettle();
+    }
 
     await tester.dragFrom(const Offset(150, 400), const Offset(80, 40));
     await tester.pump(TextPreferences.defaultPause);

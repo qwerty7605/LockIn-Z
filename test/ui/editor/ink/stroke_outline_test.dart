@@ -93,4 +93,44 @@ void main() {
       );
     }
   });
+
+  test("a calligraphy pen's width follows the direction, not the pressure", () {
+    // Along the nib (up and to the right on the page) it's thin; across it,
+    // thick.
+    final along = [
+      for (var i = 0.0; i <= 100; i += 2)
+        StrokePoint(x: 10 + i, y: 110 + i, pressure: 0.9),
+    ];
+    final across = [
+      for (var i = 0.0; i <= 100; i += 2)
+        StrokePoint(x: 10 + i, y: 110 - i, pressure: 0.1),
+    ];
+    double area(List<StrokePoint> points) {
+      final bounds = strokeOutline(
+        points,
+        tool: StrokeTool.calligraphy,
+        width: 10,
+      ).getBounds();
+      // How far the outline reaches past the line's own square.
+      return bounds.width + bounds.height - 200;
+    }
+
+    expect(area(across), greaterThan(area(along) * 3));
+  });
+
+  test('fineliners and markers keep one width', () {
+    for (final tool in [StrokeTool.fineliner, StrokeTool.marker]) {
+      final light = strokeOutline(
+        _line(pressure: 0.1),
+        tool: tool,
+        width: 4,
+      ).getBounds();
+      final hard = strokeOutline(
+        _line(pressure: 0.9),
+        tool: tool,
+        width: 4,
+      ).getBounds();
+      expect(hard.height, closeTo(light.height, 0.5), reason: tool.name);
+    }
+  });
 }

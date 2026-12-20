@@ -559,6 +559,31 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
+  /// The kind of ink [tool] draws with.
+  StrokeTool? kindOf(EditorTool tool) => _tools.strokeToolOf(tool);
+
+  void setKind(EditorTool tool, StrokeTool kind) {
+    _tools = _tools.withKind(tool, kind);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// [tool]'s saved sizes, smallest first.
+  List<double> pinnedSizesOf(EditorTool tool) => _tools.pinnedSizesOf(tool);
+
+  /// Saves [tool]'s size now, to pick again with one tap.
+  void pinSize(EditorTool tool) {
+    _tools = _tools.withPinnedSize(tool, sizeOf(tool));
+    notifyListeners();
+    _saveTools();
+  }
+
+  void unpinSize(EditorTool tool, double size) {
+    _tools = _tools.withoutPinnedSize(tool, size);
+    notifyListeners();
+    _saveTools();
+  }
+
   void setToolBar(ToolBarPreferences value) {
     _toolBar = value;
     notifyListeners();
@@ -1777,7 +1802,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _startDraft(PageInk page, InkPointer pointer) {
-    final strokeTool = tool.strokeTool;
+    final strokeTool = _tools.strokeToolOf(tool);
     if (strokeTool == null) return;
     final draft = _StrokeDraft(
       page: page,
@@ -2009,7 +2034,7 @@ class EditorViewModel extends ChangeNotifier {
       isPen: pointer.isPen,
       kind: kind,
       levels: levels,
-      tool: tool.strokeTool!.even,
+      tool: _tools.strokeToolOf(tool)!.even,
       color: toolColor!,
       width: toolSize,
       id: _uuid.v7(),
