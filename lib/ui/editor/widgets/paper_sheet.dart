@@ -130,7 +130,9 @@ class _PaperSheetState extends State<_PaperSheet> {
         children: [
           Text('Paper', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          _Preview(paper: _paper, pageWidth: page.width),
+          // A strip of a planner page would squash its printing; show only
+          // the paper.
+          _Preview(paper: _paper.withoutTemplate, pageWidth: page.width),
           Flexible(
             child: SingleChildScrollView(
               child: Column(
