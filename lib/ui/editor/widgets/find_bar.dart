@@ -6,10 +6,35 @@ import '../view_models/find_view_model.dart';
 
 /// A bar to find words on a notebook's pages and step between the pages
 /// that have them.
-class FindBar extends StatelessWidget {
+class FindBar extends StatefulWidget {
   const FindBar({super.key, required this.onClose});
 
   final VoidCallback onClose;
+
+  @override
+  State<FindBar> createState() => _FindBarState();
+}
+
+class _FindBarState extends State<FindBar> {
+  final _focus = FocusNode(debugLabel: 'find');
+
+  /// Long enough for the menu that opened it to close, as it gives the
+  /// keyboard back to the pages when it does.
+  static const _focusDelay = Duration(milliseconds: 350);
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(_focusDelay, () {
+      if (mounted && !_focus.hasFocus) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +66,7 @@ class FindBar extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
+                    focusNode: _focus,
                     autofocus: true,
                     textInputAction: TextInputAction.search,
                     decoration: const InputDecoration(
@@ -69,7 +95,7 @@ class FindBar extends StatelessWidget {
                 IconButton(
                   tooltip: 'Close find',
                   icon: const Icon(LucideIcons.x),
-                  onPressed: onClose,
+                  onPressed: widget.onClose,
                 ),
               ],
             ),
