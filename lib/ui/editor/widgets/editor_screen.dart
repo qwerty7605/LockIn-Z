@@ -25,12 +25,15 @@ import '../../browser/widgets/browser_screen.dart';
 import '../../browser/widgets/browser_view.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
+import '../../../data/repositories/search_repository.dart';
 import '../view_models/editor_view_model.dart';
+import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'auto_text_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
+import 'find_bar.dart';
 import 'page_overview.dart';
 import 'page_scroller.dart';
 import 'paper_sheet.dart';
@@ -83,6 +86,10 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _browserTouched = false;
   bool _touchInBrowser = false;
 
+  /// Finds words on the pages, while the find bar is open.
+  FindViewModel? _finder;
+  StreamSubscription<int>? _finderPages;
+
   /// Whether [EditorScreen.initialPage] still needs showing.
   late bool _initialPageWaiting = widget.initialPage != null;
 
@@ -108,6 +115,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    unawaited(_finderPages?.cancel());
+    _finder?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
@@ -684,6 +693,29 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _openFind() {
+    if (_finder != null) return;
+    final search = context.read<SearchRepository?>();
+    if (search == null) return;
+    final finder = FindViewModel(
+      searchRepository: search,
+      notebookId: context.read<EditorViewModel>().notebookId,
+    );
+    _finderPages = finder.pagesToShow.listen(
+      (index) => _scroller.currentState?.showPage(index),
+    );
+    setState(() => _finder = finder);
+  }
+
+  void _closeFind() {
+    unawaited(_finderPages?.cancel());
+    _finder?.dispose();
+    setState(() {
+      _finder = null;
+      _finderPages = null;
+    });
+  }
+
   Future<void> _openPageOverview() async {
     final index = await showPageOverview(context);
     if (index == null || !mounted) return;
@@ -805,6 +837,16 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
+          if (_finder case final finder?)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ChangeNotifierProvider.value(
+                value: finder,
+                child: FindBar(onClose: _closeFind),
+              ),
+            ),
           if (place == ToolBarPlace.floating)
             Positioned.fill(child: FloatingToolBar(viewModel: viewModel)),
           if (viewModel.imagesDraggedOver)
@@ -1055,6 +1097,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.studyTimer => showStudyTimer(context),
               _MenuItem.versions => _openVersions(viewModel),
               _MenuItem.pages => _openPageOverview(),
+              _MenuItem.find => _openFind(),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
@@ -1114,6 +1157,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.addPage,
                 enabled: canEdit,
                 child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.find,
+                enabled: canEdit && context.read<SearchRepository?>() != null,
+                child: const MenuLabel(LucideIcons.search, 'Find in notebook'),
               ),
               PopupMenuItem(
                 value: _MenuItem.pages,
@@ -1329,6 +1377,7 @@ enum _MenuItem {
   studyTimer,
   versions,
   pages,
+  find,
   drawWithFinger,
   autoText,
   drawingSettings,
