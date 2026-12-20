@@ -2194,6 +2194,7 @@ class EditorViewModel extends ChangeNotifier {
       id: _uuid.v7(),
       startedAt: _clock(),
       from: at,
+      pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
     );
     _gesture = draft;
     _showShape(draft);
@@ -2216,6 +2217,7 @@ class EditorViewModel extends ChangeNotifier {
       shapePoints(draft.kind, draft.from, draft.to, width: draft.width),
     ),
     startedAt: draft.startedAt,
+    pattern: draft.tool.isTape ? draft.pattern : null,
   );
 
   void _startErase(PageInk page, InkPointer pointer) {
@@ -2910,7 +2912,11 @@ class _ShapeDraft extends _Gesture {
     required this.id,
     required this.startedAt,
     required this.from,
+    this.pattern,
   }) : to = from;
+
+  /// For tape, the pattern printed on it.
+  final String? pattern;
 
   final ShapeKind kind;
   final bool levels;
