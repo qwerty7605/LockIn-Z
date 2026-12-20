@@ -349,6 +349,11 @@ class EditorViewModel extends ChangeNotifier {
   /// Runs while the pointer drawing a stroke holds still.
   Timer? _holdTimer;
 
+  /// Whether what's selected is only the shape that holding still just
+  /// made. Its handles resize it, but touching inside it draws, so the
+  /// shape doesn't get in the way of writing in it.
+  bool _justDrawnShape = false;
+
   /// The page with selected ink, if any.
   PageInk? _selectionPage;
 
@@ -575,6 +580,7 @@ class EditorViewModel extends ChangeNotifier {
     _commit(change);
     page.select(const {}, textIds: {text.id});
     _selectionPage = page;
+    _justDrawnShape = false;
     notifyListeners();
   }
 
@@ -621,6 +627,7 @@ class EditorViewModel extends ChangeNotifier {
     _commit(change);
     page.select(const {}, textIds: {text.id});
     _selectionPage = page;
+    _justDrawnShape = false;
     notifyListeners();
   }
 
@@ -934,6 +941,7 @@ class EditorViewModel extends ChangeNotifier {
     final selected = page?.selection.value;
     if (page == null || selected == null) return;
     _selectionPage = null;
+    _justDrawnShape = false;
     page.selection.value = null;
     final change = PageChange(
       removedStrokes: [
@@ -1433,6 +1441,7 @@ class EditorViewModel extends ChangeNotifier {
     _commit(change);
     page.select(const {}, imageIds: {for (final image in images) image.id});
     _selectionPage = page;
+    _justDrawnShape = false;
     notifyListeners();
     return failed;
   }
@@ -1601,6 +1610,7 @@ class EditorViewModel extends ChangeNotifier {
       textIds: {for (final text in change.addedTexts) text.id},
     );
     _selectionPage = page;
+    _justDrawnShape = false;
     notifyListeners();
     return failed;
   }
@@ -1795,6 +1805,14 @@ class EditorViewModel extends ChangeNotifier {
         _show(change);
         _commit(change);
         _noteWritten(stroke);
+        if (gesture.neat != null) {
+          // Ready to stretch with its handles, like one picked with the
+          // lasso.
+          gesture.page.select({stroke.id});
+          _selectionPage = gesture.page;
+          _justDrawnShape = true;
+          notifyListeners();
+        }
       case _ShapeDraft():
         gesture.dragTo(Offset(pointer.x, pointer.y));
         gesture.page.active.value = const [];
@@ -1834,6 +1852,7 @@ class EditorViewModel extends ChangeNotifier {
         if (strokeIds.isEmpty && imageIds.isEmpty && textIds.isEmpty) return;
         page.select(strokeIds, imageIds: imageIds, textIds: textIds);
         _selectionPage = page;
+        _justDrawnShape = false;
         notifyListeners();
       case _SelectionDrag():
         _transformSelection(gesture.page, _dragTransform(gesture, pointer));
@@ -1843,6 +1862,7 @@ class EditorViewModel extends ChangeNotifier {
         if (text != null) {
           page.select(const {}, textIds: {text.id});
           _selectionPage = page;
+          _justDrawnShape = false;
           notifyListeners();
         }
         _textWanted.add((page: page, at: gesture.at, text: text));
@@ -2162,7 +2182,7 @@ class EditorViewModel extends ChangeNotifier {
       kind = _DragKind.resize;
     } else if ((at - turnHandle).distance <= pointer.hitRadius) {
       kind = _DragKind.turn;
-    } else if (selected.covers(at)) {
+    } else if (selected.covers(at) && !_justDrawnShape) {
       kind = _DragKind.move;
     } else {
       return false;
@@ -2223,6 +2243,7 @@ class EditorViewModel extends ChangeNotifier {
     final page = _selectionPage;
     if (page == null) return;
     _selectionPage = null;
+    _justDrawnShape = false;
     page.deselect();
     notifyListeners();
   }

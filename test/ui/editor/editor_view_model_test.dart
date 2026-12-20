@@ -762,6 +762,10 @@ void main() {
             Offset.fromDirection(i / 41 * 2 * math.pi, 50 + (i % 3) * 1.5),
     ];
 
+    /// The shape just made, which stays selected.
+    Stroke madeShape(EditorViewModel viewModel) =>
+        viewModel.pages.single.selection.value!.strokes.single.stroke;
+
     Future<EditorViewModel> openHolding() async =>
         (await openEditor())..setHoldTime(hold);
 
@@ -772,7 +776,7 @@ void main() {
       await holdStill();
       viewModel.pointerUp(_finger(251, 195, ms: 900));
 
-      final circle = viewModel.pages.single.strokes.value.single.stroke;
+      final circle = madeShape(viewModel);
       expect(circle.tool, StrokeTool.line);
       final from = Offset(circle.points.first.x, circle.points.first.y);
       final across = Offset(circle.points[36].x, circle.points[36].y);
@@ -798,7 +802,7 @@ void main() {
       await holdStill();
       viewModel.pointerUp(_finger(220, 100, ms: 900));
 
-      final line = viewModel.pages.single.strokes.value.single.stroke;
+      final line = madeShape(viewModel);
       expect(line.tool, StrokeTool.highlighterLine);
       expect(line.width, EditorTool.highlighter.defaultSize);
       expect(line.points, hasLength(2));
@@ -814,8 +818,34 @@ void main() {
         ..pointerMove(_finger(220, 200, ms: 800))
         ..pointerUp(_finger(220, 260, ms: 900));
 
-      final line = viewModel.pages.single.strokes.value.single.stroke;
+      final line = madeShape(viewModel);
       expect((line.points.last.x, line.points.last.y), (220, 260));
+    });
+
+    test('a perfect shape stays selected, and stretches with the pen '
+        'before lifting', () async {
+      final viewModel = await openHolding();
+
+      drawOn(viewModel, roughCircle());
+      await holdStill();
+      // Held at the right of the circle, then pulled further right.
+      viewModel
+        ..pointerMove(_finger(300, 195, ms: 800))
+        ..pointerUp(_finger(300, 195, ms: 900));
+
+      final page = viewModel.pages.single;
+      final circle = page.selection.value!.strokes.single.stroke;
+      final xs = [for (final point in circle.points) point.x];
+      final ys = [for (final point in circle.points) point.y];
+      final width = xs.reduce(math.max) - xs.reduce(math.min);
+      final height = ys.reduce(math.max) - ys.reduce(math.min);
+      expect(width, greaterThan(height + 40));
+
+      // Writing inside it draws, rather than moving it.
+      drawOn(viewModel, const [Offset(200, 200), Offset(215, 210)]);
+      viewModel.pointerUp(_finger(220, 212, ms: 200));
+      expect(page.selection.value, isNull);
+      expect(page.strokes.value, hasLength(2));
     });
 
     test('strokes stay as drawn without a hold, or with it off', () async {
