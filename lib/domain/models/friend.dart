@@ -1,0 +1,117 @@
+/// Someone on study with friends: a name and a number, like Mia#4821.
+class FriendName {
+  const FriendName({required this.id, required this.name, required this.tag});
+
+  final String id;
+  final String name;
+  final String tag;
+
+  /// Like `Mia#4821`.
+  String get handle => '$name#$tag';
+
+  static FriendName? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final (id, name, tag) = (json['id'], json['name'], json['tag']);
+    if (id is! String || name is! String || tag is! String) return null;
+    return FriendName(id: id, name: name, tag: tag);
+  }
+
+  /// Reads `Name#1234`; null if it isn't that.
+  static ({String name, String tag})? parse(String text) {
+    final at = text.lastIndexOf('#');
+    if (at < 0) return null;
+    final name = text.substring(0, at).trim();
+    final tag = text.substring(at + 1).trim();
+    if (name.isEmpty || !RegExp(r'^\d{4}$').hasMatch(tag)) return null;
+    return (name: name, tag: tag);
+  }
+}
+
+/// A friend's study time, or the user's own, as the server last heard it.
+class FriendStudy {
+  const FriendStudy({
+    required this.who,
+    this.studyingUntil,
+    this.today = 0,
+    this.week = 0,
+    this.month = 0,
+    this.total = 0,
+    this.day,
+    this.updatedAt,
+  });
+
+  final FriendName who;
+
+  /// When the focus they're in ends, while they're studying.
+  final DateTime? studyingUntil;
+
+  /// Seconds of focus.
+  final int today;
+  final int week;
+  final int month;
+  final int total;
+
+  /// Their local date when they last sent it, `YYYY-MM-DD`.
+  final String? day;
+  final DateTime? updatedAt;
+
+  bool isStudyingAt(DateTime now) => studyingUntil?.isAfter(now) ?? false;
+
+  static FriendStudy? fromJson(Object? json) {
+    final who = FriendName.fromJson(json);
+    if (who == null || json is! Map<String, Object?>) return null;
+    int seconds(String key) => switch (json[key]) {
+      final int value => value,
+      _ => 0,
+    };
+    DateTime? time(String key) => switch (json[key]) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      _ => null,
+    };
+    return FriendStudy(
+      who: who,
+      studyingUntil: time('studyingUntil'),
+      today: seconds('today'),
+      week: seconds('week'),
+      month: seconds('month'),
+      total: seconds('total'),
+      day: json['day'] is String ? json['day']! as String : null,
+      updatedAt: time('updatedAt'),
+    );
+  }
+}
+
+/// Everything study with friends shows.
+class FriendsOverview {
+  const FriendsOverview({
+    required this.me,
+    this.friends = const [],
+    this.incoming = const [],
+    this.outgoing = const [],
+  });
+
+  final FriendStudy me;
+  final List<FriendStudy> friends;
+
+  /// Requests to the user, waiting for them to accept.
+  final List<FriendName> incoming;
+
+  /// The user's requests, waiting for the others.
+  final List<FriendName> outgoing;
+
+  static FriendsOverview? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final me = FriendStudy.fromJson(json['me']);
+    if (me == null) return null;
+    List<Object?> list(String key) => switch (json[key]) {
+      final List<Object?> items => items,
+      _ => const [],
+    };
+    return FriendsOverview(
+      me: me,
+      friends: list('friends').map(FriendStudy.fromJson).nonNulls.toList(),
+      incoming: list('incoming').map(FriendName.fromJson).nonNulls.toList(),
+      outgoing: list('outgoing').map(FriendName.fromJson).nonNulls.toList(),
+    );
+  }
+}

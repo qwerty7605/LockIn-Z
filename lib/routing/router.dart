@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/friends/view_models/friends_view_model.dart';
+import '../ui/friends/widgets/friends_screen.dart';
 import '../ui/stats/view_models/study_stats_view_model.dart';
 import '../ui/stats/widgets/study_stats_screen.dart';
 import '../ui/bin/view_models/bin_view_model.dart';
@@ -142,6 +144,14 @@ GoRouter createRouter() => GoRouter(
               reminderRepository: context.read(),
             ),
             child: const PlannerScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.friends,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                FriendsViewModel(friendsRepository: context.read()),
+            child: const FriendsScreen(),
           ),
         ),
         GoRoute(

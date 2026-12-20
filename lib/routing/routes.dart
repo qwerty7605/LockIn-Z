@@ -57,4 +57,9 @@ abstract final class Routes {
   static const stats = 'stats';
 
   static const statsPath = '/stats';
+
+  /// Study with friends, nested under [notebooks].
+  static const friends = 'friends';
+
+  static const friendsPath = '/friends';
 }

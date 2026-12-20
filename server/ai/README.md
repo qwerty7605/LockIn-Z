@@ -15,3 +15,6 @@ In `server/ai`:
 - New key: run step 3 again. No app update needed.
 - Other models: set `MODELS` in the dashboard, and change `AiRepository.model` in the app.
 - After changing `src/index.js`: `npm test`, then `npx wrangler deploy`.
+
+## Study with friends
+The same Worker serves study with friends under `/v1/friends` (see `src/friends.js`). Its data lives in a Durable Object with SQLite storage, which the free plan includes; `npx wrangler deploy` sets it up the first time, with nothing to fill in. People are known only by the name and number they pick and a random token their app keeps.

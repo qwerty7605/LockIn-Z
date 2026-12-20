@@ -30,6 +30,7 @@ class SettingsRepository {
   static const _aiUsage = 'ai_usage';
   static const _library = 'library';
   static const _studyTimer = 'study_timer';
+  static const _friendsAccount = 'friends_account';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -132,6 +133,17 @@ class SettingsRepository {
     await _write(_studyTimer, after.toJson());
     return (before: before, after: after);
   });
+
+  /// This device's name on study with friends, with its token: never in
+  /// backups, as the token is the key to it.
+  Future<Map<String, Object?>?> friendsAccount() async =>
+      switch (await _read(_friendsAccount)) {
+        final Map<String, Object?> account => account,
+        _ => null,
+      };
+
+  Future<void> setFriendsAccount(Map<String, Object?>? account) =>
+      _write(_friendsAccount, account);
 
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the website web search

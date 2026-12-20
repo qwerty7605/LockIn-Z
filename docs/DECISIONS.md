@@ -115,3 +115,6 @@ Labels and cover looks live in the `library` setting beside folders and pins, so
 
 ## What backups hold (2026-12-20)
 The planner, the focus log and cover pictures (base64 JPEGs, at most 720 pixels) ride in the backed-up settings, so Drive backups and backup files carry them with no new files. Version history doesn't: each notebook keeps up to 60 gzipped copies, and the pictures and recordings old copies show may no longer be in the notebook, so backing it up would multiply the backup's size and still not restore it whole.
+
+## Study with friends (2026-12-20)
+The owner picked a name plus a 4-digit number, with requests that must be accepted, over a code alone or Google sign-in: easy to say out loud, and strangers can't add you. It lives in the AI server's Worker, so the app needs no new address, in one SQLite-backed Durable Object (free plan, no account IDs in `wrangler.toml`, unlike D1 or KV). Joining gives a random token the server keeps only as a SHA-256; there are no passwords or emails. Only the name, whether the study timer's focus is running (as the time it ends, so it stops showing by itself), and focus totals are shared, and only with accepted friends. Limits: 200 friends and requests each, 20 new names a day from one network address. The token isn't in backups, as backup files can be shared.

@@ -17,6 +17,7 @@ import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/cover_repository.dart';
+import '../data/repositories/friends_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
@@ -25,6 +26,7 @@ import '../data/repositories/version_repository.dart';
 import '../data/repositories/study_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
+import '../data/services/friends_api.dart';
 import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
 import '../data/services/open_ai.dart';
@@ -52,6 +54,7 @@ List<SingleChildWidget> appProviders(
   GoogleAccount? googleAccount,
   OpenAi? openAi,
   Reminders? reminders,
+  FriendsApi? friendsApi,
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -120,6 +123,15 @@ List<SingleChildWidget> appProviders(
         handwritingRepository: const HandwritingRepository(),
         settingsRepository: SettingsRepository(database),
       ),
+    ),
+    Provider<FriendsRepository>(
+      // Made at once, so the study timer's state is sent as it changes.
+      lazy: false,
+      create: (_) => FriendsRepository(
+        SettingsRepository(database),
+        friendsApi ?? FriendsApi(),
+      )..startSyncing(),
+      dispose: (_, friends) => friends.dispose(),
     ),
     Provider<CoverRepository>(
       create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
