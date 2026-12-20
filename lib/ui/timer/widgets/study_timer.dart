@@ -64,6 +64,7 @@ class _TimerButtonState extends State<_TimerButton> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 10),
+        persist: false,
         content: Text(
           phase == TimerPhase.focus
               ? 'Focus done. Time for a '

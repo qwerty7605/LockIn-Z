@@ -893,6 +893,8 @@ Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   messenger.showSnackBar(
     SnackBar(
       content: Text('Moved "${notebook.title}" to Recently deleted.'),
+      // Goes away by itself, Undo button and all.
+      persist: false,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () => viewModel.restoreFromBin(notebook.id),
