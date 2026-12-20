@@ -74,7 +74,7 @@ Asked together; each is its own branch from `develop`.
 
 ## 11. Owner's requests, 2026-12-20 (third list)
 1. Page overview: More options → All pages shows every page small. Tap one to go there, hold and drag one to move it, or pick pages and delete them. Branch `feature/page-overview`. Done (2026-12-20)
-2. Labels and covers: color labels on notebooks to group them across folders, and a cover color or picture per notebook.
+2. Labels and covers: a notebook's menu → Labels gives it colored labels (made right there); they show on its card, and a bar of labels at the top of the list shows one label's notebooks from every folder. Menu → Labels renames, recolors and deletes them. A notebook's menu → Cover picks a color or a picture from the phone, kept small (720 pixels) in the app's `covers` folder. Labels and covers are saved with the folders (`library` setting). Branch `feature/labels-covers`. Done (2026-12-20)
 3. Search inside a notebook: find words on its pages and jump between them.
 4. Backups: planner, focus history and version history in Drive backups and notebook files.
 5. Study time: a chart of focus time by day, week and month.

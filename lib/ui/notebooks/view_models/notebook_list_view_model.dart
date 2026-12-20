@@ -10,6 +10,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
@@ -31,6 +32,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._driveBackupRepository,
     required this._phoneFolderRepository,
     this._searchRepository,
+    this._coverRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -58,7 +60,7 @@ class NotebookListViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
-    unawaited(_emptyOldBin());
+    unawaited(_emptyOldBin().then((_) => _deleteUnusedCovers()));
     _openedSubscription = _notebookFileRepository.filesOpened.listen((_) {
       _fileWaiting = true;
       notifyListeners();
@@ -82,6 +84,13 @@ class NotebookListViewModel extends ChangeNotifier {
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
   final SearchRepository? _searchRepository;
+  final CoverRepository? _coverRepository;
+
+  /// Where each cover picture is kept, by picture ID, once known.
+  final Map<String, String> _coverPaths = {};
+
+  /// The label whose notebooks are shown, from every folder; null for none.
+  String? _labelId;
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
   final DriveBackupRepository _driveBackupRepository;
@@ -286,6 +295,143 @@ class NotebookListViewModel extends ChangeNotifier {
   Future<void> setSort(NotebookSort sort) =>
       _changeLibrary((library) => library.withSort(sort));
 
+  /// The label whose notebooks are shown, from every folder, if one is
+  /// picked.
+  NotebookLabel? get label => _library.labels[_labelId];
+
+  /// Shows the notebooks with label [id] from every folder, or stops for
+  /// null.
+  void showLabel(String? id) {
+    _labelId = id;
+    notifyListeners();
+  }
+
+  /// The notebooks with the picked label, in the folder's order.
+  List<Notebook> get labelledNotebooks {
+    final id = label?.id;
+    if (id == null) return const [];
+    return _sorted([
+      for (final notebook in _notebooks)
+        if (_library.notebookLabels[notebook.id]?.contains(id) ?? false)
+          notebook,
+    ]);
+  }
+
+  /// Makes a label, and gives it to [notebookId] if given.
+  Future<NotebookLabel> createLabel(
+    String name, {
+    int? color,
+    String? notebookId,
+  }) async {
+    final used = {for (final label in _library.labels.values) label.color};
+    final label = NotebookLabel(
+      id: _uuid.v7(),
+      name: _cleanName(name, fallback: 'Label'),
+      color:
+          color ??
+          NotebookLabel.colors.firstWhere(
+            (color) => !used.contains(color),
+            orElse: () => NotebookLabel.colors.first,
+          ),
+    );
+    await _changeLibrary((library) {
+      final withLabel = library.withLabel(label);
+      return notebookId == null
+          ? withLabel
+          : withLabel.withNotebookLabel(notebookId, label.id, true);
+    });
+    return label;
+  }
+
+  Future<void> changeLabel(String id, {String? name, int? color}) =>
+      _changeLibrary((library) {
+        final label = library.labels[id];
+        if (label == null) return library;
+        return library.withLabel(
+          label.copyWith(
+            name: name == null ? null : _cleanName(name, fallback: label.name),
+            color: color,
+          ),
+        );
+      });
+
+  /// Deletes label [id]; the notebooks stay.
+  Future<void> deleteLabel(String id) async {
+    if (_labelId == id) _labelId = null;
+    await _changeLibrary((library) => library.withoutLabel(id));
+  }
+
+  /// Gives notebook [notebookId] label [labelId], or takes it away.
+  Future<void> setNotebookLabel(
+    String notebookId,
+    String labelId,
+    bool value,
+  ) => _changeLibrary(
+    (library) => library.withNotebookLabel(notebookId, labelId, value),
+  );
+
+  /// Where cover picture [id] is kept, or null until that's known.
+  String? coverPath(String id) {
+    final path = _coverPaths[id];
+    if (path == null) unawaited(_findCoverPath(id));
+    return path;
+  }
+
+  final Set<String> _findingCovers = {};
+
+  Future<void> _findCoverPath(String id) async {
+    final covers = _coverRepository;
+    if (covers == null || !_findingCovers.add(id)) return;
+    try {
+      _coverPaths[id] = await covers.pathOf(id);
+      if (!_isDisposed) notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Gives notebook [notebookId]'s cover [color], or the default for null.
+  Future<void> setCoverColor(String notebookId, int? color) => _changeLibrary(
+    (library) => library.withCover(notebookId, CoverLook(color: color)),
+  );
+
+  /// Puts the picture at [path] on notebook [notebookId]'s cover. Throws
+  /// [CoverPictureException] if it isn't a picture.
+  Future<void> setCoverPicture(String notebookId, String path) async {
+    final covers = _coverRepository;
+    if (covers == null) return;
+    final id = await covers.keepPicture(path);
+    await _changeLibrary(
+      (library) => library.withCover(
+        notebookId,
+        CoverLook(color: library.coverOf(notebookId).color, pictureId: id),
+      ),
+    );
+    unawaited(_deleteUnusedCovers());
+  }
+
+  /// Takes the picture off notebook [notebookId]'s cover.
+  Future<void> removeCoverPicture(String notebookId) async {
+    await _changeLibrary(
+      (library) => library.withCover(
+        notebookId,
+        CoverLook(color: library.coverOf(notebookId).color),
+      ),
+    );
+    unawaited(_deleteUnusedCovers());
+  }
+
+  Future<void> _deleteUnusedCovers() async {
+    try {
+      final library = await _settingsRepository.library();
+      await _coverRepository?.deleteUnused({
+        for (final look in library.covers.values) ?look.pictureId,
+      });
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
   Future<void> _changeFolder(String id, Folder Function(Folder) change) =>
       _changeLibrary((library) {
         final folder = library.folders[id];
@@ -313,9 +459,12 @@ class NotebookListViewModel extends ChangeNotifier {
     );
   }
 
-  static String _cleanName(String name) {
+  static String _cleanName(
+    String name, {
+    String fallback = Folder.defaultName,
+  }) {
     final trimmed = name.trim();
-    return trimmed.isEmpty ? Folder.defaultName : trimmed;
+    return trimmed.isEmpty ? fallback : trimmed;
   }
 
   bool get isLoading => _isLoading;
@@ -573,7 +722,7 @@ class NotebookListViewModel extends ChangeNotifier {
       if (deleted.isEmpty || _isDisposed) return;
       await _changeLibrary((library) {
         for (final id in deleted) {
-          library = library.withNotebookIn(id, null).withPinned(id, false);
+          library = library.forgetting(id);
         }
         return library;
       });
@@ -588,9 +737,7 @@ class NotebookListViewModel extends ChangeNotifier {
   /// notebook uses any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
-    await _changeLibrary(
-      (library) => library.withNotebookIn(id, null).withPinned(id, false),
-    );
+    await _changeLibrary((library) => library.forgetting(id));
     await _deleteUnusedFiles();
   }
 

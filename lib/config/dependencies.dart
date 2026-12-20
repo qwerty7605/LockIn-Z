@@ -16,6 +16,7 @@ import '../data/repositories/planner_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
+import '../data/repositories/cover_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
@@ -44,6 +45,7 @@ List<SingleChildWidget> appProviders(
   RecordingStore? recordingStore,
   ImageStore? imageStore,
   ImageStore? stickerStore,
+  ImageStore? coverStore,
   FontStore? fontStore,
   PictureDecoder pictureDecoder = const PictureDecoder(),
   NotebookArchive? notebookArchive,
@@ -118,6 +120,9 @@ List<SingleChildWidget> appProviders(
         handwritingRepository: const HandwritingRepository(),
         settingsRepository: SettingsRepository(database),
       ),
+    ),
+    Provider<CoverRepository>(
+      create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
     ),
     Provider<SearchRepository>(
       create: (context) => SearchRepository(

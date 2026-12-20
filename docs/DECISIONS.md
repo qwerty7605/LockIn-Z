@@ -109,3 +109,6 @@ Looked at how planners do it (MyStudyLife's timetable, exams and deadlines; cale
 
 ## Search inside notes (2026-12-20)
 Everything stays on the phone: handwriting is read with the same on-device ML Kit as Writing to text, PDF text comes from pdfrx, so searching costs nothing and works offline. Reading handwriting takes a moment per page, so each page's words are kept in a `page_words` table with the page's `updatedAt`, and only pages edited since are read again when search opens. Matching is a plain case-insensitive "contains" (SQLite `LIKE`, with `%` and `_` escaped) rather than SQLite's full-text search: notebooks hold at most a few thousand pages, where that's fast enough, and it finds parts of words too. Results show the first match on each page, at most 100 pages.
+
+## Labels and covers (2026-12-20)
+Labels and cover looks live in the `library` setting beside folders and pins, so they need no table and travel with it. Cover pictures are copied, shrunk to 720 pixels on the long side as JPEG, into their own `covers` folder rather than the notebook's images, whose clean-up deletes pictures no page shows. Unused cover pictures are deleted when the list opens.

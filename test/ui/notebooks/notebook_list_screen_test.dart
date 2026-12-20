@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/cover_repository.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
@@ -60,6 +61,7 @@ Future<void> _pumpScreen(
   MemoryPdfStore? pdfs,
   FakePhoneFolder? phoneFolder,
   bool isFirstTime = false,
+  MemoryImageStore? coverStore,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
@@ -112,6 +114,7 @@ Future<void> _pumpScreen(
               archive: archive ?? FakeNotebookArchive(),
               openedFiles: openedFiles ?? FakeOpenedFiles(),
             ),
+            coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
             searchRepository: SearchRepository(
               db,
               notebookRepository: NotebookRepository(db),
@@ -931,5 +934,54 @@ void main() {
     await tester.tap(find.text('Physics · page 2'));
     await tester.pumpAndSettle();
     expect(find.text('Editor for ${notebook.id}1'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('labels group notebooks across folders, and covers '
+      'change color', (tester, db) async {
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    await notebooks.createNotebook('History');
+    await _pumpScreen(tester, db, size: const Size(1280, 800));
+
+    Future<void> openCardMenu(String title) async {
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(NotebookCard, title),
+          matching: find.byTooltip('More options'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openCardMenu('Biology');
+    await tester.tap(find.text('Labels'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Midterms');
+    await tester.tap(find.byTooltip('Add label'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // The label shows on the card and in the bar at the top.
+    expect(find.widgetWithText(FilterChip, 'Midterms'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilterChip, 'Midterms'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(NotebookCard, 'Biology'), findsOneWidget);
+    expect(find.widgetWithText(NotebookCard, 'History'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterChip, 'Midterms'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(NotebookCard, 'History'), findsOneWidget);
+
+    await openCardMenu('Biology');
+    await tester.tap(find.text('Cover'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Cover color').at(2));
+    await tester.pumpAndSettle();
+    final library = await SettingsRepository(db).library();
+    expect(library.coverOf(biology.id).color, Folder.colors[2]);
   });
 }

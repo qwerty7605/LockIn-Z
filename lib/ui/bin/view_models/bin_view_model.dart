@@ -78,7 +78,7 @@ class BinViewModel extends ChangeNotifier {
     if (ids.isEmpty) return;
     var library = await _settingsRepository.library();
     for (final id in ids) {
-      library = library.withNotebookIn(id, null).withPinned(id, false);
+      library = library.forgetting(id);
     }
     await _settingsRepository.setLibrary(library);
     for (final deleteUnusedFiles in [

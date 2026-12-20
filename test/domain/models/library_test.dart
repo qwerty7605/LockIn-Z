@@ -74,4 +74,31 @@ void main() {
     expect(merged.folderOf('n1'), 'biology');
     expect(merged.folderOf('n2'), 'art');
   });
+
+  test('labels and covers: saved, read back, and forgotten', () {
+    const midterms = NotebookLabel(id: 'm', name: 'Midterms', color: 1);
+    const lab = NotebookLabel(id: 'l', name: 'Lab', color: 2);
+    final library = const Library()
+        .withLabel(midterms)
+        .withLabel(lab)
+        .withNotebookLabel('n1', 'm', true)
+        .withNotebookLabel('n1', 'l', true)
+        .withNotebookLabel('n2', 'm', true)
+        .withCover('n1', const CoverLook(color: 5, pictureId: 'p'));
+
+    final read = Library.fromJson(library.toJson());
+    expect([for (final l in read.labelsOf('n1')) l.name], ['Lab', 'Midterms']);
+    expect(read.coverOf('n1').pictureId, 'p');
+    expect(read.coverOf('n1').color, 5);
+    expect(read.coverOf('n2').isDefault, isTrue);
+
+    final noMidterms = read.withoutLabel('m');
+    expect([for (final l in noMidterms.labelsOf('n1')) l.name], ['Lab']);
+    expect(noMidterms.notebookLabels.containsKey('n2'), isFalse);
+
+    final forgotten = read.forgetting('n1');
+    expect(forgotten.labelsOf('n1'), isEmpty);
+    expect(forgotten.coverOf('n1').isDefault, isTrue);
+    expect([for (final l in forgotten.labelsOf('n2')) l.id], [midterms.id]);
+  });
 }

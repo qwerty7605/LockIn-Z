@@ -20,6 +20,7 @@ import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_card.dart';
+import 'label_widgets.dart';
 import 'notebook_dialogs.dart';
 
 /// Home screen: the user's folders and notebooks in a grid sized for phone
@@ -132,6 +133,19 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               isPhone: isPhone,
               after: _noteMatchSlivers(context, viewModel, isPhone: isPhone),
             );
+    } else if (viewModel.label case final label?) {
+      final labelled = viewModel.labelledNotebooks;
+      body = labelled.isEmpty
+          ? _Message(
+              icon: LucideIcons.tag,
+              title: 'No notebooks labelled ${label.name}',
+              subtitle: "Add it from a notebook's menu → Labels.",
+            )
+          : _LibraryGrid(
+              folders: const [],
+              notebooks: labelled,
+              isPhone: isPhone,
+            );
     } else if (viewModel.folders.isEmpty && viewModel.shownNotebooks.isEmpty) {
       body = folder == null
           ? const _Message(
@@ -235,6 +249,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   _ListAction.driveBackup => context.go(Routes.driveBackupPath),
                   _ListAction.ai => context.go(Routes.aiPath),
                   _ListAction.bin => context.go(Routes.binPath),
+                  _ListAction.labels => showLabelEditor(context),
                 },
                 itemBuilder: (context) => [
                   PopupMenuItem(
@@ -253,6 +268,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       LucideIcons.cloudUpload,
                       'Google Drive backup',
                     ),
+                  ),
+                  const PopupMenuItem(
+                    value: _ListAction.labels,
+                    child: MenuLabel(LucideIcons.tags, 'Labels'),
                   ),
                   const PopupMenuItem(
                     value: _ListAction.bin,
@@ -277,7 +296,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         body: Column(
           children: [
             if (viewModel.offersBackup) _BackupOffer(viewModel: viewModel),
-            if (folder != null && !_searching)
+            if (!_searching && viewModel.library.labels.isNotEmpty)
+              _LabelBar(viewModel: viewModel),
+            if (folder != null && !_searching && viewModel.label == null)
               _FolderPath(viewModel: viewModel),
             Expanded(child: body),
           ],
@@ -309,7 +330,39 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { backUpEverything, driveBackup, ai, bin }
+enum _ListAction { backUpEverything, driveBackup, ai, bin, labels }
+
+/// The labels, to show the notebooks with one from every folder.
+class _LabelBar extends StatelessWidget {
+  const _LabelBar({required this.viewModel});
+
+  final NotebookListViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = viewModel.label?.id;
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        children: [
+          for (final label in viewModel.library.sortedLabels)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                avatar: Icon(LucideIcons.tag, color: Color(label.color)),
+                label: Text(label.name),
+                selected: label.id == picked,
+                onSelected: (value) =>
+                    viewModel.showLabel(value ? label.id : null),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Offers to back up to Google Drive what changed, for users who asked to
 /// be asked.
@@ -475,6 +528,16 @@ class _LibraryGrid extends StatelessWidget {
                     "Couldn't pin the notebook.",
                   ),
                   onDelete: () => _deleteNotebook(context, notebook),
+                  onLabels: () => showNotebookLabels(context, notebook),
+                  onCover: () => showCoverSheet(context, notebook),
+                  labels: library.labelsOf(notebook.id),
+                  cover: library.coverOf(notebook.id),
+                  coverPicturePath: switch (library
+                      .coverOf(notebook.id)
+                      .pictureId) {
+                    final id? => viewModel.coverPath(id),
+                    null => null,
+                  },
                 );
               },
             ),
