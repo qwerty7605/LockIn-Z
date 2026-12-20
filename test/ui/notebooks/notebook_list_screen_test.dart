@@ -15,6 +15,8 @@ import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
+import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
@@ -119,6 +121,27 @@ Future<void> _pumpScreen(
           GoRoute(
             path: Routes.driveBackup,
             builder: (context, state) => const Text('Drive backup screen'),
+          ),
+          GoRoute(
+            path: Routes.bin,
+            builder: (context, state) => ChangeNotifierProvider(
+              create: (_) => BinViewModel(
+                notebookRepository: NotebookRepository(db),
+                settingsRepository: SettingsRepository(db),
+                pdfRepository: PdfRepository(
+                  db,
+                  pdfStore,
+                  reader: FakePdfReader(),
+                ),
+                recordingRepository: recordingParts.repository(db),
+                imageRepository: ImageRepository(
+                  db,
+                  MemoryImageStore(),
+                  decoder: FakePictureDecoder(),
+                ),
+              ),
+              child: const BinScreen(),
+            ),
           ),
         ],
       ),
@@ -580,37 +603,36 @@ void main() {
     expect(find.text('Biology 101'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('deletes a notebook after asking', (
-    tester,
-    db,
-  ) async {
-    final repository = NotebookRepository(db);
-    await repository.createNotebook('Biology');
-    await _pumpScreen(tester, db);
+  testWidgetsWithDatabase(
+    'deleting puts a notebook in Recently deleted, and it comes back',
+    (tester, db) async {
+      final repository = NotebookRepository(db);
+      await repository.createNotebook('Biology');
+      await _pumpScreen(tester, db);
 
-    await _chooseFromMenu(tester, 'Delete');
-    expect(find.text('Delete notebook?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
+      await _chooseFromMenu(tester, 'Delete');
+      expect(find.text('Biology'), findsNothing);
+      expect(find.text('No notebooks yet'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsOneWidget);
 
-    expect(find.text('Biology'), findsNothing);
-    expect(find.text('No notebooks yet'), findsOneWidget);
-  });
+      await _chooseFromMenu(tester, 'Delete');
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recently deleted'));
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsOneWidget);
+      expect(find.text('30 days left'), findsOneWidget);
 
-  testWidgetsWithDatabase('cancelling the delete keeps the notebook', (
-    tester,
-    db,
-  ) async {
-    final repository = NotebookRepository(db);
-    await repository.createNotebook('Biology');
-    await _pumpScreen(tester, db);
-
-    await _chooseFromMenu(tester, 'Delete');
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Biology'), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('Restore Biology'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nothing here'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsOneWidget);
+    },
+  );
 
   testWidgetsWithDatabase('phones show an icon button, tablets a labeled one', (
     tester,

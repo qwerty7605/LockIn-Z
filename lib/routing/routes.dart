@@ -38,4 +38,9 @@ abstract final class Routes {
   static const ai = 'ai';
 
   static const aiPath = '/ai';
+
+  /// Recently deleted, nested under [notebooks].
+  static const bin = 'bin';
+
+  static const binPath = '/bin';
 }

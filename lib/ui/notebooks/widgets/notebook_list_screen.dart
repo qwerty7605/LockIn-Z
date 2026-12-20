@@ -214,6 +214,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   ),
                   _ListAction.driveBackup => context.go(Routes.driveBackupPath),
                   _ListAction.ai => context.go(Routes.aiPath),
+                  _ListAction.bin => context.go(Routes.binPath),
                 },
                 itemBuilder: (context) => [
                   PopupMenuItem(
@@ -232,6 +233,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       LucideIcons.cloudUpload,
                       'Google Drive backup',
                     ),
+                  ),
+                  const PopupMenuItem(
+                    value: _ListAction.bin,
+                    child: MenuLabel(LucideIcons.trash2, 'Recently deleted'),
                   ),
                   const PopupMenuItem(
                     value: _ListAction.ai,
@@ -284,7 +289,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-enum _ListAction { backUpEverything, driveBackup, ai }
+enum _ListAction { backUpEverything, driveBackup, ai, bin }
 
 /// Offers to back up to Google Drive what changed, for users who asked to
 /// be asked.
@@ -877,12 +882,20 @@ Future<void> _shareNotebook(
 
 Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final confirmed = await confirmDeleteNotebook(context, notebook.title);
-  if (!confirmed || !context.mounted) return;
-  await _tryOrTell(
-    context,
-    () => viewModel.deleteNotebook(notebook.id),
-    "Couldn't delete the notebook.",
+  final messenger = ScaffoldMessenger.of(context);
+  final moved = await _tryOrTell(context, () async {
+    await viewModel.moveToBin(notebook.id);
+    return true;
+  }, "Couldn't delete the notebook.");
+  if (moved != true) return;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text('Moved "${notebook.title}" to Recently deleted.'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () => viewModel.restoreFromBin(notebook.id),
+      ),
+    ),
   );
 }
 
