@@ -135,7 +135,7 @@ void main() {
       await tester.tap(find.byTooltip('Pen'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(Slider), findsOne);
+      expect(find.byType(ToolSizeSlider), findsOne);
       final options = tester.getRect(find.byType(ToolOptionsPanel));
       final bar = _bar(tester);
       if (side == 'Left') {

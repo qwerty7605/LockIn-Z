@@ -569,7 +569,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Pen'));
       await tester.pumpAndSettle();
-      expect(find.byType(Slider), findsOneWidget);
+      expect(find.byType(ToolSizeSlider), findsOneWidget);
 
       // Tapping it again closes them.
       await tester.tap(find.byTooltip('Pen'));
@@ -593,7 +593,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Highlighter'));
     await tester.pumpAndSettle();
-    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byType(ToolSizeSlider), findsOneWidget);
     final button = tester.getRect(find.byTooltip('Highlighter'));
     final options = tester.getRect(find.byType(ToolOptionsPanel));
     expect((options.left - button.left).abs(), lessThan(24));
@@ -621,6 +621,34 @@ void main() {
       StrokeTool.highlighter,
       StrokeTool.pencil,
     ]);
+  });
+
+  testWidgetsWithDatabase("the writing tools' options set how steady their "
+      'lines are, and it stays', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await openToolOptions(tester, 'Pen');
+    final stability = find.byType(ToolStabilitySlider);
+    expect(
+      find.descendant(of: stability, matching: find.text('Off')),
+      findsOne,
+    );
+
+    tester
+        .widget<Slider>(
+          find.descendant(of: stability, matching: find.byType(Slider)),
+        )
+        .onChanged!(0.5);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: stability, matching: find.text('5')), findsOne);
+
+    await tester.pump(const Duration(seconds: 1));
+    final tools = await SettingsRepository(db).toolPreferences();
+    expect(tools.steadinessOf(EditorTool.pen), 0.5);
+
+    // Tools that don't write have none.
+    await openToolOptions(tester, 'Eraser');
+    expect(find.byType(ToolStabilitySlider), findsNothing);
   });
 
   testWidgetsWithDatabase('the pen draws with the kind of ink picked', (
