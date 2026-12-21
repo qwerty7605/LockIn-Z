@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/ai_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
@@ -9,7 +10,10 @@ import '../../helpers/ai.dart';
 
 void main() {
   late AppDatabase db;
-  setUp(() => db = AppDatabase(NativeDatabase.memory()));
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    await SettingsRepository(db).setStudyCode(testStudyCode);
+  });
   tearDown(() => db.close());
 
   AiRepository repository(FakeOpenAi openAi) =>
@@ -120,5 +124,54 @@ void main() {
       AiUsage.fromJson({'requests': 2, 'input': 10, 'output': 5}).tokens.reused,
       0,
     );
+  });
+
+  final locked = isA<AiException>().having(
+    (e) => e.problem,
+    'problem',
+    AiProblem.locked,
+  );
+
+  test('without a code, asks no one: the study tools are closed', () async {
+    await SettingsRepository(db).setStudyCode(null);
+    final openAi = FakeOpenAi((_) => chatAnswer({}));
+    final ai = repository(openAi);
+
+    expect(await ai.isUnlocked(), isFalse);
+    await expectLater(ask(ai), throwsA(locked));
+    expect(openAi.requests, isEmpty);
+  });
+
+  test('sends the code with each request', () async {
+    final openAi = FakeOpenAi((_) => chatAnswer({}));
+
+    await ask(repository(openAi));
+
+    expect(openAi.requests.single.headers['X-Study-Code'], testStudyCode);
+  });
+
+  test('keeps a code only if the server takes it', () async {
+    await SettingsRepository(db).setStudyCode(null);
+    final openAi = FakeOpenAi(
+      (request) => accessAnswer(request, works: 'GOOD-CODE-1234'),
+    );
+    final ai = repository(openAi);
+
+    await expectLater(ai.unlock('WRONG-CODE-0000'), throwsA(locked));
+    await expectLater(ai.unlock('   '), throwsA(locked));
+    expect(await ai.isUnlocked(), isFalse);
+
+    await ai.unlock(' GOOD-CODE-1234 ');
+    expect(await ai.isUnlocked(), isTrue);
+    expect(openAi.requests.last.url.path, '/v1/access');
+  });
+
+  test('forgets a code the server no longer takes', () async {
+    final ai = repository(
+      FakeOpenAi((_) => http.Response('{"error": {"code": "locked"}}', 403)),
+    );
+
+    await expectLater(ask(ai), throwsA(locked));
+    expect(await ai.isUnlocked(), isFalse);
   });
 }

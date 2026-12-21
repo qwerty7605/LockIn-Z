@@ -39,6 +39,15 @@ class FakeOpenAi extends OpenAi {
 /// The AI server tests ask.
 final testServer = Uri.parse('https://ai.example.test/');
 
+/// The code the tests' study tools are opened with.
+const testStudyCode = 'TEST-CODE-1234';
+
+/// The AI server's answer to a check of a code: it takes only [works].
+http.Response accessAnswer(http.Request request, {required String works}) =>
+    request.headers['X-Study-Code'] == works
+    ? http.Response(jsonEncode({'open': true}), 200)
+    : openAiError(403, code: 'locked');
+
 /// What a [chat] request said before the notes, the same every time.
 String instructionsOf(Map<String, Object?> chat) => _message(chat, 0);
 

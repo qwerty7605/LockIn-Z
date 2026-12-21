@@ -117,6 +117,7 @@ void main() {
     expect(await problem(404, 'model_not_found'), AiProblem.unknownModel);
     expect(await problem(400, 'model_not_found'), AiProblem.unknownModel);
     expect(await problem(400), AiProblem.failed);
+    expect(await problem(403, 'locked'), AiProblem.locked);
     expect(
       (await failure(FakeOpenAi((_) => throw const SocketException('No'))))
           .problem,
@@ -145,5 +146,36 @@ void main() {
     expect(refused.tokens.output, 5);
     expect(cut.problem, AiProblem.tooLong);
     expect(cut.tokens.output, 16000);
+  });
+
+  test('sends the code, and checks one without asking the AI', () async {
+    final openAi = FakeOpenAi(
+      (request) => request.url.path == '/v1/access'
+          ? accessAnswer(request, works: 'GOOD-CODE-1234')
+          : chatAnswer({}),
+    );
+
+    await openAi.ask(
+      model: 'gpt-6-luna',
+      instructions: 'Be brief.',
+      text: 'Cells are small.',
+      schemaName: 'summary',
+      schema: {'type': 'object'},
+      code: 'GOOD-CODE-1234',
+    );
+    expect(openAi.requests.last.headers['X-Study-Code'], 'GOOD-CODE-1234');
+
+    await openAi.checkCode('GOOD-CODE-1234');
+    expect(openAi.requests.last.method, 'GET');
+    await expectLater(
+      openAi.checkCode('WRONG-CODE-0000'),
+      throwsA(
+        isA<AiException>().having(
+          (e) => e.problem,
+          'problem',
+          AiProblem.locked,
+        ),
+      ),
+    );
   });
 }

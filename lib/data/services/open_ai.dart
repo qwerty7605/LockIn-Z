@@ -36,6 +36,10 @@ enum AiProblem {
   /// The answer was longer than the AI can write at once, so it was cut off.
   tooLong,
 
+  /// The study tools are closed to this device: it has no code, or the
+  /// server doesn't take its code.
+  locked,
+
   /// Anything else; see [AiException.detail].
   failed,
 }
@@ -100,11 +104,31 @@ class OpenAi {
   /// Whether there's a server to ask.
   bool get isSetUp => _server != null;
 
+  /// [path] on the server. Throws [AiException] if there's none.
+  Uri _uri(String path) {
+    final server = _server;
+    if (server == null) throw const AiException(AiProblem.noServer);
+    final base = server.path.endsWith('/')
+        ? server.path.substring(0, server.path.length - 1)
+        : server.path;
+    return server.replace(path: '$base$path');
+  }
+
+  /// Checks that [code] opens the study tools, without asking the AI
+  /// anything. Throws [AiException]: [AiProblem.locked] if it doesn't.
+  Future<void> checkCode(String code) async {
+    final uri = _uri('/v1/access');
+    await _send(
+      (client) => client.get(uri, headers: {'X-Study-Code': code}),
+    );
+  }
+
   /// Gives [model] the [instructions], the [text] to work on and then the
   /// [task], and asks for an answer shaped like the JSON [schema], named
   /// [schemaName]. A model that thinks before it answers does so with the
   /// [effort] given, such as 'low'; leave it out for one that can't think.
-  /// Throws [AiException] if it can't answer.
+  /// The [code] opens the study tools on the server. Throws [AiException]
+  /// if it can't answer.
   ///
   /// OpenAI keeps what a request starts with for a while, and reads it
   /// again at a tenth of the price when the next request starts the same,
@@ -118,16 +142,13 @@ class OpenAi {
     required Map<String, Object?> schema,
     String? task,
     String? effort,
+    String? code,
   }) async {
-    final server = _server;
-    if (server == null) throw const AiException(AiProblem.noServer);
-    final path = server.path.endsWith('/')
-        ? server.path.substring(0, server.path.length - 1)
-        : server.path;
+    final uri = _uri('/v1/chat/completions');
     final body = await _send(
       (client) => client.post(
-        server.replace(path: '$path/v1/chat/completions'),
-        headers: {'Content-Type': 'application/json'},
+        uri,
+        headers: {'Content-Type': 'application/json', 'X-Study-Code': ?code},
         body: jsonEncode({
           'model': model,
           'messages': [
@@ -218,6 +239,7 @@ class OpenAi {
         ? error['message'] as String
         : 'HTTP ${response.statusCode}';
     throw AiException(switch (response.statusCode) {
+      _ when code == 'locked' => AiProblem.locked,
       401 => AiProblem.serverKey,
       _ when code == 'no_server_key' => AiProblem.serverKey,
       429 when code == 'insufficient_quota' => AiProblem.noCredit,

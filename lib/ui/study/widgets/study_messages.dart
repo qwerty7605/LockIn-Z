@@ -51,21 +51,141 @@ const _handwritingLeftOut =
     "Handwriting was left out, as its language isn't downloaded yet. Turn on "
     'Writing to text in the notebook to download it.';
 
-/// Says the AI can't be used in this build, which has no AI server.
+/// Says why the AI can't be used here: the study tools are closed until a
+/// code is entered, or this build has no AI server.
 class AiOffCard extends StatelessWidget {
-  const AiOffCard({super.key});
+  const AiOffCard({super.key, required this.viewModel});
+
+  final StudyViewModel viewModel;
 
   @override
   Widget build(BuildContext context) {
-    return const Card(
-      margin: EdgeInsets.fromLTRB(16, 16, 16, 0),
+    if (!viewModel.isLocked) {
+      return const Card(
+        margin: EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            "Study tools aren't switched on in this copy of the app. "
+            'Flashcards you write yourself still work.',
+          ),
+        ),
+      );
+    }
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Padding(
-        padding: EdgeInsets.all(16),
-        child: Text(
-          "Study tools aren't switched on in this copy of the app. "
-          'Flashcards you write yourself still work.',
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Summaries, quizzes and flashcards made by AI are closed for '
+              'now: the AI costs money each time. People with a code can '
+              'use them. Flashcards you write yourself still work.',
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => enterStudyCode(context, viewModel),
+                child: const Text('Enter code'),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// Asks for the code that opens the study tools, and opens them with it.
+Future<void> enterStudyCode(
+  BuildContext context,
+  StudyViewModel viewModel,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final opened = await showDialog<bool>(
+    context: context,
+    builder: (context) => _StudyCodeDialog(viewModel: viewModel),
+  );
+  if (opened ?? false) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('The study tools are open on this phone.')),
+      );
+  }
+}
+
+class _StudyCodeDialog extends StatefulWidget {
+  const _StudyCodeDialog({required this.viewModel});
+
+  final StudyViewModel viewModel;
+
+  @override
+  State<_StudyCodeDialog> createState() => _StudyCodeDialogState();
+}
+
+class _StudyCodeDialogState extends State<_StudyCodeDialog> {
+  final _code = TextEditingController();
+  bool _isChecking = false;
+  String? _problem;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    if (_code.text.trim().isEmpty || _isChecking) return;
+    setState(() {
+      _isChecking = true;
+      _problem = null;
+    });
+    try {
+      await widget.viewModel.unlock(_code.text);
+      if (mounted) Navigator.pop(context, true);
+    } on AiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isChecking = false;
+        _problem = error.problem == AiProblem.locked
+            ? "That code doesn't work. Check it and try again."
+            : aiProblemText(error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Enter code'),
+      content: TextField(
+        controller: _code,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        textCapitalization: TextCapitalization.characters,
+        decoration: InputDecoration(
+          labelText: 'Code',
+          hintText: 'Like ABCD-EFGH-JKLM',
+          errorText: _problem,
+          errorMaxLines: 3,
+        ),
+        onSubmitted: (_) => _open(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: _isChecking ? null : _open,
+          child: Text(_isChecking ? 'Checking…' : 'Open'),
+        ),
+      ],
     );
   }
 }
