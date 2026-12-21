@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -41,6 +42,7 @@ class NotebookListViewModel extends ChangeNotifier {
       _library = library;
       // The folder being shown may have been deleted.
       if (!library.folders.containsKey(_folderId)) _folderId = null;
+      _selectedFolders.removeWhere((id) => !library.folders.containsKey(id));
       // The notebooks loading tell when they're there.
       if (!_isLoading) notifyListeners();
     }, onError: _report);
@@ -50,6 +52,8 @@ class NotebookListViewModel extends ChangeNotifier {
         _scheduleBackupCheck(_isLoading ? Duration.zero : backupDelay);
         _scheduleFolderUpdate(_isLoading ? Duration.zero : folderDelay);
         _notebooks = notebooks;
+        final ids = {for (final notebook in notebooks) notebook.id};
+        _selectedNotebooks.removeWhere((id) => !ids.contains(id));
         _isLoading = false;
         _hasError = false;
         notifyListeners();
@@ -186,6 +190,7 @@ class NotebookListViewModel extends ChangeNotifier {
   void openFolder(String? id) {
     if (id != null && !_library.folders.containsKey(id)) return;
     _folderId = id;
+    _clearSelected();
     notifyListeners();
   }
 
@@ -199,6 +204,7 @@ class NotebookListViewModel extends ChangeNotifier {
   }
 
   void setSearch(String value) {
+    if (value != _search) _clearSelected();
     _search = value;
     notifyListeners();
     _noteSearch?.cancel();
@@ -289,6 +295,127 @@ class NotebookListViewModel extends ChangeNotifier {
   Future<void> moveNotebook(String id, String? folderId) =>
       _changeLibrary((library) => library.withNotebookIn(id, folderId));
 
+  // Picking many notebooks and folders, to move or delete them together.
+
+  final _selectedNotebooks = <String>{};
+  final _selectedFolders = <String>{};
+
+  /// Whether notebooks or folders are picked: a tap then picks one or lets
+  /// it go, instead of opening it.
+  bool get isSelecting =>
+      _selectedNotebooks.isNotEmpty || _selectedFolders.isNotEmpty;
+
+  /// The notebooks and folders picked.
+  Set<String> get selectedNotebooks => UnmodifiableSetView(_selectedNotebooks);
+  Set<String> get selectedFolders => UnmodifiableSetView(_selectedFolders);
+
+  int get selectedCount => _selectedNotebooks.length + _selectedFolders.length;
+
+  bool isNotebookSelected(String id) => _selectedNotebooks.contains(id);
+
+  bool isFolderSelected(String id) => _selectedFolders.contains(id);
+
+  /// Picks notebook [id], or lets it go if it's picked.
+  void toggleNotebook(String id) {
+    if (!_selectedNotebooks.remove(id)) _selectedNotebooks.add(id);
+    notifyListeners();
+  }
+
+  /// Picks folder [id], or lets it go if it's picked.
+  void toggleFolder(String id) {
+    if (!_selectedFolders.remove(id)) _selectedFolders.add(id);
+    notifyListeners();
+  }
+
+  /// What's shown: the notebooks found, those with the label picked, or
+  /// the folders and notebooks in the folder being shown.
+  ({List<Folder> folders, List<Notebook> notebooks}) get shown => isSearching
+      ? (folders: const [], notebooks: searchResults)
+      : label != null
+      ? (folders: const [], notebooks: labelledNotebooks)
+      : (folders: folders, notebooks: shownNotebooks);
+
+  /// Whether everything shown is picked.
+  bool get allSelected {
+    final (:folders, :notebooks) = shown;
+    return folders.every((folder) => _selectedFolders.contains(folder.id)) &&
+        notebooks.every((notebook) => _selectedNotebooks.contains(notebook.id));
+  }
+
+  /// Picks everything shown.
+  void selectAll() {
+    final (:folders, :notebooks) = shown;
+    _selectedFolders.addAll([for (final folder in folders) folder.id]);
+    _selectedNotebooks.addAll([for (final notebook in notebooks) notebook.id]);
+    notifyListeners();
+  }
+
+  /// Lets go of everything picked.
+  void clearSelection() {
+    if (!isSelecting) return;
+    _clearSelected();
+    notifyListeners();
+  }
+
+  void _clearSelected() {
+    _selectedNotebooks.clear();
+    _selectedFolders.clear();
+  }
+
+  /// Where what's picked is: the home screen, a folder, or null if it's
+  /// in different places.
+  ({String? folderId})? get selectedFrom {
+    final places = {
+      for (final id in _selectedNotebooks) _library.folderOf(id),
+      for (final id in _selectedFolders) _library.folders[id]?.parentId,
+    };
+    return places.length == 1 ? (folderId: places.single) : null;
+  }
+
+  /// Moves what's picked into [folderId], or to the home screen for null,
+  /// then lets go of it. A folder can't go inside itself, so a folder
+  /// picked is left where it is when [folderId] is in it.
+  Future<void> moveSelected(String? folderId) {
+    final notebooks = [..._selectedNotebooks];
+    final folders = [..._selectedFolders];
+    clearSelection();
+    return _changeLibrary((library) {
+      var moved = library;
+      for (final id in folders) {
+        moved = moved.withFolderMoved(id, folderId);
+      }
+      for (final id in notebooks) {
+        moved = moved.withNotebookIn(id, folderId);
+      }
+      return moved;
+    });
+  }
+
+  /// Puts the notebooks picked in Recently deleted, and deletes the folders
+  /// picked, whose notebooks and folders move to the folder they were in.
+  /// Returns the notebooks, to bring them back with [restoreAllFromBin].
+  Future<List<String>> deleteSelected() async {
+    final notebooks = [..._selectedNotebooks];
+    final folders = [..._selectedFolders];
+    clearSelection();
+    for (final id in notebooks) {
+      await moveToBin(id);
+    }
+    if (folders.isNotEmpty) {
+      await _changeLibrary(
+        (library) =>
+            folders.fold(library, (library, id) => library.withoutFolder(id)),
+      );
+    }
+    return notebooks;
+  }
+
+  Future<void> restoreAllFromBin(Iterable<String> ids) async {
+    for (final id in ids) {
+      await restoreFromBin(id);
+    }
+  }
+
   /// Keeps notebook [id] at the top of its folder, or stops.
   Future<void> setPinned(String id, bool value) =>
       _changeLibrary((library) => library.withPinned(id, value));
@@ -304,6 +431,7 @@ class NotebookListViewModel extends ChangeNotifier {
   /// null.
   void showLabel(String? id) {
     _labelId = id;
+    _clearSelected();
     notifyListeners();
   }
 

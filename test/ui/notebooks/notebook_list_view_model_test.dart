@@ -14,6 +14,8 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
@@ -375,6 +377,138 @@ void main() {
     expect(recordingParts.store.files, {
       '/recordings/${keptRecording.recording.id}.m4a',
     });
+  });
+
+  group('picking many', () {
+    late Notebook cells;
+    late Notebook genes;
+    late Notebook wars;
+    late Folder biology;
+    late Folder history;
+
+    setUp(() async {
+      await _nextChange(viewModel);
+      cells = await viewModel.createNotebook('Cells');
+      genes = await viewModel.createNotebook('Genes');
+      wars = await viewModel.createNotebook('Wars');
+      biology = await viewModel.createFolder('Biology');
+      history = await viewModel.createFolder('History');
+      await pumpEventQueue();
+    });
+
+    test('picks and lets go, and picks all that is shown', () async {
+      expect(viewModel.isSelecting, isFalse);
+
+      viewModel
+        ..toggleNotebook(cells.id)
+        ..toggleFolder(biology.id);
+      expect(viewModel.isSelecting, isTrue);
+      expect(viewModel.selectedCount, 2);
+      expect(viewModel.isNotebookSelected(cells.id), isTrue);
+      expect(viewModel.allSelected, isFalse);
+
+      viewModel.selectAll();
+      expect(viewModel.selectedNotebooks, {cells.id, genes.id, wars.id});
+      expect(viewModel.selectedFolders, {biology.id, history.id});
+      expect(viewModel.allSelected, isTrue);
+
+      viewModel.toggleNotebook(cells.id);
+      expect(viewModel.isNotebookSelected(cells.id), isFalse);
+      viewModel.clearSelection();
+      expect(viewModel.isSelecting, isFalse);
+    });
+
+    test('moves what is picked together', () async {
+      viewModel
+        ..toggleNotebook(cells.id)
+        ..toggleNotebook(genes.id)
+        ..toggleFolder(history.id);
+      expect(viewModel.selectedFrom, (folderId: null));
+
+      await viewModel.moveSelected(biology.id);
+
+      expect(viewModel.isSelecting, isFalse);
+      final library = viewModel.library;
+      expect(library.folderOf(cells.id), biology.id);
+      expect(library.folderOf(genes.id), biology.id);
+      expect(library.folderOf(wars.id), isNull);
+      expect(library.folders[history.id]?.parentId, biology.id);
+
+      // From different places, it's in none of them.
+      viewModel
+        ..showLabel(null)
+        ..setSearch('s')
+        ..toggleNotebook(genes.id)
+        ..toggleNotebook(wars.id);
+      expect(viewModel.selectedFrom, isNull);
+    });
+
+    test("a folder isn't moved inside itself", () async {
+      viewModel
+        ..toggleFolder(biology.id)
+        ..toggleNotebook(cells.id);
+
+      await viewModel.moveSelected(biology.id);
+
+      expect(viewModel.library.folders[biology.id]?.parentId, isNull);
+      expect(viewModel.library.folderOf(cells.id), biology.id);
+    });
+
+    test('deletes what is picked, and brings the notebooks back', () async {
+      await viewModel.moveNotebook(wars.id, history.id);
+      viewModel
+        ..toggleNotebook(cells.id)
+        ..toggleNotebook(genes.id)
+        ..toggleFolder(history.id);
+
+      var changed = _nextChange(viewModel);
+      final binned = await viewModel.deleteSelected();
+      await changed;
+      await pumpEventQueue();
+
+      expect(binned, unorderedEquals([cells.id, genes.id]));
+      expect(viewModel.isSelecting, isFalse);
+      expect(
+        viewModel.notebooks.map((n) => n.title),
+        unorderedEquals(['Wars']),
+      );
+      // What was in the folder stays, in the folder it was in.
+      expect(viewModel.library.folders.keys, [biology.id]);
+      expect(viewModel.library.folderOf(wars.id), isNull);
+
+      changed = _nextChange(viewModel);
+      await viewModel.restoreAllFromBin(binned);
+      await changed;
+      await pumpEventQueue();
+      expect(
+        viewModel.notebooks.map((n) => n.title),
+        unorderedEquals(['Cells', 'Genes', 'Wars']),
+      );
+    });
+
+    test(
+      'lets go when what is shown changes, or what is picked goes',
+      () async {
+        viewModel.toggleNotebook(cells.id);
+        viewModel.openFolder(biology.id);
+        expect(viewModel.isSelecting, isFalse);
+
+        viewModel
+          ..openFolder(null)
+          ..toggleNotebook(cells.id)
+          ..setSearch('c');
+        expect(viewModel.isSelecting, isFalse);
+        viewModel
+          ..setSearch('')
+          ..toggleNotebook(cells.id)
+          ..toggleFolder(history.id);
+
+        await viewModel.deleteNotebook(cells.id);
+        await viewModel.deleteFolder(history.id);
+        await pumpEventQueue();
+        expect(viewModel.isSelecting, isFalse);
+      },
+    );
   });
 
   test('deleting a notebook deletes its images', () async {
