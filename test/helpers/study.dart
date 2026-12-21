@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/ui/study/view_models/study_view_model.dart';
@@ -66,6 +67,36 @@ Future<Notebook> notebookWith(
       ],
     ),
   );
+  return notebook;
+}
+
+/// A notebook with a page for each of [notes], with its words typed on it.
+Future<Notebook> notebookWithPages(AppDatabase db, List<String> notes) async {
+  final notebook = await notebookWith(db, notes.first);
+  final pages = PageRepository(db);
+  for (final (index, words) in notes.indexed.skip(1)) {
+    await pages.insertPage(
+      NotebookPage(id: 'page $index', notebookId: notebook.id, position: index),
+    );
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          PageText(
+            id: 'notes $index',
+            pageId: 'page $index',
+            content: words,
+            fontSize: 12,
+            color: 0xFF000000,
+            x: 40,
+            y: 40,
+            width: 300,
+            height: 40,
+            addedAt: DateTime.utc(2026, 12, 19),
+          ),
+        ],
+      ),
+    );
+  }
   return notebook;
 }
 

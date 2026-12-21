@@ -69,6 +69,155 @@ void main() {
     },
   );
 
+  group('fair shares', () {
+    test('ask each part of the notes for its share, by its text', () async {
+      final notebook = await notebookWithPages(db, [
+        'a' * 300,
+        'b' * 100,
+        'c' * 100,
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id, count: 15),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains(
+          'Give each part of the notes its fair share: page 1: 9 cards; '
+          'page 2: 3 cards; page 3: 3 cards.',
+        ),
+      );
+    });
+
+    test('cut the notes into runs of pages with about as much text', () async {
+      final notebook = await notebookWithPages(db, [
+        for (var page = 0; page < 6; page++) 'x' * 100,
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'questions': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeQuiz(notebook.id, count: 10),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains('pages 1–3: 5 questions; pages 4–6: 5 questions.'),
+      );
+    });
+
+    test('give a part too small for a share to the one before', () async {
+      final notebook = await notebookWithPages(db, [
+        'a' * 1000,
+        'b' * 1000,
+        'c' * 1000,
+        'd',
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id, count: 15),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains('pages 1–2: 10 cards; pages 3–4: 5 cards.'),
+      );
+    });
+
+    test('are left out for short notes and requests of their own', () async {
+      final notebook = await notebookWithPages(db, ['a' * 100, 'b' * 100]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+      final repository = study(openAi);
+
+      for (final (count, focus) in [(5, null), (30, 'Only page 2')]) {
+        await expectLater(
+          repository.makeFlashcards(notebook.id, count: count, focus: focus),
+          throwsA(isA<AiException>()),
+        );
+      }
+
+      for (final chat in openAi.chats) {
+        expect(taskOf(chat), isNot(contains('fair share')));
+      }
+    });
+
+    test('are kept when the AI makes too many from one part', () async {
+      final notebook = await notebookWithPages(db, ['a' * 100, 'b' * 100]);
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            for (var i = 0; i < 18; i++)
+              {'page': 1, 'front': 'One $i', 'back': 'Back'},
+            for (var i = 0; i < 2; i++)
+              {'page': 2, 'front': 'Two $i', 'back': 'Back'},
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeFlashcards(notebook.id, count: 10);
+
+      final fronts = [for (final card in made.value) card.front];
+      expect(fronts, hasLength(10));
+      // Both from page 2, and the rest spread over page 1, in order.
+      expect(fronts.where((front) => front.startsWith('Two')), [
+        'Two 0',
+        'Two 1',
+      ]);
+      expect(fronts.first, 'One 0');
+      expect(fronts, contains('One 17'));
+    });
+
+    test('are kept for quizzes too', () async {
+      final notebook = await notebookWithPages(db, ['a' * 100, 'b' * 100]);
+      Map<String, Object?> question(int page, int i) => {
+        'page': page,
+        'question': 'Q$page.$i',
+        'choices': ['A', 'B', 'C', 'D'],
+        'answer': 0,
+        'explanation': 'Because.',
+      };
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'questions': [
+            for (var i = 0; i < 3; i++) question(1, i),
+            for (var i = 0; i < 12; i++) question(2, i),
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeQuiz(notebook.id, count: 10);
+
+      final asked = [for (final q in made.value.questions) q.question];
+      expect(asked, hasLength(10));
+      expect(asked.where((q) => q.startsWith('Q1.')), ['Q1.0', 'Q1.1', 'Q1.2']);
+    });
+
+    test('ask for the page each card and question is from', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+
+      final format = openAi.chats.single['response_format'] as Map;
+      final schema = (format['json_schema'] as Map)['schema'] as Map;
+      Map<String, Object?> itemOf(String part) {
+        final list = ((schema['properties'] as Map)[part] as Map)['anyOf'];
+        return ((list as List).first as Map)['items'] as Map<String, Object?>;
+      }
+
+      expect((itemOf('cards')['properties'] as Map).keys.first, 'page');
+      expect((itemOf('questions')['properties'] as Map).keys.first, 'page');
+    });
+  });
+
   group('summaries', () {
     test('are made from the notes, kept, and replaced by the next', () async {
       final notebook = await notebookWith(db, 'Mitochondria make ATP.');

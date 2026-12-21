@@ -102,6 +102,11 @@ void main() {
       expect(text.text, 'Page 1\nTop\nMiddle, by hand\nBottom\n\nPage 3\nLast');
       expect(text.handwritingUnread, isFalse);
       expect(text.cutShort, isFalse);
+      // The pages with words, and how much each has.
+      expect(text.pages, [
+        (number: 1, length: 'Top\nMiddle, by hand\nBottom'.length),
+        (number: 3, length: 'Last'.length),
+      ]);
     },
   );
 
@@ -155,5 +160,38 @@ void main() {
 
     expect(text.cutShort, isTrue);
     expect(text.text.length, NotebookTextRepository.maxLength);
+  });
+
+  test('counts only the words before the cut', () async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final first = (await pages.getPages(notebook.id)).single;
+    const length = NotebookTextRepository.maxLength;
+    await pages.applyChange(
+      PageChange(addedTexts: [typed(first.id, 'a' * (length - 30), y: 1)]),
+    );
+    for (final position in [1, 2]) {
+      await pages.insertPage(
+        NotebookPage(
+          id: 'page $position',
+          notebookId: notebook.id,
+          position: position,
+        ),
+      );
+      await pages.applyChange(
+        PageChange(
+          addedTexts: [typed('page $position', '$position' * 100, y: 1)],
+        ),
+      );
+    }
+
+    final text = await notebookText.read(notebook.id);
+
+    expect(text.cutShort, isTrue);
+    // "Page 1\n", the first page's words, "\n\nPage 2\n", then what fits
+    // of the second; the third is left out.
+    expect(text.pages, [
+      (number: 1, length: length - 30),
+      (number: 2, length: 30 - 'Page 1\n'.length - '\n\nPage 2\n'.length),
+    ]);
   });
 }
