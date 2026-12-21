@@ -18,3 +18,5 @@ In `server/ai`:
 
 ## Study with friends
 The same Worker serves study with friends under `/v1/friends` (see `src/friends.js`). Its data lives in a Durable Object with SQLite storage, which the free plan includes; `npx wrangler deploy` sets it up the first time, with nothing to fill in. People are known only by the name and number they pick and a random token their app keeps.
+
+While its friends screen is open, the app keeps a live connection, a WebSocket at `/v1/friends/live` opened with the same token, and the server sends changes down it as they happen. Quiet connections cost nothing, thanks to Cloudflare's hibernation API. To try it on this computer, run `npx wrangler dev` and connect to `ws://127.0.0.1:8787/v1/friends/live`.

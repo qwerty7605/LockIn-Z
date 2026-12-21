@@ -88,6 +88,16 @@ function friends(request, env) {
   if (!env.FRIENDS) {
     return problem(500, 'no_friends', 'The server has no friends storage.');
   }
+  // Only WebSockets go on to the live connection, so stray visits don't
+  // count against the friends' storage.
+  const path = new URL(request.url).pathname.replace(/\/+$/, '');
+  if (
+    path === '/v1/friends/live' &&
+    (request.method !== 'GET' ||
+      (request.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket')
+  ) {
+    return problem(426, 'upgrade_required', 'Open this as a WebSocket.');
+  }
   const forwarded = new Request(request);
   forwarded.headers.set(
     'X-Friends-Address',

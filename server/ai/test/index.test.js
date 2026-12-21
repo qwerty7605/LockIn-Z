@@ -104,3 +104,34 @@ test('still allows gpt-4o-mini, for older copies of the app', async () => {
   // It can't think, so nothing about effort is added.
   assert.deepEqual(JSON.parse(sent.body), older);
 });
+
+test('sends only WebSockets on to the live connection', async () => {
+  const forwarded = [];
+  const withFriends = {
+    ...env,
+    FRIENDS: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async (request) => {
+          forwarded.push(request);
+          return new Response('{}', { status: 200 });
+        },
+      }),
+    },
+  };
+  const live = (headers, method = 'GET') =>
+    new Request('https://ai.example.test/v1/friends/live', { method, headers });
+
+  assert.equal((await server.fetch(live({}), withFriends)).status, 426);
+  const posted = live({ Upgrade: 'websocket' }, 'POST');
+  assert.equal((await server.fetch(posted, withFriends)).status, 426);
+  assert.equal(forwarded.length, 0);
+
+  await server.fetch(
+    live({ Upgrade: 'websocket', Authorization: 'Bearer token' }),
+    withFriends,
+  );
+  assert.equal(forwarded.length, 1);
+  assert.equal(forwarded[0].headers.get('Upgrade'), 'websocket');
+  assert.equal(forwarded[0].headers.get('Authorization'), 'Bearer token');
+});
