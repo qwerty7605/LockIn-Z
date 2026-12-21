@@ -4,9 +4,9 @@ import '../../../domain/models/tool_preferences.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
 
-/// Opens the settings for drawing: turning strokes into perfect shapes by
-/// holding still, tools that draw only straight lines, and the tool the
-/// pen's side button picks.
+/// Opens the settings for drawing: the sound of writing, turning strokes
+/// into perfect shapes by holding still, tools that draw only straight
+/// lines, and the tool the pen's side button picks.
 Future<void> showDrawingSettings(
   BuildContext context,
   EditorViewModel viewModel,
@@ -45,6 +45,41 @@ class _DrawingSettings extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: const Text('Writing sound'),
+              subtitle: const Text(
+                'The sound of writing on paper as you write: the pencil, '
+                'the pens and the markers each sound like themselves. Quiet '
+                'while recording.',
+              ),
+              value: viewModel.writingSound,
+              onChanged: viewModel.setWritingSound,
+            ),
+            if (viewModel.writingSound)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Text('Volume', style: texts.bodyLarge),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: viewModel.writingSoundVolume,
+                        divisions: 10,
+                        label:
+                            '${(viewModel.writingSoundVolume * 100).round()}%',
+                        semanticFormatterCallback: (value) =>
+                            'Writing sound volume ${(value * 100).round()}%',
+                        onChanged: viewModel.setWritingSoundVolume,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const Divider(indent: 24, endIndent: 24),
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: const Text('Hold for a perfect shape'),

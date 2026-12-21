@@ -111,7 +111,10 @@ class _EditorScreenState extends State<EditorScreen> {
     _languageMissing = viewModel.onLanguageMissing.listen(
       (_) => _offerLanguage(viewModel),
     );
-    _lifecycle = AppLifecycleListener(onPause: viewModel.appPaused);
+    _lifecycle = AppLifecycleListener(
+      onPause: viewModel.appPaused,
+      onResume: viewModel.appResumed,
+    );
     _plannerPages = viewModel.pagesToShow.listen(
       (index) => _scroller.currentState?.showPage(index),
     );

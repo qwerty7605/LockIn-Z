@@ -183,6 +183,29 @@ void main() {
     );
   });
 
+  test('the writing sound is off until turned on, and keeps its volume', () {
+    const none = ToolPreferences();
+    expect(none.writingSound, isFalse);
+    expect(none.writingSoundVolume, 0.7);
+    expect(none.toJson().containsKey('writingSound'), isFalse);
+    expect(none.toJson().containsKey('writingSoundVolume'), isFalse);
+
+    final set = none.withWritingSound(true).withWritingSoundVolume(0.3);
+    final restored = ToolPreferences.fromJson(
+      jsonDecode(jsonEncode(set.toJson())),
+    );
+    expect(restored.writingSound, isTrue);
+    expect(restored.writingSoundVolume, 0.3);
+    expect(none.withWritingSoundVolume(4).writingSoundVolume, 1);
+    expect(
+      ToolPreferences.fromJson({
+        'writingSound': 'yes',
+        'writingSoundVolume': 'loud',
+      }).writingSoundVolume,
+      0.7,
+    );
+  });
+
   test('highlights snap to PDF text unless switched off', () {
     expect(const ToolPreferences().snapHighlights, isTrue);
     final off = const ToolPreferences().withSnapHighlights(false);

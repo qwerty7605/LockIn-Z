@@ -25,6 +25,7 @@ import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
 import '../data/repositories/version_repository.dart';
 import '../data/repositories/study_repository.dart';
+import '../data/repositories/writing_sound_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/friends_api.dart';
@@ -149,6 +150,8 @@ List<SingleChildWidget> appProviders(
     Provider<CoverRepository>(
       create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
     ),
+    // Opened by the editor while writing sounds, and closed with it.
+    Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
     Provider<SearchRepository>(
       create: (context) => SearchRepository(
         database,

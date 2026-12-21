@@ -19,6 +19,7 @@ import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_timer.dart';
 import '../widgets/planner_print.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/writing_sound_repository.dart';
 import '../../../data/repositories/undo_repository.dart';
 import '../../../data/repositories/version_repository.dart';
 import '../../../data/repositories/sticker_repository.dart';
@@ -83,6 +84,7 @@ class EditorViewModel extends ChangeNotifier {
     this._versionRepository,
     this._undoRepository,
     this._plannerRepository,
+    this._writingSound,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _settings = settingsRepository,
@@ -125,6 +127,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Saves the notebook's version history; none in some tests.
   final VersionRepository? _versionRepository;
+
+  /// Plays the sound of writing, when it's on; none in some tests.
+  final WritingSoundRepository? _writingSound;
   Timer? _versionTimer;
 
   /// Saves the undo steps, so they work after the app is closed; none in
@@ -802,6 +807,53 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
     _saveTools();
   }
+
+  /// Whether writing makes the sound of its tool on paper.
+  bool get writingSound => _tools.writingSound;
+
+  /// How loud writing sounds, from 0 to 1.
+  double get writingSoundVolume => _tools.writingSoundVolume;
+
+  void setWritingSound(bool on) {
+    _tools = _tools.withWritingSound(on);
+    notifyListeners();
+    _saveTools();
+    _openWritingSound(on);
+  }
+
+  /// Whether this editor has the writing sound open.
+  bool _writingSoundOpen = false;
+
+  void _openWritingSound(bool open) {
+    if (open == _writingSoundOpen || (open && _disposed)) return;
+    _writingSoundOpen = open;
+    final sound = _writingSound;
+    if (sound == null) return;
+    unawaited(open ? sound.open() : sound.close());
+  }
+
+  void setWritingSoundVolume(double volume) {
+    _tools = _tools.withWritingSoundVolume(volume);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// The sound [tool] makes on paper, if it writes.
+  static WritingSoundKind? writingSoundOf(StrokeTool tool) => switch (tool) {
+    StrokeTool.pencil => WritingSoundKind.pencil,
+    StrokeTool.pen ||
+    StrokeTool.fineliner ||
+    StrokeTool.fountain ||
+    StrokeTool.calligraphy => WritingSoundKind.pen,
+    StrokeTool.brush ||
+    StrokeTool.marker ||
+    StrokeTool.highlighter => WritingSoundKind.marker,
+    StrokeTool.line ||
+    StrokeTool.pencilLine ||
+    StrokeTool.highlighterLine ||
+    StrokeTool.tape ||
+    StrokeTool.washi => null,
+  };
 
   /// How much [tool] steadies its lines: 0, not at all, to 1.
   double steadinessOf(EditorTool tool) => _tools.steadinessOf(tool);
@@ -2001,6 +2053,7 @@ class EditorViewModel extends ChangeNotifier {
       case _StrokeDraft():
         if (_addPoint(gesture, pointer)) _showDraft(gesture);
         _watchForHold(gesture, pointer);
+        _moveWritingSound(gesture, pointer);
       case _ShapeDraft():
         gesture.dragTo(Offset(pointer.x, pointer.y));
         _showShape(gesture);
@@ -2132,6 +2185,7 @@ class EditorViewModel extends ChangeNotifier {
     _holdTimer?.cancel();
     switch (gesture) {
       case _StrokeDraft():
+        _stopWritingSound(gesture);
         if (gesture.neat == null) {
           // Lift-off often reports zero pressure, so keep the last pressure.
           _addPoint(gesture, pointer, keepPressure: true);
@@ -2360,7 +2414,10 @@ class EditorViewModel extends ChangeNotifier {
     switch (gesture) {
       case null:
         return;
-      case _StrokeDraft() || _ShapeDraft():
+      case _StrokeDraft():
+        _stopWritingSound(gesture);
+        gesture.page.active.value = const [];
+      case _ShapeDraft():
         gesture.page.active.value = const [];
       case _Erase():
         gesture.page.eraser.value = null;
@@ -2462,6 +2519,45 @@ class EditorViewModel extends ChangeNotifier {
     _addPoint(draft, pointer);
     _showDraft(draft);
     _watchForHold(draft, pointer);
+    _startWritingSound(draft, pointer);
+  }
+
+  /// Starts the sound of [draft]'s tool on paper, if writing sounds; not
+  /// while recording, which would hear it.
+  void _startWritingSound(_StrokeDraft draft, InkPointer pointer) {
+    final sound = _writingSound;
+    final kind = writingSoundOf(draft.tool);
+    if (sound == null || kind == null) return;
+    if (!_tools.writingSound || _recording != null) return;
+    sound.start(kind, volume: _tools.writingSoundVolume);
+    draft
+      ..sounds = true
+      ..soundFrom = Offset(pointer.x, pointer.y)
+      ..soundAt = pointer.timeStamp;
+  }
+
+  /// Tells the sound of [draft] how fast [pointer] moves now.
+  void _moveWritingSound(_StrokeDraft draft, InkPointer pointer) {
+    if (!draft.sounds) return;
+    final at = Offset(pointer.x, pointer.y);
+    final from = draft.soundFrom;
+    final since = draft.soundAt;
+    draft
+      ..soundFrom = at
+      ..soundAt = pointer.timeStamp;
+    if (from == null || since == null) return;
+    final seconds =
+        (pointer.timeStamp - since).inMicroseconds /
+        Duration.microsecondsPerSecond;
+    if (seconds <= 0) return;
+    // In logical pixels, so it sounds the same at any zoom.
+    _writingSound?.move((at - from).distance / pointer.pixel / seconds);
+  }
+
+  void _stopWritingSound(_StrokeDraft draft) {
+    if (!draft.sounds) return;
+    draft.sounds = false;
+    _writingSound?.stop();
   }
 
   /// How far a pointer may wobble while it holds still, in pixels.
@@ -2492,6 +2588,8 @@ class EditorViewModel extends ChangeNotifier {
       ..neat = neat
       ..neatAsDrawn = neat
       ..neatAt = Offset(draft.points.last.x, draft.points.last.y);
+    // Moving the shape isn't writing.
+    _stopWritingSound(draft);
     _showDraft(draft);
   }
 
@@ -2777,6 +2875,7 @@ class EditorViewModel extends ChangeNotifier {
       _twoPages = await _settings.twoPages(notebookId);
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
+      _openWritingSound(_tools.writingSound);
       _toolBar = await _settings.toolBarPreferences();
       _colors = await _settings.colorPreferences();
       _text = await _settings.textPreferences();
@@ -3236,7 +3335,14 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Saves a version, if it changed, and the undo steps when the app goes
   /// to the background, where Android may close it.
-  void appPaused() => saveNow();
+  /// The app went into the background: saves, and lets go of the phone's
+  /// sound until it's back.
+  void appPaused() {
+    _openWritingSound(false);
+    saveNow();
+  }
+
+  void appResumed() => _openWritingSound(_tools.writingSound);
 
   /// Saves the undo steps now, and a version if it changed and the last is
   /// old enough.
@@ -3292,6 +3398,7 @@ class EditorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _openWritingSound(false);
     unawaited(_planSubscription?.cancel());
     unawaited(_studySubscription?.cancel());
     unawaited(_pagesToShow.close());
@@ -3380,6 +3487,12 @@ class _StrokeDraft extends _Gesture {
   /// Smooths the shakes out of the line, if its tool is set to; [points]
   /// stay as drawn.
   final SteadyInk? steady;
+
+  /// Whether it's making the sound of writing, and where and when the
+  /// pointer was last, to tell how fast it moves.
+  bool sounds = false;
+  Offset? soundFrom;
+  Duration? soundAt;
 
   /// For tape, the pattern printed on it.
   final String? pattern;
