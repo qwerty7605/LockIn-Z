@@ -45,6 +45,8 @@ dependencies:
   pdfrx: ^3.7.0
   path_provider: ^2.1.6
   file_selector: ^1.1.0
+  # Its Android picker is replaced: see android_file_picker.dart.
+  file_selector_platform_interface: ^2.7.0
   path: ^1.9.1
   pdfium_dart: ^0.4.4
   ffi: ^2.2.0
@@ -81,7 +83,6 @@ dev_dependencies:
   # build_runner 2.17.1 hangs with analyzer 14.8.0 ("_Resource has no instance
   # getter 'provider'"). Remove this cap once a build_runner release fixes it.
   analyzer: ">=14.3.0 <14.8.0"
-  file_selector_platform_interface: ^2.7.0
   share_plus_platform_interface: ^7.2.0
   flutter_launcher_icons: ^0.14.4
 
