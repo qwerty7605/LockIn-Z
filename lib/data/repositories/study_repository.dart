@@ -212,10 +212,12 @@ class StudyRepository {
         'Make $asked flashcards for remembering the most important ideas, '
         'spread over all of the notes: no more than $asked, and fewer only '
         'if the notes are too short for that many.'
-        '${_shares(parts, 'card', 'cards')} Each card tests one thing. The '
-        'front is a clear question or a term; the back is the answer, as '
-        'short as it can be while still complete. Give the page each answer '
-        "is on.${_only('cards')}$unlike",
+        '${_shares(parts, 'card', 'cards')} Each card tests one fact or '
+        'idea: never join two questions with "and", and split a list of '
+        "more than three things over several cards. Don't make two cards "
+        'that test the same thing. The front is a clear question or a term; '
+        'the back is the answer, as short as it can be while still '
+        'complete. Give the page each answer is on.${_only('cards')}$unlike',
         focus,
       ),
       schemaName: _studyName,
@@ -438,12 +440,17 @@ class StudyRepository {
         'Write a multiple-choice quiz of $asked questions, spread over all '
         'of the notes (fewer only if the notes are too short for that '
         'many), that checks understanding of the most important ideas, not '
-        'just wording.${_shares(parts, 'question', 'questions')} Each '
-        'question has 4 choices, exactly one of them right; the wrong ones '
-        'are believable mistakes. Give the number of the right choice, '
-        'counting from 0, a one or two sentence explanation of why '
-        "it's right, and the page the question is about."
-        "${_only('questions')}",
+        'just wording.${_shares(parts, 'question', 'questions')} Mix kinds '
+        'of questions: what things are, how and why they happen, and using '
+        'an idea in a new example. Each question asks one thing and has 4 '
+        'choices, exactly one of them right. The wrong choices are mistakes '
+        'a student could really make: the same kind of thing as the right '
+        'one, about as long and as detailed, using words from the notes. No '
+        'joke choices and no "all of the above" or "none of the above", and '
+        "the right one doesn't stand out by being longer or more detailed. "
+        'Give the number of the right choice, counting from 0, a one or two '
+        "sentence explanation of why it's right, and the page the question "
+        'is about.${_only('questions')}',
         focus,
       ),
       schemaName: _studyName,

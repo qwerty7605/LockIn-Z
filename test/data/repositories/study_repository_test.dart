@@ -218,6 +218,28 @@ void main() {
     });
   });
 
+  test('ask for one thing a card and believable wrong choices', () async {
+    final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+    final openAi = FakeOpenAi((_) => chatAnswer({}));
+    final repository = study(openAi);
+
+    await expectLater(
+      repository.makeFlashcards(notebook.id),
+      throwsA(isA<AiException>()),
+    );
+    await expectLater(
+      repository.makeQuiz(notebook.id),
+      throwsA(isA<AiException>()),
+    );
+
+    final [cards, quiz] = [for (final chat in openAi.chats) taskOf(chat)];
+    expect(cards, contains('never join two questions with "and"'));
+    expect(cards, contains('split a list of more than three things'));
+    expect(quiz, contains('mistakes a student could really make'));
+    expect(quiz, contains('no "all of the above"'));
+    expect(quiz, contains("the right one doesn't stand out"));
+  });
+
   group('summaries', () {
     test('are made from the notes, kept, and replaced by the next', () async {
       final notebook = await notebookWith(db, 'Mitochondria make ATP.');
