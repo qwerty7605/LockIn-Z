@@ -235,6 +235,8 @@ void main() {
     final [cards, quiz] = [for (final chat in openAi.chats) taskOf(chat)];
     expect(cards, contains('never join two questions with "and"'));
     expect(cards, contains('split a list of more than three things'));
+    // The AI wrote "(Page 2)" after every answer until told not to.
+    expect(cards, contains("in `page` only, not in the card's words"));
     expect(quiz, contains('mistakes a student could really make'));
     expect(quiz, contains('no "all of the above"'));
     expect(quiz, contains("the right one doesn't stand out"));

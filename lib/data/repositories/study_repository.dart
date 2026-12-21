@@ -215,7 +215,8 @@ class StudyRepository {
         "more than three things over several cards. Don't make two cards "
         'that test the same thing. The front is a clear question or a term; '
         'the back is the answer, as short as it can be while still '
-        'complete. Give the page each answer is on.${_only('cards')}$unlike',
+        'complete. Give the page each answer is on, in `page` only, not in '
+        "the card's words.${_only('cards')}$unlike",
         focus,
       ),
       schemaName: _studyName,
