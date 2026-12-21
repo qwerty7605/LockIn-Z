@@ -74,6 +74,10 @@ class StudyViewModel extends ChangeNotifier {
   /// thing it makes, while this screen is open.
   final Map<String, String> lastFocus = {};
 
+  /// How many the student last asked for, for each kind of thing it makes
+  /// that they can say how many of, while this screen is open.
+  final Map<String, int> lastAmount = {};
+
   /// The flashcards, oldest first.
   List<Flashcard> get flashcards => _flashcards;
 
@@ -184,15 +188,19 @@ class StudyViewModel extends ChangeNotifier {
     },
   );
 
-  /// Has the AI make flashcards of the notes, unlike the ones there are.
-  /// Throws like [makeSummary].
-  Future<Made<List<Flashcard>>> makeFlashcards({String? focus}) => _making(
+  /// Has the AI make about [count] flashcards of the notes, unlike the
+  /// ones there are. Throws like [makeSummary].
+  Future<Made<List<Flashcard>>> makeFlashcards({
+    String? focus,
+    int count = StudyRepository.flashcardsAtOnce,
+  }) => _making(
     () => _isMakingFlashcards,
     (making) => _isMakingFlashcards = making,
     () async {
       final made = await _studyRepository.makeFlashcards(
         notebookId,
         focus: focus,
+        count: count,
       );
       _flashcards = [..._flashcards, ...made.value];
       return made;
@@ -306,12 +314,20 @@ class StudyViewModel extends ChangeNotifier {
     _notify();
   }
 
-  /// Has the AI write a new quiz on the notes. Throws like [makeSummary].
-  Future<Made<Quiz>> makeQuiz({String? focus}) => _making(
+  /// Has the AI write a new quiz of up to [count] questions on the notes.
+  /// Throws like [makeSummary].
+  Future<Made<Quiz>> makeQuiz({
+    String? focus,
+    int count = StudyRepository.quizLength,
+  }) => _making(
     () => _isMakingQuiz,
     (making) => _isMakingQuiz = making,
     () async {
-      final made = await _studyRepository.makeQuiz(notebookId, focus: focus);
+      final made = await _studyRepository.makeQuiz(
+        notebookId,
+        focus: focus,
+        count: count,
+      );
       _quiz = made.value;
       _question = null;
       return made;

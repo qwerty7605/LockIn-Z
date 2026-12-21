@@ -202,6 +202,36 @@ void main() {
       expect(cards.every((card) => card.isNew), isTrue);
     },
   );
+
+  testWidgetsWithDatabase('asks for as many cards as picked', (
+    tester,
+    db,
+  ) async {
+    final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+    final openAi = FakeOpenAi(
+      (_) => chatAnswer({
+        'cards': [
+          {'front': 'What makes ATP?', 'back': 'Mitochondria'},
+        ],
+      }),
+    );
+    await pumpStudy(tester, db, notebook.id, openAi: openAi);
+    await tester.tap(find.text('Flashcards'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Make flashcards'));
+    await tester.pumpAndSettle();
+    expect(find.text('How many cards'), findsOneWidget);
+    await tester.tap(find.text('30'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
+    await tester.pumpAndSettle();
+
+    final instructions =
+        ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
+    expect(instructions, contains('Make about 30 flashcards'));
+    expect(find.text('What makes ATP?'), findsOneWidget);
+  });
 }
 
 /// Writes a flashcard from the Flashcards tab.

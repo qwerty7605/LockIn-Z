@@ -185,6 +185,28 @@ void main() {
       expect(kept.every((card) => card.isNew && card.isDue(now)), isTrue);
     });
 
+    test('can be asked for 50 at a time, no more', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      var call = 0;
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            {'front': 'Card ${++call}', 'back': 'Back'},
+          ],
+        }),
+      );
+      final repository = study(openAi);
+
+      await repository.makeFlashcards(notebook.id, count: 50);
+      await repository.makeFlashcards(notebook.id, count: 500);
+
+      for (final chat in openAi.chats) {
+        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        expect(instructions, contains('Make about 50 flashcards'));
+      }
+      expect(await repository.flashcards(notebook.id), hasLength(2));
+    });
+
     test('say so when the AI made none that are new', () async {
       final notebook = await notebookWith(db, 'Notes');
       await study(FakeOpenAi())
@@ -305,6 +327,29 @@ void main() {
       final kept = (await study(FakeOpenAi()).quiz(notebook.id))!;
       expect(kept.questions.first.question, 'Q0');
       expect(kept.lastScore, isNull);
+    });
+
+    test('can have up to 50 questions', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'questions': [for (var i = 0; i < 60; i++) question('Q$i')],
+        }),
+      );
+      final repository = study(openAi);
+
+      final made = await repository.makeQuiz(notebook.id, count: 50);
+      await repository.makeQuiz(notebook.id, count: 500);
+
+      expect(made.value.questions, hasLength(50));
+      for (final chat in openAi.chats) {
+        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        expect(
+          instructions,
+          contains('a multiple-choice quiz of 50 questions'),
+        );
+      }
+      expect((await repository.quiz(notebook.id))!.questions, hasLength(50));
     });
 
     test('keep their last score, until a new quiz', () async {

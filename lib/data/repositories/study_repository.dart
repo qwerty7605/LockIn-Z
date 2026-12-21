@@ -55,11 +55,18 @@ class StudyRepository {
   /// random variation, so a card comes back when its button said.
   static final _scheduler = fsrs.Scheduler(enableFuzzing: false);
 
-  /// How many questions a quiz has, at most.
+  /// How many questions a quiz has, at most, unless more are asked for.
   static const quizLength = 10;
 
-  /// About how many flashcards to ask for at a time.
+  /// The most questions one quiz can have.
+  static const maxQuizLength = 50;
+
+  /// About how many flashcards to ask for at a time, unless more are asked
+  /// for.
   static const flashcardsAtOnce = 15;
+
+  /// The most flashcards to ask for at a time.
+  static const maxFlashcardsAtOnce = 50;
 
   /// What every request tells the AI about the notes it gets.
   static const _aboutNotes =
@@ -169,13 +176,15 @@ class StudyRepository {
       _flashcard(row),
   ];
 
-  /// Has the AI make about [flashcardsAtOnce] flashcards of [notebookId]'s
-  /// notes, unlike the ones it has, and adds them. Throws
-  /// [NothingToStudyException] or [AiException] like [makeSummary].
+  /// Has the AI make about [count] flashcards of [notebookId]'s notes (at
+  /// most [maxFlashcardsAtOnce]), unlike the ones it has, and adds them.
+  /// Throws [NothingToStudyException] or [AiException] like [makeSummary].
   Future<Made<List<Flashcard>>> makeFlashcards(
     String notebookId, {
     String? focus,
+    int count = flashcardsAtOnce,
   }) async {
+    final asked = count.clamp(1, maxFlashcardsAtOnce);
     final notes = await _notes(notebookId);
     final existing = await flashcards(notebookId);
     final fronts = [for (final card in existing) '- ${card.front}'];
@@ -185,7 +194,7 @@ class StudyRepository {
               'repeat them; cover other things:\n${fronts.join('\n')}';
     final answer = await _aiRepository.ask(
       instructions: _withFocus(
-        '$_aboutNotes\n\nMake about $flashcardsAtOnce flashcards for '
+        '$_aboutNotes\n\nMake about $asked flashcards for '
         'remembering the most important ideas, fewer if the notes are '
         'short. Each card tests one thing. The front is a clear question '
         'or a term; the back is the answer, as short as it can be while '
@@ -392,13 +401,19 @@ class StudyRepository {
     );
   }
 
-  /// Has the AI write a multiple-choice quiz on [notebookId]'s notes, and
-  /// keeps it in place of the one before. Throws like [makeSummary].
-  Future<Made<Quiz>> makeQuiz(String notebookId, {String? focus}) async {
+  /// Has the AI write a multiple-choice quiz of up to [count] questions on
+  /// [notebookId]'s notes (at most [maxQuizLength]), and keeps it in place
+  /// of the one before. Throws like [makeSummary].
+  Future<Made<Quiz>> makeQuiz(
+    String notebookId, {
+    String? focus,
+    int count = quizLength,
+  }) async {
+    final asked = count.clamp(1, maxQuizLength);
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
       instructions: _withFocus(
-        '$_aboutNotes\n\nWrite a multiple-choice quiz of $quizLength '
+        '$_aboutNotes\n\nWrite a multiple-choice quiz of $asked '
         'questions, fewer if the notes are short, that checks '
         'understanding of the most important ideas, not just wording. Each '
         'question has 4 choices, exactly one of them right; the wrong ones '
@@ -423,7 +438,7 @@ class StudyRepository {
     final questions = [
       for (final question in Quiz.questionsFromJson(answer.json['questions']))
         _shuffled(question),
-    ].take(quizLength).toList();
+    ].take(asked).toList();
     if (questions.isEmpty) {
       throw AiException(
         AiProblem.failed,
