@@ -2,32 +2,92 @@
 
 [![Checks](https://github.com/qwerty7605/LockIn-Z/actions/workflows/checks.yml/badge.svg)](https://github.com/qwerty7605/LockIn-Z/actions/workflows/checks.yml)
 
-A study app for Android phones and tablets: write notes with a stylus, annotate PDFs, record lectures synced to your ink, and turn handwriting into text. Built with Flutter.
+A study app for Android phones and tablets, built with Flutter. Write notes with a stylus, mark up PDFs, record lectures, plan your week, and turn your notes into summaries, flashcards and quizzes.
 
-> **Status:** early development. Part 1 (canvas, drawing tools and colors) is in progress. See [docs/PLAN.md](docs/PLAN.md).
+> **Status:** in development, not in app stores yet. Every part in the [plan](docs/PLAN.md) is built and being tested on Android phones and tablets; iOS comes later. Website and privacy policy: [qwerty7605.github.io/LockIn-Z](https://qwerty7605.github.io/LockIn-Z/).
 
-## Planned features
+## Features
 
-- Pressure-sensitive drawing: pens, pencils, brushes, highlighters, erasers, shapes, lasso, undo/redo, and blank, lined, grid or dotted paper
-- PDF import, annotation and export
-- Voice recording synced to your handwriting: tap the ink to hear that moment
-- Handwriting to text, on the device, in the font you choose
-- Moving notebooks between devices with export/import files, plus optional backup to your own Google Drive
+**Writing**
+- Pens (ballpoint, fineliner, fountain, calligraphy), pencil, brush, marker and highlighter, with stylus pressure and tilt, palm rejection and an optional stabilizer for shaky lines
+- Stroke and partial erasers; a lasso to select, move, stretch, turn and recolor; shapes in six groups, and strokes that become a perfect line, circle or box when you hold still at the end
+- Tape that hides what's under it until tapped, for learning by heart, and patterned tape to decorate
+- Blank, lined, grid, dotted, Cornell, checklist and music paper, with any spacing and colors
+- Typed text in your choice of font, and handwriting turned into text on the device
+- Pictures dragged in from other apps, pasted or inserted, then cropped and turned; a sticker collection
+- Undo that still works after the app is closed, version history, bookmarks, a page overview, and search through typed text, PDF text and handwriting
+- An optional writing sound, like a pen on paper, made by the app itself
 
-Everything runs on the device and works offline. There is no server.
+**PDFs**
+- Import PDFs and write on them; highlights snap to the PDF's text, and links in the PDF work
+- Export any notebook as a PDF, with the text of imported PDFs still selectable
 
-## Tech stack
+**Studying**
+- Summaries, flashcards and multiple-choice quizzes made from your notes by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
+- Flashcard reviews scheduled with FSRS (spaced repetition)
+- A focus timer, study-time charts and streaks, and Study with friends: see who's studying now and compare study time
+- A planner with classes, exams and reminders, planner notebooks to write in, and a home screen widget
+- Voice recording that keeps going with the screen off
+- Web search beside your notes, with text and pictures added to the page from it
 
-Flutter and Dart · SQLite through drift · pdfrx and PDFium · ML Kit digital ink · MVVM with Provider. The full list and the reasons behind each choice are in [AGENTS.md](AGENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+**Your data**
+- Everything is saved on the device and works offline, apart from the study tools, web search and Study with friends
+- Folders, labels, covers and pins to organize notebooks, and Recently deleted for 30 days
+- Optional backup to your own Google Drive, and notebook files to share or move to a new phone
+
+## How it's built
+
+| Area | Choice |
+|---|---|
+| App | Flutter and Dart; MVVM as in Flutter's architecture guide, with Provider and go_router |
+| Ink | A custom painter with pressure and tilt; `perfect_freehand` for the outlines of strokes |
+| Storage | SQLite through drift; PDFs, pictures and recordings as files |
+| PDFs | pdfrx to show them; export written directly on PDFium |
+| Handwriting | Google ML Kit digital ink, on the device |
+| Audio | `record` and `just_audio`; `flutter_soloud` for the writing sound |
+| Study tools | OpenAI Chat Completions through `server/ai`, a Cloudflare Worker that holds the key; FSRS for reviews |
+| Backup | Google Drive, with the narrow `drive.file` and `drive.appdata` permissions |
+
+Every package is free and open source, and supports iOS too. The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+```
+lib/
+  ui/<feature>/widgets/      screens and widgets, layout only
+  ui/<feature>/view_models/  one ChangeNotifier per screen
+  data/repositories/         the only code that touches the database or files
+  data/services/             wrappers for plugins and outside services: PDFium, the microphone, Google Drive, server/ai
+  data/database/             drift tables
+  domain/models/             plain data classes
+server/ai/                   the Cloudflare Worker: AI requests and Study with friends
+test/                        mirrors lib/
+```
+
+## Quality
+
+- Nearly 1,000 automated tests: repositories and view models run against an in-memory database, and widget tests cover phone and tablet layouts
+- `flutter analyze`, the app's tests and the server's tests run on GitHub Actions for every push
+- `main` holds tested work and `develop` collects finished work; every change gets its own branch, merged with `--no-ff`, with [Conventional Commits](https://www.conventionalcommits.org/) messages
 
 ## Running it
 
-Requires Flutter 3.50 (stable channel) and the Android SDK.
+Needs Flutter 3.50.3 (stable) and the Android SDK.
 
 ```sh
 flutter pub get
 flutter run
 ```
+
+The study tools and Google Drive backup need two settings that aren't in the repo. Without them, the app runs and says those features are switched off.
+
+```sh
+flutter run --dart-define=AI_SERVER_URL=https://<your-worker>.workers.dev \
+            --dart-define=GOOGLE_SERVER_CLIENT_ID=<web-client-id>.apps.googleusercontent.com
+```
+
+- `AI_SERVER_URL`: your own copy of the AI server; see [server/ai/README.md](server/ai/README.md).
+- `GOOGLE_SERVER_CLIENT_ID`: from the one-time Google Cloud setup in [docs/GOOGLE_DRIVE.md](docs/GOOGLE_DRIVE.md).
+
+Tests: `flutter test`, and `npm test` in `server/ai`.
 
 ## License
 
