@@ -44,6 +44,8 @@ http.Response chatAnswer(
   Object? json, {
   int input = 1000,
   int output = 200,
+  int reused = 0,
+  int stored = 0,
   String finish = 'stop',
   String? refusal,
 }) => http.Response.bytes(
@@ -66,6 +68,11 @@ http.Response chatAnswer(
         'prompt_tokens': input,
         'completion_tokens': output,
         'total_tokens': input + output,
+        'prompt_tokens_details': {
+          'cached_tokens': reused,
+          'cache_write_tokens': stored,
+          'audio_tokens': 0,
+        },
       },
     }),
   ),

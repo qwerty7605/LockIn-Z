@@ -141,10 +141,13 @@ class OpenAi {
       ),
     );
     final usage = body['usage'];
+    final read = usage is Map ? usage['prompt_tokens_details'] : null;
     final tokens = usage is Map
         ? AiTokens(
             input: _count(usage['prompt_tokens']),
             output: _count(usage['completion_tokens']),
+            reused: read is Map ? _count(read['cached_tokens']) : 0,
+            stored: read is Map ? _count(read['cache_write_tokens']) : 0,
           )
         : const AiTokens();
     final choices = body['choices'];

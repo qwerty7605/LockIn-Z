@@ -84,4 +84,35 @@ void main() {
     expect(find.text('Nothing yet.'), findsOneWidget);
     expect((await ai.usage()).requests, 0);
   });
+
+  testWidgetsWithDatabase('says how much was kept from requests before', (
+    tester,
+    db,
+  ) async {
+    final settings = SettingsRepository(db);
+    await settings.setAiUsage(
+      AiUsage(
+        requests: 3,
+        tokens: const AiTokens(
+          input: 60000,
+          reused: 40000,
+          stored: 20000,
+          output: 10000,
+        ),
+        since: DateTime.utc(2026, 12, 21),
+      ),
+    );
+    await pumpScreen(tester, AiRepository(settings, openAi: FakeOpenAi()));
+
+    expect(
+      find.text(
+        'It read 60,000 tokens and wrote 10,000, counting its thinking. '
+        '40,000 of what it read was kept from a request just before, which '
+        'costs a tenth as much.',
+      ),
+      findsOneWidget,
+    );
+    // 20,000 × $0.125 + 40,000 × $0.01 + 10,000 × $0.50 per million.
+    expect(find.text('About \$0.0079 at gpt-6-luna prices.'), findsOneWidget);
+  });
 }
