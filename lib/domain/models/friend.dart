@@ -99,6 +99,19 @@ class FriendsOverview {
   /// The user's requests, waiting for the others.
   final List<FriendName> outgoing;
 
+  /// This, with [study] in place of the user's or that friend's study time.
+  FriendsOverview withStudy(FriendStudy study) {
+    final id = study.who.id;
+    return FriendsOverview(
+      me: me.who.id == id ? study : me,
+      friends: [
+        for (final friend in friends) friend.who.id == id ? study : friend,
+      ],
+      incoming: incoming,
+      outgoing: outgoing,
+    );
+  }
+
   static FriendsOverview? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final me = FriendStudy.fromJson(json['me']);

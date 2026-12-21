@@ -10,8 +10,32 @@ import '../../stats/view_models/study_stats_view_model.dart';
 import '../view_models/friends_view_model.dart';
 
 /// Study with friends: who's studying now, and everyone's study time.
-class FriendsScreen extends StatelessWidget {
+class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
+
+  @override
+  State<FriendsScreen> createState() => _FriendsScreenState();
+}
+
+class _FriendsScreenState extends State<FriendsScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    final viewModel = context.read<FriendsViewModel>();
+    // No live connection while the app's out of sight.
+    _lifecycle = AppLifecycleListener(
+      onPause: viewModel.appPaused,
+      onResume: viewModel.appResumed,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

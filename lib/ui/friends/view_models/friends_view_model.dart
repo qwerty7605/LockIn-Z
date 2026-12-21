@@ -30,16 +30,18 @@ class FriendsViewModel extends ChangeNotifier {
   final FriendsRepository _friendsRepository;
   final DateTime Function() _clock;
 
-  /// How often friends' study time is fetched again while it's shown.
-  static const refreshEvery = Duration(seconds: 30);
-
   bool _isLoading = true;
   bool _isBusy = false;
   FriendName? _me;
   FriendsOverview? _overview;
   FriendsProblem? _problem;
   FriendsPeriod _period = FriendsPeriod.week;
-  Timer? _refresher;
+
+  /// Friends as they change, while the screen's up.
+  StreamSubscription<FriendsOverview>? _watching;
+
+  /// Rebuilds when the next person stops studying.
+  Timer? _studyEnds;
   bool _isDisposed = false;
 
   bool get isSetUp => _friendsRepository.isSetUp;
@@ -66,30 +68,87 @@ class FriendsViewModel extends ChangeNotifier {
     _isLoading = false;
     if (_isDisposed) return;
     notifyListeners();
-    if (_me != null) await refresh();
-    _refresher = Timer.periodic(refreshEvery, (_) {
-      if (_me != null) unawaited(refresh());
-    });
+    if (_me != null) _watch();
   }
 
-  /// Sends the user's study time and fetches friends'.
+  /// Shows friends as they change: the server sends changes as they happen
+  /// while the screen's up.
+  void _watch() {
+    _watching ??= _friendsRepository.watchOverview().listen(
+      _show,
+      onError: (Object error) {
+        if (error is FriendsException) _showProblem(error.problem);
+      },
+    );
+  }
+
+  void _stopWatching() {
+    unawaited(_watching?.cancel());
+    _watching = null;
+  }
+
+  /// Closes the live connection while the app isn't on screen.
+  void appPaused() => _stopWatching();
+
+  /// Opens it again when the app's back.
+  void appResumed() {
+    if (_me != null && !_isDisposed) _watch();
+  }
+
+  void _show(FriendsOverview overview) {
+    if (_isDisposed) return;
+    _overview = overview;
+    _me = overview.me.who;
+    _problem = null;
+    _rebuildWhenStudyEnds();
+    notifyListeners();
+  }
+
+  void _showProblem(FriendsProblem problem) {
+    if (_isDisposed) return;
+    _problem = problem;
+    if (problem == FriendsProblem.signedOut) {
+      _me = null;
+      _overview = null;
+      _stopWatching();
+    }
+    notifyListeners();
+  }
+
+  /// Fetches friends again.
   Future<void> refresh() async {
     try {
-      await _friendsRepository.sendNow();
-      final overview = await _friendsRepository.overview();
-      if (_isDisposed) return;
-      _overview = overview;
-      _me = overview.me.who;
-      _problem = null;
+      _show(await _friendsRepository.refreshOverview());
     } on FriendsException catch (error) {
-      if (_isDisposed) return;
-      _problem = error.problem;
-      if (error.problem == FriendsProblem.signedOut) {
-        _me = null;
-        _overview = null;
+      _showProblem(error.problem);
+    }
+  }
+
+  /// Rebuilds when the next person's focus ends, so they stop showing as
+  /// studying.
+  void _rebuildWhenStudyEnds() {
+    _studyEnds?.cancel();
+    final overview = _overview;
+    if (overview == null) return;
+    final now = _clock();
+    DateTime? next;
+    for (final study in [overview.me, ...overview.friends]) {
+      final until = study.studyingUntil;
+      if (until != null &&
+          until.isAfter(now) &&
+          (next == null || until.isBefore(next))) {
+        next = until;
       }
     }
-    if (!_isDisposed) notifyListeners();
+    if (next == null) return;
+    _studyEnds = Timer(
+      next.difference(now) + const Duration(milliseconds: 500),
+      () {
+        if (_isDisposed) return;
+        _rebuildWhenStudyEnds();
+        notifyListeners();
+      },
+    );
   }
 
   /// Runs [action], then fetches friends again. Throws [FriendsException].
@@ -98,6 +157,8 @@ class FriendsViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await action();
+      // After joining, this starts showing friends as they change.
+      if (_me != null) _watch();
       await refresh();
       return result;
     } finally {
@@ -137,10 +198,16 @@ class FriendsViewModel extends ChangeNotifier {
   Future<void> leave() async {
     _isBusy = true;
     notifyListeners();
+    _stopWatching();
     try {
       await _friendsRepository.leave();
       _me = null;
       _overview = null;
+      _studyEnds?.cancel();
+    } on FriendsException {
+      // Still sharing, so keep showing friends.
+      _watch();
+      rethrow;
     } finally {
       _isBusy = false;
       if (!_isDisposed) notifyListeners();
@@ -180,7 +247,8 @@ class FriendsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    _refresher?.cancel();
+    _stopWatching();
+    _studyEnds?.cancel();
     super.dispose();
   }
 }

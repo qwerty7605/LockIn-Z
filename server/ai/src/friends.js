@@ -5,12 +5,43 @@
 //
 // The app keeps a random token from joining and sends it as
 // `Authorization: Bearer <token>`; the server keeps only its SHA-256.
+//
+// While its friends screen is open, the app keeps a live connection: a
+// WebSocket at /v1/friends/live, opened with the same token. The server
+// sends changes down it as they happen:
+// - `{"type": "study", "study": {...}}`: someone's new study time, the
+//   person's own or a friend's;
+// - `{"type": "overview", ...}`: everything GET /v1/friends answers, when
+//   friends or requests change, or when the app sends `{"type": "overview"}`.
+// The app sends its own study time up it as `{"type": "status", ...}`, like
+// POST /v1/friends/status. Connections use Cloudflare's hibernation API, so
+// quiet ones cost nothing.
 
 /** Most friends and requests one person can have. */
 export const maxFriends = 200;
 
 /** Most people one network address can make in a day. */
 export const maxJoinsPerDay = 20;
+
+/** Most study times one person can send in a minute. */
+export const maxStatusesPerMinute = 30;
+
+/** Most live connections one person can have open at once. */
+export const maxLivePerPerson = 5;
+
+/** The longest message the app may send down a live connection. */
+export const maxLiveMessage = 4096;
+
+/** How the server closes a live connection when it doesn't know the person. */
+export const signedOutCode = 4001;
+
+/** Live connections, for a store that has none. */
+const noLive = {
+  anyone: () => false,
+  connected: () => false,
+  send() {},
+  close() {},
+};
 
 const schema = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -48,12 +79,16 @@ const schema = [
 
 /**
  * The friends' data, on any SQLite that runs `exec(sql, ...params)` and
- * returns the rows as objects.
+ * returns the rows as objects. [live] reaches people's live connections:
+ * `anyone()`, `connected(id)`, `send(id, message)` and `close(id)`.
  */
 export class FriendsStore {
-  constructor(exec, { now = () => Date.now() } = {}) {
+  constructor(exec, { now = () => Date.now(), live = noLive } = {}) {
     this.exec = exec;
     this.now = now;
+    this.live = live;
+    // Study times sent this minute, by person.
+    this.statuses = new Map();
     for (const statement of schema) exec(statement);
   }
 
@@ -83,7 +118,9 @@ export class FriendsStore {
       case 'POST /v1/friends/name':
         return this.rename(me, body);
       case 'POST /v1/friends/status':
-        return this.setStatus(me, body);
+        return this.saveStatus(me, body)
+          ? Response.json({ saved: true })
+          : problem(429, 'too_many', 'Too many study times this minute.');
       case 'POST /v1/friends/request':
         return this.request(me, body);
       case 'POST /v1/friends/accept':
@@ -92,8 +129,7 @@ export class FriendsStore {
       case 'POST /v1/friends/remove':
         return this.unlink(me, body);
       case 'POST /v1/friends/leave':
-        this.exec('DELETE FROM links WHERE a = ? OR b = ?', me.id, me.id);
-        this.exec('DELETE FROM users WHERE id = ?', me.id);
+        this.leave(me);
         return Response.json({ left: true });
       default:
         return problem(404, 'not_found', 'Nothing here.');
@@ -176,32 +212,62 @@ export class FriendsStore {
       tag,
       me.id,
     );
+    this.pushOverviews([me.id, ...this.linkedIds(me.id)]);
     return Response.json({ name, tag });
   }
 
-  setStatus(me, body) {
+  /**
+   * Saves [me]'s study time from [body] and sends it to their friends.
+   * False if they've sent too many this minute.
+   */
+  saveStatus(me, body) {
+    const now = this.now();
+    if (!this.countStatus(me.id, now)) return false;
     const seconds = (value, most) =>
       Number.isFinite(value) ? Math.max(0, Math.min(Math.round(value), most)) : 0;
-    const now = this.now();
     const until = Number.isFinite(body.studyingUntil)
-      ? Math.min(body.studyingUntil, now + 4 * 3600 * 1000)
+      ? Math.round(Math.min(body.studyingUntil, now + 4 * 3600 * 1000))
       : null;
-    const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day)
-      ? body.day
-      : null;
+    const status = {
+      studying_until: until && until > now ? until : null,
+      today: seconds(body.today, 86400),
+      week: seconds(body.week, 7 * 86400),
+      month: seconds(body.month, 31 * 86400),
+      total: seconds(body.total, 100 * 365 * 86400),
+      day: typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day)
+        ? body.day
+        : null,
+    };
+    // Nothing new, as when the app connects again: nothing to write or send.
+    if (Object.entries(status).every(([key, value]) => me[key] === value)) {
+      return true;
+    }
     this.exec(
       `UPDATE users SET studying_until = ?, today = ?, week = ?, month = ?,
        total = ?, day = ?, updated_at = ? WHERE id = ?`,
-      until && until > now ? until : null,
-      seconds(body.today, 86400),
-      seconds(body.week, 7 * 86400),
-      seconds(body.month, 31 * 86400),
-      seconds(body.total, 100 * 365 * 86400),
-      day,
+      status.studying_until,
+      status.today,
+      status.week,
+      status.month,
+      status.total,
+      status.day,
       now,
       me.id,
     );
-    return Response.json({ saved: true });
+    this.pushStudy(me.id);
+    return true;
+  }
+
+  /** Counts a study time from [id]; false if they've sent too many this minute. */
+  countStatus(id, now) {
+    const minute = Math.floor(now / 60000);
+    const sent = this.statuses.get(id);
+    const count = sent?.minute === minute ? sent.count : 0;
+    if (count >= maxStatusesPerMinute) return false;
+    // Forget old minutes now and then, so this stays small.
+    if (this.statuses.size > 10000) this.statuses.clear();
+    this.statuses.set(id, { minute, count: count + 1 });
+    return true;
   }
 
   request(me, body) {
@@ -223,6 +289,7 @@ export class FriendsStore {
     if (theirs) {
       // They asked first: now they're friends.
       this.exec('UPDATE links SET accepted = 1 WHERE a = ? AND b = ?', them.id, me.id);
+      this.pushOverviews([me.id, them.id]);
       return Response.json({ friends: true });
     }
     this.exec(
@@ -231,6 +298,7 @@ export class FriendsStore {
       them.id,
       this.now(),
     );
+    this.pushOverviews([me.id, them.id]);
     return Response.json({ sent: true });
   }
 
@@ -242,31 +310,59 @@ export class FriendsStore {
       me.id,
     );
     if (changed.length === 0) return problem(404, 'no_request', 'No such request.');
+    this.pushOverviews([me.id, id]);
     return Response.json({ friends: true });
   }
 
   /** Declines or cancels a request, or ends a friendship. */
   unlink(me, body) {
     const id = String(body.id ?? '');
-    this.exec(
-      'DELETE FROM links WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)',
+    const removed = this.exec(
+      'DELETE FROM links WHERE (a = ? AND b = ?) OR (a = ? AND b = ?) RETURNING a',
       me.id,
       id,
       id,
       me.id,
     );
+    if (removed.length > 0) this.pushOverviews([me.id, id]);
     return Response.json({ removed: true });
+  }
+
+  /** Deletes [me]'s name and friends, and tells the people they knew. */
+  leave(me) {
+    const others = this.linkedIds(me.id);
+    this.exec('DELETE FROM links WHERE a = ? OR b = ?', me.id, me.id);
+    this.exec('DELETE FROM users WHERE id = ?', me.id);
+    this.statuses.delete(me.id);
+    this.live.close(me.id);
+    this.pushOverviews(others);
   }
 
   links(id) {
     return this.exec('SELECT * FROM links WHERE a = ? OR b = ?', id, id);
   }
 
-  overview(me) {
+  /** The ids of everyone [id] is friends with or has a request with. */
+  linkedIds(id) {
+    return this.links(id).map((link) => (link.a === id ? link.b : link.a));
+  }
+
+  /** The ids of [id]'s friends. */
+  friendIds(id) {
+    return this.exec(
+      'SELECT a, b FROM links WHERE (a = ? OR b = ?) AND accepted = 1',
+      id,
+      id,
+    ).map((link) => (link.a === id ? link.b : link.a));
+  }
+
+  /** [user]'s name and study time, as the app shows them. */
+  studyOf(user) {
     const now = this.now();
-    const person = (user) => ({ id: user.id, name: user.name, tag: user.tag });
-    const study = (user) => ({
-      ...person(user),
+    return {
+      id: user.id,
+      name: user.name,
+      tag: user.tag,
       studyingUntil:
         user.studying_until && user.studying_until > now ? user.studying_until : null,
       today: user.today,
@@ -275,7 +371,11 @@ export class FriendsStore {
       total: user.total,
       day: user.day,
       updatedAt: user.updated_at,
-    });
+    };
+  }
+
+  overview(me) {
+    const person = (user) => ({ id: user.id, name: user.name, tag: user.tag });
     const friends = [];
     const incoming = [];
     const outgoing = [];
@@ -283,30 +383,154 @@ export class FriendsStore {
       const otherId = link.a === me.id ? link.b : link.a;
       const other = this.one('SELECT * FROM users WHERE id = ?', otherId);
       if (!other) continue;
-      if (link.accepted) friends.push(study(other));
+      if (link.accepted) friends.push(this.studyOf(other));
       else if (link.b === me.id) incoming.push(person(other));
       else outgoing.push(person(other));
     }
-    return { me: study(me), friends, incoming, outgoing };
+    return { me: this.studyOf(me), friends, incoming, outgoing };
+  }
+
+  /** Sends [id]'s study time down their live connections and their friends'. */
+  pushStudy(id) {
+    if (!this.live.anyone()) return;
+    const user = this.one('SELECT * FROM users WHERE id = ?', id);
+    if (!user) return;
+    const message = { type: 'study', study: this.studyOf(user) };
+    for (const to of [id, ...this.friendIds(id)]) {
+      if (this.live.connected(to)) this.live.send(to, message);
+    }
+  }
+
+  /** Sends everything they see to those of [ids] with a live connection open. */
+  pushOverviews(ids) {
+    if (!this.live.anyone()) return;
+    for (const id of new Set(ids)) {
+      if (!this.live.connected(id)) continue;
+      const user = this.one('SELECT * FROM users WHERE id = ?', id);
+      if (user) this.live.send(id, { type: 'overview', ...this.overview(user) });
+    }
+  }
+
+  /**
+   * Handles [text], which person [id] sent down a live connection. Returns
+   * `{answer}` to send back, `{close}` with the code to close it with, or
+   * `{}` for nothing.
+   */
+  liveMessage(id, text) {
+    const me = this.one('SELECT * FROM users WHERE id = ?', id);
+    if (!me) return { close: signedOutCode };
+    let body;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return {};
+    }
+    switch (body?.type) {
+      case 'status':
+        this.saveStatus(me, body);
+        return {};
+      case 'overview':
+        return { answer: { type: 'overview', ...this.overview(me) } };
+      default:
+        return {};
+    }
   }
 }
 
 /**
  * The Durable Object all friends' requests go to, so they share one
- * database.
+ * database. It also holds the live connections, each tagged with its
+ * person's id.
  */
 export class FriendsHub {
   constructor(ctx) {
+    this.ctx = ctx;
     const sql = ctx.storage.sql;
-    this.store = new FriendsStore((query, ...params) =>
-      sql.exec(query, ...params).toArray(),
+    this.store = new FriendsStore(
+      (query, ...params) => sql.exec(query, ...params).toArray(),
+      { live: liveConnections(ctx) },
     );
   }
 
   fetch(request) {
+    const path = new URL(request.url).pathname.replace(/\/+$/, '');
+    if (path === '/v1/friends/live') return this.goLive(request);
     return this.store.handle(request, {
       address: request.headers.get('X-Friends-Address') ?? 'unknown',
     });
+  }
+
+  /** Opens a live connection for the person whose token [request] has. */
+  async goLive(request) {
+    if ((request.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
+      return problem(426, 'upgrade_required', 'Open this as a WebSocket.');
+    }
+    const me = await this.store.signedIn(request);
+    if (!me) return problem(401, 'signed_out', 'Unknown or missing token.');
+    // One per device is plenty: close the oldest beyond that.
+    const open = this.ctx.getWebSockets(me.id);
+    const extra = Math.max(0, open.length - maxLivePerPerson + 1);
+    for (const old of open.slice(0, extra)) {
+      closeQuietly(old, 4002, 'Too many live connections.');
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [me.id]);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(ws, message) {
+    if (typeof message !== 'string' || message.length > maxLiveMessage) return;
+    const [id] = this.ctx.getTags(ws);
+    const { answer, close } = this.store.liveMessage(id, message);
+    if (close) closeQuietly(ws, close, 'Unknown person.');
+    else if (answer) sendQuietly(ws, JSON.stringify(answer));
+  }
+
+  webSocketClose(ws, code, reason) {
+    // Answer the app's goodbye.
+    closeQuietly(ws, code, reason);
+  }
+
+  webSocketError(ws) {
+    closeQuietly(ws, 1011, 'Something went wrong.');
+  }
+}
+
+/** The live connections [ctx] holds, as [FriendsStore] reaches them. */
+function liveConnections(ctx) {
+  return {
+    anyone: () => ctx.getWebSockets().length > 0,
+    connected: (id) => ctx.getWebSockets(id).length > 0,
+    send(id, message) {
+      const text = JSON.stringify(message);
+      for (const ws of ctx.getWebSockets(id)) sendQuietly(ws, text);
+    },
+    close(id) {
+      for (const ws of ctx.getWebSockets(id)) {
+        closeQuietly(ws, signedOutCode, 'Left study with friends.');
+      }
+    },
+  };
+}
+
+function sendQuietly(ws, text) {
+  try {
+    ws.send(text);
+  } catch {
+    // It's closing.
+  }
+}
+
+/** Closes [ws], with [code] if a close may carry it. */
+function closeQuietly(ws, code, reason) {
+  try {
+    if (code >= 1000 && code <= 4999 && ![1004, 1005, 1006, 1015].includes(code)) {
+      ws.close(code, reason);
+    } else {
+      ws.close();
+    }
+  } catch {
+    // Closed already.
   }
 }
 
