@@ -202,9 +202,29 @@ void main() {
 
       for (final chat in openAi.chats) {
         final instructions = ((chat['messages'] as List)[0] as Map)['content'];
-        expect(instructions, contains('Make about 50 flashcards'));
+        expect(instructions, contains('Make 50 flashcards'));
       }
       expect(await repository.flashcards(notebook.id), hasLength(2));
+    });
+
+    test('made too many, keep the number asked for, from all along', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final made = await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'cards': [
+              for (var i = 0; i < 57; i++) {'front': 'Card $i', 'back': 'Back'},
+            ],
+          }),
+        ),
+      ).makeFlashcards(notebook.id, count: 50);
+
+      final fronts = [for (final card in made.value) card.front];
+      expect(fronts, hasLength(50));
+      // The first and the last parts of the notes are both still there.
+      expect(fronts.first, 'Card 0');
+      expect(fronts.last, 'Card 56');
+      expect(fronts.toSet(), hasLength(50));
     });
 
     test('say so when the AI made none that are new', () async {
@@ -342,6 +362,9 @@ void main() {
       await repository.makeQuiz(notebook.id, count: 500);
 
       expect(made.value.questions, hasLength(50));
+      // Too many are cut down from all along, keeping the first and last.
+      expect(made.value.questions.first.question, 'Q0');
+      expect(made.value.questions.last.question, 'Q59');
       for (final chat in openAi.chats) {
         final instructions = ((chat['messages'] as List)[0] as Map)['content'];
         expect(

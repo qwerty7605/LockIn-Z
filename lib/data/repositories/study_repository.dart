@@ -176,9 +176,10 @@ class StudyRepository {
       _flashcard(row),
   ];
 
-  /// Has the AI make about [count] flashcards of [notebookId]'s notes (at
-  /// most [maxFlashcardsAtOnce]), unlike the ones it has, and adds them.
-  /// Throws [NothingToStudyException] or [AiException] like [makeSummary].
+  /// Has the AI make [count] flashcards of [notebookId]'s notes (at most
+  /// [maxFlashcardsAtOnce]), unlike the ones it has, and adds them, no more
+  /// than [count] even if it made more. Throws [NothingToStudyException] or
+  /// [AiException] like [makeSummary].
   Future<Made<List<Flashcard>>> makeFlashcards(
     String notebookId, {
     String? focus,
@@ -194,11 +195,12 @@ class StudyRepository {
               'repeat them; cover other things:\n${fronts.join('\n')}';
     final answer = await _aiRepository.ask(
       instructions: _withFocus(
-        '$_aboutNotes\n\nMake about $asked flashcards for '
-        'remembering the most important ideas, fewer if the notes are '
-        'short. Each card tests one thing. The front is a clear question '
-        'or a term; the back is the answer, as short as it can be while '
-        'still complete.$unlike',
+        '$_aboutNotes\n\nMake $asked flashcards for remembering the most '
+        'important ideas, spread over all of the notes: no more than '
+        '$asked, and fewer only if the notes are too short for that many. '
+        'Each card tests one thing. The front is a clear question or a '
+        'term; the back is the answer, as short as it can be while still '
+        'complete.$unlike',
         focus,
       ),
       text: notes.text,
@@ -237,15 +239,16 @@ class StudyRepository {
         tokens: answer.tokens,
       );
     }
+    final kept = _spreadOut(made, asked);
     await _db.transaction(() async {
       await _db.batch(
         (batch) => batch.insertAll(_db.flashcards, [
-          for (final card in made) _row(card, updatedAt: now),
+          for (final card in kept) _row(card, updatedAt: now),
         ]),
       );
       await _touch(notebookId, now);
     });
-    return Made(made, tokens: answer.tokens, source: notes);
+    return Made(kept, tokens: answer.tokens, source: notes);
   }
 
   /// Adds a flashcard the user wrote, due now.
@@ -414,8 +417,9 @@ class StudyRepository {
     final answer = await _aiRepository.ask(
       instructions: _withFocus(
         '$_aboutNotes\n\nWrite a multiple-choice quiz of $asked '
-        'questions, fewer if the notes are short, that checks '
-        'understanding of the most important ideas, not just wording. Each '
+        'questions, spread over all of the notes (fewer only if the notes '
+        'are too short for that many), that checks understanding of the '
+        'most important ideas, not just wording. Each '
         'question has 4 choices, exactly one of them right; the wrong ones '
         'are believable mistakes. Give the number of the right choice, '
         'counting from 0, and a one or two sentence explanation of why '
@@ -435,10 +439,10 @@ class StudyRepository {
         ),
       }),
     );
-    final questions = [
+    final questions = _spreadOut([
       for (final question in Quiz.questionsFromJson(answer.json['questions']))
         _shuffled(question),
-    ].take(asked).toList();
+    ], asked);
     if (questions.isEmpty) {
       throw AiException(
         AiProblem.failed,
@@ -492,6 +496,19 @@ class StudyRepository {
 
   /// [question] with its choices in a random order, as AIs tend to put the
   /// right one in the same place.
+  /// [items], cut down to [count] if there are more, by leaving out some
+  /// from all along them rather than the last ones: the AI goes through
+  /// the notes in order, so what's kept still covers all of them.
+  static List<T> _spreadOut<T>(List<T> items, int count) => [
+    if (items.length <= count)
+      ...items
+    else if (count == 1)
+      items.first
+    else
+      for (var i = 0; i < count; i++)
+        items[i * (items.length - 1) ~/ (count - 1)],
+  ];
+
   QuizQuestion _shuffled(QuizQuestion question) {
     final order = [for (var i = 0; i < question.choices.length; i++) i]
       ..shuffle(_random);

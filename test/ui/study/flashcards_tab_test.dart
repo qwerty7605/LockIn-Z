@@ -229,7 +229,7 @@ void main() {
 
     final instructions =
         ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
-    expect(instructions, contains('Make about 30 flashcards'));
+    expect(instructions, contains('Make 30 flashcards'));
     expect(find.text('What makes ATP?'), findsOneWidget);
   });
 }
