@@ -55,6 +55,14 @@ void main() {
       );
       final format = chat['response_format'] as Map;
       expect((format['json_schema'] as Map)['strict'], isTrue);
+      // It names the notes' language first, which keeps it writing in it.
+      final schema = (format['json_schema'] as Map)['schema'] as Map;
+      expect((schema['properties'] as Map).keys, ['language', 'sections']);
+      expect(schema['required'], ['language', 'sections']);
+      expect(
+        (messages[0] as Map)['content'],
+        contains('Start with the language the notes are mostly in'),
+      );
 
       final kept = (await study(openAi).summary(notebook.id))!;
       expect(kept.sections.single.heading, 'Cells');
@@ -203,10 +211,6 @@ void main() {
       for (final chat in openAi.chats) {
         final instructions = ((chat['messages'] as List)[0] as Map)['content'];
         expect(instructions, contains('Make 50 flashcards'));
-        expect(
-          instructions,
-          endsWith('Write it all in the language of the notes.'),
-        );
       }
       expect(await repository.flashcards(notebook.id), hasLength(2));
     });

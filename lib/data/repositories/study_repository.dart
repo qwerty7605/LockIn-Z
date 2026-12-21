@@ -75,24 +75,21 @@ class StudyRepository {
       'which may have small reading mistakes, and the text of PDF pages. '
       "Use only what the notes say: don't add facts from elsewhere. Keep "
       'names, numbers, dates, formulas and definitions exactly as written, '
-      'but fix obvious reading mistakes. Write in the language the notes '
-      'are mostly in, never in another one.';
+      'but fix obvious reading mistakes. Start with the language the notes '
+      'are mostly in, then write everything in that language.';
 
   /// The most a student's request about what to focus on can be.
   static const maxFocusLength = 500;
 
-  /// [instructions] with a reminder of the notes' language, and the
-  /// student's own request added, if they made one: a topic to focus on, a
-  /// style, a level. The language is said again last because the AI once
-  /// wrote a quiz on English notes in Spanish.
+  /// [instructions] with the student's own request added, if they made
+  /// one: a topic to focus on, a style, a level.
   static String _withFocus(String instructions, String? focus) {
-    final task = '$instructions Write it all in the language of the notes.';
     var asked = focus?.trim() ?? '';
-    if (asked.isEmpty) return task;
+    if (asked.isEmpty) return instructions;
     if (asked.length > maxFocusLength) {
       asked = asked.substring(0, maxFocusLength);
     }
-    return '$task\n\nThe student asked for this, in their own '
+    return '$instructions\n\nThe student asked for this, in their own '
         'words. Follow it as closely as the notes allow, within the rules '
         'above. If it names a topic, cover that topic and leave out the '
         "rest; if the notes say nothing about it, say so in what you write "
@@ -132,7 +129,7 @@ class StudyRepository {
       ),
       text: notes.text,
       schemaName: 'summary',
-      schema: _object({
+      schema: _answer({
         'sections': _list(
           _object({'heading': _string, 'points': _list(_string)}),
         ),
@@ -208,7 +205,7 @@ class StudyRepository {
       ),
       text: notes.text,
       schemaName: 'flashcards',
-      schema: _object({
+      schema: _answer({
         'cards': _list(_object({'front': _string, 'back': _string})),
       }),
     );
@@ -431,7 +428,7 @@ class StudyRepository {
       ),
       text: notes.text,
       schemaName: 'quiz',
-      schema: _object({
+      schema: _answer({
         'questions': _list(
           _object({
             'question': _string,
@@ -550,6 +547,13 @@ class StudyRepository {
     'type': 'array',
     'items': items,
   };
+
+  /// The shape of an answer with [properties], after the language the
+  /// notes are in. Naming it first keeps the AI writing in it: asked only
+  /// to keep to the notes' language, it wrote summaries of English notes in
+  /// Spanish or Italian four times out of four.
+  static Map<String, Object?> _answer(Map<String, Object?> properties) =>
+      _object({'language': _string, ...properties});
 
   static Map<String, Object?> _object(Map<String, Object?> properties) => {
     'type': 'object',
