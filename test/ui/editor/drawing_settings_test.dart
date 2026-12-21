@@ -43,9 +43,10 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
-    await tester.tap(find.byTooltip('Pen'));
-    await tester.pumpAndSettle();
+    await openToolOptions(tester, 'Pen');
     await tester.tap(find.text('Straight lines'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pen'));
     await tester.pumpAndSettle();
     final at =
         tester.getTopLeft(find.byType(PageCanvas).first) +

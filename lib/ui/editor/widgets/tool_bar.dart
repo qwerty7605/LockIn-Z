@@ -50,7 +50,8 @@ enum ToolOptionsSide {
 }
 
 /// The hand and the tools in one row, along the top or bottom of tablets.
-/// A tool's color, size and other options open beside it when it's picked.
+/// A tool's color, size and other options open beside it when it's tapped
+/// again.
 class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
   const WideToolBar({super.key, required this.viewModel});
 
@@ -190,9 +191,10 @@ bool _extraOptionsFor(EditorTool tool) => switch (tool) {
   _ => tool.drawsFreely,
 };
 
-/// Picks [tool] and opens its options right beside it, so they're a short
-/// reach away. Tapping it again while it's picked opens or closes them.
-/// They close as soon as the page is touched, and that touch still draws.
+/// Picks [tool]. Tapping it again while it's picked opens its options right
+/// beside it, so they're a short reach away, or closes them, as in most
+/// apps. They close as soon as the page is touched, and that touch doesn't
+/// draw.
 class ToolButton extends StatefulWidget {
   const ToolButton({
     super.key,
@@ -212,20 +214,32 @@ class ToolButton extends StatefulWidget {
 class _ToolButtonState extends State<ToolButton> {
   final _options = MenuController();
 
+  /// Whether the options are open, kept here since the menu doesn't say
+  /// when it's closed by being taken off the screen.
+  bool _open = false;
+
   void _pressed() {
     final viewModel = widget.viewModel;
     final tool = widget.tool;
     final picked = !viewModel.handPicked && tool == viewModel.tool;
-    if (picked) {
-      _options.isOpen ? _options.close() : _open();
-    } else {
+    if (!picked) {
       viewModel.setTool(tool);
-      _open();
+    } else if (_options.isOpen) {
+      _options.close();
+    } else if (hasToolOptions(tool)) {
+      _options.open();
     }
   }
 
-  void _open() {
-    if (hasToolOptions(widget.tool)) _options.open();
+  void _openChanged(bool open) {
+    _open = open;
+    widget.viewModel.setToolOptionsOpen(this, open);
+  }
+
+  @override
+  void dispose() {
+    if (_open) widget.viewModel.setToolOptionsOpen(this, false);
+    super.dispose();
   }
 
   @override
@@ -246,7 +260,11 @@ class _ToolButtonState extends State<ToolButton> {
     };
     return MenuAnchor(
       controller: _options,
-      // A touch on the page closes the options and still draws.
+      onOpen: () => _openChanged(true),
+      onClose: () => _openChanged(false),
+      // A touch elsewhere closes the options, and still works there: on
+      // another button, it presses it. On the page, the view model keeps
+      // it from drawing.
       consumeOutsideTap: false,
       alignmentOffset: offset,
       style: MenuStyle(

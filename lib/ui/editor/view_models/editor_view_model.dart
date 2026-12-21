@@ -388,6 +388,19 @@ class EditorViewModel extends ChangeNotifier {
   bool _colorsSaveQueued = false;
   bool _pickingColor = false;
 
+  /// The tool buttons whose options are open. A touch on the page then
+  /// only closes them, so it doesn't leave a mark.
+  final _openToolOptions = <Object>{};
+
+  /// Notes that the options of the tool button [owner] opened or closed.
+  void setToolOptionsOpen(Object owner, bool open) {
+    if (open) {
+      _openToolOptions.add(owner);
+    } else {
+      _openToolOptions.remove(owner);
+    }
+  }
+
   /// Null while loading, or when the notebook doesn't exist.
   Notebook? get notebook => _notebook;
   bool get isLoading => !_notebookLoaded || !_pagesLoaded;
@@ -1870,6 +1883,13 @@ class EditorViewModel extends ChangeNotifier {
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
+      return;
+    }
+    if (_openToolOptions.isNotEmpty) {
+      // The touch closes a tool's options, as a touch beside a menu does,
+      // and doesn't draw. Without a gesture, its moves and lifting do
+      // nothing either.
+      if (pointer.isPen) _notePenUsed();
       return;
     }
     final gesture = _gesture;

@@ -110,6 +110,10 @@ The owner showed a video of a bought digital planner PDF in another app (binder 
 1. PDF links: a tap on a PDF's link goes to the page it names (the notebook page showing that PDF page), or, for a website, says where it goes and offers Copy link or Open (in web search). Links are read from pdfrx's `loadLinks` as pages come into view; a tap is any tool's short touch, as for tape and planner links, so it isn't a dot. Branch `feature/pdf-links`. Done (2026-12-21)
 3. Two pages side by side: on a wide screen (a tablet held sideways), ⋮ → "Two pages side by side" shows pages in pairs like an open book, each row as tall as the view at most and in the middle. A binder planner's spreads keep their sides; other pages pair up in turn. On by default only for planners made in spreads; the choice is kept per notebook (setting `two_pages`). Branch `feature/two-pages`. Done (2026-12-21)
 
+## 16. From testing on the phone, 2026-12-21
+The owner tried the app on their phone and asked for these.
+1. Tool buttons work as in most apps: a tap picks a tool, and a tap on the tool already picked opens its options beside it (or closes them). A touch on the page while they're open only closes them, without drawing; a tap on another button still works. Branch `feature/tool-options-second-tap`. Done (2026-12-21)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

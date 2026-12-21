@@ -471,14 +471,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(_picked(tester), ['Scroll with finger']);
 
-    // The pen is picked again, with its options beside it.
+    // The pen is picked again, without its options.
     await tester.tap(find.byTooltip('Pen'));
     await tester.pumpAndSettle();
     expect(_picked(tester), ['Pen']);
     expect(find.byType(BottomSheet), findsNothing);
-    // On a phone they cover the page; tapping the pen again closes them.
-    await tester.tap(find.byTooltip('Pen'));
-    await tester.pumpAndSettle();
     expect(find.byType(ToolOptionsPanel), findsNothing);
 
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
@@ -581,11 +578,18 @@ void main() {
     },
   );
 
-  testWidgetsWithDatabase("picking a tool opens its options beside it, and "
-      'the page closes them and still draws', (tester, db) async {
+  testWidgetsWithDatabase('a tap picks a tool and another opens its options '
+      'beside it; touching the page closes them without drawing', (
+    tester,
+    db,
+  ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
     expect(find.byType(Slider), findsNothing);
+
+    await tester.tap(find.byTooltip('Highlighter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolOptionsPanel), findsNothing);
 
     await tester.tap(find.byTooltip('Highlighter'));
     await tester.pumpAndSettle();
@@ -595,10 +599,28 @@ void main() {
     expect((options.left - button.left).abs(), lessThan(24));
     expect(options.top, greaterThanOrEqualTo(button.bottom));
 
+    // The first touch only closes them; the next draws.
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
+    expect(await _strokeCount(db), 0);
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
     expect(await _strokeCount(db), 1);
+
+    // A tap on another tool, while they're open, picks it.
+    await tester.tap(find.byTooltip('Highlighter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pencil'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolOptionsPanel), findsNothing);
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
+    final strokes = await db.select(db.strokes).get();
+    expect(strokes.map((stroke) => stroke.tool), [
+      StrokeTool.highlighter,
+      StrokeTool.pencil,
+    ]);
   });
 
   testWidgetsWithDatabase('the pen draws with the kind of ink picked', (
@@ -608,9 +630,10 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
-    await tester.tap(find.byTooltip('Pen'));
-    await tester.pumpAndSettle();
+    await openToolOptions(tester, 'Pen');
     await tester.tap(find.text('Calligraphy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pen'));
     await tester.pumpAndSettle();
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
@@ -627,8 +650,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
-    await tester.tap(find.byTooltip('Eraser'));
-    await tester.pumpAndSettle();
+    await openToolOptions(tester, 'Eraser');
 
     await tester.tap(find.bySemanticsLabel('Eraser size 40'));
     await tester.pumpAndSettle();
@@ -698,9 +720,10 @@ void main() {
     await tester.dragFrom(center - const Offset(100, 0), const Offset(200, 0));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Eraser'));
-    await tester.pumpAndSettle();
+    await openToolOptions(tester, 'Eraser');
     await tester.tap(find.text('Erase whole strokes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Eraser'));
     await tester.pumpAndSettle();
     await tester.dragFrom(center - const Offset(0, 50), const Offset(0, 100));
     await tester.pumpAndSettle();
@@ -715,8 +738,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
-    await tester.tap(find.byTooltip('Shapes'));
-    await tester.pumpAndSettle();
+    await openToolOptions(tester, 'Shapes');
     await tester.tap(find.byTooltip('Rectangle'));
     await tester.pumpAndSettle();
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
