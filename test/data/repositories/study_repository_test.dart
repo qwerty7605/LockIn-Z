@@ -22,6 +22,53 @@ void main() {
   StudyRepository study(FakeOpenAi openAi) =>
       studyRepository(db, openAi: openAi, clock: () => now);
 
+  test(
+    'every request starts the same, so OpenAI can reuse the notes',
+    () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Cells',
+              'points': ['Mitochondria make ATP.'],
+            },
+          ],
+          'cards': [
+            {'front': 'What makes ATP?', 'back': 'Mitochondria'},
+          ],
+          'questions': [
+            {
+              'question': 'What makes ATP?',
+              'choices': ['Mitochondria', 'Ribosomes', 'Nuclei', 'Vacuoles'],
+              'answer': 0,
+              'explanation': 'The notes say so.',
+            },
+          ],
+        }),
+      );
+      final repository = study(openAi);
+
+      await repository.makeSummary(notebook.id);
+      await repository.makeFlashcards(notebook.id, count: 30);
+      await repository.makeQuiz(notebook.id, focus: 'Only ATP');
+
+      final [summary, cards, quiz] = openAi.chats;
+      for (final chat in [cards, quiz]) {
+        expect(instructionsOf(chat), instructionsOf(summary));
+        expect(notesOf(chat), notesOf(summary));
+        expect(chat['response_format'], summary['response_format']);
+        expect(chat['model'], summary['model']);
+        expect(chat['reasoning_effort'], summary['reasoning_effort']);
+      }
+      // What to make comes after the notes.
+      expect(taskOf(summary), contains('Fill in `sections`'));
+      expect(taskOf(cards), contains('Fill in `cards`'));
+      expect(taskOf(quiz), contains('Fill in `questions`'));
+      expect(taskOf(quiz), endsWith('Student: "Only ATP"'));
+    },
+  );
+
   group('summaries', () {
     test('are made from the notes, kept, and replaced by the next', () async {
       final notebook = await notebookWith(db, 'Mitochondria make ATP.');
@@ -41,26 +88,34 @@ void main() {
 
       expect(made.tokens.total, 1200);
       final chat = openAi.chats.single;
-      final messages = chat['messages'] as List;
-      expect((messages[0] as Map)['content'], contains('Summarize'));
-      expect((messages[1] as Map)['content'], 'Page 1\nMitochondria make ATP.');
-      expect((messages[0] as Map)['content'], isNot(contains('Student:')));
+      expect(taskOf(chat), contains('Summarize'));
+      expect(notesOf(chat), 'Page 1\nMitochondria make ATP.');
+      expect(taskOf(chat), isNot(contains('Student:')));
 
       await study(openAi)
           .makeSummary(notebook.id, focus: '  Only ATP, in simple words ');
-      final focused = (openAi.chats.last['messages'] as List)[0] as Map;
       expect(
-        focused['content'],
+        taskOf(openAi.chats.last),
         endsWith('Student: "Only ATP, in simple words"'),
       );
       final format = chat['response_format'] as Map;
       expect((format['json_schema'] as Map)['strict'], isTrue);
       // It names the notes' language first, which keeps it writing in it.
       final schema = (format['json_schema'] as Map)['schema'] as Map;
-      expect((schema['properties'] as Map).keys, ['language', 'sections']);
-      expect(schema['required'], ['language', 'sections']);
+      expect((schema['properties'] as Map).keys, [
+        'language',
+        'sections',
+        'cards',
+        'questions',
+      ]);
+      expect(schema['required'], [
+        'language',
+        'sections',
+        'cards',
+        'questions',
+      ]);
       expect(
-        (messages[0] as Map)['content'],
+        instructionsOf(chat),
         contains('Start with the language the notes are mostly in'),
       );
 
@@ -182,9 +237,7 @@ void main() {
         [for (final card in made.value) card.front],
         ['What is ATP?', 'Where is ATP made?'],
       );
-      final instructions =
-          ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
-      expect(instructions, contains('- What makes ATP?'));
+      expect(taskOf(openAi.chats.single), contains('- What makes ATP?'));
       final kept = await repository.flashcards(notebook.id);
       expect(
         [for (final card in kept) card.front],
@@ -209,7 +262,7 @@ void main() {
       await repository.makeFlashcards(notebook.id, count: 500);
 
       for (final chat in openAi.chats) {
-        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        final instructions = taskOf(chat);
         expect(instructions, contains('Make 50 flashcards'));
       }
       expect(await repository.flashcards(notebook.id), hasLength(2));
@@ -374,7 +427,7 @@ void main() {
       expect(made.value.questions.first.question, 'Q0');
       expect(made.value.questions.last.question, 'Q59');
       for (final chat in openAi.chats) {
-        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        final instructions = taskOf(chat);
         expect(
           instructions,
           contains('a multiple-choice quiz of 50 questions'),

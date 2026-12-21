@@ -34,15 +34,17 @@ class AiRepository {
   Future<void> resetUsage() =>
       _count(() => _settings.setAiUsage(const AiUsage()));
 
-  /// Gives the AI the [instructions] and the [text] to work on, and asks for
-  /// an answer shaped like the JSON [schema], named [schemaName]. Counts
-  /// what it uses, even when it fails. Throws [AiException] if it can't
-  /// answer.
+  /// Gives the AI the [instructions], the [text] to work on and then the
+  /// [task], and asks for an answer shaped like the JSON [schema], named
+  /// [schemaName]. What changes between requests goes in the [task], so
+  /// OpenAI can reuse the rest (see [OpenAi.ask]). Counts what it uses,
+  /// even when it fails. Throws [AiException] if it can't answer.
   Future<AiAnswer> ask({
     required String instructions,
     required String text,
     required String schemaName,
     required Map<String, Object?> schema,
+    String? task,
   }) async {
     try {
       final answer = await _openAi.ask(
@@ -50,6 +52,7 @@ class AiRepository {
         effort: effort,
         instructions: instructions,
         text: text,
+        task: task,
         schemaName: schemaName,
         schema: schema,
       );

@@ -17,6 +17,33 @@ void main() {
         schema: {'type': 'object'},
       );
 
+  test(
+    'puts the task after the text, so requests on it start the same',
+    () async {
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({}, input: 3000, reused: 2900, output: 20),
+      );
+
+      final answer = await openAi.ask(
+        model: 'gpt-6-luna',
+        instructions: 'Be brief.',
+        text: 'Cells are small.',
+        task: 'Make a quiz.',
+        schemaName: 'study',
+        schema: {'type': 'object'},
+      );
+
+      expect(jsonDecode(openAi.requests.single.body)['messages'], [
+        {'role': 'system', 'content': 'Be brief.'},
+        {'role': 'user', 'content': 'Cells are small.'},
+        {'role': 'system', 'content': 'Make a quiz.'},
+      ]);
+      // What OpenAI read again from the request before.
+      expect(answer.tokens.reused, 2900);
+      expect(answer.tokens.stored, 0);
+    },
+  );
+
   test('asks the server for an answer shaped like the schema', () async {
     final openAi = FakeOpenAi((_) => chatAnswer({'summary': 'Small cells'}));
 

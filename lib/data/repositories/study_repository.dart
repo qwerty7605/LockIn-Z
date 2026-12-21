@@ -68,15 +68,24 @@ class StudyRepository {
   /// The most flashcards to ask for at a time.
   static const maxFlashcardsAtOnce = 50;
 
-  /// What every request tells the AI about the notes it gets.
+  /// What every request tells the AI about the notes it gets, before
+  /// them. It's the same for every request, and what to make comes after
+  /// the notes, so OpenAI can reuse what it read for the next request on
+  /// the same notes (see [AiRepository.ask]).
   static const _aboutNotes =
       'You help a student study. You get the text of one of their '
       'notebooks, page by page: typed notes, handwriting read by a computer, '
       'which may have small reading mistakes, and the text of PDF pages. '
+      'After the notes, you are told what to make from them. '
       "Use only what the notes say: don't add facts from elsewhere. Keep "
       'names, numbers, dates, formulas and definitions exactly as written, '
       'but fix obvious reading mistakes. Start with the language the notes '
       'are mostly in, then write everything in that language.';
+
+  /// Says which part of the answer's shape to fill in: the shape has room
+  /// for every kind of answer (see [_study]).
+  static String _only(String part) =>
+      ' Fill in `$part`, and set the other parts of the answer to null.';
 
   /// The most a student's request about what to focus on can be.
   static const maxFocusLength = 500;
@@ -119,21 +128,17 @@ class StudyRepository {
   }) async {
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
-      instructions: _withFocus(
-        '$_aboutNotes\n\nSummarize the main ideas for revising. Group them '
-        'into sections, in the order the notes cover them, each with a '
-        'short heading and a few short points of one sentence or less. '
-        'Use more sections for longer notes, and leave nothing important '
-        'out.',
+      instructions: _aboutNotes,
+      text: notes.text,
+      task: _withFocus(
+        'Summarize the main ideas for revising. Group them into sections, '
+        'in the order the notes cover them, each with a short heading and a '
+        'few short points of one sentence or less. Use more sections for '
+        'longer notes, and leave nothing important out.${_only('sections')}',
         focus,
       ),
-      text: notes.text,
-      schemaName: 'summary',
-      schema: _answer({
-        'sections': _list(
-          _object({'heading': _string, 'points': _list(_string)}),
-        ),
-      }),
+      schemaName: _studyName,
+      schema: _study,
     );
     final sections = NotebookSummary.sectionsFromJson(answer.json['sections']);
     if (sections.isEmpty) {
@@ -194,20 +199,19 @@ class StudyRepository {
         : "\n\nThe student already has cards with these fronts. Don't "
               'repeat them; cover other things:\n${fronts.join('\n')}';
     final answer = await _aiRepository.ask(
-      instructions: _withFocus(
-        '$_aboutNotes\n\nMake $asked flashcards for remembering the most '
-        'important ideas, spread over all of the notes: no more than '
-        '$asked, and fewer only if the notes are too short for that many. '
-        'Each card tests one thing. The front is a clear question or a '
-        'term; the back is the answer, as short as it can be while still '
-        'complete.$unlike',
+      instructions: _aboutNotes,
+      text: notes.text,
+      task: _withFocus(
+        'Make $asked flashcards for remembering the most important ideas, '
+        'spread over all of the notes: no more than $asked, and fewer only '
+        'if the notes are too short for that many. Each card tests one '
+        'thing. The front is a clear question or a term; the back is the '
+        'answer, as short as it can be while still complete.'
+        '${_only('cards')}$unlike',
         focus,
       ),
-      text: notes.text,
-      schemaName: 'flashcards',
-      schema: _answer({
-        'cards': _list(_object({'front': _string, 'back': _string})),
-      }),
+      schemaName: _studyName,
+      schema: _study,
     );
     final known = {for (final card in existing) _plain(card.front)};
     final now = _time();
@@ -415,29 +419,20 @@ class StudyRepository {
     final asked = count.clamp(1, maxQuizLength);
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
-      instructions: _withFocus(
-        '$_aboutNotes\n\nWrite a multiple-choice quiz of $asked '
-        'questions, spread over all of the notes (fewer only if the notes '
-        'are too short for that many), that checks understanding of the '
-        'most important ideas, not just wording. Each '
-        'question has 4 choices, exactly one of them right; the wrong ones '
-        'are believable mistakes. Give the number of the right choice, '
-        'counting from 0, and a one or two sentence explanation of why '
-        "it's right.",
+      instructions: _aboutNotes,
+      text: notes.text,
+      task: _withFocus(
+        'Write a multiple-choice quiz of $asked questions, spread over all '
+        'of the notes (fewer only if the notes are too short for that '
+        'many), that checks understanding of the most important ideas, not '
+        'just wording. Each question has 4 choices, exactly one of them '
+        'right; the wrong ones are believable mistakes. Give the number of '
+        'the right choice, counting from 0, and a one or two sentence '
+        "explanation of why it's right.${_only('questions')}",
         focus,
       ),
-      text: notes.text,
-      schemaName: 'quiz',
-      schema: _answer({
-        'questions': _list(
-          _object({
-            'question': _string,
-            'choices': _list(_string),
-            'answer': {'type': 'integer'},
-            'explanation': _string,
-          }),
-        ),
-      }),
+      schemaName: _studyName,
+      schema: _study,
     );
     final questions = _spreadOut([
       for (final question in Quiz.questionsFromJson(answer.json['questions']))
@@ -554,6 +549,40 @@ class StudyRepository {
   /// Spanish or Italian four times out of four.
   static Map<String, Object?> _answer(Map<String, Object?> properties) =>
       _object({'language': _string, ...properties});
+
+  /// The name of [_study].
+  static const _studyName = 'study';
+
+  /// The shape of every answer, with room for a summary's sections,
+  /// flashcards and quiz questions; each request fills in one and leaves
+  /// the others null. OpenAI reuses what it read only for a request whose
+  /// shape is the same too, so with one shape for all three, making cards
+  /// or a quiz soon after a summary of the same notes reads them again for
+  /// a tenth of the price.
+  static final _study = _answer({
+    'sections': _orNull(
+      _list(_object({'heading': _string, 'points': _list(_string)})),
+    ),
+    'cards': _orNull(_list(_object({'front': _string, 'back': _string}))),
+    'questions': _orNull(
+      _list(
+        _object({
+          'question': _string,
+          'choices': _list(_string),
+          'answer': {'type': 'integer'},
+          'explanation': _string,
+        }),
+      ),
+    ),
+  });
+
+  /// [schema], or null.
+  static Map<String, Object?> _orNull(Map<String, Object?> schema) => {
+    'anyOf': [
+      schema,
+      {'type': 'null'},
+    ],
+  };
 
   static Map<String, Object?> _object(Map<String, Object?> properties) => {
     'type': 'object',

@@ -100,17 +100,23 @@ class OpenAi {
   /// Whether there's a server to ask.
   bool get isSetUp => _server != null;
 
-  /// Gives [model] the [instructions] and the [text] to work on, and asks
-  /// for an answer shaped like the JSON [schema], named [schemaName]. A
-  /// model that thinks before it answers does so with the [effort] given,
-  /// such as 'low'; leave it out for one that can't think.
+  /// Gives [model] the [instructions], the [text] to work on and then the
+  /// [task], and asks for an answer shaped like the JSON [schema], named
+  /// [schemaName]. A model that thinks before it answers does so with the
+  /// [effort] given, such as 'low'; leave it out for one that can't think.
   /// Throws [AiException] if it can't answer.
+  ///
+  /// OpenAI keeps what a request starts with for a while, and reads it
+  /// again at a tenth of the price when the next request starts the same,
+  /// shape included. So what changes from one request to the next goes in
+  /// the [task], after the [text].
   Future<AiAnswer> ask({
     required String model,
     required String instructions,
     required String text,
     required String schemaName,
     required Map<String, Object?> schema,
+    String? task,
     String? effort,
   }) async {
     final server = _server;
@@ -127,6 +133,7 @@ class OpenAi {
           'messages': [
             {'role': 'system', 'content': instructions},
             {'role': 'user', 'content': text},
+            if (task != null) {'role': 'system', 'content': task},
           ],
           'response_format': {
             'type': 'json_schema',
