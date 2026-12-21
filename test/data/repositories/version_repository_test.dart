@@ -88,6 +88,29 @@ void main() {
     expect(list.first.savedAt.isAfter(list.last.savedAt), isTrue);
   });
 
+  test('saves one version when asked twice at once', () async {
+    final asked = [
+      versions.saveIfChanged(notebook.id, always: true),
+      versions.saveIfChanged(notebook.id, always: true),
+    ];
+
+    expect(await Future.wait(asked), [isTrue, isFalse]);
+    expect(await saved(), hasLength(1));
+  });
+
+  test('a change made while a copy is made is saved next time', () async {
+    await draw();
+    final saving = versions.saveIfChanged(notebook.id);
+    await draw();
+    expect(await saving, isTrue);
+
+    final savedAgain = await versions.saveIfChanged(notebook.id, always: true);
+    await versions.restore((await saved()).last.id);
+
+    // Saved again only if the first copy missed the second stroke.
+    expect(savedAgain, await strokeCount() == 1);
+  });
+
   test('brings a version back, after saving the notebook as it is', () async {
     await draw();
     await versions.saveIfChanged(notebook.id);
