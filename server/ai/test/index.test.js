@@ -9,12 +9,18 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-const env = { OPENAI_API_KEY: 'sk-secret' };
+const env = { OPENAI_API_KEY: 'sk-secret', STUDY_CODES: 'ABCD-EFGH-JKLM, NPQR-STUV-WXYZ' };
 
-function chat(body, { path = '/v1/chat/completions', method = 'POST' } = {}) {
+function chat(
+  body,
+  { path = '/v1/chat/completions', method = 'POST', code = 'ABCD-EFGH-JKLM' } = {},
+) {
   return new Request(`https://ai.example.test${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(code ? { 'X-Study-Code': code } : {}),
+    },
     body: method === 'POST' ? JSON.stringify(body) : undefined,
   });
 }
@@ -70,7 +76,7 @@ test('refuses anything else, without asking OpenAI', async () => {
   for (const [request, status] of cases) {
     assert.equal((await server.fetch(request, env)).status, status);
   }
-  const noKey = await server.fetch(chat(question), {});
+  const noKey = await server.fetch(chat(question), { STUDY_CODES: env.STUDY_CODES });
   assert.equal(noKey.status, 500);
   assert.equal((await noKey.json()).error.code, 'no_server_key');
 });
@@ -134,4 +140,47 @@ test('sends only WebSockets on to the live connection', async () => {
   assert.equal(forwarded.length, 1);
   assert.equal(forwarded[0].headers.get('Upgrade'), 'websocket');
   assert.equal(forwarded[0].headers.get('Authorization'), 'Bearer token');
+});
+
+test('lets only people with a code use the study tools', async () => {
+  let asked = 0;
+  globalThis.fetch = async () => {
+    asked++;
+    return new Response('{"choices": []}', { status: 200 });
+  };
+  const status = async (code, withEnv = env) =>
+    (await server.fetch(chat(question, { code }), withEnv)).status;
+
+  assert.equal(await status(null), 403);
+  assert.equal(await status('ABCD-EFGH-JKLX'), 403);
+  const refused = await server.fetch(chat(question, { code: 'nope' }), env);
+  assert.equal((await refused.json()).error.code, 'locked');
+  assert.equal(asked, 0);
+
+  // Either code works, typed in any case, with or without dashes.
+  assert.equal(await status('abcd efgh jklm'), 200);
+  assert.equal(await status('NPQRSTUVWXYZ'), 200);
+  assert.equal(asked, 2);
+
+  // Without codes set, or with only short ones, nobody gets in.
+  assert.equal(await status('ABCD-EFGH-JKLM', { OPENAI_API_KEY: 'sk-secret' }), 403);
+  assert.equal(await status('ABC', { ...env, STUDY_CODES: 'ABC' }), 403);
+  assert.equal(asked, 2);
+});
+
+test('checks a code without asking OpenAI', async () => {
+  globalThis.fetch = async () => assert.fail('Asked OpenAI');
+  const access = (code) =>
+    server.fetch(
+      new Request('https://ai.example.test/v1/access', {
+        headers: code ? { 'X-Study-Code': code } : {},
+      }),
+      env,
+    );
+
+  const open = await access('abcd-efgh-jklm');
+  assert.equal(open.status, 200);
+  assert.deepEqual(await open.json(), { open: true });
+  assert.equal((await access('WRONG-CODE-HERE')).status, 403);
+  assert.equal((await access(null)).status, 403);
 });

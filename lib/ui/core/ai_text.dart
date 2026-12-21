@@ -19,6 +19,9 @@ String aiProblemText(AiException error) => switch (error.problem) {
   AiProblem.refused => "The AI wouldn't answer this.",
   AiProblem.tooLong =>
     'The answer was too long for the AI to finish. Try asking for less.',
+  AiProblem.locked =>
+    'The study tools are closed for now. Only people with a code can use '
+        'them.',
   AiProblem.failed =>
     'Something went wrong${error.detail == null ? '' : ': ${error.detail}'}',
 };

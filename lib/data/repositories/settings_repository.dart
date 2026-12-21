@@ -32,6 +32,7 @@ class SettingsRepository {
   static const _library = 'library';
   static const _studyTimer = 'study_timer';
   static const _friendsAccount = 'friends_account';
+  static const _studyCode = 'study_code';
   static const _twoPages = 'two_pages';
 
   // Only in backups, from other places.
@@ -170,6 +171,12 @@ class SettingsRepository {
 
   Future<void> setFriendsAccount(Map<String, Object?>? account) =>
       _write(_friendsAccount, account);
+
+  /// The code that opens the study tools on this device: never in backups,
+  /// as it works like a password.
+  Future<String?> studyCode() async => (await _read(_studyCode)) as String?;
+
+  Future<void> setStudyCode(String? code) => _write(_studyCode, code);
 
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the website web search

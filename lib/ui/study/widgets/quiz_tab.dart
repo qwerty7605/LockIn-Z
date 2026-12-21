@@ -21,7 +21,7 @@ class QuizTab extends StatelessWidget {
     if (quiz == null) {
       return ListView(
         children: [
-          if (!viewModel.canUseAi) const AiOffCard(),
+          if (!viewModel.canUseAi) AiOffCard(viewModel: viewModel),
           StartCard(
             icon: LucideIcons.listChecks,
             text:
@@ -43,7 +43,7 @@ class QuizTab extends StatelessWidget {
     final last = quiz.lastScore;
     return ListView(
       children: [
-        if (!viewModel.canUseAi) const AiOffCard(),
+        if (!viewModel.canUseAi) AiOffCard(viewModel: viewModel),
         Card(
           margin: const EdgeInsets.all(16),
           child: Padding(

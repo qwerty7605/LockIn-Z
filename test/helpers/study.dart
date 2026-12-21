@@ -100,13 +100,16 @@ Future<Notebook> notebookWithPages(AppDatabase db, List<String> notes) async {
   return notebook;
 }
 
-/// Opens [notebookId]'s study screen, on a phone-sized screen.
+/// Opens [notebookId]'s study screen, on a phone-sized screen, with the
+/// study tools opened by a code unless [locked].
 Future<void> pumpStudy(
   WidgetTester tester,
   AppDatabase db,
   String notebookId, {
   required FakeOpenAi openAi,
+  bool locked = false,
 }) async {
+  if (!locked) await SettingsRepository(db).setStudyCode(testStudyCode);
   tester.view
     ..physicalSize = const Size(412, 915)
     ..devicePixelRatio = 1;

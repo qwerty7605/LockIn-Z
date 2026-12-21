@@ -28,6 +28,19 @@ class AiRepository {
   /// Whether this build has an AI server to ask.
   bool get isAvailable => _openAi.isSetUp;
 
+  /// Whether a code has opened the study tools on this device. They're
+  /// closed to everyone else, as each use is paid for by the developer.
+  Future<bool> isUnlocked() async => await _settings.studyCode() != null;
+
+  /// Checks [code] with the server, and keeps it if it opens the study
+  /// tools. Throws [AiException]: [AiProblem.locked] if it doesn't.
+  Future<void> unlock(String code) async {
+    final typed = code.trim();
+    if (typed.isEmpty) throw const AiException(AiProblem.locked);
+    await _openAi.checkCode(typed);
+    await _settings.setStudyCode(typed);
+  }
+
   Future<AiUsage> usage() => _settings.aiUsage();
 
   /// Starts counting from zero.
@@ -38,7 +51,8 @@ class AiRepository {
   /// [task], and asks for an answer shaped like the JSON [schema], named
   /// [schemaName]. What changes between requests goes in the [task], so
   /// OpenAI can reuse the rest (see [OpenAi.ask]). Counts what it uses,
-  /// even when it fails. Throws [AiException] if it can't answer.
+  /// even when it fails. Throws [AiException] if it can't answer, with
+  /// [AiProblem.locked] when no code has opened the study tools here.
   Future<AiAnswer> ask({
     required String instructions,
     required String text,
@@ -46,6 +60,9 @@ class AiRepository {
     required Map<String, Object?> schema,
     String? task,
   }) async {
+    if (!isAvailable) throw const AiException(AiProblem.noServer);
+    final code = await _settings.studyCode();
+    if (code == null) throw const AiException(AiProblem.locked);
     try {
       final answer = await _openAi.ask(
         model: model,
@@ -55,11 +72,14 @@ class AiRepository {
         task: task,
         schemaName: schemaName,
         schema: schema,
+        code: code,
       );
       await _add(answer.tokens);
       return answer;
     } on AiException catch (error) {
       if (error.tokens.total > 0) await _add(error.tokens);
+      // The server doesn't take the code anymore.
+      if (error.problem == AiProblem.locked) await _settings.setStudyCode(null);
       rethrow;
     }
   }
