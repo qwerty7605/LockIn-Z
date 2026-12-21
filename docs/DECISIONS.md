@@ -121,3 +121,9 @@ The owner picked a name plus a 4-digit number, with requests that must be accept
 
 ## The study tools use gpt-6-luna (2026-12-21)
 The owner asked for it, and OpenAI turns gpt-4o-mini off on 2027-01-14, naming gpt-6-luna as its replacement. It's also cheaper per token: $0.10 per million read and $0.50 written, against $0.15 and $0.60. It thinks before it answers, and thinking is billed like writing, so the app asks for `low` effort: enough to check a quiz's answers while staying quick. The server passes on only `none`, `low` or `medium`, since more costs more, and keeps allowing gpt-4o-mini for older copies of the app until OpenAI turns it off.
+
+## How many, and the notes' language (2026-12-21)
+The owner wanted 50-question quizzes and 50 flashcards from a long PDF. Asked for "about 50" flashcards, gpt-6-luna made 77 to 91. Asked for exactly 50, it made 52 to 57. A `maxItems` limit in the answer's shape held it to 50, but it then stopped at chapter 11 of 12, because the AI goes through the notes in order and spends more on the start. So the app asks for the number, spread over all of the notes, and when there are more, it leaves some out from all along the list.
+
+Asked only to write in the notes' language, it wrote summaries of English notes in Spanish or Italian, four times out of four with a firmer rule. A reminder placed after the notes still failed once in four. Naming English worked, but the app can't assume English. So every answer starts with a `language` field, the language the notes are mostly in, and the AI then keeps to it: eight summaries out of eight came out in English, and a note in Filipino was summed up in Filipino.
+
