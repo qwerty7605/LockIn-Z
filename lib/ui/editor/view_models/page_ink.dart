@@ -77,6 +77,14 @@ class PageInk {
   /// The stroke being drawn: empty, or one stroke.
   final ValueNotifier<List<RenderedStroke>> active = ValueNotifier(const []);
 
+  /// Lets go of the shapes built to draw the strokes, for a page far from
+  /// view. They're built again when it's drawn.
+  void forgetShapes() {
+    for (final stroke in strokes.value) {
+      stroke.forgetShapes();
+    }
+  }
+
   /// The eraser's outline while erasing.
   final ValueNotifier<EraserCursor?> eraser = ValueNotifier(null);
 

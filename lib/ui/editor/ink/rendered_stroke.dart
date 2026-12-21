@@ -6,16 +6,19 @@ import 'tape_outline.dart';
 import 'tape_patterns.dart';
 
 /// A stroke with its path built once, so repainting the page is cheap.
+/// It's built when first needed, such as when its page first shows, and can
+/// be let go of again: a big notebook has far more strokes than are ever in
+/// view at once.
 class RenderedStroke {
-  RenderedStroke(this.stroke, {bool isComplete = true})
-    : path = _pathFor(stroke, isComplete),
-      paint = _paintFor(stroke);
+  RenderedStroke(this.stroke, {this._isComplete = true});
 
   final Stroke stroke;
+  final bool _isComplete;
 
   /// The shape to draw with [paint], in page coordinates.
-  final Path path;
-  final Paint paint;
+  Path get path => _path ??= _pathFor(stroke, _isComplete);
+  Path? _path;
+  late final Paint paint = _paintFor(stroke);
 
   /// For dark paper, where a highlight that multiplies with what's under it
   /// wouldn't show.
@@ -29,10 +32,18 @@ class RenderedStroke {
 
   /// The pictures printed on patterned tape, drawn over [path], with their
   /// paints.
-  late final List<(Path, Paint)> motifs = [
+  List<(Path, Paint)> get motifs => _motifs ??= [
     for (final motif in tapeMotifs(stroke))
       (motif.toPath(), Paint()..color = Color(motif.color)),
   ];
+  List<(Path, Paint)>? _motifs;
+
+  /// Lets go of [path] and [motifs], for a page far from view. They're
+  /// built again when needed.
+  void forgetShapes() {
+    _path = null;
+    _motifs = null;
+  }
 
   /// Draws the stroke with [paint], and its pictures unless [plain].
   void paintOn(Canvas canvas, Paint paint, {bool plain = false}) {

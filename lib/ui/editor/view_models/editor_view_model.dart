@@ -1011,7 +1011,19 @@ class EditorViewModel extends ChangeNotifier {
     if (index == _currentPage || index < 0 || index >= _pages.length) return;
     _currentPage = index;
     _readLinksNear(index);
+    _forgetShapesFarFrom(index);
     notifyListeners();
+  }
+
+  /// How many pages on each side of the one in view keep their strokes'
+  /// shapes once drawn, so scrolling back to them stays smooth. The others
+  /// let go of theirs, so a long notebook doesn't fill the memory.
+  static const shapesKeptAround = 10;
+
+  void _forgetShapesFarFrom(int index) {
+    for (final (i, page) in _pages.indexed) {
+      if ((i - index).abs() > shapesKeptAround) page.forgetShapes();
+    }
   }
 
   /// Each PDF page's links, by page ID, read as the page comes into view.
