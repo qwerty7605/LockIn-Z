@@ -171,108 +171,114 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
 
     final busy =
         viewModel.isImporting || viewModel.isExporting || viewModel.isBackingUp;
+    final selecting = viewModel.isSelecting;
     return PopScope(
-      // Back leaves a search, then goes up a folder, before leaving the app.
-      canPop: folder == null && !_searching,
+      // Back lets go of what's picked, leaves a search, then goes up a
+      // folder, before leaving the app.
+      canPop: folder == null && !_searching && !selecting,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_searching) {
+        if (selecting) {
+          viewModel.clearSelection();
+        } else if (_searching) {
           _stopSearching();
         } else {
           viewModel.goUp();
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          leading: _searching || folder != null
-              ? IconButton(
-                  tooltip: 'Back',
-                  onPressed: _searching ? _stopSearching : viewModel.goUp,
-                  icon: const Icon(LucideIcons.arrowLeft),
-                )
-              : Builder(
-                  builder: (context) => IconButton(
-                    tooltip: 'Menu',
-                    icon: const Icon(LucideIcons.menu),
-                    onPressed: viewModel.isImporting
-                        ? null
-                        : Scaffold.of(context).openDrawer,
+        appBar: selecting
+            ? _selectionBar(context, viewModel, isPhone: isPhone)
+            : AppBar(
+                leading: _searching || folder != null
+                    ? IconButton(
+                        tooltip: 'Back',
+                        onPressed: _searching ? _stopSearching : viewModel.goUp,
+                        icon: const Icon(LucideIcons.arrowLeft),
+                      )
+                    : Builder(
+                        builder: (context) => IconButton(
+                          tooltip: 'Menu',
+                          icon: const Icon(LucideIcons.menu),
+                          onPressed: viewModel.isImporting
+                              ? null
+                              : Scaffold.of(context).openDrawer,
+                        ),
+                      ),
+                title: _searching
+                    ? TextField(
+                        controller: _search,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        decoration: const InputDecoration(
+                          hintText: 'Search notebooks and notes',
+                          border: InputBorder.none,
+                        ),
+                        onChanged: viewModel.setSearch,
+                      )
+                    : Text(folder?.name ?? 'LockIn Z'),
+                actions: [
+                  if (!_searching) const StudyTimerButton(),
+                  // Tablets have room to show the parts of the app by name; phones
+                  // keep them in the menu, all but the planner.
+                  if (!_searching && !isPhone) ...[
+                    _PlaceButton(
+                      icon: LucideIcons.calendarDays,
+                      label: 'Planner',
+                      onPressed: () => context.go(Routes.plannerPath),
+                    ),
+                    _PlaceButton(
+                      icon: LucideIcons.chartColumn,
+                      label: 'Study time',
+                      onPressed: () => context.go(Routes.statsPath),
+                    ),
+                    _PlaceButton(
+                      icon: LucideIcons.users,
+                      label: 'Friends',
+                      onPressed: () => context.go(Routes.friendsPath),
+                    ),
+                  ] else if (!_searching)
+                    IconButton(
+                      tooltip: 'Planner',
+                      icon: const Icon(LucideIcons.calendarDays),
+                      onPressed: () => context.go(Routes.plannerPath),
+                    ),
+                  if (!_searching)
+                    IconButton(
+                      tooltip: 'Search',
+                      onPressed: () {
+                        setState(() => _searching = true);
+                        unawaited(viewModel.startSearching());
+                      },
+                      icon: const Icon(LucideIcons.search),
+                    ),
+                  PopupMenuButton<NotebookSort>(
+                    tooltip: 'Sort',
+                    icon: const Icon(LucideIcons.arrowUpDown),
+                    initialValue: viewModel.library.sort,
+                    onSelected: viewModel.setSort,
+                    itemBuilder: (context) => [
+                      for (final (sort, label) in const [
+                        (NotebookSort.edited, 'Last edited'),
+                        (NotebookSort.name, 'Name'),
+                        (NotebookSort.created, 'Newest'),
+                      ])
+                        CheckedPopupMenuItem(
+                          value: sort,
+                          checked: viewModel.library.sort == sort,
+                          child: Text(label),
+                        ),
+                    ],
                   ),
-                ),
-          title: _searching
-              ? TextField(
-                  controller: _search,
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    hintText: 'Search notebooks and notes',
-                    border: InputBorder.none,
-                  ),
-                  onChanged: viewModel.setSearch,
-                )
-              : Text(folder?.name ?? 'LockIn Z'),
-          actions: [
-            if (!_searching) const StudyTimerButton(),
-            // Tablets have room to show the parts of the app by name; phones
-            // keep them in the menu, all but the planner.
-            if (!_searching && !isPhone) ...[
-              _PlaceButton(
-                icon: LucideIcons.calendarDays,
-                label: 'Planner',
-                onPressed: () => context.go(Routes.plannerPath),
+                  const SizedBox(width: 8),
+                ],
+                bottom: busy
+                    ? const PreferredSize(
+                        preferredSize: Size.fromHeight(4),
+                        child: LinearProgressIndicator(),
+                      )
+                    : null,
               ),
-              _PlaceButton(
-                icon: LucideIcons.chartColumn,
-                label: 'Study time',
-                onPressed: () => context.go(Routes.statsPath),
-              ),
-              _PlaceButton(
-                icon: LucideIcons.users,
-                label: 'Friends',
-                onPressed: () => context.go(Routes.friendsPath),
-              ),
-            ] else if (!_searching)
-              IconButton(
-                tooltip: 'Planner',
-                icon: const Icon(LucideIcons.calendarDays),
-                onPressed: () => context.go(Routes.plannerPath),
-              ),
-            if (!_searching)
-              IconButton(
-                tooltip: 'Search',
-                onPressed: () {
-                  setState(() => _searching = true);
-                  unawaited(viewModel.startSearching());
-                },
-                icon: const Icon(LucideIcons.search),
-              ),
-            PopupMenuButton<NotebookSort>(
-              tooltip: 'Sort',
-              icon: const Icon(LucideIcons.arrowUpDown),
-              initialValue: viewModel.library.sort,
-              onSelected: viewModel.setSort,
-              itemBuilder: (context) => [
-                for (final (sort, label) in const [
-                  (NotebookSort.edited, 'Last edited'),
-                  (NotebookSort.name, 'Name'),
-                  (NotebookSort.created, 'Newest'),
-                ])
-                  CheckedPopupMenuItem(
-                    value: sort,
-                    checked: viewModel.library.sort == sort,
-                    child: Text(label),
-                  ),
-              ],
-            ),
-            const SizedBox(width: 8),
-          ],
-          bottom: busy
-              ? const PreferredSize(
-                  preferredSize: Size.fromHeight(4),
-                  child: LinearProgressIndicator(),
-                )
-              : null,
-        ),
         drawer: AppMenu(
           screen: context,
           canBackUpEverything:
@@ -293,7 +299,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
           ],
         ),
         // Phones get the compact button; tablets have room for a label.
-        floatingActionButton: isPhone
+        floatingActionButton: selecting
+            ? null
+            : isPhone
             ? FloatingActionButton(
                 tooltip: 'Create',
                 onPressed: viewModel.isImporting
@@ -316,6 +324,70 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     _search.clear();
     _viewModel.setSearch('');
     setState(() => _searching = false);
+  }
+
+  /// The top bar while notebooks and folders are picked: how many, and
+  /// what can be done with them.
+  PreferredSizeWidget _selectionBar(
+    BuildContext context,
+    NotebookListViewModel viewModel, {
+    required bool isPhone,
+  }) {
+    final count = viewModel.selectedCount;
+    final notebooks = viewModel.selectedNotebooks;
+    final oneNotebook = notebooks.length == 1 && count == 1
+        ? viewModel.notebooks.where((n) => n.id == notebooks.single).firstOrNull
+        : null;
+    final actions = [
+      (
+        icon: LucideIcons.checkCheck,
+        label: 'Select all',
+        onPressed: viewModel.allSelected ? null : viewModel.selectAll,
+      ),
+      if (oneNotebook != null)
+        (
+          icon: LucideIcons.image,
+          label: 'Change cover',
+          onPressed: () {
+            viewModel.clearSelection();
+            showCoverSheet(context, oneNotebook);
+          },
+        ),
+      (
+        icon: LucideIcons.folderInput,
+        label: 'Move to',
+        onPressed: () => _moveSelected(context),
+      ),
+      (
+        icon: LucideIcons.trash2,
+        label: 'Delete',
+        onPressed: () => _deleteSelected(context),
+      ),
+    ];
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'Stop selecting',
+        onPressed: viewModel.clearSelection,
+        icon: const Icon(LucideIcons.x),
+      ),
+      title: Text('$count selected'),
+      actions: [
+        for (final (:icon, :label, :onPressed) in actions)
+          // Tablets have room to name what each does.
+          if (isPhone)
+            IconButton(tooltip: label, onPressed: onPressed, icon: Icon(icon))
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: TextButton.icon(
+                onPressed: onPressed,
+                icon: Icon(icon, size: 20),
+                label: Text(label),
+              ),
+            ),
+        const SizedBox(width: 8),
+      ],
+    );
   }
 }
 
@@ -485,6 +557,7 @@ class _LibraryGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.read<NotebookListViewModel>();
     final library = viewModel.library;
+    final selecting = viewModel.isSelecting;
     final spacing = isPhone ? 12.0 : 24.0;
     const cardRatio = 0.72;
     final itemCount = folders.length + notebooks.length;
@@ -516,11 +589,16 @@ class _LibraryGrid extends StatelessWidget {
                     folder: folder,
                     notebookCount: viewModel.notebookCountIn(folder.id),
                     folderCount: library.foldersIn(folder.id).length,
-                    onOpen: () => viewModel.openFolder(folder.id),
+                    onOpen: selecting
+                        ? () => viewModel.toggleFolder(folder.id)
+                        : () => viewModel.openFolder(folder.id),
                     onRename: () => _renameFolder(context, folder),
                     onColor: () => _recolorFolder(context, folder),
                     onMove: () => _moveFolder(context, folder),
                     onDelete: () => _deleteFolder(context, folder),
+                    onSelect: () => viewModel.toggleFolder(folder.id),
+                    selecting: selecting,
+                    selected: viewModel.isFolderSelected(folder.id),
                   );
                 }
                 final notebook = notebooks[index - folders.length];
@@ -528,7 +606,12 @@ class _LibraryGrid extends StatelessWidget {
                   key: ValueKey(notebook.id),
                   notebook: notebook,
                   pinned: library.isPinned(notebook.id),
-                  onOpen: () => context.go(Routes.notebook(notebook.id)),
+                  onOpen: selecting
+                      ? () => viewModel.toggleNotebook(notebook.id)
+                      : () => context.go(Routes.notebook(notebook.id)),
+                  onSelect: () => viewModel.toggleNotebook(notebook.id),
+                  selecting: selecting,
+                  selected: viewModel.isNotebookSelected(notebook.id),
                   onShare: (origin) =>
                       _shareNotebook(context, notebook, origin),
                   onRename: () => _renameNotebook(context, notebook),
@@ -873,13 +956,13 @@ Future<void> _moveFolder(BuildContext context, Folder folder) async {
   final target = await pickMoveTarget(
     context,
     library: viewModel.library,
-    from: folder.parentId,
-    moving: folder.id,
+    from: MoveTarget.of(folder.parentId),
+    moving: {folder.id},
   );
   if (target == null || !context.mounted) return;
   await _tryOrTell(
     context,
-    () => viewModel.moveFolder(folder.id, _folderIdOf(target)),
+    () => viewModel.moveFolder(folder.id, target.folderId),
     "Couldn't move the folder.",
   );
 }
@@ -905,20 +988,75 @@ Future<void> _moveNotebook(BuildContext context, Notebook notebook) async {
   final target = await pickMoveTarget(
     context,
     library: viewModel.library,
-    from: viewModel.library.folderOf(notebook.id),
+    from: MoveTarget.of(viewModel.library.folderOf(notebook.id)),
   );
   if (target == null || !context.mounted) return;
   await _tryOrTell(
     context,
-    () => viewModel.moveNotebook(notebook.id, _folderIdOf(target)),
+    () => viewModel.moveNotebook(notebook.id, target.folderId),
     "Couldn't move the notebook.",
   );
 }
 
-String? _folderIdOf(MoveTarget target) => switch (target) {
-  MoveHome() => null,
-  MoveIntoFolder(:final folderId) => folderId,
-};
+/// Moves the notebooks and folders picked, to where the user says.
+Future<void> _moveSelected(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final target = await pickMoveTarget(
+    context,
+    library: viewModel.library,
+    from: switch (viewModel.selectedFrom) {
+      (:final folderId) => MoveTarget.of(folderId),
+      null => null,
+    },
+    moving: viewModel.selectedFolders,
+  );
+  if (target == null || !context.mounted) return;
+  final count = viewModel.selectedCount;
+  await _tryOrTell(
+    context,
+    () => viewModel.moveSelected(target.folderId),
+    count == 1 ? "Couldn't move it." : "Couldn't move them.",
+  );
+}
+
+/// Deletes the notebooks and folders picked: notebooks go to Recently
+/// deleted, with Undo; folders are asked about first, as what's in them
+/// stays.
+Future<void> _deleteSelected(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final messenger = ScaffoldMessenger.of(context);
+  final folders = viewModel.selectedFolders.length;
+  if (folders > 0) {
+    final parent = viewModel.folder;
+    final confirmed = await confirmDeleteFolders(
+      context,
+      folders: folders,
+      notebooks: viewModel.selectedNotebooks.length,
+      movesTo: parent == null ? 'Home' : '"${parent.name}"',
+    );
+    if (!confirmed || !context.mounted) return;
+  }
+  final binned = await _tryOrTell(
+    context,
+    viewModel.deleteSelected,
+    "Couldn't delete them.",
+  );
+  if (binned == null || binned.isEmpty) return;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        binned.length == 1
+            ? 'Moved 1 notebook to Recently deleted.'
+            : 'Moved ${binned.length} notebooks to Recently deleted.',
+      ),
+      persist: false,
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () => viewModel.restoreAllFromBin(binned),
+      ),
+    ),
+  );
+}
 
 const _pdfFiles = XTypeGroup(
   label: 'PDF',

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../core/color_labels.dart';
 import '../../core/menu_label.dart';
+import 'select_mark.dart';
 
 /// One folder in the grid: its color, name, and what's in it.
 class FolderCard extends StatelessWidget {
@@ -17,7 +18,18 @@ class FolderCard extends StatelessWidget {
     required this.onColor,
     required this.onMove,
     required this.onDelete,
+    this.onSelect,
+    this.selecting = false,
+    this.selected = false,
   });
+
+  /// Picks it, to act on it with others; or lets it go while picking.
+  final VoidCallback? onSelect;
+
+  /// Whether cards are being picked: a tap then picks this one or lets it
+  /// go, as [onOpen] is told to, and its menu is off.
+  final bool selecting;
+  final bool selected;
 
   final Folder folder;
   final int notebookCount;
@@ -36,21 +48,37 @@ class FolderCard extends StatelessWidget {
     final color = Color(folder.shownColor);
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: selectedCardShape(context, selected: selected),
       child: InkWell(
         onTap: onOpen,
+        onLongPress: onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: ColoredBox(
                 color: color.withValues(alpha: 0.35),
-                child: Center(
-                  child: Icon(
-                    LucideIcons.folder,
-                    size: 64,
-                    color: Color.lerp(color, _ink, 0.35),
-                    fill: 1,
-                  ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Center(
+                      child: Icon(
+                        LucideIcons.folder,
+                        size: 64,
+                        color: Color.lerp(color, _ink, 0.35),
+                        fill: 1,
+                      ),
+                    ),
+                    if (selecting)
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Semantics(
+                          label: selected ? 'Picked' : 'Not picked',
+                          child: SelectMark(selected: selected),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -81,26 +109,33 @@ class FolderCard extends StatelessWidget {
                   ),
                   PopupMenuButton<_FolderAction>(
                     tooltip: 'Folder options',
+                    enabled: !selecting,
                     onSelected: (action) => switch (action) {
+                      _FolderAction.select => onSelect?.call(),
                       _FolderAction.rename => onRename(),
                       _FolderAction.color => onColor(),
                       _FolderAction.move => onMove(),
                       _FolderAction.delete => onDelete(),
                     },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
+                    itemBuilder: (context) => [
+                      if (onSelect != null)
+                        const PopupMenuItem(
+                          value: _FolderAction.select,
+                          child: MenuLabel(LucideIcons.circleCheck, 'Select'),
+                        ),
+                      const PopupMenuItem(
                         value: _FolderAction.rename,
                         child: MenuLabel(LucideIcons.pencil, 'Rename'),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: _FolderAction.color,
                         child: MenuLabel(LucideIcons.palette, 'Color'),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: _FolderAction.move,
                         child: MenuLabel(LucideIcons.folderInput, 'Move to'),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: _FolderAction.delete,
                         child: MenuLabel(LucideIcons.trash2, 'Delete folder'),
                       ),
@@ -125,7 +160,7 @@ class FolderCard extends StatelessWidget {
   }
 }
 
-enum _FolderAction { rename, color, move, delete }
+enum _FolderAction { select, rename, color, move, delete }
 
 /// Asks for one of [choices], [Folder.colors] by default. Returns null if
 /// the user cancels.
@@ -184,6 +219,16 @@ Future<int?> pickFolderColor(
 /// Where something is moved to: a folder, or the home screen.
 sealed class MoveTarget {
   const MoveTarget();
+
+  /// Folder [folderId], or the home screen for null.
+  static MoveTarget of(String? folderId) =>
+      folderId == null ? const MoveHome() : MoveIntoFolder(folderId);
+
+  /// The folder, or null for the home screen.
+  String? get folderId => switch (this) {
+    MoveHome() => null,
+    MoveIntoFolder(:final folderId) => folderId,
+  };
 }
 
 class MoveHome extends MoveTarget {
@@ -193,22 +238,23 @@ class MoveHome extends MoveTarget {
 class MoveIntoFolder extends MoveTarget {
   const MoveIntoFolder(this.folderId);
 
+  @override
   final String folderId;
 }
 
-/// Asks where to move something that's now in [from] (null for the home
-/// screen). A folder can't go inside itself, so [moving], if given, and
-/// the folders in it are left out. Returns null if the user cancels.
+/// Asks where to move what's now in [from], or in different places for
+/// null. A folder can't go inside itself, so the folders [moving] and the
+/// folders in them are left out. Returns null if the user cancels.
 Future<MoveTarget?> pickMoveTarget(
   BuildContext context, {
   required Library library,
-  required String? from,
-  String? moving,
+  required MoveTarget? from,
+  Set<String> moving = const {},
 }) {
   final entries = <(Folder, int)>[];
   void addIn(String? parentId, int depth) {
     for (final folder in library.foldersIn(parentId)) {
-      if (folder.id == moving) continue;
+      if (moving.contains(folder.id)) continue;
       entries.add((folder, depth));
       addIn(folder.id, depth + 1);
     }
@@ -225,7 +271,7 @@ Future<MoveTarget?> pickMoveTarget(
           _MoveOption(
             icon: LucideIcons.house,
             label: 'Home',
-            here: from == null,
+            here: from is MoveHome,
             onTap: () => Navigator.pop(context, const MoveHome()),
           ),
           for (final (folder, depth) in entries)
@@ -235,7 +281,7 @@ Future<MoveTarget?> pickMoveTarget(
                 icon: LucideIcons.folder,
                 iconColor: Color(folder.shownColor),
                 label: folder.name,
-                here: folder.id == from,
+                here: from?.folderId == folder.id,
                 onTap: () => Navigator.pop(context, MoveIntoFolder(folder.id)),
               ),
             ),
@@ -307,6 +353,52 @@ Future<bool> confirmDeleteFolder(
         TextButton(
           onPressed: () => Navigator.pop(context, true),
           child: const Text('Delete folder'),
+        ),
+      ],
+    ),
+  );
+  return confirmed ?? false;
+}
+
+/// Asks before deleting [folders] folders, and [notebooks] notebooks with
+/// them, saying what happens to what's in the folders. Returns true to
+/// delete.
+Future<bool> confirmDeleteFolders(
+  BuildContext context, {
+  required int folders,
+  required int notebooks,
+  required String movesTo,
+}) async {
+  String count(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
+  final what = [
+    count(folders, 'folder'),
+    if (notebooks > 0) count(notebooks, 'notebook'),
+  ].join(' and ');
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Delete $what?'),
+      content: Text(
+        [
+          if (notebooks > 0)
+            notebooks == 1
+                ? 'The notebook goes to Recently deleted.'
+                : 'The notebooks go to Recently deleted.',
+          folders == 1
+              ? "The folder will be deleted, but what's in it won't be: it "
+                    'moves to $movesTo.'
+              : "The folders will be deleted, but what's in them won't be: "
+                    'it moves to $movesTo.',
+        ].join(' '),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Delete'),
         ),
       ],
     ),

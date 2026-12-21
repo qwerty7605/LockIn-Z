@@ -29,6 +29,7 @@ import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
+import 'package:lockin_z/ui/notebooks/widgets/select_mark.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -882,6 +883,141 @@ void main() {
       expect(await db.select(db.notebooks).get(), hasLength(1));
     });
 
+    testWidgetsWithDatabase('a long press picks notebooks to move together', (
+      tester,
+      db,
+    ) async {
+      final notebooks = NotebookRepository(db);
+      for (final title in ['Cells', 'Genes', 'Wars']) {
+        await notebooks.createNotebook(title);
+      }
+      await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.byTooltip('Create'), findsNothing);
+      // A tap picks another, instead of opening it.
+      await tester.tap(find.text('Genes'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((mark) => mark is SelectMark && mark.selected),
+        findsNWidgets(2),
+      );
+      // The others show they can be picked.
+      expect(find.byType(SelectMark), findsNWidgets(4));
+
+      await tester.tap(find.byTooltip('Move to'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Biology'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 notebooks'), findsOneWidget);
+      expect(find.text('Wars'), findsOneWidget);
+      expect(find.text('Cells'), findsNothing);
+      expect(find.textContaining('selected'), findsNothing);
+      expect(find.byTooltip('Create'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('picks everything to delete, with Undo for the '
+        'notebooks', (tester, db) async {
+      final notebooks = NotebookRepository(db);
+      final cells = await notebooks.createNotebook('Cells');
+      await notebooks.createNotebook('Wars');
+      await notebooks.createNotebook('Genes');
+      await folderWith(db, 'Biology', [cells.id]);
+      await _pumpScreen(tester, db);
+
+      await _chooseFromMenu(tester, 'Select', menu: 'Folder options');
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Select all'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete 1 folder and 2 notebooks?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      // The notebook in the folder stays, out on the home screen.
+      expect(find.text('Biology'), findsNothing);
+      expect(find.text('Wars'), findsNothing);
+      expect(find.text('Cells'), findsOneWidget);
+      expect(
+        find.text('Moved 2 notebooks to Recently deleted.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wars'), findsOneWidget);
+      expect(find.text('Genes'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('Back and the cross let go of what is picked', (
+      tester,
+      db,
+    ) async {
+      await NotebookRepository(db).createNotebook('Cells');
+      await _pumpScreen(tester, db);
+
+      await _chooseFromMenu(tester, 'Select');
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text('Cells'), findsOneWidget);
+
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Stop selecting'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+      // Picking the last one again lets go of it too.
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cells'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+    });
+
+    testWidgetsWithDatabase('one notebook picked can change its cover', (
+      tester,
+      db,
+    ) async {
+      final notebooks = NotebookRepository(db);
+      final cells = await notebooks.createNotebook('Cells');
+      await notebooks.createNotebook('Wars');
+      await _pumpScreen(tester, db);
+      final semantics = tester.ensureSemantics();
+
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wars'));
+      await tester.pumpAndSettle();
+      // Only for one.
+      expect(find.byTooltip('Change cover'), findsNothing);
+      await tester.tap(find.text('Wars'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Change cover'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a photo'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Cover color').at(1));
+      await tester.pumpAndSettle();
+
+      final library = await SettingsRepository(db).library();
+      expect(library.coverOf(cells.id).color, Folder.colors[1]);
+      semantics.dispose();
+    });
+
     testWidgetsWithDatabase('folders take a color', (tester, db) async {
       final id = await folderWith(db, 'Biology');
       await _pumpScreen(tester, db);
@@ -1026,7 +1162,7 @@ void main() {
     expect(find.widgetWithText(NotebookCard, 'History'), findsOneWidget);
 
     await openCardMenu('Biology');
-    await tester.tap(find.text('Cover'));
+    await tester.tap(find.text('Change cover'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Cover color').at(2));
     await tester.pumpAndSettle();

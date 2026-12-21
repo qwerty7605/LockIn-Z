@@ -9,6 +9,7 @@ import '../../core/menu_label.dart';
 import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
 import 'label_widgets.dart';
+import 'select_mark.dart';
 
 /// One notebook in the grid: a cover, the name, and when it was last edited.
 class NotebookCard extends StatelessWidget {
@@ -27,7 +28,18 @@ class NotebookCard extends StatelessWidget {
     this.labels = const [],
     this.cover = const CoverLook(),
     this.coverPicturePath,
+    this.onSelect,
+    this.selecting = false,
+    this.selected = false,
   });
+
+  /// Picks it, to act on it with others; or lets it go while picking.
+  final VoidCallback? onSelect;
+
+  /// Whether cards are being picked: a tap then picks this one or lets it
+  /// go, as [onOpen] is told to, and its menu is off.
+  final bool selecting;
+  final bool selected;
 
   /// Opens the labels to pick from.
   final VoidCallback? onLabels;
@@ -65,8 +77,10 @@ class NotebookCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: selectedCardShape(context, selected: selected),
       child: InkWell(
         onTap: onOpen,
+        onLongPress: onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -91,6 +105,15 @@ class NotebookCard extends StatelessWidget {
                           for (final label in labels.take(3))
                             LabelChip(label: label),
                         ],
+                      ),
+                    ),
+                  if (selecting)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Semantics(
+                        label: selected ? 'Picked' : 'Not picked',
+                        child: SelectMark(selected: selected),
                       ),
                     ),
                   if (pinned)
@@ -142,8 +165,11 @@ class NotebookCard extends StatelessWidget {
                   ),
                   PopupMenuButton<_CardAction>(
                     tooltip: 'More options',
+                    enabled: !selecting,
                     onSelected: (action) {
                       switch (action) {
+                        case _CardAction.select:
+                          onSelect?.call();
                         case _CardAction.share:
                           final card = context.findRenderObject()! as RenderBox;
                           onShare(card.localToGlobal(Offset.zero) & card.size);
@@ -162,6 +188,11 @@ class NotebookCard extends StatelessWidget {
                       }
                     },
                     itemBuilder: (context) => [
+                      if (onSelect != null)
+                        const PopupMenuItem(
+                          value: _CardAction.select,
+                          child: MenuLabel(LucideIcons.circleCheck, 'Select'),
+                        ),
                       const PopupMenuItem(
                         value: _CardAction.share,
                         child: MenuLabel(LucideIcons.share2, 'Share'),
@@ -190,7 +221,7 @@ class NotebookCard extends StatelessWidget {
                       if (onCover != null)
                         const PopupMenuItem(
                           value: _CardAction.cover,
-                          child: MenuLabel(LucideIcons.palette, 'Cover'),
+                          child: MenuLabel(LucideIcons.image, 'Change cover'),
                         ),
                       const PopupMenuItem(
                         value: _CardAction.delete,
@@ -208,7 +239,7 @@ class NotebookCard extends StatelessWidget {
   }
 }
 
-enum _CardAction { share, rename, move, pin, labels, cover, delete }
+enum _CardAction { select, share, rename, move, pin, labels, cover, delete }
 
 /// A notebook's cover: a soft lilac and blush gradient, picked by the
 /// notebook so neighbors differ, with a spine and the title's first letter.
