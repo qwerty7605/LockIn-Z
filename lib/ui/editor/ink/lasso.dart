@@ -1,6 +1,10 @@
 import 'dart:ui';
 
+import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_item.dart';
+import '../../../domain/models/page_text.dart';
 import '../../../domain/models/stroke.dart';
+import 'page_image_frame.dart';
 
 /// The ids of the [strokes] that a lasso through [lasso] encloses: those
 /// with at least half their points inside it. The lasso closes itself from
@@ -12,6 +16,47 @@ Set<String> strokesInLasso(Iterable<Stroke> strokes, List<Offset> lasso) {
     for (final stroke in strokes)
       if (_enclosed(stroke, lasso, area)) stroke.id,
   };
+}
+
+/// The ids of the [images] that a lasso through [lasso] encloses: those
+/// with at least half of their area inside it, judged by spots spread
+/// evenly over each.
+Set<String> imagesInLasso(Iterable<PageImage> images, List<Offset> lasso) {
+  if (lasso.length < 3) return const {};
+  final area = _boundsOf(lasso);
+  return {
+    for (final image in images)
+      if (_itemEnclosed(image, lasso, area)) image.id,
+  };
+}
+
+/// The ids of the [texts] that a lasso through [lasso] encloses, judged
+/// like images.
+Set<String> textsInLasso(Iterable<PageText> texts, List<Offset> lasso) {
+  if (lasso.length < 3) return const {};
+  final area = _boundsOf(lasso);
+  return {
+    for (final text in texts)
+      if (_itemEnclosed(text, lasso, area)) text.id,
+  };
+}
+
+/// Spots across an item's width and down its height, to judge how much
+/// of it a lasso encloses.
+const _itemSpots = 5;
+
+bool _itemEnclosed(PageItem item, List<Offset> lasso, Rect area) {
+  var inside = 0;
+  for (var row = 0; row < _itemSpots; row++) {
+    for (var column = 0; column < _itemSpots; column++) {
+      final spot = item.pointAt(
+        (column + 0.5) / _itemSpots,
+        (row + 0.5) / _itemSpots,
+      );
+      if (area.contains(spot) && _contains(lasso, spot)) inside++;
+    }
+  }
+  return inside * 2 >= _itemSpots * _itemSpots;
 }
 
 bool _enclosed(Stroke stroke, List<Offset> lasso, Rect area) {

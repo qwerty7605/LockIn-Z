@@ -1,12 +1,22 @@
 package io.github.qwerty7605.lockin_z
 
+import android.Manifest
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
 import android.provider.OpenableColumns
+import android.provider.Settings
+import android.view.DragEvent
+import android.view.View
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +31,15 @@ class MainActivity : FlutterActivity() {
     /** The file another app opened with this one, until Flutter takes it. */
     private var openedFile: Uri? = null
 
+    /** For dropped_images.dart. */
+    private var droppedImages: MethodChannel? = null
+
+    /** Whether Flutter takes images dragged in from other apps now. */
+    private var acceptingDrops = false
+
+    /** Waits for the user to answer Android's question for a permission. */
+    private var askingUser: MethodChannel.Result? = null
+
     private val copying: ExecutorService = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +47,8 @@ class MainActivity : FlutterActivity() {
         // whose file was taken already.
         if (savedInstanceState == null) openedFile = fileIn(intent)
         super.onCreate(savedInstanceState)
+        // Flutter has no drag and drop of its own on Android.
+        findViewById<View>(FLUTTER_VIEW_ID)?.setOnDragListener { _, event -> onDrag(event) }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -52,6 +73,69 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // For device_permissions.dart.
+        MethodChannel(messenger, "lockin_z/permissions").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestNotifications" ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        request(Manifest.permission.POST_NOTIFICATIONS, result)
+                    } else {
+                        result.success(null)
+                    }
+                "requestFiles" ->
+                    if (maySaveFiles()) {
+                        result.success(null)
+                    } else {
+                        request(Manifest.permission.WRITE_EXTERNAL_STORAGE, result)
+                    }
+                "openSettings" -> {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ),
+                    )
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // For phone_folder.dart.
+        MethodChannel(messenger, "lockin_z/phone_folder").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "documents" -> result.success(documentsFolder())
+                "freeBytes" -> result.success(
+                    StatFs(Environment.getExternalStorageDirectory().path).availableBytes,
+                )
+                else -> result.notImplemented()
+            }
+        }
+        // For call_status.dart.
+        MethodChannel(messenger, "lockin_z/calls").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isOnCall" -> result.success(isOnCall())
+                else -> result.notImplemented()
+            }
+        }
+        droppedImages =
+            MethodChannel(messenger, "lockin_z/dropped_images").apply {
+                setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "accept" -> {
+                            acceptingDrops = call.arguments as Boolean
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+            }
+        // For clipboard_images.dart.
+        MethodChannel(messenger, "lockin_z/clipboard_images").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "read" -> readClipboardImage(result)
+                else -> result.notImplemented()
+            }
+        }
         openedFiles =
             MethodChannel(messenger, "lockin_z/opened_files").apply {
                 setMethodCallHandler { call, result ->
@@ -70,11 +154,144 @@ class MainActivity : FlutterActivity() {
         openedFiles?.invokeMethod("opened", null)
     }
 
+    /**
+     * Has Android ask the user for [permission], unless they already
+     * answered, and answers [result] when they have.
+     */
+    private fun request(permission: String, result: MethodChannel.Result) {
+        askingUser = result
+        requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        // Plugins ask too, with their own numbers.
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != PERMISSION_REQUEST) return
+        askingUser?.success(null)
+        askingUser = null
+    }
+
     override fun onDestroy() {
         // Recording happens in Flutter, which ends with this screen.
         stopService(recordingService())
         copying.shutdown()
         super.onDestroy()
+    }
+
+    /**
+     * Takes images dragged in from another app, such as a Smart Select
+     * capture in split screen, while Flutter accepts them. Anything else
+     * shows it can't be dropped here.
+     */
+    private fun onDrag(event: DragEvent): Boolean =
+        when (event.action) {
+            DragEvent.ACTION_DRAG_STARTED ->
+                acceptingDrops && event.clipDescription?.hasMimeType("image/*") == true
+            DragEvent.ACTION_DRAG_ENTERED -> {
+                droppedImages?.invokeMethod("hovering", true)
+                true
+            }
+            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                droppedImages?.invokeMethod("hovering", false)
+                true
+            }
+            DragEvent.ACTION_DROP -> takeDrop(event)
+            else -> true
+        }
+
+    /**
+     * Copies the dropped images into the app's cache, where Flutter can read
+     * them, then tells Flutter where they were dropped, in pixels from the
+     * top-left corner of its view.
+     */
+    private fun takeDrop(event: DragEvent): Boolean {
+        val clip = event.clipData ?: return false
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        if (uris.isEmpty()) return false
+        // Lets this app read what the other app shared, until released.
+        val permissions = requestDragAndDropPermissions(event)
+        val x = event.x.toDouble()
+        val y = event.y.toDouble()
+        copying.execute {
+            val images = mutableListOf<Map<String, String>>()
+            var failed = 0
+            val folder = File(cacheDir, "dropped").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            for ((i, uri) in uris.withIndex()) {
+                try {
+                    // Another item of the drop, such as text, isn't an image.
+                    val type = contentResolver.getType(uri)
+                    if (type != null && !type.startsWith("image/")) continue
+                    val name = displayName(uri, fallback = "Image")
+                    // Each in its own folder, as two may have the same name.
+                    val copy = File(File(folder, "$i").apply { mkdirs() }, name)
+                    val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
+                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+                    images.add(mapOf("path" to copy.path, "name" to name))
+                } catch (e: Exception) {
+                    failed++
+                }
+            }
+            runOnUiThread {
+                permissions?.release()
+                droppedImages?.invokeMethod(
+                    "dropped",
+                    mapOf("x" to x, "y" to y, "images" to images, "failed" to failed),
+                )
+            }
+        }
+        return true
+    }
+
+    /**
+     * Copies the picture on the clipboard, such as one copied with Smart
+     * Select, into the app's cache, where Flutter can read it, and answers
+     * its path and name; null if the clipboard holds no picture.
+     */
+    private fun readClipboardImage(result: MethodChannel.Result) {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return result.success(null)
+        // Reading what's on the clipboard shows a notice, so text isn't read.
+        val description = clipboard.primaryClipDescription ?: return result.success(null)
+        if (!description.hasMimeType("image/*") &&
+            !description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
+        ) {
+            return result.success(null)
+        }
+        val clip = clipboard.primaryClip ?: return result.success(null)
+        val uri =
+            (0 until clip.itemCount)
+                .mapNotNull { clip.getItemAt(it).uri }
+                .firstOrNull { uri ->
+                    if (uri.scheme != "content") return@firstOrNull false
+                    val type = try {
+                        contentResolver.getType(uri)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    type?.startsWith("image/") ?: description.hasMimeType("image/*")
+                }
+                ?: return result.success(null)
+        copying.execute {
+            try {
+                val name = displayName(uri, fallback = "Pasted image")
+                val folder = File(cacheDir, "pasted").apply {
+                    deleteRecursively()
+                    mkdirs()
+                }
+                val copy = File(folder, name)
+                val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
+                input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+                runOnUiThread { result.success(mapOf("path" to copy.path, "name" to name)) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("not_pasted", e.message, null) }
+            }
+        }
     }
 
     /** Whether the device is online on a network that doesn't charge by the megabyte. */
@@ -85,6 +302,35 @@ class MainActivity : FlutterActivity() {
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
+
+    /**
+     * The device's own Documents folder; null while the app may not keep
+     * files there, or the storage isn't there.
+     */
+    private fun documentsFolder(): String? {
+        if (!maySaveFiles() ||
+            Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED
+        ) {
+            return null
+        }
+        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).path
+    }
+
+    /**
+     * Whether the app may keep files in the device's own folders. Since
+     * Android 11 any app may, for files it makes itself.
+     */
+    private fun maySaveFiles(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ||
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** Whether a call is on, in the phone app or another one, such as Messenger. */
+    private fun isOnCall(): Boolean =
+        when (getSystemService(AudioManager::class.java)?.mode) {
+            AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true
+            else -> false
+        }
 
     /** The file [intent] opens or shares with this app, if any. */
     private fun fileIn(intent: Intent?): Uri? {
@@ -130,13 +376,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** What the other app calls the file, made safe as a file name. */
-    private fun displayName(uri: Uri): String {
+    /**
+     * What the other app calls the file, made safe as a file name, or
+     * [fallback] if it gives no name.
+     */
+    private fun displayName(uri: Uri, fallback: String = "Notebook.lockinz"): String {
         val name =
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         val safe = name?.substringAfterLast('/')?.replace(Regex("[\\\\:*?\"<>|\\x00-\\x1F]"), "-")?.trim()
-        return if (safe.isNullOrEmpty() || safe.startsWith(".")) "Notebook.lockinz" else safe
+        return if (safe.isNullOrEmpty() || safe.startsWith(".")) fallback else safe
     }
 
     /** Starts the service, or tells it whether recording is paused. */
@@ -151,4 +400,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun recordingService() = Intent(this, RecordingService::class.java)
+
+    private companion object {
+        const val PERMISSION_REQUEST = 1
+    }
 }

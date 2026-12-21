@@ -1,8 +1,16 @@
 import 'dart:convert';
 
+import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
+import '../../domain/models/library.dart';
+import '../../domain/models/search_engine.dart';
+import '../../domain/models/study_timer.dart';
+import '../../domain/models/text_preferences.dart';
+import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
+import 'cover_repository.dart';
+import 'planner_repository.dart';
 
 /// Reads and writes app settings, stored as JSON values by key.
 class SettingsRepository {
@@ -12,8 +20,24 @@ class SettingsRepository {
 
   static const _drawWithFinger = 'draw_with_finger';
   static const _penDetected = 'pen_detected';
+  static const _askedForPermissions = 'asked_for_permissions';
+  static const _askedAboutDrive = 'asked_about_drive';
+  static const _spacedReview = 'spaced_review';
   static const _tools = 'tools';
   static const _colors = 'colors';
+  static const _toolBar = 'tool_bar';
+  static const _text = 'text';
+  static const _searchEngine = 'search_engine';
+  static const _aiUsage = 'ai_usage';
+  static const _library = 'library';
+  static const _studyTimer = 'study_timer';
+  static const _friendsAccount = 'friends_account';
+  static const _twoPages = 'two_pages';
+
+  // Only in backups, from other places.
+  static const _studyTime = 'study_time';
+  static const _planner = 'planner';
+  static const _coverPictures = 'cover_pictures';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -21,11 +45,47 @@ class SettingsRepository {
 
   Future<void> setDrawWithFinger(bool value) => _write(_drawWithFinger, value);
 
+  /// Whether flashcard reviews are rated, so each card comes back just
+  /// before it'd be forgotten. Off, the cards are simply flipped through.
+  Future<bool> spacedReview() async =>
+      (await _read(_spacedReview)) as bool? ?? true;
+
+  Future<void> setSpacedReview(bool value) => _write(_spacedReview, value);
+
+  /// Whether the notebook [notebookId] shows two pages side by side on a
+  /// wide screen; null if the user hasn't said.
+  Future<bool?> twoPages(String notebookId) async =>
+      switch (await _read(_twoPages)) {
+        final Map<String, Object?> chosen => chosen[notebookId] as bool?,
+        _ => null,
+      };
+
+  Future<void> setTwoPages(String notebookId, bool value) async {
+    final chosen = switch (await _read(_twoPages)) {
+      final Map<String, Object?> chosen => {...chosen},
+      _ => <String, Object?>{},
+    };
+    chosen[notebookId] = value;
+    await _write(_twoPages, chosen);
+  }
+
   /// Whether a pen has ever been used on this device.
   Future<bool> penDetected() async =>
       (await _read(_penDetected)) as bool? ?? false;
 
   Future<void> setPenDetected() => _write(_penDetected, true);
+
+  /// Whether the user has been asked for what the app uses on their device.
+  Future<bool> askedForPermissions() async =>
+      (await _read(_askedForPermissions)) as bool? ?? false;
+
+  Future<void> setAskedForPermissions() => _write(_askedForPermissions, true);
+
+  /// Whether the user has been asked about backing up to Google Drive.
+  Future<bool> askedAboutDrive() async =>
+      (await _read(_askedAboutDrive)) as bool? ?? false;
+
+  Future<void> setAskedAboutDrive() => _write(_askedAboutDrive, true);
 
   /// The picked tool and the size and color of each tool.
   Future<ToolPreferences> toolPreferences() async =>
@@ -41,21 +101,153 @@ class SettingsRepository {
   Future<void> setColorPreferences(ColorPreferences value) =>
       _write(_colors, value.toJson());
 
+  /// The language handwriting is read in, and the font new text gets.
+  Future<TextPreferences> textPreferences() async =>
+      TextPreferences.fromJson(await _read(_text));
+
+  Future<void> setTextPreferences(TextPreferences value) =>
+      _write(_text, value.toJson());
+
+  /// Where the tool bar is.
+  Future<ToolBarPreferences> toolBarPreferences() async =>
+      ToolBarPreferences.fromJson(await _read(_toolBar));
+
+  Future<void> setToolBarPreferences(ToolBarPreferences value) =>
+      _write(_toolBar, value.toJson());
+
+  /// The website web search searches with.
+  Future<SearchEngine> searchEngine() async =>
+      SearchEngine.named(await _read(_searchEngine));
+
+  Future<void> setSearchEngine(SearchEngine value) =>
+      _write(_searchEngine, value.name);
+
+  /// How much the study tools have used the AI on this phone.
+  Future<AiUsage> aiUsage() async => AiUsage.fromJson(await _read(_aiUsage));
+
+  Future<void> setAiUsage(AiUsage usage) => _write(_aiUsage, usage.toJson());
+
+  /// The folders and how notebooks are kept in them.
+  Future<Library> library() async => Library.fromJson(await _read(_library));
+
+  /// The same, emitted again after each change.
+  Stream<Library> watchLibrary() =>
+      (_db.select(
+        _db.settings,
+      )..where((s) => s.key.equals(_library))).watchSingleOrNull().map(
+        (row) => Library.fromJson(row == null ? null : jsonDecode(row.value)),
+      );
+
+  Future<void> setLibrary(Library value) => _write(_library, value.toJson());
+
+  /// The study timer, emitted again after each change.
+  Stream<StudyTimer> watchStudyTimer() =>
+      (_db.select(
+        _db.settings,
+      )..where((s) => s.key.equals(_studyTimer))).watchSingleOrNull().map(
+        (row) =>
+            StudyTimer.fromJson(row == null ? null : jsonDecode(row.value)),
+      );
+
+  /// Changes the study timer as [change] says, one change at a time, and
+  /// returns the timer before and after.
+  Future<({StudyTimer before, StudyTimer after})> changeStudyTimer(
+    StudyTimer Function(StudyTimer timer) change,
+  ) => _db.transaction(() async {
+    final before = StudyTimer.fromJson(await _read(_studyTimer));
+    final after = change(before);
+    await _write(_studyTimer, after.toJson());
+    return (before: before, after: after);
+  });
+
+  /// This device's name on study with friends, with its token: never in
+  /// backups, as the token is the key to it.
+  Future<Map<String, Object?>?> friendsAccount() async =>
+      switch (await _read(_friendsAccount)) {
+        final Map<String, Object?> account => account,
+        _ => null,
+      };
+
+  Future<void> setFriendsAccount(Map<String, Object?>? account) =>
+      _write(_friendsAccount, account);
+
   /// The settings that belong to the user rather than to this device, for
-  /// backups: the tools and colors. Finger drawing depends on the device.
-  Future<Map<String, Object?>> userSettings() async => {
-    _tools: (await toolPreferences()).toJson(),
-    _colors: (await colorPreferences()).toJson(),
-  };
+  /// backups: the tools, colors, language and font, the website web search
+  /// uses, the folders, labels and covers, the planner, and the focus time
+  /// logged. Cover pictures come along when [covers] is given. Finger
+  /// drawing and where the tool bar is depend on the device.
+  Future<Map<String, Object?>> userSettings({CoverRepository? covers}) async {
+    final library = await this.library();
+    final timer = StudyTimer.fromJson(await _read(_studyTimer));
+    return {
+      _tools: (await toolPreferences()).toJson(),
+      _colors: (await colorPreferences()).toJson(),
+      _text: (await textPreferences()).toJson(),
+      _searchEngine: (await searchEngine()).name,
+      _library: library.toJson(),
+      _studyTime: {'focusLog': timer.focusLog},
+      _planner: await PlannerRepository(_db).toJson(),
+      if (covers != null)
+        _coverPictures: {
+          for (final look in library.covers.values)
+            if (look.pictureId case final id?)
+              if (await covers.read(id) case final bytes?)
+                id: base64Encode(bytes),
+        },
+    };
+  }
 
   /// Restores [settings] from [userSettings] in a backup. Leaves out
   /// anything else, and keeps what's usable of damaged values.
-  Future<void> restoreUserSettings(Map<String, Object?> settings) async {
+  Future<void> restoreUserSettings(
+    Map<String, Object?> settings, {
+    CoverRepository? covers,
+  }) async {
     if (settings.containsKey(_tools)) {
       await setToolPreferences(ToolPreferences.fromJson(settings[_tools]));
     }
     if (settings.containsKey(_colors)) {
       await setColorPreferences(ColorPreferences.fromJson(settings[_colors]));
+    }
+    if (settings.containsKey(_text)) {
+      await setTextPreferences(TextPreferences.fromJson(settings[_text]));
+    }
+    if (settings.containsKey(_searchEngine)) {
+      await setSearchEngine(SearchEngine.named(settings[_searchEngine]));
+    }
+    // Folders made here since stay, beside those from the backup.
+    if (settings.containsKey(_library)) {
+      await setLibrary(
+        (await library()).mergedWith(Library.fromJson(settings[_library])),
+      );
+    }
+    // Each day keeps the most focus logged here or in the backup.
+    if (settings[_studyTime] case {
+      'focusLog': final Map<String, Object?> log,
+    }) {
+      await changeStudyTimer(
+        (timer) => timer.withFocusLog({
+          ...timer.focusLog,
+          for (final MapEntry(:key, :value) in log.entries)
+            if (value is int && value > (timer.focusLog[key] ?? 0)) key: value,
+        }),
+      );
+    }
+    if (settings.containsKey(_planner)) {
+      await PlannerRepository(_db).restore(settings[_planner]);
+    }
+    if ((covers, settings[_coverPictures]) case (
+      final covers?,
+      final Map<String, Object?> pictures,
+    )) {
+      for (final MapEntry(:key, :value) in pictures.entries) {
+        if (value is! String) continue;
+        try {
+          await covers.restore(key, base64Decode(value));
+        } on FormatException {
+          continue;
+        }
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show Offset, Rect, Size;
@@ -15,6 +16,20 @@ class PdfReader {
     final document = await _openDocument(path);
     try {
       return [for (final page in document.pages) Size(page.width, page.height)];
+    } finally {
+      await document.dispose();
+    }
+  }
+
+  /// The text of each page of the PDF at [path], in reading order; empty
+  /// for pages that are only pictures, like scans. Throws like [pageSizes].
+  Future<List<String>> pageTexts(String path) async {
+    final document = await _openDocument(path);
+    try {
+      return [
+        for (final page in document.pages)
+          (await page.loadSearchText(ensureLoaded: true))?.trim() ?? '',
+      ];
     } finally {
       await document.dispose();
     }
@@ -41,6 +56,10 @@ abstract interface class OpenPdf {
   Future<void> close();
 }
 
+/// A link on a PDF page: where it is, in points from the page's top-left
+/// corner, and the page it goes to, counted from 0, or the web address.
+typedef PdfPageLink = ({List<Rect> areas, int? page, Uri? url});
+
 /// A page of an open PDF.
 abstract interface class OpenPdfPage {
   /// Size in points, as the page shows.
@@ -53,6 +72,15 @@ abstract interface class OpenPdfPage {
   /// Draws the whole page on white at [scale] pixels per point, as a PNG
   /// image. Throws if the page can't be drawn.
   Future<Uint8List> drawPng(double scale);
+
+  /// Where each letter of the page's text is, in points from its top-left
+  /// corner; spaces left out. Empty for a page with no text, such as a
+  /// scan.
+  Future<List<Rect>> letterBoxes();
+
+  /// The page's links to other pages and to websites, such as a planner's
+  /// tabs. Only links made as links, not addresses merely written out.
+  Future<List<PdfPageLink>> links();
 }
 
 /// A drawing of part of a PDF page, finished or not.
@@ -101,6 +129,35 @@ class _PdfrxPage implements OpenPdfPage {
 
   @override
   Size get size => Size(_page.width, _page.height);
+
+  Future<List<Rect>>? _letters;
+  Future<List<PdfPageLink>>? _links;
+
+  @override
+  Future<List<PdfPageLink>> links() => _links ??= () async {
+    final links = await _page.loadLinks(enableAutoLinkDetection: false);
+    return [
+      for (final link in links)
+        if (link.dest != null || link.url != null)
+          (
+            areas: [for (final rect in link.rects) rect.toRect(page: _page)],
+            page: link.dest == null ? null : link.dest!.pageNumber - 1,
+            url: link.dest == null ? link.url : null,
+          ),
+    ];
+  }();
+
+  @override
+  Future<List<Rect>> letterBoxes() => _letters ??= () async {
+    final text = await _page.loadText();
+    if (text == null) return const <Rect>[];
+    final count = math.min(text.fullText.length, text.charRects.length);
+    return [
+      for (var i = 0; i < count; i++)
+        if (text.fullText[i].trim().isNotEmpty)
+          text.charRects[i].toRect(page: _page),
+    ];
+  }();
 
   @override
   Future<Uint8List> drawPng(double scale) async {

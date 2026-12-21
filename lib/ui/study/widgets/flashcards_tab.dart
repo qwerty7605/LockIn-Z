@@ -1,0 +1,281 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../domain/models/flashcard.dart';
+import '../view_models/study_view_model.dart';
+import 'review_screen.dart';
+import 'study_messages.dart';
+import 'wait_text.dart';
+import 'focus_sheet.dart';
+
+/// The notebook's flashcards: making, writing and reviewing them.
+class FlashcardsTab extends StatelessWidget {
+  const FlashcardsTab({super.key, required this.viewModel});
+
+  final StudyViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    void make() => askThenMake(context, viewModel, StudyMaking.flashcards);
+    if (viewModel.isMakingFlashcards) {
+      return const Making('Reading your notes and writing flashcards…');
+    }
+    final cards = viewModel.flashcards;
+    if (cards.isEmpty) {
+      return ListView(
+        children: [
+          if (!viewModel.canUseAi) const AiOffCard(),
+          StartCard(
+            icon: LucideIcons.layers,
+            text:
+                "The AI turns this notebook's notes into flashcards. Each "
+                "card comes back just before you'd forget it.",
+            action: 'Make flashcards',
+            onPressed: viewModel.canUseAi ? make : null,
+          ),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => _editCard(context, viewModel),
+              icon: const Icon(LucideIcons.plus),
+              label: const Text('Or write your own card'),
+            ),
+          ),
+        ],
+      );
+    }
+    final theme = Theme.of(context);
+    final spaced = viewModel.spacedReview;
+    final due = viewModel.dueCount;
+    final nextDue = viewModel.nextDue;
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        if (!viewModel.canUseAi) const AiOffCard(),
+        Card(
+          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  !spaced
+                      ? (cards.length == 1 ? '1 card' : '${cards.length} cards')
+                      : due == 0
+                      ? 'All caught up'
+                      : due == 1
+                      ? '1 card to review'
+                      : '$due cards to review',
+                  style: theme.textTheme.titleLarge,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  !spaced
+                      ? 'Flip through them all, in order.'
+                      : due == 0 && nextDue != null
+                      ? 'The next ones are due in '
+                            '${waitText(nextDue.difference(DateTime.now().toUtc()))}.'
+                      : cards.length == 1
+                      ? '1 card in this notebook.'
+                      : '${cards.length} cards in this notebook.',
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (spaced)
+                      FilledButton.icon(
+                        onPressed: due == 0 ? null : () => _review(context),
+                        icon: const Icon(LucideIcons.play),
+                        label: const Text('Review'),
+                      ),
+                    (spaced ? OutlinedButton.icon : FilledButton.icon)(
+                      onPressed: () => _review(context, practice: true),
+                      icon: const Icon(LucideIcons.layers),
+                      label: Text(spaced ? 'Practice all' : 'Practice'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Smart review'),
+                  subtitle: Text(
+                    spaced
+                        ? 'After each answer, tap Forgot, Hard, Good or Easy. '
+                              "Cards come back just before you'd forget "
+                              'them.'
+                        : 'Off: no rating, cards are just flipped through. '
+                              'Turn on to have them come back on a schedule.',
+                  ),
+                  value: spaced,
+                  onChanged: viewModel.setSpacedReview,
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: viewModel.canUseAi ? make : null,
+                icon: const Icon(LucideIcons.sparkles),
+                label: const Text('Make more with AI'),
+              ),
+              TextButton.icon(
+                onPressed: () => _editCard(context, viewModel),
+                icon: const Icon(LucideIcons.plus),
+                label: const Text('Add card'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final card in cards)
+          ListTile(
+            title: Text(card.front),
+            subtitle: Text(card.back),
+            trailing: card.isNew
+                ? Text(
+                    'New',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                : null,
+            onTap: () => _editCard(context, viewModel, card),
+          ),
+      ],
+    );
+  }
+
+  /// Reviews the due cards, or with [practice] flips through all of them.
+  void _review(BuildContext context, {bool practice = false}) {
+    // It would cover the buttons.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (practice) {
+      viewModel.startPractice();
+    } else {
+      viewModel.startReview();
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: viewModel,
+          child: const ReviewScreen(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Writes a new flashcard, or changes or deletes [card].
+Future<void> _editCard(
+  BuildContext context,
+  StudyViewModel viewModel, [
+  Flashcard? card,
+]) async {
+  final edit = await showDialog<_CardEdit>(
+    context: context,
+    builder: (context) => _CardDialog(card: card),
+  );
+  switch (edit) {
+    case _CardEdit(delete: true):
+      await viewModel.deleteFlashcard(card!);
+    case _CardEdit(:final front, :final back)
+        when front.isNotEmpty && back.isNotEmpty:
+      if (card == null) {
+        await viewModel.addFlashcard(front: front, back: back);
+      } else {
+        await viewModel.editFlashcard(card, front: front, back: back);
+      }
+    case _:
+      break;
+  }
+}
+
+/// What the card dialog was closed with.
+class _CardEdit {
+  const _CardEdit({this.front = '', this.back = '', this.delete = false});
+
+  final String front;
+  final String back;
+  final bool delete;
+}
+
+class _CardDialog extends StatefulWidget {
+  const _CardDialog({this.card});
+
+  final Flashcard? card;
+
+  @override
+  State<_CardDialog> createState() => _CardDialogState();
+}
+
+class _CardDialogState extends State<_CardDialog> {
+  late final _front = TextEditingController(text: widget.card?.front);
+  late final _back = TextEditingController(text: widget.card?.back);
+
+  @override
+  void dispose() {
+    _front.dispose();
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.card == null ? 'New flashcard' : 'Flashcard'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _front,
+              autofocus: widget.card == null,
+              minLines: 1,
+              maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Front: question or term',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _back,
+              minLines: 1,
+              maxLines: 6,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Back: answer'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.card != null)
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, const _CardEdit(delete: true)),
+            child: const Text('Delete'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            _CardEdit(front: _front.text.trim(), back: _back.text.trim()),
+          ),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}

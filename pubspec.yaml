@@ -1,5 +1,5 @@
 name: lockin_z
-description: "Lock In Z: a study app for handwritten notes, PDFs and voice recordings."
+description: "LockIn Z: a study app for handwritten notes, PDFs and voice recordings."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -41,7 +41,7 @@ dependencies:
   uuid: ^4.7.0
   provider: ^6.1.6
   perfect_freehand: ^2.5.2+1
-  material_symbols_icons: ^4.2960.0
+  lucide_icons_flutter: ^4.0.5
   pdfrx: ^3.7.0
   path_provider: ^2.1.6
   file_selector: ^1.1.0
@@ -57,6 +57,14 @@ dependencies:
   googleapis: ^19.0.0
   extension_google_sign_in_as_googleapis_auth: ^3.0.0
   http: ^1.7.0
+  image: ^4.13.1
+  google_mlkit_digital_ink_recognition: ^1.0.3
+  webview_flutter: ^4.14.1
+  fsrs: ^2.0.1
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  home_widget: ^0.11.0
+  flutter_soloud: ^5.6.1
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +83,7 @@ dev_dependencies:
   analyzer: ">=14.3.0 <14.8.0"
   file_selector_platform_interface: ^2.7.0
   share_plus_platform_interface: ^7.2.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -86,6 +95,15 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # The app's own font for typed text. Its license is shown with the app's
+  # other licenses.
+  assets:
+    - assets/fonts/
+  fonts:
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -117,3 +135,28 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# The app icon, from the drawing in assets/icon. To change it, replace
+# assets/icon/app_icon_source.jpeg, run `python3 tool/make_app_icon.py`,
+# put the color it prints below, then run `dart run flutter_launcher_icons`.
+# Version 0.14.4 of that also sets ios/Runner.xcodeproj/project.pbxproj's
+# ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS to AppIcon by
+# mistake; undo that file's change.
+flutter_launcher_icons:
+  android: true
+  ios: true
+  min_sdk_android: 24
+  image_path_android: assets/icon/icon_android_legacy.png
+  image_path_ios: assets/icon/icon_ios.png
+  remove_alpha_ios: true
+  adaptive_icon_background: "#996DAA"
+  adaptive_icon_foreground: assets/icon/icon_android_foreground.png
+  adaptive_icon_foreground_inset: 0
+
+# flutter_soloud builds its audio engine from source. The writing sound
+# plays sounds the app makes itself, so it needs none of the Opus, Ogg,
+# Vorbis or FLAC decoders, which would otherwise be downloaded prebuilt.
+hooks:
+  user_defines:
+    flutter_soloud:
+      no_xiph_libs: true

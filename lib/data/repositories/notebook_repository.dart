@@ -1,8 +1,10 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/binned_notebook.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_page.dart';
+import 'page_repository.dart';
 import '../database/app_database.dart';
 
 /// Reads and writes notebooks. The only code that touches their tables.
@@ -17,9 +19,16 @@ class NotebookRepository {
   final Uuid _uuid;
   final DateTime Function() _clock;
 
-  /// All notebooks, most recently edited first. Emits again after each change.
+  /// All notebooks but those in Recently deleted, most recently edited
+  /// first. Emits again after each change.
   Stream<List<Notebook>> watchNotebooks() {
     final query = _db.select(_db.notebooks)
+      ..where(
+        (n) => notExistsQuery(
+          _db.select(_db.binnedNotebooks)
+            ..where((binned) => binned.notebookId.equalsExp(n.id)),
+        ),
+      )
       ..orderBy([(n) => OrderingTerm.desc(n.updatedAt)]);
     return query.watch().map((rows) => rows.map(_toModel).toList());
   }
@@ -33,7 +42,12 @@ class NotebookRepository {
   }
 
   /// Creates a notebook with one blank page.
-  Future<Notebook> createNotebook(String title) {
+  /// Makes a notebook called [title] with one blank page, or for a
+  /// planner, a page for each of [planner].
+  Future<Notebook> createNotebook(
+    String title, {
+    List<PlannerTemplate> planner = const [],
+  }) {
     final now = _clock();
     final notebook = NotebookRow(
       id: _uuid.v7(),
@@ -43,20 +57,23 @@ class NotebookRepository {
     );
     return _db.transaction(() async {
       await _db.into(_db.notebooks).insert(notebook);
-      await _db
-          .into(_db.pages)
-          .insert(
+      await _db.batch(
+        (batch) => batch.insertAll(_db.pages, [
+          for (final (position, template)
+              in (planner.isEmpty ? const [null] : planner).indexed)
             PageRow(
               id: _uuid.v7(),
               notebookId: notebook.id,
-              position: 0,
+              position: position,
               paper: PaperStyle.blank,
+              paperTemplate: PageRepository.templateToSql(template),
               width: NotebookPage.a4Width,
               height: NotebookPage.a4Height,
               createdAt: now,
               updatedAt: now,
             ),
-          );
+        ]),
+      );
       return _toModel(notebook);
     });
   }
@@ -70,9 +87,59 @@ class NotebookRepository {
     );
   }
 
-  /// Deletes the notebook; the database deletes its pages with it.
-  Future<void> deleteNotebook(String id) async {
+  /// Deletes the notebook, and its saved versions; the database deletes
+  /// its pages with it.
+  Future<void> deleteNotebook(String id) => _db.transaction(() async {
     await (_db.delete(_db.notebooks)..where((n) => n.id.equals(id))).go();
+    await (_db.delete(
+      _db.notebookVersions,
+    )..where((version) => version.notebookId.equals(id))).go();
+  });
+
+  /// The notebooks in Recently deleted, most recently deleted first.
+  Stream<List<BinnedNotebook>> watchBin() {
+    final query = _db.select(_db.binnedNotebooks).join([
+      innerJoin(
+        _db.notebooks,
+        _db.notebooks.id.equalsExp(_db.binnedNotebooks.notebookId),
+      ),
+    ])..orderBy([OrderingTerm.desc(_db.binnedNotebooks.deletedAt)]);
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          BinnedNotebook(
+            notebook: _toModel(row.readTable(_db.notebooks)),
+            deletedAt: row.readTable(_db.binnedNotebooks).deletedAt,
+          ),
+      ],
+    );
+  }
+
+  /// Puts the notebook in Recently deleted, from where it can come back.
+  Future<void> moveToBin(String id) => _db
+      .into(_db.binnedNotebooks)
+      .insertOnConflictUpdate(
+        BinnedNotebookRow(notebookId: id, deletedAt: _clock()),
+      );
+
+  /// Brings the notebook back from Recently deleted.
+  Future<void> restoreFromBin(String id) => (_db.delete(
+    _db.binnedNotebooks,
+  )..where((binned) => binned.notebookId.equals(id))).go();
+
+  /// Deletes for good the notebooks that have been in Recently deleted for
+  /// [BinnedNotebook.keptFor], or all of them if [all]. Returns their IDs.
+  Future<List<String>> emptyBin({bool all = false}) async {
+    final cutoff = _clock().subtract(BinnedNotebook.keptFor);
+    final query = _db.select(_db.binnedNotebooks);
+    if (!all) {
+      query.where((binned) => binned.deletedAt.isSmallerThanValue(cutoff));
+    }
+    final ids = [for (final row in await query.get()) row.notebookId];
+    for (final id in ids) {
+      await deleteNotebook(id);
+    }
+    return ids;
   }
 
   String _cleanTitle(String title) {

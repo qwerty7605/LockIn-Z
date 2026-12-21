@@ -1,0 +1,207 @@
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../routing/routes.dart';
+import '../view_models/study_stats_view_model.dart';
+
+/// How much the user focused with the study timer, by week, month and
+/// year, with totals.
+class StudyStatsScreen extends StatelessWidget {
+  const StudyStatsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<StudyStatsViewModel>();
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Study time'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => context.push(Routes.friendsPath),
+            icon: const Icon(LucideIcons.users),
+            label: const Text('Friends'),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: viewModel.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _Total('Today', formatStudyTime(viewModel.todaySeconds)),
+                    _Total(
+                      'This week',
+                      formatStudyTime(viewModel.thisWeekSeconds),
+                    ),
+                    _Total(
+                      'This month',
+                      formatStudyTime(viewModel.thisMonthSeconds),
+                    ),
+                    _Total(
+                      'Streak',
+                      viewModel.streak == 1
+                          ? '1 day'
+                          : '${viewModel.streak} days',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Center(
+                  child: SegmentedButton<StatsPeriod>(
+                    segments: [
+                      for (final period in StatsPeriod.values)
+                        ButtonSegment(value: period, label: Text(period.label)),
+                    ],
+                    selected: {viewModel.period},
+                    onSelectionChanged: (picked) =>
+                        viewModel.setPeriod(picked.single),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Before',
+                      icon: const Icon(LucideIcons.chevronLeft),
+                      onPressed: () => viewModel.move(-1),
+                    ),
+                    Expanded(
+                      child: Text(
+                        viewModel.title,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'After',
+                      icon: const Icon(LucideIcons.chevronRight),
+                      onPressed: viewModel.isCurrent
+                          ? null
+                          : () => viewModel.move(1),
+                    ),
+                  ],
+                ),
+                Text(
+                  'Total ${formatStudyTime(viewModel.periodSeconds)} · '
+                  '${formatStudyTime(viewModel.dailyAverageSeconds)} a day '
+                  'on average',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(height: 220, child: StudyBars(bars: viewModel.bars)),
+              ],
+            ),
+    );
+  }
+}
+
+class _Total extends StatelessWidget {
+  const _Total(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 150,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.labelMedium),
+              const SizedBox(height: 4),
+              Text(value, style: theme.textTheme.titleLarge),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A bar for each day or month, as tall as its focus time, the longest
+/// filling the height. Tap a bar to see its time.
+class StudyBars extends StatelessWidget {
+  const StudyBars({super.key, required this.bars});
+
+  final List<StatsBar> bars;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final most = bars.fold(0, (a, bar) => bar.seconds > a ? bar.seconds : a);
+    return Column(
+      children: [
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final bar in bars)
+                Expanded(
+                  child: Tooltip(
+                    message: '${bar.name}: ${formatStudyTime(bar.seconds)}',
+                    triggerMode: TooltipTriggerMode.tap,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: bars.length > 12 ? 1 : 6,
+                      ),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionallySizedBox(
+                          heightFactor: most == 0
+                              ? 0.01
+                              : (bar.seconds / most).clamp(0.01, 1.0),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: bar.isNow
+                                  ? colors.primary
+                                  : colors.primary.withValues(alpha: 0.45),
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (final bar in bars)
+              Expanded(
+                child: Text(
+                  bar.label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
+                  softWrap: false,
+                  style: textTheme.labelSmall,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

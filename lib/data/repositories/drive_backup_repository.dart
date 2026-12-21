@@ -1,87 +1,134 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show FlutterError, FlutterErrorDetails;
+import 'package:flutter/foundation.dart'
+    show FlutterError, FlutterErrorDetails, setEquals;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/drive_backup.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
+import '../../domain/models/page_image.dart';
+import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
+import '../database/sticker_data.dart';
 import '../services/drive_files.dart';
+import '../services/file_names.dart';
+import '../services/font_file.dart';
+import '../services/font_store.dart';
 import '../services/google_account.dart';
+import '../services/image_store.dart';
 import '../services/network_status.dart';
 import '../services/pdf_store.dart';
 import '../services/recording_store.dart';
 import '../services/staging_folder.dart';
 
-/// What [DriveBackupRepository.restore] brought back: the notebooks, and
-/// the settings to restore, if asked for.
+/// What [DriveBackupRepository.restore] brought back: the notebooks, the
+/// settings to restore, if asked for, and how many stickers were added.
 typedef DriveRestore = ({
   List<Notebook> notebooks,
   Map<String, Object?>? settings,
+  int stickers,
 });
 
 /// Backs notebooks up to the user's own Google Drive.
 ///
-/// PDFs and recordings go where the user can see them: a `Lock In Z` folder
-/// with a folder for each notebook, named after it, holding its PDFs under
-/// their own names and a `Recordings` folder with a file for each
-/// recording, named by when it started. The rest goes to the app's hidden
-/// folder in Drive:
+/// PDFs, images and recordings go where the user can see them: a
+/// `LockIn Z` folder with a folder for each notebook, named after it,
+/// holding its PDFs under their own names, the whole notebook as a PDF
+/// anyone can read, named after it with "notes", such as
+/// `Biology notes.pdf`, an `Images` folder with the
+/// images on its pages, and a `Recordings` folder with a file for each
+/// recording, named by when it started; a `Stickers` folder with the
+/// pictures of the stickers; and a `Fonts` folder with the user's own font
+/// files, those not from Google Fonts. The rest goes to the app's hidden folder in
+/// Drive:
 /// - `backup.json`: `type` "lockinz-drive"; `version` and
 ///   `minReaderVersion`, as in notebook files; `updatedAt`; `folderId`, the
-///   Drive ID of the `Lock In Z` folder; `settingsFileId`; and `notebooks`,
+///   Drive ID of the `LockIn Z` folder; `settingsFileId`; since version 2,
+///   `stickersFileId`, `stickersFolderId` and `stickerImages`, each with
+///   its `id` and `fileId`; `fontsFolderId` and `fonts`, each with its
+///   `key` and `fileId`; and `notebooks`,
 ///   each with its `id`, `title`, `updatedAt`, `dataFileId`, `folderId`,
-///   `recordingsFolderId`, and its `pdfs` and `recordings`, each with its
-///   `id` and the `fileId` of its file in Drive.
+///   `recordingsFolderId`, `imagesFolderId`, `notesFileId`, and its `pdfs`, `images`
+///   (since version 2) and `recordings`, each with its `id` and the
+///   `fileId` of its file in Drive.
 /// - `notebook-<id>.json`: each notebook, as notebook files hold it (see
 ///   NotebookFileRepository).
 /// - `settings.json`: the settings, as backup files hold them.
+/// - `stickers.json`: the stickers, as backup files hold them.
 ///
 /// Files are tracked by their Drive IDs, so renaming or moving them in
-/// Drive breaks nothing, and one deleted there is uploaded again. PDFs and
-/// recordings never change, so each is uploaded once; a notebook's data is
-/// uploaded again when it changed. A notebook deleted here leaves the
+/// Drive breaks nothing, and one deleted there is uploaded again. PDFs,
+/// images and recordings never change, so each is uploaded once; a
+/// notebook's data is uploaded again when it changed. A notebook deleted here leaves the
 /// backup too, its folder going to Drive's trash, where it can be got back
 /// for a while. Notebooks backed up from another phone stay, and one
 /// changed on another phone since this one backed it up is left as it is.
+/// Stickers are kept the same way: those another phone backed up stay, and
+/// one deleted here leaves the backup.
+///
+/// Fonts are only ever added: one deleted here stays in the backup.
 ///
 /// Restoring brings notebooks from the backup onto this or another phone,
-/// as importing a notebook file does.
+/// as importing a notebook file does, and adds the stickers and fonts that
+/// aren't here.
 class DriveBackupRepository {
   DriveBackupRepository(
     this._db,
     this._pdfStore,
     this._recordingStore, {
     required this._account,
+    ImageStore? imageStore,
+    ImageStore? stickerStore,
+    FontStore? fontStore,
+    this._notesPdf,
     this._network = const NetworkStatus(),
     StagingFolder? staging,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _staging = staging ?? StagingFolder(),
+  }) : _imageStore = imageStore ?? ImageStore(),
+       _stickerStore = stickerStore ?? ImageStore.stickers(),
+       _fontStore = fontStore ?? FontStore(),
+       _staging = staging ?? StagingFolder(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The format backups are written in; see NotebookFileRepository.version.
-  static const version = 1;
-  static const minReaderVersion = 1;
+  /// Version 2 added images, and stickers, version 3 more kinds of ink,
+  /// version 4 typed text, and spacing and colors of paper, version 5
+  /// summaries, flashcards and quizzes, and version 6 more kinds of ink:
+  /// fineliner, fountain pen, calligraphy and marker.
+  static const version = 6;
+  static const minReaderVersion = 6;
 
   /// The name of the folder the user sees.
-  static const folderName = 'Lock In Z';
+  static const folderName = 'LockIn Z';
 
   static const _type = 'lockinz-drive';
   static const _manifestName = 'backup.json';
   static const _settingsName = 'settings.json';
+  static const _stickersName = 'stickers.json';
+  static const _stickersFolderName = 'Stickers';
+  static const _fontsFolderName = 'Fonts';
   static const _recordingsFolderName = 'Recordings';
+  static const _imagesFolderName = 'Images';
   static const _modeKey = 'drive_backup_mode';
   static const _stateKey = 'drive_backup';
 
   final AppDatabase _db;
   final PdfStore _pdfStore;
   final RecordingStore _recordingStore;
+  final ImageStore _imageStore;
+  final ImageStore _stickerStore;
+  final FontStore _fontStore;
+
+  /// Writes notebook `id`, called `title`, as a PDF anyone can read, and
+  /// returns its path. Without it, backups hold no such PDFs.
+  final Future<String> Function(String id, String title)? _notesPdf;
   final GoogleAccount _account;
   final NetworkStatus _network;
   final StagingFolder _staging;
@@ -156,15 +203,20 @@ class DriveBackupRepository {
   Future<DateTime?> lastBackup() async => (await _readState())?.lastBackup;
 
   /// Whether an account is connected and anything changed since the last
-  /// backup: notebooks or [settings]. Checks without going online.
+  /// backup: notebooks, stickers or [settings]. Checks without going
+  /// online.
   Future<bool> hasChanges({required Map<String, Object?> settings}) async {
     final state = await _readState();
     if (state == null) return false;
     final notebooks = await _db.select(_db.notebooks).get();
+    final stickers = {
+      for (final row in await _db.select(_db.stickers).get()) row.id,
+    };
     // Neither backed up from here nor restored yet.
     if (state.lastBackup == null && state.notebooks.isEmpty) {
-      return notebooks.isNotEmpty;
+      return notebooks.isNotEmpty || stickers.isNotEmpty;
     }
+    if (!setEquals(stickers, state.stickers)) return true;
     if (notebooks.length != state.notebooks.length) return true;
     for (final notebook in notebooks) {
       if (state.notebooks[notebook.id] != jsonTime(notebook.updatedAt)) {
@@ -233,6 +285,8 @@ class DriveBackupRepository {
 
     final keptPdfs = await _pdfStore.fileIds();
     final keptAudio = await _recordingStore.finishedIds();
+    // Looked for only once a notebook has an image to upload.
+    Future<Set<String>>? keptImages;
     for (final notebook in notebooks) {
       final entry = entries[notebook.id];
       // Changed on another phone since: that copy is newer.
@@ -247,8 +301,24 @@ class DriveBackupRepository {
         live: live,
         keptPdfs: keptPdfs,
         keptAudio: keptAudio,
+        keptImages: () => keptImages ??= _imageStore.fileIds(),
       );
     }
+
+    final stickers = await _backUpStickers(
+      drive,
+      remote,
+      state,
+      folderId: folderId,
+      live: live,
+    );
+
+    final fonts = await _backUpFonts(
+      drive,
+      remote,
+      folderId: folderId,
+      live: live,
+    );
 
     final settingsJson = jsonEncode(settings);
     var settingsFileId = remote?.settingsFileId;
@@ -267,6 +337,11 @@ class DriveBackupRepository {
         updatedAt: now,
         folderId: folderId,
         settingsFileId: settingsFileId,
+        stickersFileId: stickers.fileId,
+        stickersFolderId: stickers.folderId,
+        stickerImages: stickers.images,
+        fontsFolderId: fonts.folderId,
+        fonts: fonts.files,
         notebooks: entries.values.toList(),
       ).toJson(),
       id: manifestId,
@@ -280,8 +355,155 @@ class DriveBackupRepository {
           for (final notebook in notebooks)
             notebook.id: jsonTime(notebook.updatedAt),
         },
+        stickers: stickers.here,
       ),
     );
+  }
+
+  /// Backs up the stickers here, keeping those other phones backed up, and
+  /// returns what the backup now holds of them, with the IDs of those
+  /// here. [live] gets the folder made.
+  Future<
+    ({
+      String? fileId,
+      String? folderId,
+      Map<String, String> images,
+      Set<String> here,
+    })
+  >
+  _backUpStickers(
+    DriveFiles drive,
+    _Manifest? remote,
+    _State state, {
+    required String folderId,
+    required Set<String> live,
+  }) async {
+    final here = await StickerData.read(_db);
+    final hereIds = here.ids;
+    final fileId = remote?.stickersFileId;
+    var backedUp = const StickerData();
+    if (fileId != null) {
+      final bytes = await drive.read(fileId);
+      backedUp = _parse(() => StickerData.fromJson(bytes));
+    }
+    // Those deleted here since this phone backed them up leave the backup.
+    final deleted = state.stickers.difference(hereIds);
+    final all = here.plus(
+      backedUp.where((id) => !hereIds.contains(id) && !deleted.contains(id)),
+    );
+
+    var stickersFolderId = remote?.stickersFolderId;
+    final images = <String, String>{};
+    Set<String>? kept;
+    for (final image in all.images) {
+      final uploaded = remote?.stickerImages[image.id];
+      if (uploaded != null && live.contains(uploaded)) {
+        images[image.id] = uploaded;
+        continue;
+      }
+      kept ??= await _stickerStore.fileIds();
+      if (!kept.contains(image.id)) continue;
+      if (stickersFolderId == null || !live.contains(stickersFolderId)) {
+        stickersFolderId = await drive.createFolder(
+          _stickersFolderName,
+          parent: folderId,
+        );
+        live.add(stickersFolderId);
+      }
+      images[image.id] = await drive.upload(
+        await _stickerStore.pathOf(image.id, image.format),
+        name: image.name,
+        parent: stickersFolderId,
+        mimeType: image.format.mimeType,
+      );
+    }
+    // Of stickers deleted, so out of the backup too.
+    for (final MapEntry(key: id, value: uploaded)
+        in remote?.stickerImages.entries ??
+            const <MapEntry<String, String>>[]) {
+      if (!images.containsKey(id) && live.contains(uploaded)) {
+        await drive.trash(uploaded);
+      }
+    }
+
+    var newFileId = fileId;
+    if (!setEquals(all.ids, backedUp.ids)) {
+      newFileId = await drive.writeAppFile(
+        _stickersName,
+        all.toJson(),
+        id: fileId,
+      );
+    }
+    return (
+      fileId: newFileId,
+      folderId: stickersFolderId,
+      images: images,
+      here: hereIds,
+    );
+  }
+
+  /// Uploads the user's own fonts the backup hasn't got, and returns what
+  /// it holds of them. [live] gets the folder made.
+  Future<({String? folderId, Map<String, String> files})> _backUpFonts(
+    DriveFiles drive,
+    _Manifest? remote, {
+    required String folderId,
+    required Set<String> live,
+  }) async {
+    var fontsFolderId = remote?.fontsFolderId;
+    final files = {
+      for (final MapEntry(key: key, value: fileId)
+          in remote?.fonts.entries ?? const <MapEntry<String, String>>[])
+        if (live.contains(fileId)) key: fileId,
+    };
+    for (final key in await _fontStore.keys()) {
+      final font = TextFont.fromKey(key);
+      if (font == null || font.isGoogle || files.containsKey(key)) continue;
+      final path = await _fontStore.pathOf(key);
+      if (path == null) continue;
+      if (fontsFolderId == null || !live.contains(fontsFolderId)) {
+        fontsFolderId = await drive.createFolder(
+          _fontsFolderName,
+          parent: folderId,
+        );
+        live.add(fontsFolderId);
+      }
+      // OpenType files with outlines like PostScript's start so.
+      final start = await File(path).openRead(0, 4).expand((b) => b).toList();
+      final otf = String.fromCharCodes(start) == 'OTTO';
+      files[key] = await drive.upload(
+        path,
+        name: fileNameFor(font.name, otf ? 'otf' : 'ttf'),
+        parent: fontsFolderId,
+        mimeType: otf ? 'font/otf' : 'font/ttf',
+      );
+    }
+    return (folderId: fontsFolderId, files: files);
+  }
+
+  /// Keeps the backup's fonts that aren't here, downloading them into
+  /// [staging]. One that can't be read is left out.
+  Future<void> _restoreFonts(
+    DriveFiles drive,
+    _Manifest manifest,
+    String staging,
+  ) async {
+    final here = (await _fontStore.keys()).toSet();
+    var i = 0;
+    for (final MapEntry(key: key, value: fileId) in manifest.fonts.entries) {
+      if (here.contains(key)) continue;
+      final staged = p.join(staging, 'font-${i++}');
+      if (!await drive.download(fileId, staged)) continue;
+      try {
+        final bytes = await File(staged).readAsBytes();
+        FontFile(bytes);
+        await _fontStore.write(key, bytes);
+      } on FormatException {
+        continue;
+      } on FileSystemException {
+        continue;
+      }
+    }
   }
 
   /// What the backup in Drive holds, newest first, to pick what to
@@ -318,8 +540,9 @@ class DriveBackupRepository {
   /// backup's copies, or kept along with them, as [existing] says: a kept
   /// copy gets new IDs and a number after its title. [onProgress] is told
   /// how many notebooks are done. Throws [DriveBackupException] if it
-  /// fails; the notebooks restored by then stay. The PDFs and recordings
-  /// of replaced notebooks are left for the other repositories' cleanups.
+  /// fails; the notebooks restored by then stay. The PDFs, images and
+  /// recordings of replaced notebooks are left for the other repositories'
+  /// cleanups.
   Future<DriveRestore> restore(
     Set<String> ids, {
     required ExistingNotebooks existing,
@@ -331,7 +554,9 @@ class DriveBackupRepository {
     Map<String, Object?>? settings;
     return _withDrive((drive, _) async {
       final manifest = await _readManifest(drive);
-      if (manifest == null) return (notebooks: <Notebook>[], settings: null);
+      if (manifest == null) {
+        return (notebooks: <Notebook>[], settings: null, stickers: 0);
+      }
       final settingsFileId = manifest.settingsFileId;
       if (withSettings && settings == null && settingsFileId != null) {
         // Read first, so damaged settings stop the restore before it starts.
@@ -347,6 +572,7 @@ class DriveBackupRepository {
         for (final row in await _db.select(_db.notebooks).get()) row.title,
       };
       final staging = await _staging.create();
+      final int stickers;
       try {
         for (final entry in manifest.notebooks) {
           if (!ids.contains(entry.id) || restored.containsKey(entry.id)) {
@@ -361,6 +587,8 @@ class DriveBackupRepository {
           );
           onProgress?.call(restored.length);
         }
+        stickers = await _restoreStickers(drive, manifest, staging);
+        await _restoreFonts(drive, manifest, staging);
       } finally {
         await _deleteStaging();
       }
@@ -371,9 +599,61 @@ class DriveBackupRepository {
           await _writeState(state.copyWith(settings: jsonEncode(settings)));
         }
       }
-      return (notebooks: restored.values.toList(), settings: settings);
+      return (
+        notebooks: restored.values.toList(),
+        settings: settings,
+        stickers: stickers,
+      );
     });
   });
+
+  /// Adds the backup's stickers that aren't here, downloading their
+  /// pictures into [staging], and returns how many it added.
+  Future<int> _restoreStickers(
+    DriveFiles drive,
+    _Manifest manifest,
+    String staging,
+  ) async {
+    final fileId = manifest.stickersFileId;
+    if (fileId == null) return 0;
+    final bytes = await drive.read(fileId);
+    final backedUp = _parse(() => StickerData.fromJson(bytes));
+    final here = {
+      for (final row in await _db.select(_db.stickers).get()) row.id,
+    };
+    final missing = backedUp.where((id) => !here.contains(id));
+    if (missing.isEmpty) return 0;
+
+    // Files never change, so those here already stay.
+    final kept = await _stickerStore.fileIds();
+    final pictures = <String, ({ImageFormat format, String path})>{};
+    for (final image in missing.images) {
+      final uploaded = manifest.stickerImages[image.id];
+      if (uploaded == null || kept.contains(image.id)) continue;
+      final staged = p.join(
+        staging,
+        'sticker-${ImageStore.fileName(image.id, image.format)}',
+      );
+      if (await drive.download(uploaded, staged)) {
+        pictures[image.id] = (format: image.format, path: staged);
+      }
+    }
+    final added = await _db.transaction(() async {
+      final added = await missing.insertNew(_db);
+      final state = await _readState();
+      if (state != null) {
+        // As backed up, so one deleted here later leaves the backup too.
+        await _writeState(
+          state.copyWith(stickers: {...state.stickers, ...added.ids}),
+        );
+      }
+      return added;
+    });
+    for (final MapEntry(key: id, value: staged) in pictures.entries) {
+      await _stickerStore.moveIn(id, staged.format, staged.path);
+    }
+    return added.stickers.length;
+  }
 
   /// Restores the notebook [entry] holds, downloading its files into
   /// [staging], and returns it. Its title is added to [titles].
@@ -415,6 +695,21 @@ class DriveBackupRepository {
       final staged = p.join(staging, '${recording.id}.m4a');
       if (await drive.download(fileId, staged)) audio[recording.id] = staged;
     }
+    Set<String>? keptImages;
+    final images = <String, ({ImageFormat format, String path})>{};
+    for (final image in data.imageFiles) {
+      final fileId = entry.images[source[image.id]];
+      if (fileId == null) continue;
+      keptImages ??= await _imageStore.fileIds();
+      if (keptImages.contains(image.id)) continue;
+      final staged = p.join(
+        staging,
+        ImageStore.fileName(image.id, image.format),
+      );
+      if (await drive.download(fileId, staged)) {
+        images[image.id] = (format: image.format, path: staged);
+      }
+    }
 
     final notebook = data.notebook;
     await _db.transaction(() async {
@@ -439,6 +734,9 @@ class DriveBackupRepository {
     });
     for (final MapEntry(key: id, value: staged) in pdfs.entries) {
       await _pdfStore.moveIn(id, staged);
+    }
+    for (final MapEntry(key: id, value: staged) in images.entries) {
+      await _imageStore.moveIn(id, staged.format, staged.path);
     }
     for (final MapEntry(key: id, value: staged) in audio.entries) {
       await _recordingStore.moveIn(id, staged);
@@ -522,7 +820,7 @@ class DriveBackupRepository {
   );
 
   /// Backs up [notebook], whose last backup is [entry], if any, and returns
-  /// what the backup now holds of it.
+  /// what the backup now holds of it. [live] gets the folders made.
   Future<_Entry> _backUpNotebook(
     DriveFiles drive,
     NotebookRow notebook,
@@ -531,6 +829,7 @@ class DriveBackupRepository {
     required Set<String> live,
     required Set<String> keptPdfs,
     required Set<String> keptAudio,
+    required Future<Set<String>> Function() keptImages,
   }) async {
     var notebookFolderId = entry?.folderId;
     if (notebookFolderId == null || !live.contains(notebookFolderId)) {
@@ -581,6 +880,8 @@ class DriveBackupRepository {
           _recordingsFolderName,
           parent: notebookFolderId,
         );
+        // So the next recording goes into it too.
+        live.add(recordingsFolderId);
       }
       recordings[recording.id] = await drive.upload(
         await _recordingStore.pathOf(recording.id),
@@ -590,20 +891,75 @@ class DriveBackupRepository {
       );
     }
 
+    // Only those its pages show: the others are of deleted images.
+    var imagesFolderId = entry?.imagesFolderId;
+    final images = <String, String>{};
+    for (final image in await NotebookData.shownImageFiles(_db, notebook.id)) {
+      final uploaded = entry?.images[image.id];
+      if (uploaded != null && live.contains(uploaded)) {
+        images[image.id] = uploaded;
+        continue;
+      }
+      if (!(await keptImages()).contains(image.id)) continue;
+      if (imagesFolderId == null || !live.contains(imagesFolderId)) {
+        imagesFolderId = await drive.createFolder(
+          _imagesFolderName,
+          parent: notebookFolderId,
+        );
+        live.add(imagesFolderId);
+      }
+      images[image.id] = await drive.upload(
+        await _imageStore.pathOf(image.id, image.format),
+        name: image.name,
+        parent: imagesFolderId,
+        mimeType: image.format.mimeType,
+      );
+    }
+
     // Deleted here, so out of the backup too.
     for (final MapEntry(key: id, value: fileId) in [
       ...?entry?.pdfs.entries,
+      ...?entry?.images.entries,
       ...?entry?.recordings.entries,
     ]) {
       if (!pdfs.containsKey(id) &&
+          !images.containsKey(id) &&
           !recordings.containsKey(id) &&
           live.contains(fileId)) {
         await drive.trash(fileId);
       }
     }
 
+    final changed =
+        entry == null || notebook.updatedAt.isAfter(entry.updatedAt);
+    var notesFileId = entry?.notesFileId;
+    if (_notesPdf case final notesPdf?
+        when changed || notesFileId == null || !live.contains(notesFileId)) {
+      final old = notesFileId;
+      try {
+        notesFileId = await drive.upload(
+          await notesPdf(notebook.id, notebook.title),
+          name: fileNameFor('${notebook.title} notes', 'pdf'),
+          parent: notebookFolderId,
+          mimeType: 'application/pdf',
+        );
+        if (old != null && live.contains(old)) await drive.trash(old);
+      } on DriveAccessExpired {
+        rethrow;
+      } on Exception catch (error, stackTrace) {
+        // The rest of the backup still goes; it's tried again next time.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'drive backup',
+          ),
+        );
+      }
+    }
+
     var dataFileId = entry?.dataFileId;
-    if (entry == null || notebook.updatedAt.isAfter(entry.updatedAt)) {
+    if (changed) {
       final data = await NotebookData.read(_db, notebook, withAudio: keptAudio);
       dataFileId = await drive.writeAppFile(
         'notebook-${notebook.id}.json',
@@ -618,18 +974,12 @@ class DriveBackupRepository {
       dataFileId: dataFileId!,
       folderId: notebookFolderId,
       recordingsFolderId: recordingsFolderId,
+      imagesFolderId: imagesFolderId,
+      notesFileId: notesFileId,
       pdfs: pdfs,
+      images: images,
       recordings: recordings,
     );
-  }
-
-  /// The name of the file of a recording started at [startedAt], in local
-  /// time, such as `2026-12-16 09-30-05.m4a`.
-  static String recordingFileName(DateTime startedAt) {
-    final time = startedAt.toLocal();
-    String two(int number) => '$number'.padLeft(2, '0');
-    return '${time.year}-${two(time.month)}-${two(time.day)} '
-        '${two(time.hour)}-${two(time.minute)}-${two(time.second)}.m4a';
   }
 
   Future<_State?> _readState() async {
@@ -665,6 +1015,7 @@ class _State {
     this.lastBackup,
     this.settings,
     this.notebooks = const {},
+    this.stickers = const {},
   });
 
   factory _State.fromJson(Map<String, Object?> json) => _State(
@@ -679,6 +1030,11 @@ class _State {
         for (final MapEntry(:key, :value) in notebooks.entries)
           if (value is String) key: value,
     },
+    stickers: {
+      if (json['stickers'] case final List<Object?> stickers)
+        for (final id in stickers)
+          if (id is String) id,
+    },
   );
 
   /// The account's email address.
@@ -691,11 +1047,19 @@ class _State {
   /// When each notebook backed up had last changed, by ID.
   final Map<String, String> notebooks;
 
-  _State copyWith({String? settings, Map<String, String>? notebooks}) => _State(
+  /// The IDs of the stickers here when they were backed up, or restored.
+  final Set<String> stickers;
+
+  _State copyWith({
+    String? settings,
+    Map<String, String>? notebooks,
+    Set<String>? stickers,
+  }) => _State(
     account: account,
     lastBackup: lastBackup,
     settings: settings ?? this.settings,
     notebooks: notebooks ?? this.notebooks,
+    stickers: stickers ?? this.stickers,
   );
 
   Map<String, Object?> toJson() => {
@@ -703,6 +1067,7 @@ class _State {
     'lastBackup': lastBackup == null ? null : jsonTime(lastBackup!),
     'settings': settings,
     'notebooks': notebooks,
+    'stickers': [...stickers],
   };
 }
 
@@ -712,6 +1077,11 @@ class _Manifest {
     required this.updatedAt,
     required this.folderId,
     required this.settingsFileId,
+    this.stickersFileId,
+    this.stickersFolderId,
+    this.stickerImages = const {},
+    this.fontsFolderId,
+    this.fonts = const {},
     required this.notebooks,
   });
 
@@ -730,14 +1100,25 @@ class _Manifest {
           'Needs format $readable',
         );
       }
-      Map<String, String> files(CheckedJson notebook, String key) => {
-        for (final file in notebook.objects(key))
-          file.id('id'): _driveId(file, 'fileId'),
+      Map<String, String> files(List<CheckedJson> files) => {
+        for (final file in files) file.id('id'): _driveId(file, 'fileId'),
       };
       return _Manifest(
         updatedAt: json.time('updatedAt'),
         folderId: _driveId(json, 'folderId'),
         settingsFileId: _driveIdOrNull(json, 'settingsFileId'),
+        // Backups made before stickers were added have none.
+        stickersFileId: _driveIdOrNull(json, 'stickersFileId'),
+        stickersFolderId: _driveIdOrNull(json, 'stickersFolderId'),
+        stickerImages: files(json.objectsOrNone('stickerImages')),
+        // Backups made before fonts were added have none.
+        fontsFolderId: _driveIdOrNull(json, 'fontsFolderId'),
+        fonts: {
+          for (final font in json.objectsOrNone('fonts'))
+            if (TextFont.fromKey(font.string('key')) case final own?
+                when !own.isGoogle)
+              own.key: _driveId(font, 'fileId'),
+        },
         notebooks: [
           for (final notebook in json.objects('notebooks'))
             _Entry(
@@ -750,8 +1131,12 @@ class _Manifest {
                 notebook,
                 'recordingsFolderId',
               ),
-              pdfs: files(notebook, 'pdfs'),
-              recordings: files(notebook, 'recordings'),
+              imagesFolderId: _driveIdOrNull(notebook, 'imagesFolderId'),
+              notesFileId: _driveIdOrNull(notebook, 'notesFileId'),
+              pdfs: files(notebook.objects('pdfs')),
+              // Backups made before images were added have none.
+              images: files(notebook.objectsOrNone('images')),
+              recordings: files(notebook.objects('recordings')),
             ),
         ],
       );
@@ -763,6 +1148,15 @@ class _Manifest {
   final DateTime updatedAt;
   final String? folderId;
   final String? settingsFileId;
+  final String? stickersFileId;
+  final String? stickersFolderId;
+
+  /// The Drive IDs of the files of the stickers' pictures, by their IDs.
+  final Map<String, String> stickerImages;
+  final String? fontsFolderId;
+
+  /// The Drive IDs of the files of the user's own fonts, by their keys.
+  final Map<String, String> fonts;
   final List<_Entry> notebooks;
 
   Uint8List toJson() => utf8.encode(
@@ -773,6 +1167,17 @@ class _Manifest {
       'updatedAt': jsonTime(updatedAt),
       'folderId': folderId,
       'settingsFileId': settingsFileId,
+      'stickersFileId': stickersFileId,
+      'stickersFolderId': stickersFolderId,
+      'stickerImages': [
+        for (final MapEntry(:key, :value) in stickerImages.entries)
+          {'id': key, 'fileId': value},
+      ],
+      'fontsFolderId': fontsFolderId,
+      'fonts': [
+        for (final MapEntry(:key, :value) in fonts.entries)
+          {'key': key, 'fileId': value},
+      ],
       'notebooks': [
         for (final notebook in notebooks)
           {
@@ -782,8 +1187,14 @@ class _Manifest {
             'dataFileId': notebook.dataFileId,
             'folderId': notebook.folderId,
             'recordingsFolderId': notebook.recordingsFolderId,
+            'imagesFolderId': notebook.imagesFolderId,
+            'notesFileId': notebook.notesFileId,
             'pdfs': [
               for (final MapEntry(:key, :value) in notebook.pdfs.entries)
+                {'id': key, 'fileId': value},
+            ],
+            'images': [
+              for (final MapEntry(:key, :value) in notebook.images.entries)
                 {'id': key, 'fileId': value},
             ],
             'recordings': [
@@ -816,7 +1227,10 @@ class _Entry {
     required this.dataFileId,
     required this.folderId,
     required this.recordingsFolderId,
+    required this.imagesFolderId,
+    this.notesFileId,
     required this.pdfs,
+    required this.images,
     required this.recordings,
   });
 
@@ -828,8 +1242,14 @@ class _Entry {
   final String dataFileId;
   final String folderId;
   final String? recordingsFolderId;
+  final String? imagesFolderId;
 
-  /// The Drive IDs of its PDFs' and recordings' files, by their IDs.
+  /// The Drive ID of the notebook as a PDF anyone can read.
+  final String? notesFileId;
+
+  /// The Drive IDs of its PDFs', images' and recordings' files, by their
+  /// IDs.
   final Map<String, String> pdfs;
+  final Map<String, String> images;
   final Map<String, String> recordings;
 }

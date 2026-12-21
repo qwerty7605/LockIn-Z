@@ -7,10 +7,16 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
+import '../../domain/models/page_image.dart';
+import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
+import '../database/sticker_data.dart';
 import '../database/stroke_points_converter.dart';
 import '../services/file_names.dart';
+import '../services/font_file.dart';
+import '../services/font_store.dart';
+import '../services/image_store.dart';
 import '../services/notebook_archive.dart';
 import '../services/opened_files.dart';
 import '../services/pdf_store.dart';
@@ -18,19 +24,41 @@ import '../services/recording_store.dart';
 
 /// Moves notebooks in and out of the app as notebook files, which the app
 /// on another phone can open. Nothing is lost on the way: ink stays ink,
-/// and PDFs and recordings are copied byte for byte.
+/// and PDFs, images and recordings are copied byte for byte.
 ///
 /// A notebook file is a ZIP archive holding:
 /// - `manifest.json`: `type` "lockinz"; `version`, the format the file is
 ///   written in; `minReaderVersion`, the oldest format an app must know to
 ///   read it; `createdAt`; and `notebooks`, each with its `id`, `title` and
 ///   `updatedAt`.
-/// - `notebooks/<id>.json`: a notebook with its PDFs (`pdfFiles`), its
-///   `pages` with their `strokes`, and its `recordings`. A stroke's `points`
+/// - `notebooks/<id>.json`: a notebook with its PDFs (`pdfFiles`), the
+///   files of its images (`imageFiles`, since version 2), its `pages` with
+///   their `strokes` and `images`, its `recordings`, and since version 5
+///   what study tools made: its `summary` (`sections`, `createdAt`),
+///   `flashcards` (`id`, `front`, `back`, `due`, the review scheduler's
+///   `schedule` or null, `createdAt`, `updatedAt`) and `quiz` (`questions`,
+///   `lastScore`, `createdAt`). A stroke's `points`
 ///   are in the database's format (see [StrokePointsConverter]), in base64.
-/// - `pdfs/<id>.pdf` and `recordings/<id>.m4a`: the files themselves.
+///   An image's place on its page is its top-left corner (`x`, `y`) and its
+///   `width` and `height`.
+/// - `pdfs/<id>.pdf`, `images/<id>.png` or `images/<id>.jpg`, and
+///   `recordings/<id>.m4a`: the files themselves.
 /// - `settings.json`, in backups only: the settings that belong to the user
 ///   rather than to the device, as SettingsRepository keeps them.
+/// - `stickers.json`, in backups with stickers: the sticker collection's
+///   `stickers`, each with its `id`, `width`, `height`, `createdAt`,
+///   `updatedAt`, `strokes` in drawing order (`id`, `tool`, `color`,
+///   `width`, `points`) and `images` bottom first (`id`, `name`, `format`,
+///   `x`, `y`, `width`, `height`, and `crop` unless shown whole), placed
+///   from the sticker's top left; and `stickers/<id>.png` or `.jpg`, the
+///   files of their images. Importing adds the stickers that aren't here.
+///   Apps from before stickers leave them out.
+/// - `fonts/<key>.font`: the files of the user's own fonts, those not from
+///   Google Fonts, which the text in the file is in, and in backups all of
+///   them, each named by its key with characters other than letters and
+///   digits %-encoded. The manifest lists their keys as `fonts`. Importing
+///   adds those that aren't here. Apps from before leave them out, and
+///   show such text in their own font.
 ///
 /// Times are UTC ISO-8601 text, sizes are in PDF points, and colors are
 /// 32-bit ARGB.
@@ -39,32 +67,48 @@ class NotebookFileRepository {
     this._db,
     this._pdfStore,
     this._recordingStore, {
+    ImageStore? imageStore,
+    ImageStore? stickerStore,
+    FontStore? fontStore,
     NotebookArchive? archive,
     OpenedFiles? openedFiles,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _archive = archive ?? NotebookArchive(),
+  }) : _imageStore = imageStore ?? ImageStore(),
+       _stickerStore = stickerStore ?? ImageStore.stickers(),
+       _fontStore = fontStore ?? FontStore(),
+       _archive = archive ?? NotebookArchive(),
        _openedFiles = openedFiles ?? OpenedFiles(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The format files are written in. Raise it when the format changes,
   /// and raise [minReaderVersion] to it too unless apps that know only
-  /// older formats still read the new one correctly.
-  static const version = 1;
-  static const minReaderVersion = 1;
+  /// older formats still read the new one correctly. Version 2 added
+  /// images, which older apps would leave out, version 3 kinds of ink they
+  /// don't know: straight pencil and highlighter lines, and tape, and
+  /// version 4 typed text, and spacing and colors of paper, version 5
+  /// summaries, flashcards and quizzes, and version 6 more kinds of ink:
+  /// fineliner, fountain pen, calligraphy and marker.
+  static const version = 6;
+  static const minReaderVersion = 6;
 
   static const _type = 'lockinz';
   static const _manifest = 'manifest.json';
   static const _settings = 'settings.json';
+  static const _stickers = 'stickers.json';
 
   // A notebook of ink takes a few megabytes; anything near these is no
   // notebook file.
   static const _maxManifestSize = 16 << 20;
   static const _maxNotebookSize = 512 << 20;
+  static const _maxFontSize = 64 << 20;
 
   final AppDatabase _db;
   final PdfStore _pdfStore;
   final RecordingStore _recordingStore;
+  final ImageStore _imageStore;
+  final ImageStore _stickerStore;
+  final FontStore _fontStore;
   final NotebookArchive _archive;
   final OpenedFiles _openedFiles;
   final Uuid _uuid;
@@ -82,9 +126,9 @@ class NotebookFileRepository {
     ], fileNameFor(notebook.title, NotebookFile.extension));
   }
 
-  /// Writes every notebook and [settings] to a backup file named after
-  /// today, such as `Lock In Z backup 2026-12-16.lockinz`, in a folder the
-  /// system may clear, and returns its path.
+  /// Writes every notebook, the stickers and [settings] to a backup file
+  /// named after today, such as `LockIn Z backup 2026-12-16.lockinz`, in a
+  /// folder the system may clear, and returns its path.
   Future<String> exportEverything({
     required Map<String, Object?> settings,
   }) async {
@@ -98,9 +142,11 @@ class NotebookFileRepository {
     String two(int number) => '$number'.padLeft(2, '0');
     return _export(
       notebooks,
-      'Lock In Z backup ${today.year}-${two(today.month)}-${two(today.day)}'
+      'LockIn Z backup ${today.year}-${two(today.month)}-${two(today.day)}'
       '.${NotebookFile.extension}',
       settings: settings,
+      stickers: await StickerData.read(_db),
+      allFonts: true,
     );
   }
 
@@ -124,18 +170,43 @@ class NotebookFileRepository {
     List<NotebookRow> notebooks,
     String fileName, {
     Map<String, Object?>? settings,
+    StickerData stickers = const StickerData(),
+    bool allFonts = false,
   }) async {
     final path = await _archive.newExportPath(fileName);
     final files = <String, String>{};
     final staged = <String, String>{};
+    final fonts = <String>{
+      for (final text in stickers.texts) ?text.font,
+      if (allFonts) ...await _fontStore.keys(),
+    };
+    if (!stickers.isEmpty) {
+      final kept = await _stickerStore.fileIds();
+      for (final image in stickers.images) {
+        if (kept.contains(image.id)) {
+          files[_stickerEntry(image.id, image.format)] = await _stickerStore
+              .pathOf(image.id, image.format);
+        }
+      }
+    }
     try {
       for (final notebook in notebooks) {
         // Each notebook waits on disk, so only one is in memory at a time.
         staged[_notebookEntry(notebook.id)] = await _archive.stage(
           '${notebook.id}.json',
-          await _notebookJson(notebook, files),
+          await _notebookJson(notebook, files, fonts),
         );
       }
+      final ownFonts = <String>[];
+      for (final key in fonts) {
+        if (TextFont.fromKey(key) case final font? when !font.isGoogle) {
+          if (await _fontStore.pathOf(key) case final fontPath?) {
+            files[_fontEntry(key)] = fontPath;
+            ownFonts.add(key);
+          }
+        }
+      }
+      ownFonts.sort();
       await _archive.write(
         path,
         entries: {
@@ -152,8 +223,10 @@ class NotebookFileRepository {
                   'updatedAt': jsonTime(notebook.updatedAt),
                 },
             ],
+            if (ownFonts.isNotEmpty) 'fonts': ownFonts,
           }),
           if (settings != null) _settings: _json(settings),
+          if (!stickers.isEmpty) _stickers: stickers.toJson(),
         },
         compressedFiles: staged,
         files: files,
@@ -164,21 +237,35 @@ class NotebookFileRepository {
     return path;
   }
 
-  /// [notebook] as JSON, with all that's in it. Adds the paths of its PDFs
-  /// and recordings to [files].
+  /// [notebook] as JSON, with all that's in it. Adds the paths of its PDFs,
+  /// images and recordings to [files], and the keys of its text's fonts to
+  /// [fonts].
   Future<Uint8List> _notebookJson(
     NotebookRow notebook,
     Map<String, String> files,
+    Set<String> fonts,
   ) async {
     final data = await NotebookData.read(
       _db,
       notebook,
       withAudio: await _recordingStore.fileIds(),
     );
+    fonts.addAll([for (final text in data.pageTexts) ?text.font]);
     final keptPdfs = await _pdfStore.fileIds();
     for (final pdf in data.pdfFiles) {
       if (keptPdfs.contains(pdf.id)) {
         files[_pdfEntry(pdf.id)] = await _pdfStore.pathOf(pdf.id);
+      }
+    }
+    if (data.imageFiles.isNotEmpty) {
+      final keptImages = await _imageStore.fileIds();
+      for (final image in data.imageFiles) {
+        if (keptImages.contains(image.id)) {
+          files[_imageEntry(image.id, image.format)] = await _imageStore.pathOf(
+            image.id,
+            image.format,
+          );
+        }
       }
     }
     for (final recording in data.recordings) {
@@ -198,28 +285,35 @@ class NotebookFileRepository {
     final settings = await _readEntries(path, {
       _settings,
     }, maxSize: _maxManifestSize);
-    return NotebookFileSummary([
-      for (final entry in manifest)
-        NotebookFileEntry(
-          id: entry.id,
-          title: entry.title,
-          updatedAt: entry.updatedAt,
-          existing: here[entry.id],
-        ),
-    ], hasSettings: settings.isNotEmpty);
+    final stickers = await _readStickers(path);
+    return NotebookFileSummary(
+      [
+        for (final entry in manifest)
+          NotebookFileEntry(
+            id: entry.id,
+            title: entry.title,
+            updatedAt: entry.updatedAt,
+            existing: here[entry.id],
+          ),
+      ],
+      hasSettings: settings.isNotEmpty,
+      hasStickers: !stickers.isEmpty,
+    );
   }
 
   /// Imports the notebooks in the notebook file at [path], and returns
   /// them. Those here already are replaced by the file's copies, or kept
   /// along with them, as [existing] says: a kept copy gets new IDs and a
-  /// number after its title. Throws [NotebookFileException] if the file
-  /// can't be imported, and then imports nothing. The PDFs and recordings
-  /// of replaced notebooks are left for the other repositories' cleanups.
+  /// number after its title. A backup's stickers that aren't here are
+  /// added. Throws [NotebookFileException] if the file can't be imported,
+  /// and then imports nothing. The PDFs, images and recordings of replaced
+  /// notebooks are left for the other repositories' cleanups.
   Future<List<Notebook>> importFile(
     String path, {
     required ExistingNotebooks existing,
   }) async {
     final manifest = await _readManifest(path);
+    final stickers = await _readStickers(path);
     final here = await _notebooksHere({for (final entry in manifest) entry.id});
     final titles = {
       for (final row in await _db.select(_db.notebooks).get()) row.title,
@@ -230,12 +324,15 @@ class NotebookFileRepository {
     // database has their records, so a cleanup in between can't take them
     // for leftovers.
     final pdfs = <String, String>{};
+    final images = <String, ({ImageFormat format, String path})>{};
     final audio = <String, String>{};
+    final stickerImages = <String, ({ImageFormat format, String path})>{};
     final staging = await _archive.newImportDirectory();
     try {
       // Kept files never change, so those here already stay.
       final keptPdfs = await _pdfStore.fileIds();
       final keptAudio = await _recordingStore.finishedIds();
+      Set<String>? keptImages;
       await _db.transaction(() async {
         if (!keepBoth) {
           for (final id in here.keys) {
@@ -254,12 +351,23 @@ class NotebookFileRepository {
               title: NotebookData.copyTitle(notebook.notebook.title, titles),
             );
           }
+          if (notebook.imageFiles.isNotEmpty) {
+            keptImages ??= await _imageStore.fileIds();
+          }
           // Files are found in the file by the IDs they have there.
           final source = notebook.sourceIds;
+          String stagedImage(ImageFileRow image) =>
+              p.join(staging, ImageStore.fileName(image.id, image.format));
           final files = <String, String>{
             for (final pdf in notebook.pdfFiles)
               if (!keptPdfs.contains(pdf.id))
                 p.join(staging, '${pdf.id}.pdf'): _pdfEntry(source[pdf.id]!),
+            for (final image in notebook.imageFiles)
+              if (!keptImages!.contains(image.id))
+                stagedImage(image): _imageEntry(
+                  source[image.id]!,
+                  image.format,
+                ),
             for (final recording in notebook.recordings)
               if (!keptAudio.contains(recording.id))
                 p.join(staging, '${recording.id}.m4a'): _audioEntry(
@@ -276,6 +384,12 @@ class NotebookFileRepository {
             final staged = p.join(staging, '${pdf.id}.pdf');
             if (extracted.contains(staged)) pdfs[pdf.id] = staged;
           }
+          for (final image in notebook.imageFiles) {
+            final staged = stagedImage(image);
+            if (extracted.contains(staged)) {
+              images[image.id] = (format: image.format, path: staged);
+            }
+          }
           for (final recording in notebook.recordings) {
             final staged = p.join(staging, '${recording.id}.m4a');
             if (extracted.contains(staged)) audio[recording.id] = staged;
@@ -291,13 +405,46 @@ class NotebookFileRepository {
             ),
           );
         }
+        final added = await stickers.insertNew(_db);
+        if (added.images.isNotEmpty) {
+          final kept = await _stickerStore.fileIds();
+          String staged(StickerImageRow image) => p.join(
+            staging,
+            'sticker-${ImageStore.fileName(image.id, image.format)}',
+          );
+          final Set<String> extracted;
+          try {
+            extracted = await _archive.extract(path, {
+              for (final image in added.images)
+                if (!kept.contains(image.id))
+                  staged(image): _stickerEntry(image.id, image.format),
+            });
+          } on FormatException catch (error) {
+            throw NotebookFileException(NotebookFileProblem.unreadable, error);
+          }
+          for (final image in added.images) {
+            if (extracted.contains(staged(image))) {
+              stickerImages[image.id] = (
+                format: image.format,
+                path: staged(image),
+              );
+            }
+          }
+        }
       });
       for (final MapEntry(key: id, value: staged) in pdfs.entries) {
         await _pdfStore.moveIn(id, staged);
       }
+      for (final MapEntry(key: id, value: staged) in images.entries) {
+        await _imageStore.moveIn(id, staged.format, staged.path);
+      }
       for (final MapEntry(key: id, value: staged) in audio.entries) {
         await _recordingStore.moveIn(id, staged);
       }
+      for (final MapEntry(key: id, value: staged) in stickerImages.entries) {
+        await _stickerStore.moveIn(id, staged.format, staged.path);
+      }
+      await _importFonts(path);
     } finally {
       try {
         await _archive.deleteImportDirectory();
@@ -365,6 +512,60 @@ class NotebookFileRepository {
     });
   }
 
+  /// Keeps the fonts in the notebook file at [path] that aren't here. One
+  /// that can't be read is left out: its text shows in the app's font.
+  Future<void> _importFonts(String path) async {
+    final manifest = await _readEntries(path, {
+      _manifest,
+    }, maxSize: _maxManifestSize);
+    final List<String> keys;
+    try {
+      keys = [
+        for (final key in CheckedJson.decode(
+          manifest[_manifest]!,
+        ).stringsOrNone('fonts'))
+          if (TextFont.fromKey(key) case final font? when !font.isGoogle) key,
+      ];
+    } on FormatException {
+      return;
+    }
+    final here = (await _fontStore.keys()).toSet();
+    final wanted = {
+      for (final key in keys)
+        if (!here.contains(key)) _fontEntry(key): key,
+    };
+    if (wanted.isEmpty) return;
+    final Map<String, Uint8List> entries;
+    try {
+      entries = await _archive.read(
+        path,
+        wanted.keys.toSet(),
+        maxSize: _maxFontSize,
+      );
+    } on FormatException {
+      return;
+    }
+    for (final MapEntry(key: entry, value: bytes) in entries.entries) {
+      try {
+        FontFile(bytes);
+      } on FormatException {
+        continue;
+      }
+      await _fontStore.write(wanted[entry]!, bytes);
+    }
+  }
+
+  /// Reads and checks the stickers in the backup file at [path]: none if
+  /// it isn't one with stickers.
+  Future<StickerData> _readStickers(String path) async {
+    final entries = await _readEntries(path, {
+      _stickers,
+    }, maxSize: _maxNotebookSize);
+    final bytes = entries[_stickers];
+    if (bytes == null) return const StickerData();
+    return _parse(() => StickerData.fromJson(bytes));
+  }
+
   /// Reads and checks notebook [id] in the notebook file at [path].
   Future<NotebookData> _readNotebook(String path, String id) async {
     final name = _notebookEntry(id);
@@ -424,7 +625,16 @@ class NotebookFileRepository {
 
   static String _pdfEntry(String id) => 'pdfs/$id.pdf';
 
+  static String _imageEntry(String id, ImageFormat format) =>
+      'images/${ImageStore.fileName(id, format)}';
+
   static String _audioEntry(String id) => 'recordings/$id.m4a';
+
+  static String _fontEntry(String key) =>
+      'fonts/${Uri.encodeComponent(key)}.font';
+
+  static String _stickerEntry(String id, ImageFormat format) =>
+      'stickers/${ImageStore.fileName(id, format)}';
 
   static Uint8List _json(Object value) => utf8.encode(jsonEncode(value));
 }

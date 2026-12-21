@@ -1,0 +1,17 @@
+# Cloudflare Workers settings for LockIn Z's AI server. See README.md.
+name = "lockin-z-ai"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# No logs of requests are kept beyond Cloudflare's defaults.
+workers_dev = true
+
+# Study with friends keeps its data in one Durable Object with SQLite
+# storage, which the free plan includes. No account details are needed here.
+[[durable_objects.bindings]]
+name = "FRIENDS"
+class_name = "FriendsHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FriendsHub"]

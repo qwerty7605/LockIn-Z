@@ -27,6 +27,12 @@ class VoiceRecorder {
     audioRouteChange: AudioRouteChangeMode.follow,
   );
 
+  /// How loud a moment with no sound at all is at most, in decibels: its
+  /// samples are 0, or 1 of 32767. A microphone that hears anything is
+  /// louder, even in a quiet room, from its own noise.
+  @visibleForTesting
+  static const noSound = -90.0;
+
   /// Whether the app may use the microphone. Asks the user if it hasn't
   /// yet.
   Future<bool> requestPermission() async {
@@ -66,6 +72,10 @@ abstract interface class VoiceCapture {
 
   Future<void> resume();
 
+  /// Whether the microphone gives no sound at all right now, as when
+  /// Android keeps it for a call. Not just quiet.
+  Future<bool> isSilent();
+
   /// Stops recording, paused or not, once everything recorded is in the
   /// file.
   Future<void> stop();
@@ -83,6 +93,10 @@ class _RecordCapture implements VoiceCapture {
 
   @override
   Future<void> resume() => _recorder.resume();
+
+  @override
+  Future<bool> isSilent() async =>
+      (await _recorder.getAmplitude()).current <= VoiceRecorder.noSound;
 
   @override
   Future<void> stop() => _stopped;

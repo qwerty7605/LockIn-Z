@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
 void main() {
@@ -63,5 +64,151 @@ void main() {
     expect(EditorTool.values.where((tool) => !tool.hasSize), [
       EditorTool.lasso,
     ]);
+  });
+
+  test('each tool has sizes saved for one tap, which the user changes', () {
+    const start = ToolPreferences();
+    expect(start.pinnedSizesOf(EditorTool.pen), [1, 2, 4]);
+    expect(start.pinnedSizesOf(EditorTool.eraser), [8, 16, 40]);
+
+    var tools = start
+        .withPinnedSize(EditorTool.eraser, 24)
+        .withPinnedSize(EditorTool.eraser, 24)
+        .withoutPinnedSize(EditorTool.eraser, 8);
+    expect(tools.pinnedSizesOf(EditorTool.eraser), [16, 24, 40]);
+    expect(tools.pinnedSizesOf(EditorTool.pen), [1, 2, 4]);
+
+    for (final size in [5.0, 6.0, 7.0, 8.0]) {
+      tools = tools.withPinnedSize(EditorTool.pen, size);
+    }
+    expect(
+      tools.pinnedSizesOf(EditorTool.pen),
+      hasLength(ToolPreferences.maxPinnedSizes),
+    );
+
+    final read = ToolPreferences.fromJson(tools.toJson());
+    expect(read.pinnedSizesOf(EditorTool.eraser), [16, 24, 40]);
+    expect(read.pinnedSizesOf(EditorTool.pen), [1, 2, 4, 5, 6, 7]);
+    // Sizes out of range are brought in; junk is left out.
+    final damaged = ToolPreferences.fromJson({
+      'pinnedSizes': {
+        'pen': [100, 'big', 2],
+        'lasso': [1],
+      },
+    });
+    expect(damaged.pinnedSizesOf(EditorTool.pen), [2, 10]);
+    expect(damaged.pinnedSizesOf(EditorTool.lasso), isEmpty);
+  });
+
+  test('the pen and brush remember the kind of ink picked', () {
+    const start = ToolPreferences();
+    expect(start.strokeToolOf(EditorTool.pen), StrokeTool.pen);
+
+    final tools = start
+        .withKind(EditorTool.pen, StrokeTool.fountain)
+        .withKind(EditorTool.brush, StrokeTool.marker)
+        // Not a pencil kind.
+        .withKind(EditorTool.pencil, StrokeTool.marker);
+    final read = ToolPreferences.fromJson(tools.toJson());
+    expect(read.strokeToolOf(EditorTool.pen), StrokeTool.fountain);
+    expect(read.strokeToolOf(EditorTool.brush), StrokeTool.marker);
+    expect(read.strokeToolOf(EditorTool.pencil), StrokeTool.pencil);
+    expect(
+      ToolPreferences.fromJson({
+        'kinds': {'pen': 'marker', 'brush': 'unknown'},
+      }).kinds,
+      isEmpty,
+    );
+  });
+
+  test('a tape pattern makes tape decorate, and is remembered', () {
+    final prefs = const ToolPreferences().withTapePattern(TapePattern.cats);
+
+    expect(prefs.tapePattern, TapePattern.cats);
+    expect(prefs.strokeToolOf(EditorTool.tape), StrokeTool.washi);
+    final read = ToolPreferences.fromJson(prefs.toJson());
+    expect(read.tapePattern, TapePattern.cats);
+    expect(read.strokeToolOf(EditorTool.tape), StrokeTool.washi);
+
+    final hides = read.withKind(EditorTool.tape, StrokeTool.tape);
+    expect(hides.tapePattern, TapePattern.cats);
+    expect(hides.strokeToolOf(EditorTool.tape), StrokeTool.tape);
+    expect(hides.withTapePattern(null).tapePattern, isNull);
+  });
+
+  test('how round tape ends are is remembered, between 0 and 1', () {
+    expect(const ToolPreferences().tapeRoundEnds, 0);
+    final prefs = const ToolPreferences().withTapeRoundEnds(0.7);
+    expect(ToolPreferences.fromJson(prefs.toJson()).tapeRoundEnds, 0.7);
+    expect(const ToolPreferences().withTapeRoundEnds(3).tapeRoundEnds, 1);
+  });
+
+  test("the pen button's tool is remembered, nothing included", () {
+    expect(const ToolPreferences().penButton, EditorTool.eraser);
+    final lasso = const ToolPreferences().withPenButton(EditorTool.lasso);
+    expect(
+      ToolPreferences.fromJson(lasso.toJson()).penButton,
+      EditorTool.lasso,
+    );
+    final none = lasso.withPenButton(null);
+    expect(ToolPreferences.fromJson(none.toJson()).penButton, isNull);
+  });
+
+  test('each writing tool remembers how much it steadies its lines', () {
+    const none = ToolPreferences();
+    expect(none.steadinessOf(EditorTool.pen), 0);
+
+    final set = none
+        .withSteadiness(EditorTool.pen, 0.6)
+        .withSteadiness(EditorTool.highlighter, 3)
+        .withSteadiness(EditorTool.eraser, 0.5)
+        .withSteadiness(EditorTool.brush, 0.4)
+        .withSteadiness(EditorTool.brush, 0);
+    expect(set.steadinessOf(EditorTool.pen), 0.6);
+    expect(set.steadinessOf(EditorTool.highlighter), 1);
+    // Only tools that write steady their lines, and 0 is the default.
+    expect(set.steadinessOf(EditorTool.eraser), 0);
+    expect(set.steadiness.keys, {EditorTool.pen, EditorTool.highlighter});
+
+    final restored = ToolPreferences.fromJson(
+      jsonDecode(jsonEncode(set.toJson())),
+    );
+    expect(restored.steadiness, set.steadiness);
+    expect(none.toJson().containsKey('steadiness'), isFalse);
+    expect(
+      ToolPreferences.fromJson({
+        'steadiness': {'pen': 'a lot', 'lasso': 0.5, 'pencil': 0.3},
+      }).steadiness,
+      {EditorTool.pencil: 0.3},
+    );
+  });
+
+  test('the writing sound is off until turned on, and keeps its volume', () {
+    const none = ToolPreferences();
+    expect(none.writingSound, isFalse);
+    expect(none.writingSoundVolume, 0.7);
+    expect(none.toJson().containsKey('writingSound'), isFalse);
+    expect(none.toJson().containsKey('writingSoundVolume'), isFalse);
+
+    final set = none.withWritingSound(true).withWritingSoundVolume(0.3);
+    final restored = ToolPreferences.fromJson(
+      jsonDecode(jsonEncode(set.toJson())),
+    );
+    expect(restored.writingSound, isTrue);
+    expect(restored.writingSoundVolume, 0.3);
+    expect(none.withWritingSoundVolume(4).writingSoundVolume, 1);
+    expect(
+      ToolPreferences.fromJson({
+        'writingSound': 'yes',
+        'writingSoundVolume': 'loud',
+      }).writingSoundVolume,
+      0.7,
+    );
+  });
+
+  test('highlights snap to PDF text unless switched off', () {
+    expect(const ToolPreferences().snapHighlights, isTrue);
+    final off = const ToolPreferences().withSnapHighlights(false);
+    expect(ToolPreferences.fromJson(off.toJson()).snapHighlights, isFalse);
   });
 }

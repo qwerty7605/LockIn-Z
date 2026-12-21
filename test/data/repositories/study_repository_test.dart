@@ -1,0 +1,428 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/ai_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/study_repository.dart';
+import 'package:lockin_z/domain/models/flashcard.dart';
+
+import '../../helpers/ai.dart';
+import '../../helpers/study.dart';
+
+void main() {
+  late AppDatabase db;
+  late DateTime now;
+
+  setUp(() {
+    now = DateTime.utc(2026, 12, 19, 9);
+    db = AppDatabase(NativeDatabase.memory());
+  });
+  tearDown(() => db.close());
+
+  StudyRepository study(FakeOpenAi openAi) =>
+      studyRepository(db, openAi: openAi, clock: () => now);
+
+  group('summaries', () {
+    test('are made from the notes, kept, and replaced by the next', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Cells',
+              'points': ['Mitochondria make ATP.', ' '],
+            },
+            {'heading': '', 'points': <String>[]},
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeSummary(notebook.id);
+
+      expect(made.tokens.total, 1200);
+      final chat = openAi.chats.single;
+      final messages = chat['messages'] as List;
+      expect((messages[0] as Map)['content'], contains('Summarize'));
+      expect((messages[1] as Map)['content'], 'Page 1\nMitochondria make ATP.');
+      expect((messages[0] as Map)['content'], isNot(contains('Student:')));
+
+      await study(openAi)
+          .makeSummary(notebook.id, focus: '  Only ATP, in simple words ');
+      final focused = (openAi.chats.last['messages'] as List)[0] as Map;
+      expect(
+        focused['content'],
+        endsWith('Student: "Only ATP, in simple words"'),
+      );
+      final format = chat['response_format'] as Map;
+      expect((format['json_schema'] as Map)['strict'], isTrue);
+      // It names the notes' language first, which keeps it writing in it.
+      final schema = (format['json_schema'] as Map)['schema'] as Map;
+      expect((schema['properties'] as Map).keys, ['language', 'sections']);
+      expect(schema['required'], ['language', 'sections']);
+      expect(
+        (messages[0] as Map)['content'],
+        contains('Start with the language the notes are mostly in'),
+      );
+
+      final kept = (await study(openAi).summary(notebook.id))!;
+      expect(kept.sections.single.heading, 'Cells');
+      expect(kept.sections.single.points, ['Mitochondria make ATP.']);
+      expect(kept.createdAt, now);
+      // So backups take it.
+      expect(
+        (await NotebookRepository(
+          db,
+        ).watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
+
+      now = now.add(const Duration(days: 1));
+      await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'sections': [
+              {
+                'heading': 'Energy',
+                'points': ['ATP'],
+              },
+            ],
+          }),
+        ),
+      ).makeSummary(notebook.id);
+      final replaced = (await study(openAi).summary(notebook.id))!;
+      expect(replaced.sections.single.heading, 'Energy');
+      expect(replaced.createdAt, now);
+    });
+
+    test("aren't made of a notebook with no words", () async {
+      final notebook = await NotebookRepository(db).createNotebook('Empty');
+      final openAi = FakeOpenAi((_) => chatAnswer({}));
+
+      await expectLater(
+        study(openAi).makeSummary(notebook.id),
+        throwsA(isA<NothingToStudyException>()),
+      );
+      expect(openAi.requests, isEmpty);
+    });
+
+    test('an empty answer keeps the summary before', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'sections': [
+              {
+                'heading': 'Old',
+                'points': ['Kept'],
+              },
+            ],
+          }),
+        ),
+      ).makeSummary(notebook.id);
+
+      await expectLater(
+        study(FakeOpenAi((_) => chatAnswer({'sections': <Object>[]})))
+            .makeSummary(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+      expect(
+        (await study(FakeOpenAi()).summary(notebook.id))!
+            .sections
+            .single
+            .heading,
+        'Old',
+      );
+    });
+
+    test('go with their notebook', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'sections': [
+              {
+                'heading': 'A',
+                'points': ['B'],
+              },
+            ],
+          }),
+        ),
+      ).makeSummary(notebook.id);
+
+      await NotebookRepository(db).deleteNotebook(notebook.id);
+
+      expect(await study(FakeOpenAi()).summary(notebook.id), isNull);
+    });
+  });
+
+  group('flashcards', () {
+    test('are made from the notes, new ones only, in order', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final repository = study(FakeOpenAi());
+      await repository.addFlashcard(
+        notebook.id,
+        front: 'What makes ATP?',
+        back: 'Mitochondria',
+      );
+      now = now.add(const Duration(minutes: 1));
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            {'front': 'What is ATP?', 'back': 'Energy for cells'},
+            {'front': 'what makes ATP', 'back': 'Repeat'},
+            {'front': ' ', 'back': 'Empty'},
+            {'front': 'Where is ATP made?', 'back': 'In mitochondria'},
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeFlashcards(notebook.id);
+
+      expect(
+        [for (final card in made.value) card.front],
+        ['What is ATP?', 'Where is ATP made?'],
+      );
+      final instructions =
+          ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
+      expect(instructions, contains('- What makes ATP?'));
+      final kept = await repository.flashcards(notebook.id);
+      expect(
+        [for (final card in kept) card.front],
+        ['What makes ATP?', 'What is ATP?', 'Where is ATP made?'],
+      );
+      expect(kept.every((card) => card.isNew && card.isDue(now)), isTrue);
+    });
+
+    test('can be asked for 50 at a time, no more', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      var call = 0;
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            {'front': 'Card ${++call}', 'back': 'Back'},
+          ],
+        }),
+      );
+      final repository = study(openAi);
+
+      await repository.makeFlashcards(notebook.id, count: 50);
+      await repository.makeFlashcards(notebook.id, count: 500);
+
+      for (final chat in openAi.chats) {
+        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        expect(instructions, contains('Make 50 flashcards'));
+      }
+      expect(await repository.flashcards(notebook.id), hasLength(2));
+    });
+
+    test('made too many, keep the number asked for, from all along', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final made = await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'cards': [
+              for (var i = 0; i < 57; i++) {'front': 'Card $i', 'back': 'Back'},
+            ],
+          }),
+        ),
+      ).makeFlashcards(notebook.id, count: 50);
+
+      final fronts = [for (final card in made.value) card.front];
+      expect(fronts, hasLength(50));
+      // The first and the last parts of the notes are both still there.
+      expect(fronts.first, 'Card 0');
+      expect(fronts.last, 'Card 56');
+      expect(fronts.toSet(), hasLength(50));
+    });
+
+    test('say so when the AI made none that are new', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      await study(FakeOpenAi())
+          .addFlashcard(notebook.id, front: 'A', back: 'B');
+
+      await expectLater(
+        study(
+          FakeOpenAi(
+            (_) => chatAnswer({
+              'cards': [
+                {'front': 'a', 'back': 'Again'},
+              ],
+            }),
+          ),
+        ).makeFlashcards(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+    });
+
+    test('can be changed and deleted', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(FakeOpenAi());
+      final card = await repository.addFlashcard(
+        notebook.id,
+        front: ' Front ',
+        back: ' Back ',
+      );
+
+      await repository.editFlashcard(
+        card.id,
+        front: 'New front',
+        back: 'New back',
+      );
+      final edited = (await repository.flashcards(notebook.id)).single;
+      expect((edited.front, edited.back), ('New front', 'New back'));
+
+      await repository.deleteFlashcard(card.id);
+      expect(await repository.flashcards(notebook.id), isEmpty);
+    });
+
+    test('come back later the better they were remembered', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(FakeOpenAi());
+      final card = await repository.addFlashcard(
+        notebook.id,
+        front: 'A',
+        back: 'B',
+      );
+
+      final next = repository.nextReviews(card);
+      expect(next[ReviewRating.again]!, lessThan(next[ReviewRating.good]!));
+      expect(next[ReviewRating.good]!, lessThan(next[ReviewRating.easy]!));
+      expect(
+        next[ReviewRating.easy]!,
+        greaterThanOrEqualTo(const Duration(days: 1)),
+      );
+
+      final reviewed = await repository.review(card, ReviewRating.easy);
+      // When its button said.
+      expect(reviewed.due.difference(now), next[ReviewRating.easy]);
+      expect(reviewed.isNew, isFalse);
+      expect(reviewed.isDue(now), isFalse);
+      final kept = (await repository.flashcards(notebook.id)).single;
+      expect(kept.due, reviewed.due);
+      expect(
+        (await NotebookRepository(
+          db,
+        ).watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
+      expect(kept.schedule, isNotNull);
+
+      // A day and more later, it's remembered from what was kept.
+      now = reviewed.due.add(const Duration(hours: 1));
+      expect(kept.isDue(now), isTrue);
+      final again = await repository.review(kept, ReviewRating.good);
+      expect(again.due.difference(now), greaterThan(const Duration(days: 1)));
+    });
+  });
+
+  group('quizzes', () {
+    Map<String, Object?> question(String text, {int answer = 0}) => {
+      'question': text,
+      'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
+      'answer': answer,
+      'explanation': 'Because.',
+    };
+
+    test('are made from the notes, with the choices shuffled', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final made = await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'questions': [
+              for (var i = 0; i < 30; i++) question('Q$i'),
+              {
+                'question': 'Broken',
+                'choices': ['Only'],
+                'answer': 3,
+                'explanation': '',
+              },
+            ],
+          }),
+        ),
+      ).makeQuiz(notebook.id);
+
+      final questions = made.value.questions;
+      expect(questions, hasLength(StudyRepository.quizLength));
+      for (final question in questions) {
+        expect(question.choices[question.answer], 'Right');
+      }
+      // Not all in the first place.
+      expect(
+        questions.map((question) => question.answer).toSet().length,
+        greaterThan(1),
+      );
+
+      final kept = (await study(FakeOpenAi()).quiz(notebook.id))!;
+      expect(kept.questions.first.question, 'Q0');
+      expect(kept.lastScore, isNull);
+    });
+
+    test('can have up to 50 questions', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'questions': [for (var i = 0; i < 60; i++) question('Q$i')],
+        }),
+      );
+      final repository = study(openAi);
+
+      final made = await repository.makeQuiz(notebook.id, count: 50);
+      await repository.makeQuiz(notebook.id, count: 500);
+
+      expect(made.value.questions, hasLength(50));
+      // Too many are cut down from all along, keeping the first and last.
+      expect(made.value.questions.first.question, 'Q0');
+      expect(made.value.questions.last.question, 'Q59');
+      for (final chat in openAi.chats) {
+        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        expect(
+          instructions,
+          contains('a multiple-choice quiz of 50 questions'),
+        );
+      }
+      expect((await repository.quiz(notebook.id))!.questions, hasLength(50));
+    });
+
+    test('keep their last score, until a new quiz', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'questions': [question('Q')],
+          }),
+        ),
+      );
+      await repository.makeQuiz(notebook.id);
+
+      await repository.setQuizScore(notebook.id, 1);
+      expect((await repository.quiz(notebook.id))!.lastScore, 1);
+
+      await repository.makeQuiz(notebook.id);
+      expect((await repository.quiz(notebook.id))!.lastScore, isNull);
+    });
+
+    test('with no usable questions keep the quiz before', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'questions': [question('Old')],
+          }),
+        ),
+      ).makeQuiz(notebook.id);
+
+      await expectLater(
+        study(FakeOpenAi((_) => chatAnswer({'questions': <Object>[]})))
+            .makeQuiz(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+      expect(
+        (await study(FakeOpenAi()).quiz(notebook.id))!
+            .questions
+            .single
+            .question,
+        'Old',
+      );
+    });
+  });
+}

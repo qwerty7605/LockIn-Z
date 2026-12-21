@@ -1,3 +1,12 @@
+import '../../helpers/images.dart';
+
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/cover_repository.dart';
+
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -5,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
+import 'package:lockin_z/domain/models/search_engine.dart';
+import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
 void main() {
@@ -21,15 +32,21 @@ void main() {
   test('fingers draw and no pen is known at first', () async {
     expect(await settings.drawWithFinger(), isTrue);
     expect(await settings.penDetected(), isFalse);
+    expect(await settings.askedForPermissions(), isFalse);
+    expect(await settings.askedAboutDrive(), isFalse);
   });
 
   test('remembers changes', () async {
     await settings.setDrawWithFinger(false);
     await settings.setPenDetected();
+    await settings.setAskedForPermissions();
+    await settings.setAskedAboutDrive();
 
     final reopened = SettingsRepository(db);
     expect(await reopened.drawWithFinger(), isFalse);
     expect(await reopened.penDetected(), isTrue);
+    expect(await reopened.askedForPermissions(), isTrue);
+    expect(await reopened.askedAboutDrive(), isTrue);
   });
 
   test('remembers tool preferences', () async {
@@ -58,10 +75,22 @@ void main() {
     expect(colors.favorites, [0xFF445566]);
   });
 
+  test('searches with Google until another website is picked', () async {
+    expect(await settings.searchEngine(), SearchEngine.google);
+
+    await settings.setSearchEngine(SearchEngine.duckDuckGo);
+
+    expect(
+      await SettingsRepository(db).searchEngine(),
+      SearchEngine.duckDuckGo,
+    );
+  });
+
   test('backs up the tools and colors, but not finger drawing', () async {
     await settings.setToolPreferences(
       const ToolPreferences(tool: EditorTool.pencil),
     );
+    await settings.setSearchEngine(SearchEngine.wikipedia);
     await settings.setColorPreferences(
       const ColorPreferences().withFavorite(0xFF445566),
     );
@@ -77,6 +106,7 @@ void main() {
 
     expect((await other.toolPreferences()).tool, EditorTool.pencil);
     expect((await other.colorPreferences()).favorites, [0xFF445566]);
+    expect(await other.searchEngine(), SearchEngine.wikipedia);
     expect(await other.drawWithFinger(), isTrue);
   });
 
@@ -92,5 +122,103 @@ void main() {
 
     expect((await settings.toolPreferences()).tool, EditorTool.pen);
     expect((await settings.colorPreferences()).favorites, [0xFF445566]);
+  });
+
+  test('remembers where the tool bar is, on this device only', () async {
+    expect((await settings.toolBarPreferences()).place, isNull);
+
+    await settings.setToolBarPreferences(
+      const ToolBarPreferences(
+        place: ToolBarPlace.floating,
+        x: 0.25,
+        y: 0.75,
+        vertical: false,
+      ),
+    );
+
+    final saved = await SettingsRepository(db).toolBarPreferences();
+    expect(saved.place, ToolBarPlace.floating);
+    expect((saved.x, saved.y, saved.vertical), (0.25, 0.75, false));
+    expect((await settings.userSettings()).keys, isNot(contains('tool_bar')));
+  });
+
+  test('a damaged tool bar place falls back to the default', () {
+    final read = ToolBarPreferences.fromJson(const {
+      'place': 'ceiling',
+      'x': 7,
+      'y': 'high',
+      'vertical': 'yes',
+    });
+
+    expect(read.place, isNull);
+    expect((read.x, read.y, read.vertical), (1, 0.5, true));
+  });
+
+  test('remembers straight lines and how long to hold for shapes', () async {
+    const defaults = ToolPreferences();
+    expect(defaults.holdForShapes, isTrue);
+    expect(defaults.straight, {EditorTool.tape});
+
+    await settings.setToolPreferences(
+      defaults
+          .withStraight(EditorTool.highlighter, true)
+          .withHoldForShapes(false)
+          .withHoldTime(const Duration(milliseconds: 900)),
+    );
+
+    final saved = await settings.toolPreferences();
+    expect(saved.straight, {EditorTool.tape, EditorTool.highlighter});
+    expect(saved.holdForShapes, isFalse);
+    expect(saved.holdTime, const Duration(milliseconds: 900));
+    expect(
+      saved.withHoldTime(Duration.zero).holdTime,
+      ToolPreferences.minHoldTime,
+    );
+  });
+
+  test('backups carry the planner, focus time and cover pictures', () async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await PlannerRepository(db).add(
+      PlanItem(
+        id: '',
+        title: 'Exam',
+        kind: PlanKind.exam,
+        startsAt: DateTime.utc(2026, 12, 22, 9),
+        notebookId: notebook.id,
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    await settings.changeStudyTimer(
+      (timer) => timer.withFocusLog({'2026-12-19': 600, '2026-12-20': 60}),
+    );
+    final coverStore = MemoryImageStore();
+    final covers = CoverRepository(coverStore);
+    await covers.restore('pic', Uint8List.fromList([1, 2, 3]));
+    await settings.setLibrary(
+      const Library().withCover(notebook.id, const CoverLook(pictureId: 'pic')),
+    );
+
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings(covers: covers)),
+    ) as Map<String, Object?>;
+
+    // Another phone, with more focus logged on the 20th and no notebook.
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = SettingsRepository(otherDb);
+    await other.changeStudyTimer(
+      (timer) => timer.withFocusLog({'2026-12-20': 900}),
+    );
+    final otherCovers = CoverRepository(MemoryImageStore());
+    await other.restoreUserSettings(backup, covers: otherCovers);
+
+    final items = await PlannerRepository(otherDb).items();
+    expect(items.single.title, 'Exam');
+    expect(items.single.notebookId, isNull);
+    final timer = await other.watchStudyTimer().first;
+    expect(timer.focusLog, {'2026-12-19': 600, '2026-12-20': 900});
+    expect(await otherCovers.read('pic'), [1, 2, 3]);
+    expect((await other.library()).coverOf(notebook.id).pictureId, 'pic');
   });
 }

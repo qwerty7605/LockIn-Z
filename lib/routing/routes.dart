@@ -7,6 +7,27 @@ abstract final class Routes {
 
   static String notebook(String id) => '/notebooks/$id';
 
+  /// The notebook [id], showing the page at [pageIndex].
+  static String notebookAt(String id, int pageIndex) =>
+      '/notebooks/$id?page=$pageIndex';
+
+  /// A notebook's study tools, nested under [editor].
+  static const study = 'study';
+
+  static String studyPath(String notebookId) => '/notebooks/$notebookId/study';
+
+  /// A notebook's version history, nested under [editor].
+  static const versions = 'versions';
+
+  static String versionsPath(String notebookId) =>
+      '/notebooks/$notebookId/versions';
+
+  /// What the app uses on the device, pushed over [notebooks] the first
+  /// time it opens.
+  static const permissions = 'permissions';
+
+  static const permissionsPath = '/permissions';
+
   /// Google Drive backup, nested under [notebooks] like [editor].
   static const driveBackup = 'backup';
 
@@ -16,4 +37,29 @@ abstract final class Routes {
   static const driveRestore = 'restore';
 
   static const driveRestorePath = '/backup/restore';
+
+  /// The OpenAI key and usage for study tools, nested under [notebooks].
+  static const ai = 'ai';
+
+  static const aiPath = '/ai';
+
+  /// Recently deleted, nested under [notebooks].
+  static const bin = 'bin';
+
+  static const binPath = '/bin';
+
+  /// The planner, nested under [notebooks].
+  static const planner = 'planner';
+
+  static const plannerPath = '/planner';
+
+  /// Study time, nested under [notebooks].
+  static const stats = 'stats';
+
+  static const statsPath = '/stats';
+
+  /// Study with friends, nested under [notebooks].
+  static const friends = 'friends';
+
+  static const friendsPath = '/friends';
 }

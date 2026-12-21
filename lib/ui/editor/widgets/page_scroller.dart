@@ -14,8 +14,9 @@ import 'package:material_ui/material_ui.dart';
 /// always pan and pinch to zoom, and so does a trackpad; one finger pans too
 /// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
 /// pen touches the screen, fingers stop panning until they lift, so a palm
-/// resting on the screen while writing can't drag the page. A mouse wheel
-/// scrolls, and zooms with Ctrl held.
+/// resting on the screen while writing can't drag the page. Fingers the
+/// pages hold, such as one dragging a selection, don't pan either. A mouse
+/// wheel scrolls, and zooms with Ctrl held.
 class PageScroller extends StatefulWidget {
   const PageScroller({
     super.key,
@@ -23,12 +24,20 @@ class PageScroller extends StatefulWidget {
     required this.pageKey,
     required this.pageBuilder,
     required this.panWithOneFinger,
+    this.pageColumns,
     this.margin = 16,
     this.onCurrentPageChanged,
+    this.holdsFingers,
   });
 
   /// Each page's width over its height.
   final List<double> pageAspectRatios;
+
+  /// To show pages two side by side, like an open book: each page's place
+  /// in its row, 0 on the left or 1 on the right. A page starts a new row
+  /// unless it's further right than the one before. At normal zoom the
+  /// rows are as tall as the view at most. Null for one page per row.
+  final List<int>? pageColumns;
 
   /// Identifies the page at an index, so a page keeps its widgets when pages
   /// before it are added or removed.
@@ -43,8 +52,31 @@ class PageScroller extends StatefulWidget {
   /// the page that fills most of the view, or the one [showPage] showed.
   final ValueChanged<int>? onCurrentPageChanged;
 
+  /// Whether the pages hold the fingers on them now, such as one dragging a
+  /// selection, so they mustn't pan the view.
+  final ValueGetter<bool>? holdsFingers;
+
   @override
   State<PageScroller> createState() => PageScrollerState();
+}
+
+/// A point on one of the pages, as the scroller shows them now.
+class PagePoint {
+  const PagePoint({
+    required this.index,
+    required this.offset,
+    required this.pageSize,
+  });
+
+  /// The page's index.
+  final int index;
+
+  /// Where the point is on the page, in logical pixels from its top-left
+  /// corner.
+  final Offset offset;
+
+  /// The page's size on screen, in logical pixels.
+  final Size pageSize;
 }
 
 class PageScrollerState extends State<PageScroller>
@@ -53,7 +85,7 @@ class PageScrollerState extends State<PageScroller>
   static const maxZoom = 5.0;
 
   /// Space between pages at normal zoom, in logical pixels.
-  static const gap = 16.0;
+  static const gap = 8.0;
 
   /// At zoom 1, pages are as wide as the view, less the margins.
   double _zoom = 1;
@@ -65,7 +97,10 @@ class PageScrollerState extends State<PageScroller>
 
   // The column at zoom 1, worked out by _layOut.
   List<double> _aspects = const [];
+  List<int>? _columns;
   List<double> _tops = const [];
+  List<double> _lefts = const [];
+  double _spreadWidth = 0;
   double _columnHeight = 0;
 
   // The touch gesture in progress.
@@ -82,6 +117,33 @@ class PageScrollerState extends State<PageScroller>
   Offset _flingStart = Offset.zero;
   Offset _flingDirection = Offset.zero;
 
+  /// How fast the fingers are going, measured here since the gesture
+  /// reports no speed when one of two fingers lifts.
+  VelocityTracker _tracker = VelocityTracker.withKind(PointerDeviceKind.touch);
+  Duration? _lastMoveAt;
+
+  /// How fast the fingers were going when one of two lifted, and when, so
+  /// the page still glides once the other lifts too.
+  Offset? _liftedVelocity;
+  Duration _liftedAt = Duration.zero;
+  final _fingersDown = <int>{};
+
+  /// How fast the page was gliding when a finger caught it, so flicking
+  /// again the same way goes faster still, as in most apps.
+  Offset _caughtVelocity = Offset.zero;
+
+  /// How quickly a glide slows down: the share of its speed left after a
+  /// second. Higher glides further.
+  static const flingFriction = 0.35;
+
+  /// The fastest a glide goes, in pixels a second, after flicking again
+  /// and again.
+  static const maxFlingSpeed = 30000.0;
+
+  /// How long one finger can stay after the other lifts and still let the
+  /// page glide.
+  static const liftGap = Duration(milliseconds: 300);
+
   double get zoom => _zoom;
 
   /// Scrolls the top of the page at [index] to the top of the view, and makes
@@ -97,11 +159,78 @@ class PageScrollerState extends State<PageScroller>
     _setCurrentPage(index);
   }
 
-  double get _pageWidth => math.max(0, _viewport.width - 2 * widget.margin);
+  /// The middle of the part of the page at [index] in view, or of the whole
+  /// page when it's out of view. Null until the pages are laid out.
+  PagePoint? middleOfPage(int index) {
+    if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
+    final page = _pageRect(index);
+    final inView = page.intersect(Offset.zero & _viewport);
+    final middle = inView.isEmpty ? page.center : inView.center;
+    return PagePoint(
+      index: index,
+      offset: middle - page.topLeft,
+      pageSize: page.size,
+    );
+  }
+
+  /// Where [globalPosition] is on a page, or null when it's off the pages.
+  PagePoint? pointAt(Offset globalPosition) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || _tops.isEmpty || _pageWidth == 0) {
+      return null;
+    }
+    final local = box.globalToLocal(globalPosition);
+    final y = (local.dy + _offset.dy) / _zoom;
+    // The pages of the row there.
+    for (
+      var index = _pageAt(y);
+      index < _tops.length && _tops[index] <= y;
+      index++
+    ) {
+      final page = _pageRect(index);
+      if (page.contains(local)) {
+        return PagePoint(
+          index: index,
+          offset: local - page.topLeft,
+          pageSize: page.size,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Where [globalPosition] is from the top-left corner of the page at
+  /// [index], even off it. Null until the pages are laid out.
+  PagePoint? pointOnPage(int index, Offset globalPosition) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || index < 0 || index >= _tops.length) {
+      return null;
+    }
+    final page = _pageRect(index);
+    return PagePoint(
+      index: index,
+      offset: box.globalToLocal(globalPosition) - page.topLeft,
+      pageSize: page.size,
+    );
+  }
+
+  /// Where the page at [index] is in the view.
+  Rect _pageRect(int index) => Rect.fromLTWH(
+    _lefts[index] * _zoom - _offset.dx,
+    _pageTop(index) * _zoom - _offset.dy,
+    _pageWidth * _zoom,
+    _pageHeight(index) * _zoom,
+  );
+
+  /// Every page's width at zoom 1.
+  double get _pageWidth => _columns == null
+      ? math.max(0, _viewport.width - 2 * widget.margin)
+      : _spreadWidth;
   double _pageHeight(int index) => _pageWidth / _aspects[index];
   double _pageTop(int index) => _tops[index];
 
-  /// The last page that starts at or above [y], in the column at zoom 1.
+  /// The first page of the last row that starts at or above [y], in the
+  /// column at zoom 1.
   int _pageAt(double y) {
     var low = 0;
     var high = _tops.length - 1;
@@ -112,6 +241,9 @@ class PageScrollerState extends State<PageScroller>
       } else {
         high = middle - 1;
       }
+    }
+    while (low > 0 && _tops[low - 1] == _tops[low]) {
+      low--;
     }
     return low;
   }
@@ -174,17 +306,54 @@ class PageScrollerState extends State<PageScroller>
   /// Fits the column to a new view size or new pages, during build.
   void _layOut(Size viewport) {
     final aspects = widget.pageAspectRatios;
-    if (viewport == _viewport && listEquals(aspects, _aspects)) return;
+    final columns = widget.pageColumns;
+    if (viewport == _viewport &&
+        listEquals(aspects, _aspects) &&
+        listEquals(columns, _columns)) {
+      return;
+    }
     final oldWidth = _viewport.width;
     _viewport = viewport;
     _aspects = List.of(aspects);
+    _columns = columns == null || columns.length != aspects.length
+        ? null
+        : List.of(columns);
     final tops = <double>[];
+    final lefts = <double>[];
     var top = widget.margin;
-    for (var i = 0; i < _aspects.length; i++) {
-      tops.add(top);
-      top += _pageHeight(i) + gap;
+    final columnsOf = _columns;
+    if (columnsOf == null) {
+      for (var i = 0; i < _aspects.length; i++) {
+        tops.add(top);
+        lefts.add(widget.margin);
+        top += _pageHeight(i) + gap;
+      }
+    } else {
+      // Two pages to a row, as wide as fits, and no taller than the view so
+      // a whole spread shows; the rows in the middle.
+      final tallest = _aspects.isEmpty ? 1.0 : 1 / _aspects.reduce(math.min);
+      _spreadWidth = math.max(
+        0,
+        math.min(
+          (viewport.width - 2 * widget.margin - gap) / 2,
+          (viewport.height - 2 * widget.margin) / tallest,
+        ),
+      );
+      final start = (viewport.width - 2 * _spreadWidth - gap) / 2;
+      var rowHeight = 0.0;
+      for (var i = 0; i < _aspects.length; i++) {
+        if (i > 0 && columnsOf[i] <= columnsOf[i - 1]) {
+          top += rowHeight + gap;
+          rowHeight = 0;
+        }
+        tops.add(top);
+        lefts.add(start + columnsOf[i].clamp(0, 1) * (_spreadWidth + gap));
+        rowHeight = math.max(rowHeight, _pageHeight(i));
+      }
+      top += rowHeight + gap;
     }
     _tops = tops;
+    _lefts = lefts;
     _columnHeight = tops.isEmpty ? 0 : top - gap + widget.margin;
     // The column scales with the view's width, so keep the same spot in it.
     if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
@@ -195,6 +364,7 @@ class PageScrollerState extends State<PageScroller>
   }
 
   void _onPointerDown(PointerDownEvent event) {
+    _fingersDown.add(event.pointer);
     if (event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus) {
       _pensDown.add(event.pointer);
@@ -203,25 +373,51 @@ class PageScrollerState extends State<PageScroller>
     }
   }
 
-  void _onPointerGone(PointerEvent event) => _pensDown.remove(event.pointer);
+  void _onPointerGone(PointerEvent event) {
+    _pensDown.remove(event.pointer);
+    _fingersDown.remove(event.pointer);
+    // The finger left after another lifted may never have moved, so the
+    // gesture won't end for it: glide when it lifts.
+    final lifted = _liftedVelocity;
+    if (_fingersDown.isEmpty && lifted != null) {
+      _liftedVelocity = null;
+      if (event.timeStamp - _liftedAt < liftGap && !_fling.isAnimating) {
+        _glide(lifted);
+      }
+    }
+  }
 
   void _onScaleStart(ScaleStartDetails details) {
+    final stillLifting = _liftedVelocity != null;
+    if (!stillLifting) {
+      // A finger landing on a gliding page stops it, and keeps how fast it
+      // was going, so a quick flick after it adds to that speed.
+      _caughtVelocity = _fling.isAnimating
+          ? _flingDirection * _fling.velocity
+          : Offset.zero;
+      _panned = false;
+      _penTouched = _pensDown.isNotEmpty;
+    }
     _fling.stop();
     _zoomAtStart = _zoom;
     _lastFocal = details.localFocalPoint;
     _trackpad = details.kind == PointerDeviceKind.trackpad;
-    _panned = false;
-    _penTouched = _pensDown.isNotEmpty;
+    _tracker = VelocityTracker.withKind(PointerDeviceKind.touch);
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final focal = details.localFocalPoint;
     final twoFingers = details.pointerCount >= 2 || _trackpad;
-    if (_penTouched || !(twoFingers || widget.panWithOneFinger)) {
+    final held = widget.holdsFingers?.call() ?? false;
+    if (_penTouched || held || !(twoFingers || widget.panWithOneFinger)) {
       _lastFocal = focal;
       return;
     }
     _panned = true;
+    if (details.sourceTimeStamp case final at?) {
+      _tracker.addPosition(at, focal);
+      _lastMoveAt = at;
+    }
     final zoom = twoFingers
         ? (_zoomAtStart * details.scale).clamp(minZoom, maxZoom)
         : _zoom;
@@ -233,24 +429,61 @@ class PageScrollerState extends State<PageScroller>
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
-    // Lifting one of two fingers ends the gesture too; fling only once all
-    // are up, so the page doesn't slide under a finger still resting on it.
-    if (!_panned || _penTouched || details.pointerCount > 0) return;
-    final velocity = details.velocity.pixelsPerSecond;
-    final speed = velocity.distance;
-    if (speed < kMinFlingVelocity) return;
+    // Lifting one of two fingers ends the gesture too, and starts another
+    // for the finger left. Glide only once all are up, so the page doesn't
+    // slide under a finger still resting on it, but remember how fast the
+    // fingers went.
+    final measured = _lastMoveAt == null
+        ? Offset.zero
+        : _tracker.getVelocity().pixelsPerSecond;
+    if (details.pointerCount > 0) {
+      if (_panned && !_penTouched && _lastMoveAt != null) {
+        _liftedVelocity = measured;
+        _liftedAt = _lastMoveAt!;
+      }
+      _lastMoveAt = null;
+      return;
+    }
+    _lastMoveAt = null;
+    final lifted = _liftedVelocity;
+    _liftedVelocity = null;
+    if (!_panned || _penTouched) return;
+    var velocity = details.velocity.pixelsPerSecond;
+    for (final other in [measured, ?lifted]) {
+      if (other.distance > velocity.distance) velocity = other;
+    }
+    _glide(velocity);
+  }
+
+  /// Lets the page glide on at [velocity], the fingers' speed, slowing down
+  /// as it goes. Flicking again the way it was gliding speeds it up.
+  void _glide(Offset velocity) {
+    if (velocity.distance < kMinFlingVelocity) return;
+    final caught = _caughtVelocity;
+    _caughtVelocity = Offset.zero;
+    if (caught.dx * velocity.dx + caught.dy * velocity.dy > 0) {
+      velocity += caught;
+    }
+    final speed = math.min(velocity.distance, maxFlingSpeed);
     _flingStart = _offset;
-    _flingDirection = velocity / speed;
+    _flingDirection = velocity / velocity.distance;
     _fling
       ..value = 0
-      ..animateWith(FrictionSimulation(0.135, 0, speed));
+      ..animateWith(FrictionSimulation(flingFriction, 0, speed));
   }
 
   void _onFlingTick() {
     final target = _flingStart - _flingDirection * _fling.value;
     setState(() => _setView(_zoom, target));
-    // Stop at the ends instead of pushing against them.
-    if ((_offset - target).distance > 0.5) _fling.stop();
+    // A way that reaches its end stops there while the other glides on: no
+    // flick is quite straight, and pages that fit the width can't go
+    // sideways at all. Stop once neither way can go further.
+    bool stuck(double direction, double at, double wanted) =>
+        direction.abs() < 1e-3 || (at - wanted).abs() > 0.5;
+    if (stuck(_flingDirection.dx, _offset.dx, target.dx) &&
+        stuck(_flingDirection.dy, _offset.dy, target.dy)) {
+      _fling.stop();
+    }
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
@@ -285,7 +518,6 @@ class PageScrollerState extends State<PageScroller>
       builder: (context, constraints) {
         _layOut(constraints.biggest);
         final width = _pageWidth * _zoom;
-        final left = widget.margin * _zoom - _offset.dx;
         final pages = <Widget>[];
         for (
           var i = _tops.isEmpty ? 0 : _pageAt(_offset.dy / _zoom);
@@ -299,7 +531,7 @@ class PageScrollerState extends State<PageScroller>
           pages.add(
             Positioned(
               key: widget.pageKey(i),
-              left: left,
+              left: _lefts[i] * _zoom - _offset.dx,
               top: top,
               width: width,
               height: height,

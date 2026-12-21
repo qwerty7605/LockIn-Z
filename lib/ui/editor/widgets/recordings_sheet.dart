@@ -1,4 +1,4 @@
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/recording.dart';
@@ -83,7 +83,9 @@ class _RecordingTile extends StatelessWidget {
     // Unfinished: still recording, or being finished after being cut off.
     final duration = recording.duration;
     return ListTile(
-      leading: Icon(duration == null ? Symbols.mic : Symbols.play_circle),
+      leading: Icon(
+        duration == null ? LucideIcons.mic : LucideIcons.circlePlay,
+      ),
       title: Text('$day, $time'),
       subtitle: Text(
         duration == null ? 'Not finished yet' : clockText(duration),
@@ -92,7 +94,7 @@ class _RecordingTile extends StatelessWidget {
       onTap: onPlay,
       trailing: IconButton(
         tooltip: 'Delete recording',
-        icon: const Icon(Symbols.delete),
+        icon: const Icon(LucideIcons.trash2),
         onPressed: duration == null ? null : onDelete,
       ),
     );

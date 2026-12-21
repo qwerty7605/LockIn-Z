@@ -92,18 +92,38 @@ void main() {
     expect(strokeShape(_stroke(StrokeTool.pen, points: const [])), isNull);
   });
 
+  test('colored paper is filled, unless a PDF page is under it', () {
+    const page = Size(100, 200);
+    const cream = PagePaper(color: 0xFFFFF8E7);
+
+    final fill = paperShapes(cream, page).single;
+
+    expect(fill.color, 0xFFFFF8E7);
+    expect(fill.lineWidth, isNull);
+    expect(paperShapes(cream, page, filled: false), isEmpty);
+  });
+
+  test('highlights show on dark paper', () {
+    final stroke = _stroke(StrokeTool.highlighter);
+    expect(strokeShape(stroke)!.multiply, isTrue);
+    expect(strokeShape(stroke, onDark: true)!.multiply, isFalse);
+  });
+
   test('paper is ruled with the lines and dots shown on screen', () {
     const a4 = Size(NotebookPage.a4Width, NotebookPage.a4Height);
-    final ruling = paperRuling(PaperStyle.lined, a4);
+    final ruling = paperRuling(const PagePaper(style: PaperStyle.lined), a4);
 
-    final lined = paperShapes(PaperStyle.lined, a4);
-    final dotted = paperShapes(PaperStyle.dotted, a4);
+    final lined = paperShapes(const PagePaper(style: PaperStyle.lined), a4);
+    final dotted = paperShapes(const PagePaper(style: PaperStyle.dotted), a4);
 
-    expect(paperShapes(PaperStyle.blank, a4), isEmpty);
+    expect(paperShapes(const PagePaper(style: PaperStyle.blank), a4), isEmpty);
     expect(lined, hasLength(ruling.length));
     expect(_steps(lined.first), hasLength(ruling.first.points.length));
     expect(lined.first.lineWidth, ruling.first.width);
-    final dots = paperRuling(PaperStyle.dotted, a4).single.points.length;
+    final dots = paperRuling(
+      const PagePaper(style: PaperStyle.dotted),
+      a4,
+    ).single.points.length;
     // Each dot: a move, four curves and a close.
     expect(_steps(dotted.single), hasLength(dots * 6));
     expect(dotted.single.lineWidth, isNull);

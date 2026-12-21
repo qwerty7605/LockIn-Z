@@ -25,10 +25,12 @@ class _LockInZAppState extends State<LockInZApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Lock In Z',
+      title: 'LockIn Z',
       debugShowCheckedModeBanner: false,
+      // Light even when the phone is in dark mode: the owner wants a
+      // white, bright app.
       theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.light,
       routerConfig: _router,
     );
   }

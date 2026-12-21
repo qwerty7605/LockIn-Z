@@ -1,0 +1,143 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/font_repository.dart';
+import 'package:lockin_z/data/repositories/handwriting_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/search_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/services/web_images.dart';
+import 'package:lockin_z/ui/browser/view_models/browser_view_model.dart';
+import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
+import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
+import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'fonts.dart';
+import 'handwriting.dart';
+import 'images.dart';
+import 'pdf.dart';
+import 'recording.dart';
+import 'web.dart';
+import 'reminders.dart';
+
+/// Opens the notebook [notebookId] in the editor, on a screen of [size].
+Future<void> pumpEditor(
+  WidgetTester tester,
+  AppDatabase db,
+  String notebookId, {
+  Size size = const Size(412, 915),
+  double pixelRatio = 1,
+  FakePdfReader? pdfReader,
+  FakeRecordingParts? recordingParts,
+  FakeDroppedImages? droppedImages,
+  FakeClipboardImages? clipboardImages,
+  MemoryImageStore? stickerStore,
+  FontRepository? fonts,
+  FakeHandwritingReader? handwriting,
+  FakeWebPages? webPages,
+  WebImages? webImages,
+}) async {
+  tester.view
+    ..physicalSize = size * pixelRatio
+    ..devicePixelRatio = pixelRatio;
+  addTearDown(tester.view.reset);
+  final stickers = StickerRepository(
+    db,
+    stickerStore ?? MemoryImageStore(),
+    decoder: FakePictureDecoder(),
+  );
+  final keptFonts = fonts ?? fakeFonts();
+  final imageRepository = ImageRepository(
+    db,
+    MemoryImageStore(),
+    decoder: FakePictureDecoder(),
+    droppedImages: droppedImages,
+    clipboardImages: clipboardImages,
+    webImages: webImages,
+  );
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        Provider.value(value: stickers),
+        Provider.value(value: keptFonts),
+        Provider(create: (_) => SettingsRepository(db)),
+        Provider(create: (_) => ReminderRepository(FakeReminders())),
+        Provider(
+          create: (_) => SearchRepository(
+            db,
+            notebookRepository: NotebookRepository(db),
+            pageRepository: PageRepository(db),
+            notebookTextRepository: NotebookTextRepository(
+              pageRepository: PageRepository(db),
+              pdfRepository: PdfRepository(
+                db,
+                MemoryPdfStore(),
+                reader: pdfReader ?? FakePdfReader(),
+              ),
+              handwritingRepository: HandwritingRepository(
+                reader: handwriting ?? FakeHandwritingReader(),
+              ),
+              settingsRepository: SettingsRepository(db),
+            ),
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        home: MultiProvider(
+          providers: [
+            ChangeNotifierProvider(
+              create: (_) => BrowserViewModel(
+                settingsRepository: SettingsRepository(db),
+                imageRepository: imageRepository,
+                newPage: (webPages ?? FakeWebPages()).call,
+              ),
+            ),
+          ],
+          child: ChangeNotifierProvider(
+            create: (_) => EditorViewModel(
+              notebookRepository: NotebookRepository(db),
+              pageRepository: PageRepository(db),
+              pdfRepository: PdfRepository(
+                db,
+                MemoryPdfStore(),
+                reader: pdfReader ?? FakePdfReader(),
+                writer: FakePdfWriter(),
+              ),
+              recordingRepository: (recordingParts ?? FakeRecordingParts())
+                  .repository(db),
+              imageRepository: imageRepository,
+              stickerRepository: stickers,
+              fontRepository: keptFonts,
+              handwritingRepository: HandwritingRepository(
+                reader: handwriting ?? FakeHandwritingReader(),
+              ),
+              settingsRepository: SettingsRepository(db),
+              notebookId: notebookId,
+            ),
+            child: const EditorScreen(),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Opens the options of the tool [label]: a tap picks a tool, and a tap on
+/// it once it's picked opens them.
+Future<void> openToolOptions(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip(label));
+  await tester.pumpAndSettle();
+  if (find.byType(ToolOptionsPanel).evaluate().isEmpty) {
+    await tester.tap(find.byTooltip(label));
+    await tester.pumpAndSettle();
+  }
+  expect(find.byType(ToolOptionsPanel), findsOneWidget);
+}

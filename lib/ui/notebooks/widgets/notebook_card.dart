@@ -1,6 +1,15 @@
+import 'dart:io';
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
+import '../../core/menu_label.dart';
+import '../../core/readable_color.dart';
+import '../../core/themes/app_theme.dart';
+import 'label_widgets.dart';
+import 'select_mark.dart';
 
 /// One notebook in the grid: a cover, the name, and when it was last edited.
 class NotebookCard extends StatelessWidget {
@@ -10,8 +19,38 @@ class NotebookCard extends StatelessWidget {
     required this.onShare,
     required this.onRename,
     required this.onDelete,
+    this.onMove,
+    this.onPin,
+    this.pinned = false,
     this.onOpen,
+    this.onLabels,
+    this.onCover,
+    this.labels = const [],
+    this.cover = const CoverLook(),
+    this.coverPicturePath,
+    this.onSelect,
+    this.selecting = false,
+    this.selected = false,
   });
+
+  /// Picks it, to act on it with others; or lets it go while picking.
+  final VoidCallback? onSelect;
+
+  /// Whether cards are being picked: a tap then picks this one or lets it
+  /// go, as [onOpen] is told to, and its menu is off.
+  final bool selecting;
+  final bool selected;
+
+  /// Opens the labels to pick from.
+  final VoidCallback? onLabels;
+
+  /// Opens the cover's colors and picture.
+  final VoidCallback? onCover;
+  final List<NotebookLabel> labels;
+  final CoverLook cover;
+
+  /// Where the cover's picture is kept, once known.
+  final String? coverPicturePath;
 
   final Notebook notebook;
 
@@ -20,6 +59,13 @@ class NotebookCard extends StatelessWidget {
   final ValueChanged<Rect> onShare;
   final VoidCallback onRename;
   final VoidCallback onDelete;
+
+  /// Moves it to another folder.
+  final VoidCallback? onMove;
+
+  /// Pins it to the top of its folder, or unpins it.
+  final VoidCallback? onPin;
+  final bool pinned;
   final VoidCallback? onOpen;
 
   @override
@@ -31,21 +77,65 @@ class NotebookCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: selectedCardShape(context, selected: selected),
       child: InkWell(
         onTap: onOpen,
+        onLongPress: onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ColoredBox(
-                color: colors.primaryContainer,
-                child: Center(
-                  child: Icon(
-                    Icons.menu_book_rounded,
-                    size: 48,
-                    color: colors.onPrimaryContainer,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NotebookCover(
+                    notebook: notebook,
+                    look: cover,
+                    picturePath: coverPicturePath,
                   ),
-                ),
+                  if (labels.isNotEmpty)
+                    Positioned(
+                      left: 22,
+                      right: 8,
+                      bottom: 8,
+                      child: Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final label in labels.take(3))
+                            LabelChip(label: label),
+                        ],
+                      ),
+                    ),
+                  if (selecting)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Semantics(
+                        label: selected ? 'Picked' : 'Not picked',
+                        child: SelectMark(selected: selected),
+                      ),
+                    ),
+                  if (pinned)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Tooltip(
+                        message: 'Pinned',
+                        child: CircleAvatar(
+                          radius: 14,
+                          backgroundColor: colors.surface.withValues(
+                            alpha: 0.85,
+                          ),
+                          child: Icon(
+                            LucideIcons.pin,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             Padding(
@@ -75,29 +165,67 @@ class NotebookCard extends StatelessWidget {
                   ),
                   PopupMenuButton<_CardAction>(
                     tooltip: 'More options',
+                    enabled: !selecting,
                     onSelected: (action) {
                       switch (action) {
+                        case _CardAction.select:
+                          onSelect?.call();
                         case _CardAction.share:
                           final card = context.findRenderObject()! as RenderBox;
                           onShare(card.localToGlobal(Offset.zero) & card.size);
                         case _CardAction.rename:
                           onRename();
+                        case _CardAction.move:
+                          onMove?.call();
+                        case _CardAction.pin:
+                          onPin?.call();
+                        case _CardAction.labels:
+                          onLabels?.call();
+                        case _CardAction.cover:
+                          onCover?.call();
                         case _CardAction.delete:
                           onDelete();
                       }
                     },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
+                    itemBuilder: (context) => [
+                      if (onSelect != null)
+                        const PopupMenuItem(
+                          value: _CardAction.select,
+                          child: MenuLabel(LucideIcons.circleCheck, 'Select'),
+                        ),
+                      const PopupMenuItem(
                         value: _CardAction.share,
-                        child: Text('Share'),
+                        child: MenuLabel(LucideIcons.share2, 'Share'),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: _CardAction.rename,
-                        child: Text('Rename'),
+                        child: MenuLabel(LucideIcons.pencil, 'Rename'),
                       ),
-                      PopupMenuItem(
+                      if (onMove != null)
+                        const PopupMenuItem(
+                          value: _CardAction.move,
+                          child: MenuLabel(LucideIcons.folderInput, 'Move to'),
+                        ),
+                      if (onPin != null)
+                        PopupMenuItem(
+                          value: _CardAction.pin,
+                          child: pinned
+                              ? const MenuLabel(LucideIcons.pinOff, 'Unpin')
+                              : const MenuLabel(LucideIcons.pin, 'Pin to top'),
+                        ),
+                      if (onLabels != null)
+                        const PopupMenuItem(
+                          value: _CardAction.labels,
+                          child: MenuLabel(LucideIcons.tag, 'Labels'),
+                        ),
+                      if (onCover != null)
+                        const PopupMenuItem(
+                          value: _CardAction.cover,
+                          child: MenuLabel(LucideIcons.image, 'Change cover'),
+                        ),
+                      const PopupMenuItem(
                         value: _CardAction.delete,
-                        child: Text('Delete'),
+                        child: MenuLabel(LucideIcons.trash2, 'Delete'),
                       ),
                     ],
                   ),
@@ -111,4 +239,110 @@ class NotebookCard extends StatelessWidget {
   }
 }
 
-enum _CardAction { share, rename, delete }
+enum _CardAction { select, share, rename, move, pin, labels, cover, delete }
+
+/// A notebook's cover: a soft lilac and blush gradient, picked by the
+/// notebook so neighbors differ, with a spine and the title's first letter.
+class NotebookCover extends StatelessWidget {
+  const NotebookCover({
+    super.key,
+    required this.notebook,
+    this.look = const CoverLook(),
+    this.picturePath,
+  });
+
+  final Notebook notebook;
+  final CoverLook look;
+
+  /// Where [look]'s picture is kept, once known.
+  final String? picturePath;
+
+  static const _ink = Color(0xFF3B2449);
+
+  /// Top left to bottom right.
+  static const _covers = [
+    (AppTheme.lilac, AppTheme.blush),
+    (AppTheme.blush, AppTheme.lilac),
+    (Color(0xFFE6D9EE), AppTheme.lilac),
+    (Color(0xFFFDE6EE), AppTheme.blush),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final (from, to) = switch (look.color) {
+      final color? => (
+        Color(color),
+        Color.lerp(Color(color), Colors.white, 0.35)!,
+      ),
+      null =>
+        _covers[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
+            _covers.length],
+    };
+    final picture = look.pictureId == null ? null : picturePath;
+    final title = notebook.title.trim();
+    final letter = title.isEmpty ? '' : title.characters.first.toUpperCase();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [from, to],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (picture != null)
+            Image.file(
+              File(picture),
+              fit: BoxFit.cover,
+              // A picture that's gone leaves the color showing.
+              errorBuilder: (context, error, stackTrace) =>
+                  const SizedBox.shrink(),
+            ),
+          // The spine.
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 14,
+            child: ColoredBox(color: _ink.withValues(alpha: 0.12)),
+          ),
+          Positioned(
+            left: 18,
+            top: 0,
+            bottom: 0,
+            width: 2,
+            child: ColoredBox(color: Colors.white.withValues(alpha: 0.5)),
+          ),
+          if (picture == null)
+            Center(
+              child: ExcludeSemantics(
+                child: Text(
+                  letter,
+                  style: TextStyle(
+                    fontSize: 56,
+                    fontWeight: FontWeight.w300,
+                    // Dark on light covers, white on dark ones.
+                    color: textOn(from) == Colors.white
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : _ink.withValues(alpha: 0.75),
+                  ),
+                ),
+              ),
+            ),
+          if (picture == null)
+            Positioned(
+              right: 12,
+              bottom: 10,
+              child: Icon(
+                LucideIcons.sparkles,
+                size: 18,
+                color: Colors.white.withValues(alpha: 0.8),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

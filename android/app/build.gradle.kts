@@ -6,16 +6,21 @@ plugins {
 
 android {
     namespace = "io.github.qwerty7605.lockin_z"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications (reminders) needs Android 37's APIs to
+    // build against; what the app runs on is set by minSdk and targetSdk.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Needed by flutter_local_notifications, for reminders.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // The app's ID on Android and Google Play. It can't change once the
+        // app is published.
         applicationId = "io.github.qwerty7605.lockin_z"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -31,9 +36,14 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Signed with the debug key until the first release, which needs
+            // its own key (docs/PLAN.md, Next).
             signingConfig = signingConfigs.getByName("debug")
+            // Flutter shrinks and rewrites Android code in release builds by
+            // default. That breaks ML Kit, which reads handwriting: the app
+            // crashed as it opened, and again as a language downloaded.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
@@ -46,4 +56,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

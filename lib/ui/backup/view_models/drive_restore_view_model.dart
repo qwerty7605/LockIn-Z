@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/drive_backup_repository.dart';
+import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
@@ -13,16 +15,20 @@ class DriveRestoreViewModel extends ChangeNotifier {
   DriveRestoreViewModel({
     required this._driveBackupRepository,
     required this._settingsRepository,
+    this._coverRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._imageRepository,
   }) {
     load();
   }
 
   final DriveBackupRepository _driveBackupRepository;
   final SettingsRepository _settingsRepository;
+  final CoverRepository? _coverRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final ImageRepository _imageRepository;
   bool _isDisposed = false;
 
   bool _isLoading = true;
@@ -121,12 +127,13 @@ class DriveRestoreViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Restores the notebooks picked, and the settings if picked. Those on
-  /// this phone already are replaced, or kept along with them, as
-  /// [existing] says. Returns how many notebooks were restored, and
-  /// whether the settings were. Throws [DriveBackupException] if it fails;
-  /// what was restored by then stays.
-  Future<({int notebooks, bool settings})> restore({
+  /// Restores the notebooks picked, and the settings if picked, and adds
+  /// the backup's stickers that aren't here. Notebooks on this phone
+  /// already are replaced, or kept along with them, as [existing] says.
+  /// Returns how many notebooks were restored, whether the settings were,
+  /// and how many stickers were added. Throws [DriveBackupException] if it
+  /// fails; what was restored by then stays.
+  Future<({int notebooks, bool settings, int stickers})> restore({
     required ExistingNotebooks existing,
   }) async {
     _isRestoring = true;
@@ -145,11 +152,18 @@ class DriveRestoreViewModel extends ChangeNotifier {
       );
       final settings = restored.settings;
       if (settings != null) {
-        await _settingsRepository.restoreUserSettings(settings);
+        await _settingsRepository.restoreUserSettings(
+          settings,
+          covers: _coverRepository,
+        );
       }
-      return (notebooks: restored.notebooks.length, settings: settings != null);
+      return (
+        notebooks: restored.notebooks.length,
+        settings: settings != null,
+        stickers: restored.stickers,
+      );
     } finally {
-      // Replaced notebooks leave their PDFs and recordings behind.
+      // Replaced notebooks leave their files behind.
       await _deleteUnusedFiles();
       _isRestoring = false;
       if (!_isDisposed) notifyListeners();
@@ -160,6 +174,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
     for (final deleteUnusedFiles in [
       _pdfRepository.deleteUnusedFiles,
       _recordingRepository.deleteUnusedFiles,
+      _imageRepository.deleteUnusedFiles,
     ]) {
       try {
         await deleteUnusedFiles();

@@ -1,17 +1,183 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Light and dark Material 3 themes generated from one brand color.
+/// The app's look: always light, mostly white, with Soft Lilac and Blush
+/// Petal as its colors, about 60% white, 30% soft color and 10% strong
+/// accent. The pastels fill calm areas (cards, covers, the picked tool);
+/// deeper shades of the same hues carry text and buttons, so everything
+/// reads at 4.5:1 or better. Running text stays dark gray: color goes on
+/// fills, icons and lines, not on words. Sage green, across the color wheel from both,
+/// marks what's right or done.
 abstract final class AppTheme {
-  static const Color _seed = Color(0xFF3949AB);
+  /// Soft Lilac, #C8B0D4.
+  static const lilac = Color(0xFFC8B0D4);
 
-  static final ThemeData light = ThemeData(
-    colorScheme: ColorScheme.fromSeed(seedColor: _seed),
+  /// Blush Petal, #F8CBDC.
+  static const blush = Color(0xFFF8CBDC);
+
+  static const _scheme = ColorScheme(
+    brightness: Brightness.light,
+    primary: Color(0xFF6E4F80),
+    onPrimary: Color(0xFFFFFFFF),
+    primaryContainer: Color(0xFFE6D9EE),
+    onPrimaryContainer: Color(0xFF3B2449),
+    primaryFixed: Color(0xFFEEDCF7),
+    primaryFixedDim: lilac,
+    onPrimaryFixed: Color(0xFF29123A),
+    onPrimaryFixedVariant: Color(0xFF563C67),
+    secondary: Color(0xFF8E4A63),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: blush,
+    onSecondaryContainer: Color(0xFF4A1E30),
+    secondaryFixed: Color(0xFFFFD9E4),
+    secondaryFixedDim: blush,
+    onSecondaryFixed: Color(0xFF3A0B1F),
+    onSecondaryFixedVariant: Color(0xFF71334B),
+    tertiary: Color(0xFF2F6B55),
+    onTertiary: Color(0xFFFFFFFF),
+    tertiaryContainer: Color(0xFFD3EFE2),
+    onTertiaryContainer: Color(0xFF1E4D3C),
+    error: Color(0xFFB3261E),
+    onError: Color(0xFFFFFFFF),
+    errorContainer: Color(0xFFF9DEDC),
+    onErrorContainer: Color(0xFF410E0B),
+    surface: Color(0xFFFFFFFF),
+    onSurface: Color(0xFF1F1A22),
+    onSurfaceVariant: Color(0xFF4D4452),
+    surfaceDim: Color(0xFFE9E1EC),
+    surfaceBright: Color(0xFFFFFFFF),
+    surfaceContainerLowest: Color(0xFFFFFFFF),
+    surfaceContainerLow: Color(0xFFFCF8FD),
+    surfaceContainer: Color(0xFFF7F1F9),
+    surfaceContainerHigh: Color(0xFFF2EBF5),
+    surfaceContainerHighest: Color(0xFFECE4F0),
+    outline: Color(0xFF7F7384),
+    outlineVariant: Color(0xFFE3D8E6),
+    shadow: Color(0xFF000000),
+    scrim: Color(0xFF000000),
+    inverseSurface: Color(0xFF3B2E42),
+    onInverseSurface: Color(0xFFFAF2FC),
+    inversePrimary: lilac,
+    surfaceTint: Color(0xFF6E4F80),
   );
 
-  static final ThemeData dark = ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: _seed,
-      brightness: Brightness.dark,
-    ),
-  );
+  static final ThemeData light = _theme(_scheme);
+
+  static ThemeData _theme(ColorScheme colors) {
+    const rounded = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(20)),
+    );
+    return ThemeData(
+      colorScheme: colors,
+      scaffoldBackgroundColor: colors.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 2,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: colors.onSurface,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(20)),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6)),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colors.secondaryContainer,
+        foregroundColor: colors.onSecondaryContainer,
+        elevation: 2,
+        focusElevation: 3,
+        hoverElevation: 3,
+        highlightElevation: 3,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(18)),
+        ),
+      ),
+      dialogTheme: const DialogThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(28)),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: colors.outlineVariant,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
+      ),
+      // Tab names stay dark gray; the line under the picked one shows the
+      // color.
+      tabBarTheme: TabBarThemeData(
+        labelColor: colors.onSurface,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        indicatorColor: colors.primary,
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        selectedColor: colors.secondaryContainer,
+        checkmarkColor: colors.onSecondaryContainer,
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      filledButtonTheme: const FilledButtonThemeData(
+        style: ButtonStyle(shape: WidgetStatePropertyAll(StadiumBorder())),
+      ),
+      outlinedButtonTheme: const OutlinedButtonThemeData(
+        style: ButtonStyle(shape: WidgetStatePropertyAll(StadiumBorder())),
+      ),
+      textButtonTheme: const TextButtonThemeData(
+        style: ButtonStyle(shape: WidgetStatePropertyAll(StadiumBorder())),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.5),
+        border: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(16)),
+          borderSide: BorderSide(color: colors.outlineVariant),
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: rounded,
+      ),
+      listTileTheme: const ListTileThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: colors.primary,
+        thumbColor: colors.primary,
+        inactiveTrackColor: colors.primaryContainer,
+      ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? colors.primary : null,
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: colors.primary,
+        linearTrackColor: colors.secondaryContainer,
+      ),
+    );
+  }
 }

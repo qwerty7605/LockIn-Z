@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -72,6 +73,91 @@ void main() {
 
     expect((points[2] - points[1]).distance, closeTo(4, 1e-9));
     expect(points[2].dy.abs(), closeTo(4 * math.sin(0.5), 1e-9));
+  });
+
+  for (final kind in ShapeKind.values) {
+    test('${kind.label} can be drawn any way and any size', () {
+      const from = Offset(200, 300);
+      for (final drag in const [
+        Offset(120, 80),
+        Offset(-120, 80),
+        Offset(120, -80),
+        Offset(-120, -80),
+        Offset(100, 0),
+        Offset(0, 100),
+        Offset(1, 1),
+        Offset.zero,
+      ]) {
+        final points = _shape(kind, from, from + drag);
+        expect(points.length, inInclusiveRange(2, 800), reason: '$drag');
+        expect(
+          points.every((point) => point.isFinite),
+          isTrue,
+          reason: '$drag',
+        );
+        // Lines may bulge to the side; nothing strays far.
+        final room = Rect.fromPoints(from, from + drag).inflate(60);
+        expect(points.every(room.contains), isTrue, reason: '$drag');
+      }
+    });
+  }
+
+  test('shapes that fill a box touch all its sides', () {
+    const box = Rect.fromLTRB(10, 20, 130, 100);
+    for (final kind in ShapeKind.values) {
+      if (kind.group == ShapeGroup.lines ||
+          const {
+            ShapeKind.numberLine,
+            ShapeKind.resistor,
+            ShapeKind.spring,
+          }.contains(kind)) {
+        continue;
+      }
+      final points = _shape(kind, box.topLeft, box.bottomRight);
+      double least(double Function(Offset) value) =>
+          points.map(value).reduce(math.min);
+      final covers = Rect.fromLTRB(
+        least((p) => p.dx),
+        least((p) => p.dy),
+        -least((p) => -p.dx),
+        -least((p) => -p.dy),
+      );
+      for (final (side, wanted) in [
+        (covers.left, box.left),
+        (covers.top, box.top),
+        (covers.right, box.right),
+        (covers.bottom, box.bottom),
+      ]) {
+        // Arrows' heads are on both sides of the edge they're along.
+        final stray = switch (kind) {
+          ShapeKind.axes || ShapeKind.spaceAxes => 6,
+          _ => 1,
+        };
+        expect(side, closeTo(wanted, stray), reason: kind.label);
+      }
+    }
+  });
+
+  test('a nearly square box becomes a square', () {
+    final points = _shape(
+      ShapeKind.ellipse,
+      const Offset(100, 100),
+      const Offset(196, 0),
+    );
+    for (final point in points) {
+      expect((point - const Offset(150, 50)).distance, closeTo(50, 1e-6));
+    }
+  });
+
+  test('a right triangle faces the way it is dragged', () {
+    expect(
+      _shape(
+        ShapeKind.rightTriangle,
+        const Offset(100, 0),
+        const Offset(0, 50),
+      ),
+      const [Offset(100, 0), Offset(0, 50), Offset(100, 50), Offset(100, 0)],
+    );
   });
 
   test('every point has the default pressure', () {

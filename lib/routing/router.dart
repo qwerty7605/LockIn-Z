@@ -1,14 +1,31 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/friends/view_models/friends_view_model.dart';
+import '../ui/friends/widgets/friends_screen.dart';
+import '../ui/stats/view_models/study_stats_view_model.dart';
+import '../ui/stats/widgets/study_stats_screen.dart';
+import '../ui/bin/view_models/bin_view_model.dart';
+import '../ui/bin/widgets/bin_screen.dart';
+import '../ui/planner/view_models/planner_view_model.dart';
+import '../ui/planner/widgets/planner_screen.dart';
+import '../ui/ai/view_models/ai_usage_view_model.dart';
+import '../ui/ai/widgets/ai_usage_screen.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
 import '../ui/backup/view_models/drive_restore_view_model.dart';
 import '../ui/backup/widgets/drive_backup_screen.dart';
 import '../ui/backup/widgets/drive_restore_screen.dart';
+import '../ui/browser/view_models/browser_view_model.dart';
 import '../ui/editor/view_models/editor_view_model.dart';
 import '../ui/editor/widgets/editor_screen.dart';
 import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
+import '../ui/permissions/view_models/permissions_view_model.dart';
+import '../ui/permissions/widgets/permissions_screen.dart';
+import '../ui/study/view_models/study_view_model.dart';
+import '../ui/study/widgets/study_screen.dart';
+import '../ui/versions/view_models/version_history_view_model.dart';
+import '../ui/versions/widgets/version_history_screen.dart';
 import 'routes.dart';
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
@@ -22,31 +39,146 @@ GoRouter createRouter() => GoRouter(
           notebookRepository: context.read(),
           pdfRepository: context.read(),
           recordingRepository: context.read(),
+          imageRepository: context.read(),
           notebookFileRepository: context.read(),
           settingsRepository: context.read(),
           driveBackupRepository: context.read(),
+          phoneFolderRepository: context.read(),
+          searchRepository: context.read(),
+          coverRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),
       routes: [
         GoRoute(
           path: Routes.editor,
+          builder: (context, state) => MultiProvider(
+            providers: [
+              ChangeNotifierProvider(
+                create: (context) => EditorViewModel(
+                  notebookRepository: context.read(),
+                  pageRepository: context.read(),
+                  pdfRepository: context.read(),
+                  recordingRepository: context.read(),
+                  imageRepository: context.read(),
+                  stickerRepository: context.read(),
+                  fontRepository: context.read(),
+                  handwritingRepository: context.read(),
+                  settingsRepository: context.read(),
+                  versionRepository: context.read(),
+                  undoRepository: context.read(),
+                  plannerRepository: context.read(),
+                  writingSound: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+              ),
+              // Made when web search first opens; its website stays until
+              // the notebook closes.
+              ChangeNotifierProvider(
+                create: (context) => BrowserViewModel(
+                  settingsRepository: context.read(),
+                  imageRepository: context.read(),
+                ),
+              ),
+            ],
+            child: EditorScreen(
+              initialPage: int.tryParse(
+                state.uri.queryParameters['page'] ?? '',
+              ),
+            ),
+          ),
+          routes: [
+            GoRoute(
+              path: Routes.study,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => StudyViewModel(
+                  studyRepository: context.read(),
+                  aiRepository: context.read(),
+                  settingsRepository: context.read(),
+                  notebookRepository: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+                child: const StudyScreen(),
+              ),
+            ),
+            GoRoute(
+              path: Routes.versions,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => VersionHistoryViewModel(
+                  versionRepository: context.read(),
+                  settingsRepository: context.read(),
+                  notebookId: state.pathParameters['id']!,
+                ),
+                child: const VersionHistoryScreen(),
+              ),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: Routes.permissions,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => EditorViewModel(
+            create: (context) => PermissionsViewModel(
+              recordingRepository: context.read(),
+              phoneFolderRepository: context.read(),
+              settingsRepository: context.read(),
+            ),
+            child: const PermissionsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.bin,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => BinViewModel(
               notebookRepository: context.read(),
-              pageRepository: context.read(),
+              settingsRepository: context.read(),
               pdfRepository: context.read(),
               recordingRepository: context.read(),
-              settingsRepository: context.read(),
-              notebookId: state.pathParameters['id']!,
+              imageRepository: context.read(),
             ),
-            child: const EditorScreen(),
+            child: const BinScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.planner,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => PlannerViewModel(
+              plannerRepository: context.read(),
+              notebookRepository: context.read(),
+              reminderRepository: context.read(),
+              // From a planner notebook's page.
+              day: DateTime.tryParse(state.uri.queryParameters['day'] ?? ''),
+            ),
+            child: const PlannerScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.friends,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                FriendsViewModel(friendsRepository: context.read()),
+            child: const FriendsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.stats,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                StudyStatsViewModel(settingsRepository: context.read()),
+            child: const StudyStatsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.ai,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => AiUsageViewModel(aiRepository: context.read()),
+            child: const AiUsageScreen(),
           ),
         ),
         GoRoute(
           path: Routes.driveBackup,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => DriveBackupViewModel(
+              coverRepository: context.read(),
               driveBackupRepository: context.read(),
               settingsRepository: context.read(),
             ),
@@ -57,10 +189,12 @@ GoRouter createRouter() => GoRouter(
               path: Routes.driveRestore,
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) => DriveRestoreViewModel(
+                  coverRepository: context.read(),
                   driveBackupRepository: context.read(),
                   settingsRepository: context.read(),
                   pdfRepository: context.read(),
                   recordingRepository: context.read(),
+                  imageRepository: context.read(),
                 ),
                 child: const DriveRestoreScreen(),
               ),

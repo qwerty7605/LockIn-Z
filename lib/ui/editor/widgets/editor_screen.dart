@@ -1,30 +1,66 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart' show openFiles;
+import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../domain/models/notebook_page.dart';
+import '../../../data/repositories/image_repository.dart'
+    show WebImageException;
+import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../routing/routes.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/menu_label.dart';
+import '../../core/picture_files.dart';
+import '../../browser/view_models/browser_view_model.dart';
+import '../../browser/widgets/browser_screen.dart';
+import '../../browser/widgets/browser_view.dart';
+import '../../stickers/widgets/sticker_sheet.dart';
+import '../../timer/widgets/study_timer.dart';
+import '../../../data/repositories/search_repository.dart';
+import '../ink/ink_pointer.dart';
 import '../view_models/editor_view_model.dart';
+import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
+import 'auto_text_sheet.dart';
+import 'bookmarks_sheet.dart';
+import 'drawing_settings_sheet.dart';
+import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
+import 'find_bar.dart';
+import 'page_overview.dart';
+import 'planner_tabs.dart';
 import 'page_scroller.dart';
+import 'paper_sheet.dart';
 import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
+import 'text_editor_dialog.dart';
+import '../../../domain/models/page_text.dart';
+import 'text_choices.dart';
 import 'tool_bar.dart';
+import 'tool_bar_place_dialog.dart';
 
 /// Where the user writes: the open notebook's pages in a column on a desk
 /// background, which scrolls and zooms. Phones give the pages nearly the
-/// whole width and keep the tools at the bottom; tablets leave a wider
-/// margin and show the tools at the top.
+/// whole width and tablets leave a wider margin. The tools are where the
+/// user put them: along a side, or floating over the pages. Until then
+/// phones have them at the bottom, where thumbs reach, and tablets at the
+/// top. Web search opens beside the pages on tablets, and over them on
+/// phones.
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
+  const EditorScreen({super.key, this.initialPage});
+
+  /// The page to show first, from 0, such as one a search found.
+  final int? initialPage;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -32,48 +68,427 @@ class EditorScreen extends StatefulWidget {
 
 class _EditorScreenState extends State<EditorScreen> {
   late final StreamSubscription<void> _penFirstUsed;
+  late final StreamSubscription<ImageDrop> _imagesDropped;
+  late final StreamSubscription<NoSoundReason> _soundLost;
+  late final StreamSubscription<void> _languageMissing;
+  late final StreamSubscription<({PageInk page, Offset at, PageText? text})>
+  _textWanted;
   final _scroller = GlobalKey<PageScrollerState>();
+  final _focus = FocusNode(debugLabel: 'editor');
+
+  /// Whether web search is open beside the pages, on tablets, and how much
+  /// of the room it takes.
+  bool _browserOpen = false;
+  double _browserShare = 0.42;
+
+  /// Web search over the pages, on phones, while it's open.
+  Route<void>? _browserRoute;
+
+  /// Whether the last touch was on web search beside the pages, so Back
+  /// goes back there. The touch reaches web search before the screen.
+  bool _browserTouched = false;
+  bool _touchInBrowser = false;
+
+  /// Finds words on the pages, while the find bar is open.
+  FindViewModel? _finder;
+  StreamSubscription<int>? _finderPages;
+
+  /// Whether [EditorScreen.initialPage] still needs showing.
+  late bool _initialPageWaiting = widget.initialPage != null;
 
   @override
   void initState() {
     super.initState();
-    _penFirstUsed = context.read<EditorViewModel>().onPenFirstUsed.listen(
-      (_) => _explainPenMode(),
+    final viewModel = context.read<EditorViewModel>();
+    _penFirstUsed = viewModel.onPenFirstUsed.listen((_) => _explainPenMode());
+    _imagesDropped = viewModel.onImagesDropped.listen(
+      (drop) => _addDroppedImages(viewModel, drop),
     );
+    _soundLost = viewModel.onSoundLost.listen(_explainNoSound);
+    _textWanted = viewModel.onTextWanted.listen(
+      (wanted) => _typeText(viewModel, wanted),
+    );
+    _languageMissing = viewModel.onLanguageMissing.listen(
+      (_) => _offerLanguage(viewModel),
+    );
+    _lifecycle = AppLifecycleListener(
+      onPause: viewModel.appPaused,
+      onResume: viewModel.appResumed,
+    );
+    _plannerPages = viewModel.pagesToShow.listen(
+      (index) => _scroller.currentState?.showPage(index),
+    );
+    _webLinks = viewModel.webLinks.listen(_offerWebLink);
   }
 
-  @override
-  void dispose() {
-    _penFirstUsed.cancel();
-    super.dispose();
-  }
+  /// Web addresses that PDF links tapped go to.
+  late final StreamSubscription<Uri> _webLinks;
 
-  Future<void> _choosePaper(EditorViewModel viewModel) async {
-    final current = viewModel.paper;
-    final picked = await showDialog<PaperStyle>(
+  /// Says where a PDF's link to a website goes, and offers to open it in
+  /// web search or copy it, rather than leaving the notes unasked.
+  Future<void> _offerWebLink(Uri url) async {
+    final web = url.isScheme('http') || url.isScheme('https');
+    final open = await showDialog<bool>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Paper for this page'),
-        children: [
-          for (final style in PaperStyle.values)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, style),
-              child: Row(
-                children: [
-                  Icon(
-                    style == current
-                        ? Symbols.radio_button_checked
-                        : Symbols.radio_button_unchecked,
-                  ),
-                  const SizedBox(width: 16),
-                  Text(style.label),
-                ],
-              ),
+      builder: (context) => AlertDialog(
+        title: const Text('Link to a website'),
+        content: SelectableText(url.toString()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              unawaited(Clipboard.setData(ClipboardData(text: '$url')));
+              Navigator.pop(context, false);
+            },
+            child: const Text('Copy link'),
+          ),
+          if (web)
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Open'),
             ),
         ],
       ),
     );
-    if (picked != null) viewModel.setPaper(picked);
+    if (open != true || !mounted) return;
+    unawaited(context.read<BrowserViewModel>().submit('$url'));
+    final isPhone = WindowSize.of(context) == WindowSize.compact;
+    if (isPhone || !_browserOpen) _toggleBrowser(isPhone: isPhone);
+  }
+
+  /// Pages a planner's links and tabs go to.
+  late final StreamSubscription<int> _plannerPages;
+
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void dispose() {
+    unawaited(_finderPages?.cancel());
+    unawaited(_plannerPages.cancel());
+    unawaited(_webLinks.cancel());
+    _finder?.dispose();
+    _lifecycle.dispose();
+    _penFirstUsed.cancel();
+    _imagesDropped.cancel();
+    _soundLost.cancel();
+    _languageMissing.cancel();
+    _textWanted.cancel();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _openVersions(EditorViewModel viewModel) {
+    // Saved before, so bringing back a version can't be followed by undo
+    // steps for the notebook as it was.
+    viewModel.saveNow();
+    context.go(Routes.versionsPath(viewModel.notebookId));
+  }
+
+  /// Lets the user type text where the text tool tapped, or change the
+  /// text it tapped.
+  Future<void> _typeText(
+    EditorViewModel viewModel,
+    ({PageInk page, Offset at, PageText? text}) wanted,
+  ) async {
+    final typed = await showTextEditor(
+      context,
+      text: wanted.text?.content ?? '',
+    );
+    if (typed == null || !mounted) return;
+    final text = wanted.text;
+    if (text == null) {
+      viewModel.addTypedText(wanted.page, wanted.at, typed);
+    } else if (viewModel.selectedText?.id == text.id) {
+      typed.trim().isEmpty
+          ? viewModel.deleteSelection()
+          : viewModel.editText(typed);
+    }
+  }
+
+  /// Writing should become text, but its language isn't on this device, such
+  /// as after settings came back from a backup.
+  void _offerLanguage(EditorViewModel viewModel) {
+    final language = handwritingLanguage(viewModel).name;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('To turn writing into text, download $language first.'),
+        action: SnackBarAction(
+          label: 'Open',
+          onPressed: () => showAutoTextSheet(context, viewModel),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _chooseToolBarPlace(
+    EditorViewModel viewModel,
+    ToolBarPlace current,
+  ) async {
+    final picked = await showToolBarPlaceDialog(context, current: current);
+    if (picked == null || !mounted) return;
+    viewModel.setToolBar(viewModel.toolBar.copyWith(place: picked));
+  }
+
+  /// Lets the user pick images, and puts them in the middle of the page in
+  /// view.
+  Future<void> _insertImages(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final List<XFile> files;
+    try {
+      files = await openFiles(acceptedTypeGroups: const [pictureFiles]);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't open the file picker.")),
+      );
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+    await _addImages(viewModel, [
+      for (final file in files) (path: file.path, name: file.name),
+    ]);
+  }
+
+  /// Puts the picture on the clipboard in the middle of the page in view.
+  Future<void> _pasteImage(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ({String path, String name})? file;
+    try {
+      file = await viewModel.clipboardImage();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't paste the picture.")),
+      );
+      return;
+    }
+    if (!mounted) return;
+    if (file == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No picture to paste. Copy one first, then paste it.'),
+        ),
+      );
+      return;
+    }
+    await _addImages(viewModel, [file]);
+  }
+
+  /// Opens the sticker collection, and puts the sticker picked in the
+  /// middle of the page in view, selected.
+  Future<void> _addSticker(EditorViewModel viewModel) async {
+    final sticker = await showStickerSheet(context);
+    if (sticker == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    // Page points to a logical pixel.
+    final scale = page.width / point.pageSize.width;
+    final int failed;
+    try {
+      failed = await viewModel.addSticker(
+        page,
+        sticker,
+        center: point.offset * scale,
+      );
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't add the sticker.")),
+      );
+      return;
+    }
+    if (failed == 0) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          failed == sticker.images.length && sticker.ink.isEmpty
+              ? "Couldn't add the sticker. Its pictures can't be read."
+              : "Some of the sticker's pictures can't be read, so they're "
+                    'left out.',
+        ),
+      ),
+    );
+  }
+
+  /// Puts images dropped from another app where they were dropped, or in
+  /// the middle of the page in view when that's off the pages.
+  Future<void> _addDroppedImages(EditorViewModel viewModel, ImageDrop drop) {
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final at = _scroller.currentState?.pointAt(
+      Offset(drop.x, drop.y) / pixelRatio,
+    );
+    return _addImages(viewModel, drop.files, at: at, unread: drop.failed);
+  }
+
+  /// Puts the images in [files] on a page, centered on [at] or else in the
+  /// middle of the page in view, and selected. Says if some can't be added,
+  /// counting [unread] that couldn't be read already. Returns the page's
+  /// index if any were added.
+  Future<int?> _addImages(
+    EditorViewModel viewModel,
+    List<({String path, String name})> files, {
+    PagePoint? at,
+    int unread = 0,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final point =
+        at ?? _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return null;
+    final page = viewModel.pages[point.index];
+    // Page points to a logical pixel.
+    final scale = page.width / point.pageSize.width;
+    var failed = unread;
+    if (files.isNotEmpty) {
+      try {
+        failed += await viewModel.addImages(
+          page,
+          files,
+          center: point.offset * scale,
+          pointsPerPixel: scale / pixelRatio,
+        );
+      } catch (error, stackTrace) {
+        _reportError(error, stackTrace);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              files.length == 1
+                  ? "Couldn't add the image."
+                  : "Couldn't add the images.",
+            ),
+          ),
+        );
+        return null;
+      }
+    }
+    if (failed == 0) return point.index;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          failed == 1
+              ? "Couldn't add an image. It may be too big, or not a picture."
+              : "Couldn't add $failed images. They may be too big, or not "
+                    'pictures.',
+        ),
+      ),
+    );
+    return failed < files.length + unread ? point.index : null;
+  }
+
+  /// Opens web search: beside the pages on tablets, where the button also
+  /// closes it, and over them on phones.
+  void _toggleBrowser({required bool isPhone}) {
+    if (!isPhone) {
+      setState(() => _browserOpen = !_browserOpen);
+      return;
+    }
+    final browser = context.read<BrowserViewModel>();
+    // Shown in one place at a time.
+    setState(() => _browserOpen = false);
+    final route = _browserRoute = MaterialPageRoute<void>(
+      builder: (_) => ChangeNotifierProvider.value(
+        value: browser,
+        child: BrowserScreen(
+          onPicture: (picture) => _addWebPicture(picture, tell: true),
+          onText: (text, {required cut}) =>
+              _addWebText(text, cut: cut, tell: true),
+        ),
+      ),
+    );
+    Navigator.of(context).push(route).whenComplete(() {
+      if (_browserRoute == route) _browserRoute = null;
+    });
+  }
+
+  /// Puts [picture] from web search in the middle of the page in view. With
+  /// [tell], as on phones where web search covers the pages, says where.
+  Future<void> _addWebPicture(WebPicture picture, {required bool tell}) async {
+    final index = await _addImages(context.read<EditorViewModel>(), [picture]);
+    if (tell && index != null && mounted) {
+      _tellAdded('Picture added to page ${index + 1}.');
+    }
+  }
+
+  /// Puts [picture], dragged out of web search beside the pages, where it
+  /// was dropped, at [at] on the screen, once it's downloaded.
+  Future<void> _dropWebPicture(Future<WebPicture> picture, Offset at) async {
+    final viewModel = context.read<EditorViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final point = _scroller.currentState?.pointAt(at);
+    if (point == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Drop the picture on a page to add it.')),
+      );
+      return;
+    }
+    final WebPicture downloaded;
+    try {
+      downloaded = await picture;
+    } on WebImageException {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Couldn't download the picture. The website may not allow it, "
+            'or you may be offline.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await _addImages(viewModel, [downloaded], at: point);
+  }
+
+  /// Puts [text] from web search in the middle of the page in view. [cut]
+  /// says it was too long to take whole. With [tell], as on phones where
+  /// web search covers the pages, says where it went.
+  void _addWebText(String text, {required bool cut, required bool tell}) {
+    final viewModel = context.read<EditorViewModel>();
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    // Page points to a logical pixel.
+    final scale = page.width / point.pageSize.width;
+    viewModel.addTextBlock(page, point.offset * scale, text);
+    const long = 'It was long, so only the start was added.';
+    if (tell) {
+      _tellAdded(
+        'Text added to page ${point.index + 1}.${cut ? ' $long' : ''}',
+      );
+    } else if (cut) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The text was long, so only the start was added.'),
+        ),
+      );
+    }
+  }
+
+  /// Says [message] over web search on phones, with a way back to the page.
+  void _tellAdded(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          persist: false,
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Show',
+            onPressed: () {
+              final route = _browserRoute;
+              if (mounted && route != null && route.isCurrent) {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+        ),
+      );
   }
 
   /// Makes a PDF of the notebook and offers it to other apps, where it can
@@ -133,10 +548,15 @@ class _EditorScreenState extends State<EditorScreen> {
     try {
       if (!await viewModel.startRecording()) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'To record, allow Lock In Z to use the microphone in '
-              'Settings.',
+          SnackBar(
+            persist: false,
+            duration: const Duration(seconds: 8),
+            content: const Text(
+              'To record, allow LockIn Z to use the microphone.',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: viewModel.openPermissionSettings,
             ),
           ),
         );
@@ -144,9 +564,34 @@ class _EditorScreenState extends State<EditorScreen> {
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
       messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't start recording.")),
+        const SnackBar(
+          content: Text(
+            "Couldn't start recording. Another app may be using the "
+            'microphone.',
+          ),
+        ),
       );
     }
+  }
+
+  void _explainNoSound(NoSoundReason reason) {
+    ScaffoldMessenger.of(context)
+      // Matters more than what's shown now.
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(switch (reason) {
+            NoSoundReason.call =>
+              "You're on a call, so your recording has no sound. Only the "
+                  'call can use the microphone until it ends.',
+            NoSoundReason.unknown =>
+              'Your recording has no sound. Another app may be using the '
+                  'microphone, or microphone access is turned off in quick '
+                  'settings.',
+          }),
+        ),
+      );
   }
 
   Future<void> _stopRecording(EditorViewModel viewModel) async {
@@ -156,6 +601,9 @@ class _EditorScreenState extends State<EditorScreen> {
       if (recording == null) return;
       messenger.showSnackBar(
         SnackBar(
+          // Goes away by itself, so it doesn't hold back later messages.
+          persist: false,
+          duration: const Duration(seconds: 6),
           content: const Text('Recording saved.'),
           action: SnackBarAction(
             label: 'Play',
@@ -275,12 +723,56 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       );
 
+  /// Shows the page asked for once the pages are laid out, which takes a
+  /// frame or two after they load.
+  void _showInitialPage({required int tries}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final scroller = _scroller.currentState;
+      final page = widget.initialPage!;
+      if (!mounted) return;
+      if (scroller != null && scroller.middleOfPage(page) != null) {
+        scroller.showPage(page);
+      } else if (tries > 1) {
+        _showInitialPage(tries: tries - 1);
+      }
+    });
+  }
+
   void _addPage(EditorViewModel viewModel) {
     final index = viewModel.addPage();
     // Scroll once the new page is laid out.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scroller.currentState?.showPage(index),
     );
+  }
+
+  void _openFind() {
+    if (_finder != null) return;
+    final search = context.read<SearchRepository?>();
+    if (search == null) return;
+    final finder = FindViewModel(
+      searchRepository: search,
+      notebookId: context.read<EditorViewModel>().notebookId,
+    );
+    _finderPages = finder.pagesToShow.listen(
+      (index) => _scroller.currentState?.showPage(index),
+    );
+    setState(() => _finder = finder);
+  }
+
+  void _closeFind() {
+    unawaited(_finderPages?.cancel());
+    _finder?.dispose();
+    setState(() {
+      _finder = null;
+      _finderPages = null;
+    });
+  }
+
+  Future<void> _openPageOverview() async {
+    final index = await showPageOverview(context);
+    if (index == null || !mounted) return;
+    _scroller.currentState?.showPage(index);
   }
 
   Future<void> _deletePage(EditorViewModel viewModel) async {
@@ -311,6 +803,8 @@ class _EditorScreenState extends State<EditorScreen> {
     final viewModel = context.read<EditorViewModel>();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 8),
         content: const Text(
           'Pen detected. Fingers no longer draw, so your hand can rest on '
           'the screen.',
@@ -328,9 +822,17 @@ class _EditorScreenState extends State<EditorScreen> {
     final viewModel = context.watch<EditorViewModel>();
     final notebook = viewModel.notebook;
     final isPhone = WindowSize.of(context) == WindowSize.compact;
+    if (_initialPageWaiting && !viewModel.isLoading) {
+      _initialPageWaiting = false;
+      _showInitialPage(tries: 3);
+    }
+    final place =
+        viewModel.toolBar.place ??
+        (isPhone ? ToolBarPlace.bottom : ToolBarPlace.top);
 
     final Widget body;
     var canEdit = false;
+    final showBrowser = _browserOpen && !isPhone;
     if (viewModel.isLoading) {
       // Loading from the local database takes a moment at most, so show
       // nothing rather than a spinner that would only flash.
@@ -342,78 +844,183 @@ class _EditorScreenState extends State<EditorScreen> {
     } else {
       canEdit = true;
       final pages = viewModel.pages;
-      body = SafeArea(
-        top: false,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: PageScroller(
-                key: _scroller,
-                pageAspectRatios: [
-                  for (final page in pages) page.width / page.height,
-                ],
-                pageKey: (index) => ValueKey(pages[index].pageId),
-                margin: isPhone ? 12 : 32,
-                panWithOneFinger: !viewModel.drawWithFinger,
-                onCurrentPageChanged: viewModel.setCurrentPage,
-                pageBuilder: (context, index) =>
-                    _pageCanvas(viewModel, pages[index]),
-              ),
+      final overPages = Stack(
+        children: [
+          Positioned.fill(
+            child: PageScroller(
+              key: _scroller,
+              pageAspectRatios: [
+                for (final page in pages) page.width / page.height,
+              ],
+              pageKey: (index) => ValueKey(pages[index].pageId),
+              pageColumns: viewModel.twoPages && _isWide(context)
+                  ? viewModel.pageColumns
+                  : null,
+              margin: isPhone ? 12 : 32,
+              panWithOneFinger: !viewModel.drawWithFinger,
+              holdsFingers: () => viewModel.dragsWithFinger,
+              onCurrentPageChanged: viewModel.setCurrentPage,
+              pageBuilder: (context, index) =>
+                  _pageCanvas(viewModel, pages[index]),
             ),
-            if (viewModel.isExporting)
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: LinearProgressIndicator(),
-              ),
-            if (viewModel.isRecording)
-              Positioned(
-                top: 8,
-                left: 12,
-                child: IgnorePointer(
-                  child: _RecordingTime(
-                    recordedTime: () => viewModel.recordedTime,
-                    paused: viewModel.isRecordingPaused,
-                  ),
-                ),
-              ),
+          ),
+          if (viewModel.isExporting)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(),
+            ),
+          if (viewModel.isRecording)
             Positioned(
               top: 8,
-              right: 12,
+              left: 12,
               child: IgnorePointer(
-                child: _PageNumber(
-                  current: viewModel.currentPage + 1,
-                  count: pages.length,
+                child: _RecordingTime(
+                  recordedTime: () => viewModel.recordedTime,
+                  paused: viewModel.isRecordingPaused,
+                  silent: viewModel.noSound != null,
                 ),
               ),
             ),
-            if (viewModel.pickingColor)
-              Positioned(
-                top: 8,
-                left: 12,
-                right: 12,
-                child: Center(
-                  child: _PickColorHint(onCancel: viewModel.cancelPickingColor),
+          Positioned(
+            top: 8,
+            right: 12,
+            child: IgnorePointer(
+              child: _PageNumber(
+                current: viewModel.currentPage + 1,
+                count: pages.length,
+              ),
+            ),
+          ),
+          if (viewModel.isPlanner && !viewModel.plannerHasTabs)
+            Positioned(
+              top: 48,
+              bottom: 8,
+              right: 0,
+              child: Center(child: PlannerTabs(viewModel: viewModel)),
+            )
+          // A binder planner's own tabs are down the page's edge, so these
+          // keep out of their way at the bottom.
+          else if (viewModel.isPlanner && viewModel.plannerIsDated)
+            Positioned(
+              bottom: 96,
+              right: 0,
+              child: PlannerTabs(viewModel: viewModel),
+            ),
+          if (_finder case final finder?)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ChangeNotifierProvider.value(
+                value: finder,
+                child: FindBar(onClose: _closeFind),
+              ),
+            ),
+          if (place == ToolBarPlace.floating)
+            Positioned.fill(child: FloatingToolBar(viewModel: viewModel)),
+          if (viewModel.imagesDraggedOver)
+            const Positioned.fill(child: IgnorePointer(child: _DropHint())),
+          if (viewModel.pickingColor)
+            Positioned(
+              top: 8,
+              left: 12,
+              right: 12,
+              child: Center(
+                child: _PickColorHint(onCancel: viewModel.cancelPickingColor),
+              ),
+            ),
+          if (viewModel.hasSelection)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 16,
+              child: Center(child: SelectionBar(viewModel: viewModel)),
+            ),
+        ],
+      );
+      final onLeft = place == ToolBarPlace.left;
+      final onRight = place == ToolBarPlace.right;
+      final sideBar = _SideToolBar(viewModel: viewModel, onLeft: onLeft);
+      body = LayoutBuilder(
+        builder: (context, constraints) {
+          // Room for the pages and web search.
+          final room =
+              constraints.maxWidth -
+              (onLeft || onRight ? toolBarThickness : 0) -
+              _PanelHandle.width;
+          double widthFor(double share) => clampDouble(
+            room * share,
+            _minBrowserWidth,
+            math.max(_minBrowserWidth, room - _minPagesWidth),
+          );
+          final browserWidth = widthFor(_browserShare);
+          return Row(
+            // Left is left in right-to-left languages too.
+            textDirection: TextDirection.ltr,
+            children: [
+              if (onLeft) sideBar,
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  left: !onLeft,
+                  right: !onRight && !showBrowser,
+                  child: overPages,
                 ),
               ),
-            if (viewModel.hasSelection)
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 16,
-                child: Center(child: SelectionBar(viewModel: viewModel)),
-              ),
-          ],
-        ),
+              if (onRight) sideBar,
+              if (showBrowser) ...[
+                _PanelHandle(
+                  // From the width now, not when last laid out, as a finger
+                  // moves more often than the screen is drawn.
+                  onDrag: (dx) => setState(
+                    () => _browserShare = clampDouble(
+                      (widthFor(_browserShare) - dx) / room,
+                      0.2,
+                      0.8,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: browserWidth,
+                  child: Listener(
+                    onPointerDown: (_) => _touchInBrowser = true,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      child: SafeArea(
+                        top: false,
+                        left: false,
+                        child: BrowserView(
+                          onPicture: (picture) =>
+                              _addWebPicture(picture, tell: false),
+                          onText: (text, {required cut}) =>
+                              _addWebText(text, cut: cut, tell: false),
+                          onDrop: _dropWebPicture,
+                          onClose: () => setState(() => _browserOpen = false),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       );
     }
 
     // Keyboard shortcuts for tablets with keyboards: Ctrl+Z, Ctrl+Y and
-    // Ctrl+Shift+Z, or Cmd on Apple devices, and Delete or Backspace for
-    // selected ink.
-    return CallbackShortcuts(
+    // Ctrl+Shift+Z, and Ctrl+V to paste, or Cmd on Apple devices, and
+    // Delete or Backspace for what's selected.
+    void paste() {
+      if (canEdit) _pasteImage(viewModel);
+    }
+
+    return _EditorKeys(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyV, control: true): paste,
+        const SingleActivator(LogicalKeyboardKey.keyV, meta: true): paste,
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             viewModel.pickingColor
             ? viewModel.cancelPickingColor()
@@ -437,19 +1044,103 @@ class _EditorScreenState extends State<EditorScreen> {
             viewModel.redo,
       },
       child: Focus(
+        focusNode: _focus,
         autofocus: true,
-        child: _scaffold(context, viewModel, body, canEdit, isPhone),
+        // Back goes back on web search beside the pages, when it was
+        // touched last.
+        child: PopScope(
+          canPop: !showBrowser,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            final browser = context.read<BrowserViewModel>();
+            if (_browserTouched && browser.canGoBack) {
+              browser.goBack();
+            } else {
+              Navigator.of(context).pop();
+            }
+          },
+          child: Listener(
+            onPointerDown: (_) {
+              _browserTouched = _touchInBrowser;
+              _touchInBrowser = false;
+              // Keys work on the pages again, after the web page or its
+              // address box had them.
+              if (showBrowser && !_browserTouched && !_focus.hasPrimaryFocus) {
+                _focus.requestFocus();
+              }
+            },
+            child: _scaffold(
+              context,
+              viewModel,
+              body,
+              canEdit,
+              isPhone,
+              place,
+              showBrowser,
+            ),
+          ),
+        ),
       ),
     );
   }
 
+  /// The narrowest web search and pages get beside each other.
+  static const _minBrowserWidth = 320.0;
+  static const _minPagesWidth = 280.0;
+
   Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
     ink: page,
+    pictures: viewModel.pictures,
+    plannerFill: viewModel.plannerFill,
     onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
-    onPointerMove: viewModel.pointerMove,
-    onPointerUp: viewModel.pointerUp,
+    onPointerMove: (pointer, at) {
+      final (onPage, carried) = _follow(viewModel, page, pointer, at);
+      if (carried case (final next, final onNext)) {
+        viewModel.pointerCrossed(onPage, next, onNext);
+      } else {
+        viewModel.pointerMove(onPage);
+      }
+    },
+    onPointerUp: (pointer, at) =>
+        viewModel.pointerUp(_follow(viewModel, page, pointer, at).$1),
     onPointerCancel: viewModel.pointerCancel,
   );
+
+  /// [pointer], which touched [touched], as it is on the page its gesture
+  /// is on now; and when it has moved onto another page and the gesture
+  /// carries on there, that page and the pointer on it.
+  (InkPointer, (PageInk, InkPointer)?) _follow(
+    EditorViewModel viewModel,
+    PageInk touched,
+    InkPointer pointer,
+    Offset at,
+  ) {
+    final scroller = _scroller.currentState;
+    final pages = viewModel.pages;
+    final current = viewModel.gesturePageOf(pointer.pointer) ?? touched;
+    if (scroller == null) return (pointer, null);
+    InkPointer on(PageInk page, PagePoint point) {
+      final scale = point.pageSize.width / page.width;
+      return pointer.onAnotherPage(
+        point.offset.dx / scale,
+        point.offset.dy / scale,
+        scale,
+      );
+    }
+
+    final onCurrent = current == touched
+        ? pointer
+        : switch (scroller.pointOnPage(pages.indexOf(current), at)) {
+            final point? => on(current, point),
+            null => pointer,
+          };
+    if (!viewModel.carriesAcross(pointer.pointer)) return (onCurrent, null);
+    final under = scroller.pointAt(at);
+    if (under == null || under.index >= pages.length) return (onCurrent, null);
+    final next = pages[under.index];
+    if (next == current) return (onCurrent, null);
+    return (onCurrent, (next, on(next, under)));
+  }
 
   Widget _scaffold(
     BuildContext context,
@@ -457,30 +1148,42 @@ class _EditorScreenState extends State<EditorScreen> {
     Widget body,
     bool canEdit,
     bool isPhone,
+    ToolBarPlace place,
+    bool showBrowser,
   ) {
     final notebook = viewModel.notebook;
+    final PreferredSizeWidget levelBar = isPhone
+        ? CompactToolBar(viewModel: viewModel)
+        : WideToolBar(viewModel: viewModel);
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
+          const StudyTimerButton(onlyWhenActive: true),
+          if (canEdit)
+            IconButton(
+              tooltip: showBrowser ? 'Close web search' : 'Web search',
+              isSelected: showBrowser,
+              icon: const Icon(LucideIcons.globe),
+              onPressed: () => _toggleBrowser(isPhone: isPhone),
+            ),
           if (canEdit && viewModel.isRecording) ...[
             viewModel.isRecordingPaused
                 ? IconButton(
                     tooltip: 'Resume recording',
-                    icon: const Icon(Symbols.mic),
+                    icon: const Icon(LucideIcons.mic),
                     onPressed: () => _resumeRecording(viewModel),
                   )
                 : IconButton(
                     tooltip: 'Pause recording',
-                    icon: const Icon(Symbols.pause),
+                    icon: const Icon(Icons.pause),
                     onPressed: () => _pauseRecording(viewModel),
                   ),
             IconButton(
               tooltip: 'Stop recording',
               icon: Icon(
-                Symbols.stop_circle,
-                fill: 1,
+                Icons.stop_circle,
                 color: Theme.of(context).colorScheme.error,
               ),
               onPressed: () => _stopRecording(viewModel),
@@ -488,52 +1191,147 @@ class _EditorScreenState extends State<EditorScreen> {
           ] else if (canEdit)
             IconButton(
               tooltip: 'Record',
-              icon: const Icon(Symbols.mic),
+              icon: const Icon(LucideIcons.mic),
               onPressed: () => _startRecording(viewModel),
             ),
           IconButton(
+            tooltip: 'Bookmarks',
+            isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
+            icon: const Icon(LucideIcons.bookmark),
+            selectedIcon: const Icon(LucideIcons.bookmarkCheck),
+            onPressed: () => showBookmarksSheet(
+              context,
+              viewModel,
+              goTo: (index) => _scroller.currentState?.showPage(index),
+            ),
+          ),
+          IconButton(
             tooltip: 'Undo',
-            icon: const Icon(Icons.undo),
+            icon: const Icon(LucideIcons.undo2),
             onPressed: viewModel.canUndo ? viewModel.undo : null,
           ),
           IconButton(
             tooltip: 'Redo',
-            icon: const Icon(Icons.redo),
+            icon: const Icon(LucideIcons.redo2),
             onPressed: viewModel.canRedo ? viewModel.redo : null,
           ),
           PopupMenuButton<_MenuItem>(
             tooltip: 'More options',
             onSelected: (item) => switch (item) {
+              _MenuItem.study => context.go(
+                Routes.studyPath(viewModel.notebookId),
+              ),
+              _MenuItem.studyTimer => showStudyTimer(context),
+              _MenuItem.versions => _openVersions(viewModel),
+              _MenuItem.pages => _openPageOverview(),
+              _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
+              _MenuItem.find => _openFind(),
               _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
                 !viewModel.drawWithFinger,
               ),
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
-              _MenuItem.paper => _choosePaper(viewModel),
+              _MenuItem.paper => showPaperSheet(context, viewModel),
+              _MenuItem.autoText => showAutoTextSheet(context, viewModel),
+              _MenuItem.drawingSettings => showDrawingSettings(
+                context,
+                viewModel,
+              ),
+              _MenuItem.toolBarPlace => _chooseToolBarPlace(viewModel, place),
+              _MenuItem.insertImage => _insertImages(viewModel),
+              _MenuItem.pasteImage => _pasteImage(viewModel),
+              _MenuItem.stickers => _addSticker(viewModel),
               _MenuItem.recordings => _showRecordings(viewModel),
               _MenuItem.exportPdf => _exportPdf(viewModel),
               _MenuItem.sharePageImage => _sharePageImage(viewModel),
             },
             itemBuilder: (context) => [
-              CheckedPopupMenuItem(
+              const PopupMenuItem(
+                value: _MenuItem.study,
+                child: MenuLabel(LucideIcons.graduationCap, 'Study'),
+              ),
+              const PopupMenuItem(
+                value: _MenuItem.studyTimer,
+                child: MenuLabel(LucideIcons.timer, 'Study timer'),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
                 value: _MenuItem.drawWithFinger,
-                checked: viewModel.drawWithFinger,
-                child: const Text('Draw with finger'),
+                child: MenuLabel(
+                  LucideIcons.pointer,
+                  'Draw with finger',
+                  checked: viewModel.drawWithFinger,
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.autoText,
+                enabled: canEdit,
+                child: MenuLabel(
+                  LucideIcons.scanText,
+                  'Writing to text',
+                  checked: viewModel.textPreferences.auto,
+                ),
+              ),
+              const PopupMenuItem(
+                value: _MenuItem.drawingSettings,
+                child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.toolBarPlace,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.move, 'Toolbar position'),
               ),
               PopupMenuItem(
                 value: _MenuItem.addPage,
                 enabled: canEdit,
-                child: const Text('Add page'),
+                child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
               ),
+              PopupMenuItem(
+                value: _MenuItem.find,
+                enabled: canEdit && context.read<SearchRepository?>() != null,
+                child: const MenuLabel(LucideIcons.search, 'Find in notebook'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.pages,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.layoutGrid, 'All pages'),
+              ),
+              if (_isWide(context))
+                PopupMenuItem(
+                  value: _MenuItem.twoPages,
+                  child: MenuLabel(
+                    LucideIcons.bookOpen,
+                    'Two pages side by side',
+                    checked: viewModel.twoPages,
+                  ),
+                ),
               PopupMenuItem(
                 value: _MenuItem.deletePage,
                 enabled: canEdit && viewModel.pages.length > 1,
-                child: const Text('Delete page'),
+                child: const MenuLabel(LucideIcons.fileX, 'Delete page'),
               ),
               PopupMenuItem(
                 value: _MenuItem.paper,
                 enabled: canEdit,
-                child: const Text('Paper'),
+                child: const MenuLabel(LucideIcons.notebookText, 'Paper'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.insertImage,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.pasteImage,
+                enabled: canEdit,
+                child: const MenuLabel(
+                  LucideIcons.clipboardPaste,
+                  'Paste image',
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.stickers,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
               ),
               PopupMenuItem(
                 value: _MenuItem.recordings,
@@ -541,54 +1339,200 @@ class _EditorScreenState extends State<EditorScreen> {
                     canEdit &&
                     viewModel.recordings.isNotEmpty &&
                     !viewModel.isRecording,
-                child: const Text('Recordings'),
+                child: const MenuLabel(LucideIcons.audioLines, 'Recordings'),
+              ),
+              PopupMenuItem(
+                value: _MenuItem.versions,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.history, 'Version history'),
               ),
               PopupMenuItem(
                 value: _MenuItem.exportPdf,
                 enabled: canEdit && !viewModel.isExporting,
-                child: const Text('Export PDF'),
+                child: const MenuLabel(LucideIcons.fileDown, 'Export PDF'),
               ),
               PopupMenuItem(
                 value: _MenuItem.sharePageImage,
                 enabled: canEdit && !viewModel.isExporting,
-                child: const Text('Share page as image'),
+                child: const MenuLabel(
+                  LucideIcons.share2,
+                  'Share page as image',
+                ),
               ),
             ],
           ),
         ],
-        bottom: canEdit && !isPhone
-            ? TabletToolBar(viewModel: viewModel)
+        bottom: canEdit && place == ToolBarPlace.top
+            ? PreferredSize(
+                preferredSize: levelBar.preferredSize,
+                child: Center(child: levelBar),
+              )
             : null,
       ),
       body: body,
-      bottomNavigationBar: !canEdit
+      // None rather than an empty one, which would let the pages reach
+      // under the system's own bar.
+      bottomNavigationBar:
+          !canEdit || (place != ToolBarPlace.bottom && !viewModel.isListening)
           ? null
-          : isPhone
-          ? Column(
+          : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Above the tools, which keep the bottom inset.
                 if (viewModel.isListening)
+                  // Above the tools, which keep the bottom inset.
                   MediaQuery.removePadding(
                     context: context,
-                    removeBottom: true,
+                    removeBottom: place == ToolBarPlace.bottom,
                     child: PlayerBar(viewModel: viewModel),
                   ),
-                PhoneToolBar(viewModel: viewModel),
+                if (place == ToolBarPlace.bottom)
+                  Material(
+                    color: Theme.of(context).colorScheme.surfaceContainer,
+                    child: SafeArea(
+                      top: false,
+                      child: SizedBox(
+                        height: levelBar.preferredSize.height,
+                        child: Center(child: levelBar),
+                      ),
+                    ),
+                  ),
               ],
-            )
-          : viewModel.isListening
-          ? PlayerBar(viewModel: viewModel)
-          : null,
+            ),
     );
   }
 }
 
+/// The editor's keyboard shortcuts, as [CallbackShortcuts] has them, except
+/// while a text box has the keyboard, such as web search's: it needs keys
+/// like Backspace itself.
+class _EditorKeys extends StatelessWidget {
+  const _EditorKeys({required this.bindings, required this.child});
+
+  final Map<ShortcutActivator, VoidCallback> bindings;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        final typingIn = FocusManager.instance.primaryFocus?.context;
+        if (typingIn != null &&
+            (typingIn.widget is EditableText ||
+                typingIn.findAncestorWidgetOfExactType<EditableText>() !=
+                    null)) {
+          return KeyEventResult.ignored;
+        }
+        for (final MapEntry(key: activator, value: callback)
+            in bindings.entries) {
+          if (activator.accepts(event, HardwareKeyboard.instance)) {
+            callback();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: child,
+    );
+  }
+}
+
+/// The line between the pages and web search, dragged sideways to give
+/// either more room.
+class _PanelHandle extends StatelessWidget {
+  const _PanelHandle({required this.onDrag});
+
+  static const width = 16.0;
+
+  /// Gets how far it was dragged right.
+  final ValueChanged<double> onDrag;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (details) => onDrag(details.delta.dx),
+        child: Semantics(
+          label: 'Drag to resize web search',
+          child: Container(
+            width: width,
+            color: colors.surfaceContainer,
+            alignment: Alignment.center,
+            child: Container(
+              width: 4,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.outline,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tools along the left or right side of the pages.
+class _SideToolBar extends StatelessWidget {
+  const _SideToolBar({required this.viewModel, required this.onLeft});
+
+  final EditorViewModel viewModel;
+  final bool onLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        left: onLeft,
+        right: !onLeft,
+        child: SizedBox(
+          width: toolBarThickness,
+          child: Center(
+            child: CompactToolBar(
+              viewModel: viewModel,
+              axis: Axis.vertical,
+              optionsSide: onLeft
+                  ? ToolOptionsSide.right
+                  : ToolOptionsSide.left,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Whether the screen is wide enough for two pages side by side: a tablet
+/// held sideways.
+bool _isWide(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width > size.height && size.width >= 840;
+}
+
 enum _MenuItem {
+  study,
+  studyTimer,
+  versions,
+  pages,
+  twoPages,
+  find,
   drawWithFinger,
+  autoText,
+  drawingSettings,
+  toolBarPlace,
   addPage,
   deletePage,
   paper,
+  insertImage,
+  pasteImage,
+  stickers,
   recordings,
   exportPdf,
   sharePageImage,
@@ -612,7 +1556,7 @@ class _PickColorHint extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Symbols.colorize, color: colors.onInverseSurface),
+            Icon(LucideIcons.pipette, color: colors.onInverseSurface),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -634,13 +1578,62 @@ class _PickColorHint extends StatelessWidget {
   }
 }
 
+/// Shows that images dragged over the pages from another app can be
+/// dropped on them.
+class _DropHint extends StatelessWidget {
+  const _DropHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.08),
+        border: Border.all(color: colors.primary, width: 3),
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.all(48),
+          child: Material(
+            elevation: 3,
+            color: colors.inverseSurface,
+            borderRadius: BorderRadius.circular(24),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.imagePlus, color: colors.onInverseSurface),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Drop on a page to add it',
+                      style: TextStyle(color: colors.onInverseSurface),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// How much the recording in progress holds, such as "● 4:05", or
-/// "Paused 4:05".
+/// "Paused 4:05", or "No sound 4:05" while the microphone gives none.
 class _RecordingTime extends StatefulWidget {
-  const _RecordingTime({required this.recordedTime, required this.paused});
+  const _RecordingTime({
+    required this.recordedTime,
+    required this.paused,
+    required this.silent,
+  });
 
   final Duration Function() recordedTime;
   final bool paused;
+  final bool silent;
 
   @override
   State<_RecordingTime> createState() => _RecordingTimeState();
@@ -665,9 +1658,29 @@ class _RecordingTimeState extends State<_RecordingTime> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final time = clockText(widget.recordedTime());
-    final paused = widget.paused;
+    final (icon, label, spoken) = widget.paused
+        ? (
+            Icon(
+              Icons.pause,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            'Paused $time',
+            'Recording paused, $time',
+          )
+        : widget.silent
+        ? (
+            Icon(LucideIcons.micOff, size: 14, color: theme.colorScheme.error),
+            'No sound $time',
+            'Recording without sound, $time',
+          )
+        : (
+            Icon(Icons.circle, size: 10, color: theme.colorScheme.error),
+            time,
+            'Recording, $time',
+          );
     return Semantics(
-      label: paused ? 'Recording paused, $time' : 'Recording, $time',
+      label: spoken,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
@@ -679,20 +1692,10 @@ class _RecordingTimeState extends State<_RecordingTime> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              paused
-                  ? Icon(
-                      Symbols.pause,
-                      size: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )
-                  : Icon(
-                      Icons.circle,
-                      size: 10,
-                      color: theme.colorScheme.error,
-                    ),
+              icon,
               const SizedBox(width: 6),
               Text(
-                paused ? 'Paused $time' : time,
+                label,
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -730,13 +1733,4 @@ class _PageNumber extends StatelessWidget {
       ),
     );
   }
-}
-
-extension on PaperStyle {
-  String get label => switch (this) {
-    PaperStyle.blank => 'Blank',
-    PaperStyle.lined => 'Lined',
-    PaperStyle.grid => 'Grid',
-    PaperStyle.dotted => 'Dotted',
-  };
 }

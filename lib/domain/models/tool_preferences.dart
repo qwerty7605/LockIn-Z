@@ -1,4 +1,9 @@
+import 'shape_kind.dart';
 import 'stroke.dart';
+import 'tape_pattern.dart';
+
+export 'shape_kind.dart';
+export 'tape_pattern.dart';
 
 /// The tools the user picks from in the editor. Sizes are in page points.
 /// Stored by name, so values can be added but never renamed.
@@ -35,6 +40,15 @@ enum EditorTool {
   /// Its size is the diameter it erases.
   eraser(null, defaultSize: 16, minSize: 4, maxSize: 64),
 
+  /// Covers things on the page, to show them again with a tap.
+  tape(
+    StrokeTool.tape,
+    defaultSize: 24,
+    minSize: 8,
+    maxSize: 64,
+    defaultColor: 0xFFFFCC80,
+  ),
+
   /// Draws the picked [ShapeKind] with even lines.
   shapes(
     StrokeTool.line,
@@ -45,7 +59,16 @@ enum EditorTool {
   ),
 
   /// Selects ink to move, resize, recolor or delete.
-  lasso(null);
+  lasso(null),
+
+  /// Puts typed text where the page is tapped. Its size is the letters'.
+  text(
+    null,
+    defaultSize: 16,
+    minSize: 6,
+    maxSize: 72,
+    defaultColor: 0xFF1B1B1F,
+  );
 
   const EditorTool(
     this.strokeTool, {
@@ -66,11 +89,38 @@ enum EditorTool {
 
   /// Whether the tool has a size to pick.
   bool get hasSize => maxSize > 0;
-}
 
-/// The shapes the shapes tool draws. Stored by name, so values can be added
-/// but never renamed.
-enum ShapeKind { line, arrow, rectangle, ellipse }
+  /// The sizes saved for one tap, until the user changes them: small,
+  /// medium and large.
+  List<double> get defaultPinnedSizes => switch (this) {
+    pen || shapes => const [1, 2, 4],
+    pencil => const [1, 1.5, 3],
+    brush => const [3, 5, 10],
+    highlighter => const [8, 14, 24],
+    eraser => const [8, 16, 40],
+    tape => const [16, 24, 40],
+    text => const [12, 16, 24],
+    lasso => const [],
+  };
+
+  /// The kinds of ink it can draw with, the first being the default; empty
+  /// if there's no choice.
+  List<StrokeTool> get kinds => switch (this) {
+    pen => StrokeTool.penKinds,
+    brush => StrokeTool.brushKinds,
+    tape => StrokeTool.tapeKinds,
+    _ => const [],
+  };
+
+  /// Whether it draws freely, so it can be set to draw only straight lines.
+  bool get drawsFreely => strokeTool != null && this != shapes;
+
+  /// Whether it writes, so its lines can be steadied.
+  bool get canSteady => switch (this) {
+    pen || pencil || brush || highlighter => true,
+    _ => false,
+  };
+}
 
 /// The picked tool and each tool's size and color, remembered between
 /// sessions. Only what the user changed is stored; the rest are defaults.
@@ -79,9 +129,32 @@ class ToolPreferences {
     this.tool = EditorTool.pen,
     this.sizes = const {},
     this.colors = const {},
+    this.pinnedSizes = const {},
+    this.kinds = const {},
     this.eraseWholeStrokes = false,
     this.shape = ShapeKind.line,
+    this.straight = defaultStraight,
+    this.holdForShapes = true,
+    this.holdTime = defaultHoldTime,
+    this.penButton = EditorTool.eraser,
+    this.snapHighlights = true,
+    this.tapePattern,
+    this.tapeRoundEnds = 0,
+    this.steadiness = const {},
+    this.writingSound = false,
+    this.writingSoundVolume = defaultWritingSoundVolume,
   });
+
+  static const defaultWritingSoundVolume = 0.7;
+
+  /// Tape goes on in straight strips, as it does in real life.
+  static const defaultStraight = {EditorTool.tape};
+  static const defaultHoldTime = Duration(milliseconds: 600);
+
+  /// The most sizes a tool can have saved.
+  static const maxPinnedSizes = 6;
+  static const minHoldTime = Duration(milliseconds: 200);
+  static const maxHoldTime = Duration(milliseconds: 2000);
 
   /// Reads saved preferences. Anything missing or unknown, such as a tool
   /// from a newer version of the app, falls back to the default.
@@ -109,13 +182,126 @@ class ToolPreferences {
               tool: color,
       },
       eraseWholeStrokes: json['eraseWholeStrokes'] == true,
+      pinnedSizes: {
+        if (json['pinnedSizes'] case final Map<String, Object?> pinned)
+          for (final MapEntry(:key, :value) in pinned.entries)
+            if ((tools[key], value)
+                case (final EditorTool tool, final List<Object?> sizes)
+                when tool.hasSize)
+              tool: _cleanPins(tool, [
+                for (final size in sizes)
+                  if (size is num) size.toDouble(),
+              ]),
+      },
+      kinds: {
+        if (json['kinds'] case final Map<String, Object?> kinds)
+          for (final MapEntry(:key, :value) in kinds.entries)
+            if ((tools[key], StrokeTool.values.asNameMap()[value])
+                case (final EditorTool tool, final StrokeTool kind)
+                when tool.kinds.contains(kind))
+              tool: kind,
+      },
       shape: ShapeKind.values.asNameMap()[json['shape']] ?? ShapeKind.line,
+      straight: switch (json['straight']) {
+        final List<Object?> names => {
+          for (final name in names)
+            if (tools[name] case final tool? when tool.drawsFreely) tool,
+        },
+        _ => defaultStraight,
+      },
+      holdForShapes: json['holdForShapes'] != false,
+      snapHighlights: json['snapHighlights'] != false,
+      penButton: switch (json['penButton']) {
+        'none' => null,
+        final String name =>
+          EditorTool.values.asNameMap()[name] ?? EditorTool.eraser,
+        _ => EditorTool.eraser,
+      },
+      holdTime: switch (json['holdTime']) {
+        final int ms => _clampHold(Duration(milliseconds: ms)),
+        _ => defaultHoldTime,
+      },
+      tapePattern: TapePattern.byName(json['tapePattern'] as String?),
+      tapeRoundEnds: switch (json['tapeRoundEnds']) {
+        final num round => round.toDouble().clamp(0, 1),
+        _ => 0,
+      },
+      writingSound: json['writingSound'] == true,
+      writingSoundVolume: switch (json['writingSoundVolume']) {
+        final num volume => volume.toDouble().clamp(0, 1),
+        _ => defaultWritingSoundVolume,
+      },
+      steadiness: {
+        if (json['steadiness'] case final Map<String, Object?> steadiness)
+          for (final MapEntry(:key, :value) in steadiness.entries)
+            if ((tools[key], value)
+                case (final EditorTool tool, final num amount)
+                when tool.canSteady && amount > 0)
+              tool: amount.toDouble().clamp(0, 1),
+      },
     );
+  }
+
+  /// Whether writing makes the sound of its tool on paper, and how loud,
+  /// from 0 to 1.
+  final bool writingSound;
+  final double writingSoundVolume;
+
+  ToolPreferences withWritingSound(bool on) => _copy(writingSound: on);
+
+  ToolPreferences withWritingSoundVolume(double volume) =>
+      _copy(writingSoundVolume: volume.clamp(0.0, 1.0));
+
+  /// How much each writing tool steadies its lines, from 0 (not at all,
+  /// the default) to 1; only those the user set.
+  final Map<EditorTool, double> steadiness;
+
+  double steadinessOf(EditorTool tool) => steadiness[tool] ?? 0;
+
+  ToolPreferences withSteadiness(EditorTool tool, double amount) =>
+      tool.canSteady
+      ? _copy(
+          steadiness: {
+            for (final MapEntry(:key, :value) in steadiness.entries)
+              if (key != tool) key: value,
+            if (amount > 0) tool: amount.clamp(0.0, 1.0),
+          },
+        )
+      : this;
+
+  /// How round new tape's ends are: 0 cut square, 1 a half circle.
+  final double tapeRoundEnds;
+
+  ToolPreferences withTapeRoundEnds(double round) =>
+      _copy(tapeRoundEnds: round.clamp(0, 1));
+
+  /// What's printed on the tape tool's tape; null for plain.
+  final TapePattern? tapePattern;
+
+  /// Prints [pattern] on new tape, or none. A pattern makes the tape
+  /// decorate rather than hide, which can be switched back.
+  ToolPreferences withTapePattern(TapePattern? pattern) {
+    final copy = _copy(tapePattern: () => pattern);
+    return pattern == null
+        ? copy
+        : copy.withKind(EditorTool.tape, StrokeTool.washi);
   }
 
   final EditorTool tool;
   final Map<EditorTool, double> sizes;
   final Map<EditorTool, int> colors;
+
+  /// The sizes saved for each tool the user changed them for.
+  final Map<EditorTool, List<double>> pinnedSizes;
+
+  /// The kind of ink picked for each tool that offers [EditorTool.kinds].
+  final Map<EditorTool, StrokeTool> kinds;
+
+  /// What [tool] draws with: the kind picked, or its own.
+  StrokeTool? strokeToolOf(EditorTool tool) => kinds[tool] ?? tool.strokeTool;
+
+  ToolPreferences withKind(EditorTool tool, StrokeTool kind) =>
+      tool.kinds.contains(kind) ? _copy(kinds: {...kinds, tool: kind}) : this;
 
   /// Whether the eraser removes every stroke it touches, rather than only
   /// the parts it passes over.
@@ -123,6 +309,20 @@ class ToolPreferences {
 
   /// The shape the shapes tool draws.
   final ShapeKind shape;
+
+  /// The tools that draw only straight lines.
+  final Set<EditorTool> straight;
+
+  /// Whether holding still at the end of a stroke turns it into the line,
+  /// circle or other shape it looks like, and for how long to hold.
+  final bool holdForShapes;
+  final Duration holdTime;
+
+  static Duration _clampHold(Duration time) => time < minHoldTime
+      ? minHoldTime
+      : time > maxHoldTime
+      ? maxHoldTime
+      : time;
 
   double sizeOf(EditorTool tool) =>
       (sizes[tool] ?? tool.defaultSize).clamp(tool.minSize, tool.maxSize);
@@ -138,23 +338,113 @@ class ToolPreferences {
   ToolPreferences withColor(EditorTool tool, int color) =>
       _copy(colors: {...colors, tool: color});
 
+  /// [tool]'s saved sizes, smallest first.
+  List<double> pinnedSizesOf(EditorTool tool) =>
+      pinnedSizes[tool] ?? tool.defaultPinnedSizes;
+
+  /// Saves [size] for [tool], if there's room and it isn't saved already.
+  ToolPreferences withPinnedSize(EditorTool tool, double size) {
+    final pinned = pinnedSizesOf(tool);
+    if (!tool.hasSize || pinned.length >= maxPinnedSizes) return this;
+    return _copy(
+      pinnedSizes: {
+        ...pinnedSizes,
+        tool: _cleanPins(tool, [...pinned, size]),
+      },
+    );
+  }
+
+  /// Takes [size] out of [tool]'s saved sizes.
+  ToolPreferences withoutPinnedSize(EditorTool tool, double size) => _copy(
+    pinnedSizes: {
+      ...pinnedSizes,
+      tool: [
+        for (final pinned in pinnedSizesOf(tool))
+          if (pinned != size) pinned,
+      ],
+    },
+  );
+
+  /// [sizes] within [tool]'s range, each once, smallest first, and no more
+  /// than [maxPinnedSizes].
+  static List<double> _cleanPins(EditorTool tool, List<double> sizes) {
+    final clean = {
+      for (final size in sizes)
+        if (size.isFinite) size.clamp(tool.minSize, tool.maxSize).toDouble(),
+    }.toList()..sort();
+    return clean.length > maxPinnedSizes
+        ? clean.sublist(0, maxPinnedSizes)
+        : clean;
+  }
+
   ToolPreferences withEraseWholeStrokes(bool value) =>
       _copy(eraseWholeStrokes: value);
 
   ToolPreferences withShape(ShapeKind shape) => _copy(shape: shape);
 
+  ToolPreferences withStraight(EditorTool tool, bool value) => _copy(
+    straight: value
+        ? {...straight, tool}
+        : {
+            for (final other in straight)
+              if (other != tool) other,
+          },
+  );
+
+  ToolPreferences withHoldForShapes(bool value) => _copy(holdForShapes: value);
+
+  /// The tool a pen uses while the button on its side is held; null to
+  /// keep the picked tool.
+  final EditorTool? penButton;
+
+  /// Whether highlighting on a PDF page snaps to its text, in neat boxes
+  /// over the words.
+  final bool snapHighlights;
+
+  ToolPreferences withSnapHighlights(bool snap) => _copy(snapHighlights: snap);
+
+  ToolPreferences withPenButton(EditorTool? tool) =>
+      _copy(penButton: () => tool);
+
+  ToolPreferences withHoldTime(Duration time) =>
+      _copy(holdTime: _clampHold(time));
+
   ToolPreferences _copy({
     EditorTool? tool,
     Map<EditorTool, double>? sizes,
     Map<EditorTool, int>? colors,
+    Map<EditorTool, List<double>>? pinnedSizes,
+    Map<EditorTool, StrokeTool>? kinds,
     bool? eraseWholeStrokes,
     ShapeKind? shape,
+    Set<EditorTool>? straight,
+    bool? holdForShapes,
+    EditorTool? Function()? penButton,
+    bool? snapHighlights,
+    Duration? holdTime,
+    TapePattern? Function()? tapePattern,
+    double? tapeRoundEnds,
+    Map<EditorTool, double>? steadiness,
+    bool? writingSound,
+    double? writingSoundVolume,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
     colors: colors ?? this.colors,
+    pinnedSizes: pinnedSizes ?? this.pinnedSizes,
+    kinds: kinds ?? this.kinds,
     eraseWholeStrokes: eraseWholeStrokes ?? this.eraseWholeStrokes,
     shape: shape ?? this.shape,
+    straight: straight ?? this.straight,
+    holdForShapes: holdForShapes ?? this.holdForShapes,
+    holdTime: holdTime ?? this.holdTime,
+    penButton: penButton == null ? this.penButton : penButton(),
+    snapHighlights: snapHighlights ?? this.snapHighlights,
+    tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
+    tapeRoundEnds: tapeRoundEnds ?? this.tapeRoundEnds,
+    steadiness: steadiness ?? this.steadiness,
+    writingSound: writingSound ?? this.writingSound,
+    writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
   );
 
   Map<String, Object> toJson() => {
@@ -165,7 +455,28 @@ class ToolPreferences {
     'colors': {
       for (final MapEntry(:key, :value) in colors.entries) key.name: value,
     },
+    'pinnedSizes': {
+      for (final MapEntry(:key, :value) in pinnedSizes.entries) key.name: value,
+    },
+    'kinds': {
+      for (final MapEntry(:key, :value) in kinds.entries) key.name: value.name,
+    },
     'eraseWholeStrokes': eraseWholeStrokes,
     'shape': shape.name,
+    'straight': [for (final tool in straight) tool.name],
+    'holdForShapes': holdForShapes,
+    'holdTime': holdTime.inMilliseconds,
+    'penButton': penButton?.name ?? 'none',
+    'snapHighlights': snapHighlights,
+    'tapePattern': ?tapePattern?.name,
+    if (tapeRoundEnds > 0) 'tapeRoundEnds': tapeRoundEnds,
+    if (writingSound) 'writingSound': true,
+    if (writingSoundVolume != defaultWritingSoundVolume)
+      'writingSoundVolume': writingSoundVolume,
+    if (steadiness.isNotEmpty)
+      'steadiness': {
+        for (final MapEntry(:key, :value) in steadiness.entries)
+          key.name: value,
+      },
   };
 }

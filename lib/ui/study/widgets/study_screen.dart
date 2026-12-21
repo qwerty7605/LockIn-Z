@@ -1,0 +1,49 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../view_models/study_view_model.dart';
+import 'flashcards_tab.dart';
+import 'quiz_tab.dart';
+import 'summary_tab.dart';
+
+/// What the AI makes from a notebook's notes, to study with.
+class StudyScreen extends StatelessWidget {
+  const StudyScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<StudyViewModel>();
+    final tabs = [
+      (label: 'Summary', view: SummaryTab(viewModel: viewModel)),
+      (label: 'Flashcards', view: FlashcardsTab(viewModel: viewModel)),
+      (label: 'Quiz', view: QuizTab(viewModel: viewModel)),
+    ];
+    return DefaultTabController(
+      length: tabs.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            viewModel.notebookTitle.isEmpty
+                ? 'Study'
+                : 'Study: ${viewModel.notebookTitle}',
+          ),
+          bottom: TabBar(tabs: [for (final tab in tabs) Tab(text: tab.label)]),
+        ),
+        body: viewModel.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : TabBarView(
+                children: [
+                  for (final tab in tabs)
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 700),
+                        child: tab.view,
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}

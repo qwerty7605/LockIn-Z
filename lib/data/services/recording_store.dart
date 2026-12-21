@@ -40,6 +40,11 @@ class RecordingStore {
     return capturePath(id);
   }
 
+  /// Keeps a copy of finished recording [fromId] as [toId].
+  Future<void> copy(String fromId, String toId) async {
+    await File(await pathOf(fromId)).copy(await pathOf(toId));
+  }
+
   /// Keeps the finished recording at [sourcePath] as [id], moving it
   /// here.
   Future<void> moveIn(String id, String sourcePath) async =>

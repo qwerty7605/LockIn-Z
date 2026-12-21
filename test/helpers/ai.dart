@@ -1,0 +1,83 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lockin_z/data/services/open_ai.dart';
+
+/// An [OpenAi] asking [testServer], whose requests [answer] answers, and that keeps them in
+/// [requests].
+class FakeOpenAi extends OpenAi {
+  FakeOpenAi([FutureOr<http.Response> Function(http.Request request)? answer])
+    : this._(<http.Request>[], answer, testServer);
+
+  /// One that has no AI server, as builds made without one.
+  FakeOpenAi.withoutServer() : this._(<http.Request>[], null, null);
+
+  FakeOpenAi._(
+    this.requests,
+    FutureOr<http.Response> Function(http.Request)? answer,
+    Uri? server,
+  ) : super(
+        server: server,
+        newClient: () => MockClient((request) async {
+          requests.add(request);
+          return (answer ?? (_) => openAiError(500))(request);
+        }),
+      );
+
+  final List<http.Request> requests;
+
+  /// What the chat requests asked, as JSON.
+  List<Map<String, Object?>> get chats => [
+    for (final request in requests)
+      if (request.url.path.endsWith('/chat/completions'))
+        jsonDecode(request.body) as Map<String, Object?>,
+  ];
+}
+
+/// The AI server tests ask.
+final testServer = Uri.parse('https://ai.example.test/');
+
+/// OpenAI's answer to a chat request, with [json] as what the AI wrote.
+http.Response chatAnswer(
+  Object? json, {
+  int input = 1000,
+  int output = 200,
+  String finish = 'stop',
+  String? refusal,
+}) => http.Response.bytes(
+  utf8.encode(
+    jsonEncode({
+      'id': 'chatcmpl-1',
+      'object': 'chat.completion',
+      'choices': [
+        {
+          'index': 0,
+          'message': {
+            'role': 'assistant',
+            'content': refusal == null ? jsonEncode(json) : null,
+            'refusal': refusal,
+          },
+          'finish_reason': finish,
+        },
+      ],
+      'usage': {
+        'prompt_tokens': input,
+        'completion_tokens': output,
+        'total_tokens': input + output,
+      },
+    }),
+  ),
+  200,
+  headers: {'content-type': 'application/json'},
+);
+
+/// An error from OpenAI.
+http.Response openAiError(int status, {String? code, String message = 'No'}) =>
+    http.Response(
+      jsonEncode({
+        'error': {'message': message, 'type': 'error', 'code': code},
+      }),
+      status,
+    );

@@ -1,16 +1,25 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../data/repositories/drive_backup_repository.dart';
+import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/cover_repository.dart';
+import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../domain/models/planner_template.dart';
 import '../../../domain/models/drive_backup.dart';
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
+import '../../../domain/models/note_match.dart';
 
 /// State and actions for the notebook list. Follows the database, so the list
 /// updates by itself after every change.
@@ -19,15 +28,32 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._notebookRepository,
     required this._pdfRepository,
     required this._recordingRepository,
+    required this._imageRepository,
     required this._notebookFileRepository,
     required this._settingsRepository,
     required this._driveBackupRepository,
-  }) {
+    required this._phoneFolderRepository,
+    this._searchRepository,
+    this._coverRepository,
+    this._uuid = const Uuid(),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
+    _librarySubscription = _settingsRepository.watchLibrary().listen((library) {
+      _library = library;
+      // The folder being shown may have been deleted.
+      if (!library.folders.containsKey(_folderId)) _folderId = null;
+      _selectedFolders.removeWhere((id) => !library.folders.containsKey(id));
+      // The notebooks loading tell when they're there.
+      if (!_isLoading) notifyListeners();
+    }, onError: _report);
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
         // The first load checks at once for what changed while away.
         _scheduleBackupCheck(_isLoading ? Duration.zero : backupDelay);
+        _scheduleFolderUpdate(_isLoading ? Duration.zero : folderDelay);
         _notebooks = notebooks;
+        final ids = {for (final notebook in notebooks) notebook.id};
+        _selectedNotebooks.removeWhere((id) => !ids.contains(id));
         _isLoading = false;
         _hasError = false;
         notifyListeners();
@@ -39,6 +65,7 @@ class NotebookListViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
+    unawaited(_emptyOldBin().then((_) => _deleteUnusedCovers()));
     _openedSubscription = _notebookFileRepository.filesOpened.listen((_) {
       _fileWaiting = true;
       notifyListeners();
@@ -54,16 +81,40 @@ class NotebookListViewModel extends ChangeNotifier {
   /// doesn't run while the user writes.
   static const backupDelay = Duration(minutes: 1);
 
+  /// How long the copies in the phone's folder wait after the last change.
+  static const folderDelay = Duration(seconds: 3);
+
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
+  final ImageRepository _imageRepository;
+  final SearchRepository? _searchRepository;
+  final CoverRepository? _coverRepository;
+
+  /// Where each cover picture is kept, by picture ID, once known.
+  final Map<String, String> _coverPaths = {};
+
+  /// The label whose notebooks are shown, from every folder; null for none.
+  String? _labelId;
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
   final DriveBackupRepository _driveBackupRepository;
+  final PhoneFolderRepository _phoneFolderRepository;
+  final Uuid _uuid;
+  final DateTime Function() _clock;
   late final StreamSubscription<List<Notebook>> _subscription;
+  late final StreamSubscription<Library> _librarySubscription;
+  Library _library = const Library();
+  String? _folderId;
+  String _search = '';
+  List<NoteMatch> _noteMatches = const [];
+  Timer? _noteSearch;
+  ({int done, int total})? _reading;
+  bool _handwritingUnread = false;
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
   Timer? _backupTimer;
+  Timer? _folderTimer;
   bool _offersBackup = false;
   bool _backupOfferDismissed = false;
 
@@ -77,8 +128,474 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _fileWaiting = true;
   bool _isDisposed = false;
 
-  /// Most recently edited first.
+  /// Every notebook, in every folder, most recently edited first.
   List<Notebook> get notebooks => _notebooks;
+
+  /// The folders, and how notebooks are kept in them.
+  Library get library => _library;
+
+  /// The folder being shown, or null for the home screen.
+  Folder? get folder => _library.folders[_folderId];
+
+  /// The folders from the home screen down to the one being shown.
+  List<Folder> get path => _library.pathTo(_folderId);
+
+  /// The folders in the one being shown, A to Z.
+  List<Folder> get folders => _library.foldersIn(_folderId);
+
+  /// The notebooks in the folder being shown: pinned ones first, then in
+  /// the order the user picked.
+  List<Notebook> get shownNotebooks => _sorted([
+    for (final notebook in _notebooks)
+      if (_library.folderOf(notebook.id) == _folderId) notebook,
+  ]);
+
+  /// What's being searched for; empty when nothing is.
+  String get search => _search;
+
+  bool get isSearching => _search.trim().isNotEmpty;
+
+  /// Notebooks in any folder whose names contain [search], in the same
+  /// order as [shownNotebooks].
+  List<Notebook> get searchResults {
+    final words = _search.trim().toLowerCase();
+    if (words.isEmpty) return const [];
+    return _sorted([
+      for (final notebook in _notebooks)
+        if (notebook.title.toLowerCase().contains(words)) notebook,
+    ]);
+  }
+
+  /// How many notebooks are right inside folder [id].
+  int notebookCountIn(String id) =>
+      _notebooks.where((n) => _library.folderOf(n.id) == id).length;
+
+  List<Notebook> _sorted(List<Notebook> notebooks) {
+    int byOrder(Notebook a, Notebook b) => switch (_library.sort) {
+      NotebookSort.edited => b.updatedAt.compareTo(a.updatedAt),
+      NotebookSort.created => b.createdAt.compareTo(a.createdAt),
+      NotebookSort.name => a.title.toLowerCase().compareTo(
+        b.title.toLowerCase(),
+      ),
+    };
+    return notebooks..sort((a, b) {
+      final pinned = (_library.isPinned(b.id) ? 1 : 0).compareTo(
+        _library.isPinned(a.id) ? 1 : 0,
+      );
+      return pinned != 0 ? pinned : byOrder(a, b);
+    });
+  }
+
+  /// Shows what's in folder [id], or the home screen for null.
+  void openFolder(String? id) {
+    if (id != null && !_library.folders.containsKey(id)) return;
+    _folderId = id;
+    _clearSelected();
+    notifyListeners();
+  }
+
+  /// Shows the folder the one being shown is in. Returns false if the home
+  /// screen is showing already.
+  bool goUp() {
+    final folder = this.folder;
+    if (folder == null) return false;
+    openFolder(folder.parentId);
+    return true;
+  }
+
+  void setSearch(String value) {
+    if (value != _search) _clearSelected();
+    _search = value;
+    notifyListeners();
+    _noteSearch?.cancel();
+    // Waits for a pause in typing.
+    _noteSearch = Timer(noteSearchDelay, () => unawaited(_searchNotes()));
+  }
+
+  /// How long searching notes waits after the last letter typed.
+  static const noteSearchDelay = Duration(milliseconds: 300);
+
+  /// Pages whose words have what's searched for.
+  List<NoteMatch> get noteMatches => isSearching ? _noteMatches : const [];
+
+  /// How far reading the notes' words has come, while it's reading.
+  ({int done, int total})? get readingNotes => _reading;
+
+  /// Whether some handwriting isn't searched, because its language isn't
+  /// on the phone.
+  bool get handwritingUnread => _handwritingUnread;
+
+  /// Gets the notes ready to search: reads the words of pages that changed
+  /// since the last search.
+  Future<void> startSearching() async {
+    final search = _searchRepository;
+    if (search == null || _reading != null) return;
+    _reading = (done: 0, total: 0);
+    notifyListeners();
+    try {
+      _handwritingUnread = await search.readChangedPages(
+        onProgress: (done, total) {
+          if (_isDisposed) return;
+          _reading = (done: done, total: total);
+          notifyListeners();
+        },
+      );
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    } finally {
+      _reading = null;
+      if (!_isDisposed) notifyListeners();
+    }
+    await _searchNotes();
+  }
+
+  Future<void> _searchNotes() async {
+    final search = _searchRepository;
+    if (search == null || _isDisposed) return;
+    final query = _search;
+    try {
+      final matches = await search.search(query);
+      if (_isDisposed || query != _search) return;
+      _noteMatches = matches;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Makes a folder in the one being shown.
+  Future<Folder> createFolder(String name, {int? color}) async {
+    final folder = Folder(
+      id: _uuid.v7(),
+      name: _cleanName(name),
+      createdAt: _clock(),
+      parentId: _folderId,
+      color: color,
+    );
+    await _changeLibrary((library) => library.withFolder(folder));
+    return folder;
+  }
+
+  Future<void> renameFolder(String id, String name) =>
+      _changeFolder(id, (folder) => folder.copyWith(name: _cleanName(name)));
+
+  Future<void> setFolderColor(String id, int color) =>
+      _changeFolder(id, (folder) => folder.copyWith(color: color));
+
+  /// Deletes folder [id]. Its notebooks and folders move to the folder it
+  /// was in; nothing is deleted with it.
+  Future<void> deleteFolder(String id) =>
+      _changeLibrary((library) => library.withoutFolder(id));
+
+  /// Moves folder [id] into [parentId], or to the home screen for null.
+  Future<void> moveFolder(String id, String? parentId) =>
+      _changeLibrary((library) => library.withFolderMoved(id, parentId));
+
+  /// Moves notebook [id] into [folderId], or to the home screen for null.
+  Future<void> moveNotebook(String id, String? folderId) =>
+      _changeLibrary((library) => library.withNotebookIn(id, folderId));
+
+  // Picking many notebooks and folders, to move or delete them together.
+
+  final _selectedNotebooks = <String>{};
+  final _selectedFolders = <String>{};
+
+  /// Whether notebooks or folders are picked: a tap then picks one or lets
+  /// it go, instead of opening it.
+  bool get isSelecting =>
+      _selectedNotebooks.isNotEmpty || _selectedFolders.isNotEmpty;
+
+  /// The notebooks and folders picked.
+  Set<String> get selectedNotebooks => UnmodifiableSetView(_selectedNotebooks);
+  Set<String> get selectedFolders => UnmodifiableSetView(_selectedFolders);
+
+  int get selectedCount => _selectedNotebooks.length + _selectedFolders.length;
+
+  bool isNotebookSelected(String id) => _selectedNotebooks.contains(id);
+
+  bool isFolderSelected(String id) => _selectedFolders.contains(id);
+
+  /// Picks notebook [id], or lets it go if it's picked.
+  void toggleNotebook(String id) {
+    if (!_selectedNotebooks.remove(id)) _selectedNotebooks.add(id);
+    notifyListeners();
+  }
+
+  /// Picks folder [id], or lets it go if it's picked.
+  void toggleFolder(String id) {
+    if (!_selectedFolders.remove(id)) _selectedFolders.add(id);
+    notifyListeners();
+  }
+
+  /// What's shown: the notebooks found, those with the label picked, or
+  /// the folders and notebooks in the folder being shown.
+  ({List<Folder> folders, List<Notebook> notebooks}) get shown => isSearching
+      ? (folders: const [], notebooks: searchResults)
+      : label != null
+      ? (folders: const [], notebooks: labelledNotebooks)
+      : (folders: folders, notebooks: shownNotebooks);
+
+  /// Whether everything shown is picked.
+  bool get allSelected {
+    final (:folders, :notebooks) = shown;
+    return folders.every((folder) => _selectedFolders.contains(folder.id)) &&
+        notebooks.every((notebook) => _selectedNotebooks.contains(notebook.id));
+  }
+
+  /// Picks everything shown.
+  void selectAll() {
+    final (:folders, :notebooks) = shown;
+    _selectedFolders.addAll([for (final folder in folders) folder.id]);
+    _selectedNotebooks.addAll([for (final notebook in notebooks) notebook.id]);
+    notifyListeners();
+  }
+
+  /// Lets go of everything picked.
+  void clearSelection() {
+    if (!isSelecting) return;
+    _clearSelected();
+    notifyListeners();
+  }
+
+  void _clearSelected() {
+    _selectedNotebooks.clear();
+    _selectedFolders.clear();
+  }
+
+  /// Where what's picked is: the home screen, a folder, or null if it's
+  /// in different places.
+  ({String? folderId})? get selectedFrom {
+    final places = {
+      for (final id in _selectedNotebooks) _library.folderOf(id),
+      for (final id in _selectedFolders) _library.folders[id]?.parentId,
+    };
+    return places.length == 1 ? (folderId: places.single) : null;
+  }
+
+  /// Moves what's picked into [folderId], or to the home screen for null,
+  /// then lets go of it. A folder can't go inside itself, so a folder
+  /// picked is left where it is when [folderId] is in it.
+  Future<void> moveSelected(String? folderId) {
+    final notebooks = [..._selectedNotebooks];
+    final folders = [..._selectedFolders];
+    clearSelection();
+    return _changeLibrary((library) {
+      var moved = library;
+      for (final id in folders) {
+        moved = moved.withFolderMoved(id, folderId);
+      }
+      for (final id in notebooks) {
+        moved = moved.withNotebookIn(id, folderId);
+      }
+      return moved;
+    });
+  }
+
+  /// Puts the notebooks picked in Recently deleted, and deletes the folders
+  /// picked, whose notebooks and folders move to the folder they were in.
+  /// Returns the notebooks, to bring them back with [restoreAllFromBin].
+  Future<List<String>> deleteSelected() async {
+    final notebooks = [..._selectedNotebooks];
+    final folders = [..._selectedFolders];
+    clearSelection();
+    for (final id in notebooks) {
+      await moveToBin(id);
+    }
+    if (folders.isNotEmpty) {
+      await _changeLibrary(
+        (library) =>
+            folders.fold(library, (library, id) => library.withoutFolder(id)),
+      );
+    }
+    return notebooks;
+  }
+
+  Future<void> restoreAllFromBin(Iterable<String> ids) async {
+    for (final id in ids) {
+      await restoreFromBin(id);
+    }
+  }
+
+  /// Keeps notebook [id] at the top of its folder, or stops.
+  Future<void> setPinned(String id, bool value) =>
+      _changeLibrary((library) => library.withPinned(id, value));
+
+  Future<void> setSort(NotebookSort sort) =>
+      _changeLibrary((library) => library.withSort(sort));
+
+  /// The label whose notebooks are shown, from every folder, if one is
+  /// picked.
+  NotebookLabel? get label => _library.labels[_labelId];
+
+  /// Shows the notebooks with label [id] from every folder, or stops for
+  /// null.
+  void showLabel(String? id) {
+    _labelId = id;
+    _clearSelected();
+    notifyListeners();
+  }
+
+  /// The notebooks with the picked label, in the folder's order.
+  List<Notebook> get labelledNotebooks {
+    final id = label?.id;
+    if (id == null) return const [];
+    return _sorted([
+      for (final notebook in _notebooks)
+        if (_library.notebookLabels[notebook.id]?.contains(id) ?? false)
+          notebook,
+    ]);
+  }
+
+  /// Makes a label, and gives it to [notebookId] if given.
+  Future<NotebookLabel> createLabel(
+    String name, {
+    int? color,
+    String? notebookId,
+  }) async {
+    final used = {for (final label in _library.labels.values) label.color};
+    final label = NotebookLabel(
+      id: _uuid.v7(),
+      name: _cleanName(name, fallback: 'Label'),
+      color:
+          color ??
+          NotebookLabel.colors.firstWhere(
+            (color) => !used.contains(color),
+            orElse: () => NotebookLabel.colors.first,
+          ),
+    );
+    await _changeLibrary((library) {
+      final withLabel = library.withLabel(label);
+      return notebookId == null
+          ? withLabel
+          : withLabel.withNotebookLabel(notebookId, label.id, true);
+    });
+    return label;
+  }
+
+  Future<void> changeLabel(String id, {String? name, int? color}) =>
+      _changeLibrary((library) {
+        final label = library.labels[id];
+        if (label == null) return library;
+        return library.withLabel(
+          label.copyWith(
+            name: name == null ? null : _cleanName(name, fallback: label.name),
+            color: color,
+          ),
+        );
+      });
+
+  /// Deletes label [id]; the notebooks stay.
+  Future<void> deleteLabel(String id) async {
+    if (_labelId == id) _labelId = null;
+    await _changeLibrary((library) => library.withoutLabel(id));
+  }
+
+  /// Gives notebook [notebookId] label [labelId], or takes it away.
+  Future<void> setNotebookLabel(
+    String notebookId,
+    String labelId,
+    bool value,
+  ) => _changeLibrary(
+    (library) => library.withNotebookLabel(notebookId, labelId, value),
+  );
+
+  /// Where cover picture [id] is kept, or null until that's known.
+  String? coverPath(String id) {
+    final path = _coverPaths[id];
+    if (path == null) unawaited(_findCoverPath(id));
+    return path;
+  }
+
+  final Set<String> _findingCovers = {};
+
+  Future<void> _findCoverPath(String id) async {
+    final covers = _coverRepository;
+    if (covers == null || !_findingCovers.add(id)) return;
+    try {
+      _coverPaths[id] = await covers.pathOf(id);
+      if (!_isDisposed) notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Gives notebook [notebookId]'s cover [color], or the default for null.
+  Future<void> setCoverColor(String notebookId, int? color) => _changeLibrary(
+    (library) => library.withCover(notebookId, CoverLook(color: color)),
+  );
+
+  /// Puts the picture at [path] on notebook [notebookId]'s cover. Throws
+  /// [CoverPictureException] if it isn't a picture.
+  Future<void> setCoverPicture(String notebookId, String path) async {
+    final covers = _coverRepository;
+    if (covers == null) return;
+    final id = await covers.keepPicture(path);
+    await _changeLibrary(
+      (library) => library.withCover(
+        notebookId,
+        CoverLook(color: library.coverOf(notebookId).color, pictureId: id),
+      ),
+    );
+    unawaited(_deleteUnusedCovers());
+  }
+
+  /// Takes the picture off notebook [notebookId]'s cover.
+  Future<void> removeCoverPicture(String notebookId) async {
+    await _changeLibrary(
+      (library) => library.withCover(
+        notebookId,
+        CoverLook(color: library.coverOf(notebookId).color),
+      ),
+    );
+    unawaited(_deleteUnusedCovers());
+  }
+
+  Future<void> _deleteUnusedCovers() async {
+    try {
+      final library = await _settingsRepository.library();
+      await _coverRepository?.deleteUnused({
+        for (final look in library.covers.values) ?look.pictureId,
+      });
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  Future<void> _changeFolder(String id, Folder Function(Folder) change) =>
+      _changeLibrary((library) {
+        final folder = library.folders[id];
+        return folder == null ? library : library.withFolder(change(folder));
+      });
+
+  /// Saves [change] made to the library. Shows it at once, before the
+  /// database says so.
+  Future<void> _changeLibrary(Library Function(Library) change) async {
+    final library = change(await _settingsRepository.library());
+    _library = library;
+    notifyListeners();
+    await _settingsRepository.setLibrary(library);
+  }
+
+  /// Puts new [notebooks] in the folder being shown.
+  Future<void> _placeHere(Iterable<Notebook> notebooks) async {
+    final folderId = _folderId;
+    if (folderId == null) return;
+    await _changeLibrary(
+      (library) => notebooks.fold(
+        library,
+        (library, notebook) => library.withNotebookIn(notebook.id, folderId),
+      ),
+    );
+  }
+
+  static String _cleanName(
+    String name, {
+    String fallback = Folder.defaultName,
+  }) {
+    final trimmed = name.trim();
+    return trimmed.isEmpty ? fallback : trimmed;
+  }
+
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
 
@@ -88,20 +605,40 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Whether a notebook file is being made.
   bool get isExporting => _isExporting;
 
-  Future<Notebook> createNotebook(String title) =>
-      _notebookRepository.createNotebook(title);
+  /// Makes a notebook in the folder being shown.
+  Future<Notebook> createNotebook(String title) async {
+    final notebook = await _notebookRepository.createNotebook(title);
+    await _placeHere([notebook]);
+    return notebook;
+  }
+
+  /// Makes a planner notebook with [pages] in the folder being shown, its
+  /// cover in its color.
+  Future<Notebook> createPlanner(
+    String title,
+    List<PlannerTemplate> pages,
+  ) async {
+    final notebook = await _notebookRepository.createNotebook(
+      title,
+      planner: pages,
+    );
+    await _placeHere([notebook]);
+    return notebook;
+  }
 
   Future<void> renameNotebook(String id, String title) =>
       _notebookRepository.renameNotebook(id, title);
 
   /// Makes a notebook from the PDF at [path], named after [fileName], with
-  /// one page per PDF page. Returns null if the file isn't a PDF the app
+  /// one page per PDF page, in the folder being shown. Returns null if the file isn't a PDF the app
   /// can read: damaged, or locked with a password.
   Future<Notebook?> importPdf(String path, {required String fileName}) async {
     _isImporting = true;
     notifyListeners();
     try {
-      return await _pdfRepository.importPdf(path, fileName: fileName);
+      final notebook = await _pdfRepository.importPdf(path, fileName: fileName);
+      await _placeHere([notebook]);
+      return notebook;
     } on PdfImportException {
       return null;
     } finally {
@@ -147,11 +684,39 @@ class NotebookListViewModel extends ChangeNotifier {
         _report(error, stackTrace);
       }
       return await _notebookFileRepository.exportEverything(
-        settings: await _settingsRepository.userSettings(),
+        settings: await _settingsRepository.userSettings(
+          covers: _coverRepository,
+        ),
       );
     } finally {
       _isExporting = false;
       if (!_isDisposed) notifyListeners();
+    }
+  }
+
+  /// Whether the user still has to be asked for what the app uses on their
+  /// device.
+  Future<bool> needsPermissions() async {
+    try {
+      return !await _settingsRepository.askedForPermissions();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
+
+  /// Whether to ask now if the user wants Google Drive backup at all. True
+  /// only once, and only if this build of the app can sign in to Google and
+  /// no account is connected yet.
+  Future<bool> takeDriveQuestion() async {
+    if (!_driveBackupRepository.isAvailable) return false;
+    try {
+      if (await _settingsRepository.askedAboutDrive()) return false;
+      await _settingsRepository.setAskedAboutDrive();
+      return await _driveBackupRepository.account() == null;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
     }
   }
 
@@ -168,7 +733,9 @@ class NotebookListViewModel extends ChangeNotifier {
     _offersBackup = false;
     notifyListeners();
     await _driveBackupRepository.backUp(
-      settings: await _settingsRepository.userSettings(),
+      settings: await _settingsRepository.userSettings(
+        covers: _coverRepository,
+      ),
     );
   }
 
@@ -179,11 +746,29 @@ class NotebookListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The user left the app: backs up at once what changed, if backups are
-  /// automatic.
-  Future<void> appPaused() {
+  /// The user left the app: copies what changed to the phone's folder at
+  /// once, and backs it up if backups are automatic.
+  Future<void> appPaused() async {
     _backupTimer?.cancel();
-    return _checkBackup();
+    await updatePhoneFolder();
+    await _checkBackup();
+  }
+
+  void _scheduleFolderUpdate(Duration delay) {
+    _folderTimer?.cancel();
+    _folderTimer = Timer(delay, updatePhoneFolder);
+  }
+
+  /// Brings the copies in the phone's folder up to date.
+  Future<void> updatePhoneFolder() async {
+    _folderTimer?.cancel();
+    if (_isDisposed) return;
+    try {
+      await _phoneFolderRepository.update();
+    } catch (error, stackTrace) {
+      // Tried again after the next change.
+      _report(error, stackTrace);
+    }
   }
 
   void _scheduleBackupCheck(Duration delay) {
@@ -197,7 +782,9 @@ class NotebookListViewModel extends ChangeNotifier {
     if (_isDisposed || _driveBackupRepository.isBackingUp) return;
     try {
       final mode = await _driveBackupRepository.mode();
-      final settings = await _settingsRepository.userSettings();
+      final settings = await _settingsRepository.userSettings(
+        covers: _coverRepository,
+      );
       final changed =
           mode != DriveBackupMode.off &&
           await _driveBackupRepository.hasChanges(settings: settings);
@@ -257,9 +844,14 @@ class NotebookListViewModel extends ChangeNotifier {
         existing: existing,
       );
       if (settings != null) {
-        await _settingsRepository.restoreUserSettings(settings);
+        await _settingsRepository.restoreUserSettings(
+          settings,
+          covers: _coverRepository,
+        );
+      } else {
+        await _placeHere(notebooks);
       }
-      // Replaced notebooks leave their PDFs and recordings behind.
+      // Replaced notebooks leave their files behind.
       await _deleteUnusedFiles();
       return notebooks;
     } finally {
@@ -268,10 +860,36 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Deletes the notebook, then the PDFs and recordings no notebook uses
-  /// any more.
+  /// Puts the notebook in Recently deleted. It keeps its folder and pin, for
+  /// when it comes back.
+  Future<void> moveToBin(String id) => _notebookRepository.moveToBin(id);
+
+  Future<void> restoreFromBin(String id) =>
+      _notebookRepository.restoreFromBin(id);
+
+  /// Deletes for good what's been in Recently deleted long enough.
+  Future<void> _emptyOldBin() async {
+    try {
+      final deleted = await _notebookRepository.emptyBin();
+      if (deleted.isEmpty || _isDisposed) return;
+      await _changeLibrary((library) {
+        for (final id in deleted) {
+          library = library.forgetting(id);
+        }
+        return library;
+      });
+      await _deleteUnusedFiles();
+    } catch (error, stackTrace) {
+      // It's tried again the next time the list opens.
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Deletes the notebook for good, then the PDFs, recordings and images no
+  /// notebook uses any more.
   Future<void> deleteNotebook(String id) async {
     await _notebookRepository.deleteNotebook(id);
+    await _changeLibrary((library) => library.forgetting(id));
     await _deleteUnusedFiles();
   }
 
@@ -279,6 +897,7 @@ class NotebookListViewModel extends ChangeNotifier {
     for (final deleteUnusedFiles in [
       _pdfRepository.deleteUnusedFiles,
       _recordingRepository.deleteUnusedFiles,
+      _imageRepository.deleteUnusedFiles,
     ]) {
       try {
         await deleteUnusedFiles();
@@ -303,9 +922,12 @@ class NotebookListViewModel extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _subscription.cancel();
+    _librarySubscription.cancel();
     _openedSubscription.cancel();
     _backupSubscription.cancel();
     _backupTimer?.cancel();
+    _folderTimer?.cancel();
+    _noteSearch?.cancel();
     super.dispose();
   }
 }

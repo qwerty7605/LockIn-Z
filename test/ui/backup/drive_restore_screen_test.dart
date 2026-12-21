@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/backup/view_models/drive_restore_view_model.dart';
@@ -12,8 +14,10 @@ import 'package:lockin_z/ui/backup/widgets/drive_restore_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/fonts.dart';
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
@@ -25,24 +29,35 @@ class _Phone {
   final account = FakeGoogleAccount();
   final pdfStore = MemoryPdfStore();
   final recordingParts = FakeRecordingParts();
+  final stickerStore = MemoryImageStore();
 
   late final backups = DriveBackupRepository(
     db,
     pdfStore,
     recordingParts.store,
     account: account,
+    stickerStore: stickerStore,
+    fontStore: MemoryFontStore(),
     network: FakeNetworkStatus(),
     staging: MemoryStagingFolder(),
   );
 
-  /// Backs up "Biology", the only notebook, then deletes it here unless
-  /// [keepHere], as a new phone would be.
-  Future<void> backUpBiology({bool keepHere = false}) async {
+  /// Backs up "Biology", the only notebook, and [stickers] stickers, then
+  /// deletes them here unless [keepHere], as a new phone would be.
+  Future<void> backUpBiology({bool keepHere = false, int stickers = 0}) async {
     final notebooks = NotebookRepository(db);
     final notebook = await notebooks.createNotebook('Biology');
+    final collection = StickerRepository(db, stickerStore);
+    for (var i = 0; i < stickers; i++) {
+      await collection.addSticker(width: 10, height: 10);
+    }
     await backups.connect();
     await backups.backUp(settings: await SettingsRepository(db).userSettings());
-    if (!keepHere) await notebooks.deleteNotebook(notebook.id);
+    if (keepHere) return;
+    await notebooks.deleteNotebook(notebook.id);
+    for (final sticker in await collection.stickers()) {
+      await collection.deleteSticker(sticker.id);
+    }
   }
 
   Future<List<String>> titles() async => [
@@ -76,6 +91,11 @@ Future<void> _pumpScreen(WidgetTester tester, _Phone phone) async {
                     ),
                     recordingRepository: phone.recordingParts.repository(
                       phone.db,
+                    ),
+                    imageRepository: ImageRepository(
+                      phone.db,
+                      MemoryImageStore(),
+                      decoder: FakePictureDecoder(),
                     ),
                   ),
                   child: const DriveRestoreScreen(),
@@ -127,6 +147,28 @@ void main() {
     );
     expect(find.text('Notebook list'), findsOneWidget);
     expect(await phone.titles(), ['Biology']);
+  });
+
+  testWidgetsWithDatabase('says when stickers came back too', (
+    tester,
+    db,
+  ) async {
+    final phone = _Phone(db);
+    await phone.backUpBiology(stickers: 2);
+    await _pumpScreen(tester, phone);
+
+    await _tap(tester, 'Restore 1 notebook');
+
+    expect(
+      find.text(
+        'Restored 1 notebook, 2 stickers and your pen and color settings.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      await StickerRepository(db, phone.stickerStore).stickers(),
+      hasLength(2),
+    );
   });
 
   testWidgetsWithDatabase('asks before replacing notebooks here', (

@@ -2,44 +2,100 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../data/database/app_database.dart';
+import '../data/repositories/ai_repository.dart';
 import '../data/repositories/drive_backup_repository.dart';
+import '../data/repositories/font_repository.dart';
+import '../data/repositories/handwriting_repository.dart';
+import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
+import '../data/repositories/notebook_text_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
+import '../data/repositories/planner_repository.dart';
+import '../data/repositories/reminder_repository.dart';
+import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
+import '../data/repositories/cover_repository.dart';
+import '../data/repositories/friends_repository.dart';
+import '../data/repositories/home_widget_repository.dart';
+import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/sticker_repository.dart';
+import '../data/repositories/undo_repository.dart';
+import '../data/repositories/version_repository.dart';
+import '../data/repositories/study_repository.dart';
+import '../data/repositories/writing_sound_repository.dart';
+import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
+import '../data/services/friends_api.dart';
+import '../data/services/home_screen_widget.dart';
+import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
+import '../data/services/open_ai.dart';
 import '../data/services/pdf_store.dart';
+import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
+import '../data/services/reminders.dart';
+import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
-/// in-memory database, a [pdfStore], [recordingStore] and
-/// [notebookArchive] that keep no files, and a [googleAccount] that signs
-/// in to no one.
+/// in-memory database, a [pdfStore], [recordingStore], [imageStore],
+/// [stickerStore], [fontStore] and [notebookArchive] that keep no files, a
+/// [pictureDecoder] that needs no real images, and a [googleAccount] that
+/// signs in to no one, and an [openAi] that sends nothing.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
   RecordingStore? recordingStore,
+  ImageStore? imageStore,
+  ImageStore? stickerStore,
+  ImageStore? coverStore,
+  FontStore? fontStore,
+  PictureDecoder pictureDecoder = const PictureDecoder(),
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
+  OpenAi? openAi,
+  Reminders? reminders,
+  FriendsApi? friendsApi,
+  HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
+  final images = imageStore ?? ImageStore();
+  final stickers = stickerStore ?? ImageStore.stickers();
+  final fonts = fontStore ?? FontStore();
   return [
     Provider<NotebookRepository>(create: (_) => NotebookRepository(database)),
     Provider<PageRepository>(create: (_) => PageRepository(database)),
     Provider<SettingsRepository>(create: (_) => SettingsRepository(database)),
     Provider<PdfRepository>(create: (_) => PdfRepository(database, pdfs)),
+    Provider<UndoRepository>(create: (_) => UndoRepository(database)),
+    Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
+    Provider<ReminderRepository>(
+      create: (_) => ReminderRepository(reminders ?? Reminders()),
+    ),
+    Provider<VersionRepository>(
+      create: (_) => VersionRepository(database, pdfs, images, recordings),
+    ),
     Provider<RecordingRepository>(
       create: (_) => RecordingRepository(database, recordings),
+    ),
+    Provider<ImageRepository>(
+      create: (_) => ImageRepository(database, images, decoder: pictureDecoder),
+    ),
+    Provider<StickerRepository>(
+      create: (_) =>
+          StickerRepository(database, stickers, decoder: pictureDecoder),
     ),
     Provider<NotebookFileRepository>(
       create: (_) => NotebookFileRepository(
         database,
         pdfs,
         recordings,
+        imageStore: images,
+        stickerStore: stickers,
+        fontStore: fonts,
         archive: notebookArchive,
       ),
     ),
@@ -49,7 +105,73 @@ List<SingleChildWidget> appProviders(
         pdfs,
         recordings,
         account: googleAccount ?? GoogleAccount(),
+        imageStore: images,
+        stickerStore: stickers,
+        fontStore: fonts,
+        notesPdf: (id, title) => NotebookPdf(
+          PageRepository(database),
+          ImageRepository(database, images, decoder: pictureDecoder),
+          FontRepository(fonts),
+          PdfRepository(database, pdfs),
+        ).write(id, title: title),
       ),
+    ),
+    Provider<HandwritingRepository>(
+      create: (_) => const HandwritingRepository(),
+    ),
+    Provider<FontRepository>(create: (_) => FontRepository(fonts)),
+    Provider<NotebookTextRepository>(
+      create: (_) => NotebookTextRepository(
+        pageRepository: PageRepository(database),
+        pdfRepository: PdfRepository(database, pdfs),
+        handwritingRepository: const HandwritingRepository(),
+        settingsRepository: SettingsRepository(database),
+      ),
+    ),
+    Provider<FriendsRepository>(
+      // Made at once, so the study timer's state is sent as it changes.
+      lazy: false,
+      create: (_) => FriendsRepository(
+        SettingsRepository(database),
+        friendsApi ?? FriendsApi(),
+      )..startSyncing(),
+      dispose: (_, friends) => friends.dispose(),
+    ),
+    Provider<HomeWidgetRepository>(
+      // Made at once, so the home screen widget keeps up with changes.
+      lazy: false,
+      create: (_) => HomeWidgetRepository(
+        PlannerRepository(database),
+        SettingsRepository(database),
+        homeScreenWidget,
+      )..startSyncing(),
+      dispose: (_, widget) => widget.dispose(),
+    ),
+    Provider<CoverRepository>(
+      create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
+    ),
+    // Opened by the editor while writing sounds, and closed with it.
+    Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
+    Provider<SearchRepository>(
+      create: (context) => SearchRepository(
+        database,
+        notebookRepository: NotebookRepository(database),
+        pageRepository: PageRepository(database),
+        notebookTextRepository: context.read(),
+      ),
+    ),
+    Provider<AiRepository>(
+      create: (_) => AiRepository(SettingsRepository(database), openAi: openAi),
+    ),
+    Provider<StudyRepository>(
+      create: (context) => StudyRepository(
+        database,
+        aiRepository: context.read(),
+        notebookTextRepository: context.read(),
+      ),
+    ),
+    Provider<PhoneFolderRepository>(
+      create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
     ),
   ];
 }

@@ -1,0 +1,338 @@
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../domain/models/plan_item.dart';
+import '../../../routing/routes.dart';
+import '../../core/layout/window_size.dart';
+import '../view_models/planner_view_model.dart';
+import 'month_calendar.dart';
+import 'plan_item_sheet.dart';
+
+/// Classes, exams, due dates, study sessions and to-dos on a calendar,
+/// with what's coming up.
+class PlannerScreen extends StatelessWidget {
+  const PlannerScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<PlannerViewModel>();
+    final isPhone = WindowSize.of(context) == WindowSize.compact;
+    final Widget body;
+    if (viewModel.isLoading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (viewModel.hasError) {
+      body = const Center(child: Text("Couldn't load the planner."));
+    } else {
+      final calendar = MonthCalendar(
+        month: viewModel.month,
+        selected: viewModel.day,
+        today: viewModel.today,
+        colorsOn: viewModel.colorsOn,
+        onSelected: viewModel.selectDay,
+        onMoveMonth: viewModel.moveMonth,
+      );
+      final comingUp = _ComingUp(viewModel: viewModel);
+      final day = _DayPlan(viewModel: viewModel);
+      body = isPhone
+          ? ListView(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 96),
+              children: [
+                if (viewModel.remindersLate) _LateReminders(viewModel),
+                calendar,
+                const Divider(height: 24),
+                day,
+                comingUp,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 400,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    children: [
+                      if (viewModel.remindersLate) _LateReminders(viewModel),
+                      calendar,
+                      const SizedBox(height: 16),
+                      comingUp,
+                    ],
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    children: [day],
+                  ),
+                ),
+              ],
+            );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Planner'),
+        actions: [
+          TextButton(
+            onPressed: viewModel.goToToday,
+            child: const Text('Today'),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: body,
+      floatingActionButton: viewModel.isLoading
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _edit(context, null),
+              icon: const Icon(LucideIcons.plus),
+              label: const Text('Add'),
+            ),
+    );
+  }
+}
+
+/// Opens the form for [item], or for a new entry on the day shown, and
+/// saves what the user did.
+Future<void> _edit(BuildContext context, PlanItem? item) async {
+  final viewModel = context.read<PlannerViewModel>();
+  final messenger = ScaffoldMessenger.of(context);
+  final edit = await showPlanItemSheet(
+    context,
+    item: item,
+    day: viewModel.day,
+    notebooks: viewModel.notebooks,
+  );
+  try {
+    switch (edit) {
+      case SavePlan(:final item) when item.id.isEmpty:
+        final added = await viewModel.add(item);
+        viewModel.selectDay(added.startsAt.toLocal());
+      case SavePlan(:final item):
+        await viewModel.update(item);
+      case DeletePlan() when item != null:
+        await viewModel.delete(item.id);
+        messenger.showSnackBar(
+          SnackBar(content: Text('Deleted "${item.title}".')),
+        );
+      case DeletePlan() || null:
+        break;
+    }
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'planner',
+      ),
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text("Couldn't save the change.")),
+    );
+  }
+}
+
+class _DayPlan extends StatelessWidget {
+  const _DayPlan({required this.viewModel});
+
+  final PlannerViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final day = viewModel.day;
+    final items = viewModel.itemsOn(day);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: Text(
+            day == viewModel.today
+                ? 'Today'
+                : MaterialLocalizations.of(context).formatFullDate(day),
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        if (items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+            child: Text(
+              'Nothing planned. Tap Add to plan a class, exam, due date or '
+              'study session.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        for (final item in items)
+          _PlanTile(viewModel: viewModel, item: item, day: day),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
+class _PlanTile extends StatelessWidget {
+  const _PlanTile({
+    required this.viewModel,
+    required this.item,
+    required this.day,
+  });
+
+  final PlannerViewModel viewModel;
+  final PlanItem item;
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    String time(DateTime at) =>
+        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()));
+    final end = item.endOn(day);
+    final when = item.allDay
+        ? 'All day'
+        : end == null
+        ? time(item.startOn(day))
+        : '${time(item.startOn(day))} – ${time(end)}';
+    final notebook = viewModel.notebookTitle(item.notebookId);
+    final canTick = item.kind.canBeDone && !item.repeatsWeekly;
+    final details = [
+      when,
+      item.kind.label,
+      if (item.repeatsWeekly) 'Every week',
+      if (item.remindBefore != null) 'Reminder',
+    ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _edit(context, item),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 6, color: Color(item.kind.color)),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          decoration: item.done
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(details, style: theme.textTheme.bodySmall),
+                      if (item.note.isNotEmpty)
+                        Text(
+                          item.note,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      if (notebook != null)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () =>
+                              context.go(Routes.notebook(item.notebookId!)),
+                          icon: const Icon(LucideIcons.notebook, size: 18),
+                          label: Text(notebook),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (canTick)
+                Checkbox(
+                  value: item.done,
+                  semanticLabel: 'Done: ${item.title}',
+                  onChanged: (done) =>
+                      viewModel.setDone(item.id, done ?? false),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Exams and due dates in the next two weeks.
+class _ComingUp extends StatelessWidget {
+  const _ComingUp({required this.viewModel});
+
+  final PlannerViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final soon = viewModel.comingUp;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+          child: Text('Coming up', style: theme.textTheme.titleMedium),
+        ),
+        if (soon.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              'No exams or due dates in the next two weeks.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        for (final (:item, :start) in soon)
+          ListTile(
+            dense: true,
+            leading: CircleAvatar(
+              radius: 6,
+              backgroundColor: Color(item.kind.color),
+            ),
+            title: Text(item.title),
+            subtitle: Text(item.kind.label),
+            trailing: Text(switch (viewModel.daysUntil(start)) {
+              0 => 'Today',
+              1 => 'Tomorrow',
+              final days => 'In $days days',
+            }),
+            onTap: () => viewModel.selectDay(start.toLocal()),
+          ),
+      ],
+    );
+  }
+}
+
+class _LateReminders extends StatelessWidget {
+  const _LateReminders(this.viewModel);
+
+  final PlannerViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    child: ListTile(
+      leading: const Icon(LucideIcons.bellRing),
+      title: const Text('Reminders may come a few minutes late'),
+      subtitle: const Text('Allow exact times so they come on the minute.'),
+      trailing: TextButton(
+        onPressed: viewModel.allowExactReminders,
+        child: const Text('Allow'),
+      ),
+    ),
+  );
+}

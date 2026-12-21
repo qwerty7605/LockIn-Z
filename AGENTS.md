@@ -1,9 +1,9 @@
-# AGENTS.md: Lock In Z
+# AGENTS.md: LockIn Z
 
-Study app: a stylus note-taking canvas, PDF annotation, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
+Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, then cropped or turned, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
 ## Rules
-- **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study-tools part may use an AI API later; the owner decides.
+- **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study tools use OpenAI with the developer's key, the owner's choice; it's the only paid service.
 - **No secrets in the repo.** It is public. API keys never go in code or in the built app.
 - **Proprietary.** `LICENSE` is "All rights reserved". Never add an open-source license or anything that implies one.
 - **Keep iOS possible.** Only use packages that also support iOS.
@@ -14,8 +14,8 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 
 | Area | Choice |
 |---|---|
-| Framework | Flutter 3.50.3 stable, Dart 3.14.3 (update this row when upgrading) |
-| Backend | None. Everything runs on the device; optional sync goes to the user's own Google Drive |
+| Framework | Flutter 3.50.3 stable, Dart 3.14.3 (update this row and `.github/workflows/checks.yml` when upgrading) |
+| Backend | Only `server/ai`, a Cloudflare Worker on the free plan that holds the OpenAI key. Everything else runs on the device; optional sync goes to the user's own Google Drive |
 | Canvas | Custom painter with stylus pressure and tilt, palm rejection; `perfect_freehand` for stroke outlines |
 | Storage | SQLite via `drift`; PDFs and audio stay as files, the database stores their paths |
 | PDF view | `pdfrx` |
@@ -23,10 +23,11 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
-| Sync and backup | Optional, user's own Google Drive: visible `Lock In Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
+| Study tools | OpenAI Chat Completions (gpt-6-luna, `low` reasoning effort) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |
+| Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 
 ## Commands
-`flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation)
+`flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation) · `npm test` in `server/ai`
 
 ## Saving tokens
 - Read `docs/PLAN.md` first instead of scanning the repo.
@@ -36,12 +37,17 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 - Keep this file short. Status goes in `docs/PLAN.md` and reasons in `docs/DECISIONS.md`; update them when things change.
 
 ## Git workflow
-- `main` stays stable. Never commit to it directly; every change goes through a branch and a pull request.
-- Branch names: `<type>/<short-description>` in kebab-case, e.g. `feature/pen-drawing`, `fix/eraser-gaps`. Types: `feature`, `fix`, `chore`, `docs`, `refactor`, `test`.
-- If a branch depends on another unmerged branch, branch from it and open its pull request against that branch.
+One developer, so there are no pull requests. Each branch is merged on the developer's machine once its checks pass.
+- `main` is stable. It only gets work the owner has tested, merged in from `develop` when they say so. Never commit to it directly.
+- `develop` holds finished work until the owner has tested it. Never commit to it directly either. Status: `docs/PLAN.md`.
+- `gh-pages` is the app's website, a home page and privacy policy served by GitHub Pages. It has its own history and is never merged with the others; site changes are committed to it directly. Update the privacy policy whenever what the app sends off the device changes.
+- Every change gets its own branch from `develop`, named `<type>/<short-description>` in kebab-case, e.g. `feature/pen-drawing`, `fix/eraser-gaps`. Types: `feature`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`.
 - Commits follow Conventional Commits: `<type>(<optional scope>): <summary>`, imperative mood, under 72 characters, e.g. `feat(canvas): add pressure-sensitive pen`. Types: `feat`, `fix`, `docs`, `chore`, `build`, `refactor`, `test`, `perf`, `style`, `ci`.
-- One logical change per commit. Run `flutter analyze` and `flutter test` before each commit.
-- Merge pull requests with "Create a merge commit" so the small commits stay in history.
+- One logical change per commit. Run `flutter analyze` and `flutter test` before each commit, and `npm test` in `server/ai` when it changes.
+- Push the branch. GitHub Actions (`.github/workflows/checks.yml`) runs the same checks on every push.
+- Once the checks pass, merge with `git merge --no-ff <branch>` into `develop`, so the branch's commits stay together behind one merge commit.
+- Push `develop`, then delete the branch, locally and on GitHub.
+- Never squash, rebase or force-push history that's been pushed.
 
 ## Code layout and state management
 MVVM, from Flutter's architecture guide. Each layer talks only to the one below it.

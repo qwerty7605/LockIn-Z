@@ -5,8 +5,10 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
-import 'package:lockin_z/domain/models/stroke_change.dart';
 
 void main() {
   late AppDatabase db;
@@ -51,7 +53,7 @@ void main() {
     final first = stroke('b', startedAt: now);
     final second = stroke('a', startedAt: now.add(const Duration(seconds: 1)));
 
-    await pages.applyStrokeChange(StrokeChange(added: [second, first]));
+    await pages.applyChange(PageChange(addedStrokes: [second, first]));
     final saved = await pages.getStrokes(pageId);
 
     expect(saved.map((s) => s.id), ['b', 'a']);
@@ -60,11 +62,108 @@ void main() {
     expect(saved.first.points.last.time, 8);
   });
 
-  test('applying the inverse undoes a change', () async {
-    final change = StrokeChange(added: [stroke('a', startedAt: now)]);
+  test('tape keeps its pattern', () async {
+    final washi = Stroke(
+      id: 'w',
+      pageId: pageId,
+      tool: StrokeTool.washi,
+      color: 0xFFF8BBD0,
+      width: 24,
+      points: const [StrokePoint(x: 0, y: 0), StrokePoint(x: 90, y: 0)],
+      startedAt: now,
+      pattern: 'cats',
+    );
 
-    await pages.applyStrokeChange(change);
-    await pages.applyStrokeChange(change.inverse);
+    await pages.applyChange(PageChange(addedStrokes: [washi]));
+    final saved = (await pages.getStrokes(pageId)).single;
+
+    expect(saved.tool, StrokeTool.washi);
+    expect(saved.pattern, 'cats');
+    expect(saved.roundEnds, 0);
+
+    final round = Stroke(
+      id: 'r',
+      pageId: pageId,
+      tool: StrokeTool.tape,
+      color: 0xFFF8BBD0,
+      width: 24,
+      points: const [StrokePoint(x: 0, y: 0), StrokePoint(x: 90, y: 0)],
+      startedAt: now,
+      roundEnds: 0.5,
+    );
+    await pages.applyChange(PageChange(addedStrokes: [round]));
+    expect(
+      (await pages.getStrokes(pageId)).firstWhere((s) => s.id == 'r').roundEnds,
+      0.5,
+    );
+  });
+
+  test("a notebook's content comes back by page, as page by page", () async {
+    final planner = await notebooks.createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+    );
+    final plannerPages = await pages.getPages(planner.id);
+    final first = plannerPages[3].id;
+    final second = plannerPages[40].id;
+    Stroke on(String page, String id, int second) => Stroke(
+      id: id,
+      pageId: page,
+      tool: StrokeTool.pen,
+      color: 0xFF000000,
+      width: 2,
+      points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
+      startedAt: now.add(Duration(seconds: second)),
+    );
+    List<String> ids(Iterable<Object> items) => [
+      for (final item in items)
+        switch (item) {
+          Stroke(:final id) || PageText(:final id) => id,
+          _ => '?',
+        },
+    ];
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [
+          on(first, 'b', 2),
+          on(first, 'a', 1),
+          on(second, 'c', 0),
+          // Another notebook's ink stays out.
+          on(pageId, 'd', 0),
+        ],
+        addedTexts: [
+          PageText(
+            id: 't',
+            pageId: second,
+            content: 'Exam',
+            fontSize: 12,
+            color: 0xFF000000,
+            x: 10,
+            y: 10,
+            width: 100,
+            height: 16,
+            addedAt: now,
+          ),
+        ],
+      ),
+    );
+
+    final content = await pages.getNotebookContent(planner.id);
+
+    expect(content.keys, unorderedEquals([first, second]));
+    for (final page in [first, second]) {
+      expect(ids(content[page]!.strokes), ids(await pages.getStrokes(page)));
+      expect(ids(content[page]!.texts), ids(await pages.getTexts(page)));
+      expect(content[page]!.images, isEmpty);
+    }
+    expect(content[first]!.strokes.map((s) => s.id), ['a', 'b']);
+  });
+
+  test('applying the inverse undoes a change', () async {
+    final change = PageChange(addedStrokes: [stroke('a', startedAt: now)]);
+
+    await pages.applyChange(change);
+    await pages.applyChange(change.inverse);
 
     expect(await pages.getStrokes(pageId), isEmpty);
   });
@@ -72,8 +171,8 @@ void main() {
   test('saving ink marks the notebook as edited', () async {
     now = now.add(const Duration(minutes: 5));
 
-    await pages.applyStrokeChange(
-      StrokeChange(added: [stroke('a', startedAt: now)]),
+    await pages.applyChange(
+      PageChange(addedStrokes: [stroke('a', startedAt: now)]),
     );
 
     final edited = await notebooks.watchNotebook(notebook.id).first;
@@ -81,8 +180,8 @@ void main() {
   });
 
   test('deleting a notebook deletes its ink', () async {
-    await pages.applyStrokeChange(
-      StrokeChange(added: [stroke('a', startedAt: now)]),
+    await pages.applyChange(
+      PageChange(addedStrokes: [stroke('a', startedAt: now)]),
     );
 
     await notebooks.deleteNotebook(notebook.id);
@@ -91,14 +190,205 @@ void main() {
   });
 
   test('pages start blank and remember their paper', () async {
-    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.blank);
+    expect(
+      (await pages.getPages(notebook.id)).single.paper,
+      const PagePaper(style: PaperStyle.blank),
+    );
 
     now = now.add(const Duration(minutes: 5));
-    await pages.setPaper(pageId, PaperStyle.grid);
+    await pages.setPaper({pageId}, const PagePaper(style: PaperStyle.grid));
 
-    expect((await pages.getPages(notebook.id)).single.paper, PaperStyle.grid);
+    expect(
+      (await pages.getPages(notebook.id)).single.paper,
+      const PagePaper(style: PaperStyle.grid),
+    );
     final saved = await db.select(db.notebooks).getSingle();
     expect(saved.updatedAt, now);
+  });
+
+  test('a page can be bookmarked, renamed and unbookmarked', () async {
+    expect((await pages.getPages(notebook.id)).single.bookmark, isNull);
+
+    await pages.setBookmark(pageId, '');
+    expect((await pages.getPages(notebook.id)).single.bookmark, '');
+    await pages.setBookmark(pageId, 'Exam notes');
+    expect((await pages.getPages(notebook.id)).single.bookmark, 'Exam notes');
+    await pages.setBookmark(pageId, null);
+    expect((await pages.getPages(notebook.id)).single.bookmark, isNull);
+  });
+
+  group('images', () {
+    const fileId = 'file';
+
+    setUp(() async {
+      await db
+          .into(db.imageFiles)
+          .insert(
+            ImageFileRow(
+              id: fileId,
+              notebookId: notebook.id,
+              name: 'Capture.png',
+              format: ImageFormat.png,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+    });
+
+    PageImage image(String id, {required DateTime addedAt}) => PageImage(
+      id: id,
+      pageId: pageId,
+      fileId: fileId,
+      x: 10,
+      y: 20,
+      width: 300,
+      height: 200,
+      addedAt: addedAt,
+    );
+
+    test('saves images and returns them bottom first', () async {
+      final bottom = image('b', addedAt: now);
+      final top = image('a', addedAt: now.add(const Duration(seconds: 1)));
+
+      await pages.applyChange(PageChange(addedImages: [top, bottom]));
+      final saved = await pages.getImages(pageId);
+
+      expect(saved.map((i) => i.id), ['b', 'a']);
+      expect(saved.first.fileId, fileId);
+      expect(
+        (saved.first.x, saved.first.y, saved.first.width, saved.first.height),
+        (10, 20, 300, 200),
+      );
+      expect(saved.first.addedAt, now);
+    });
+
+    test('moving an image replaces it, keeping its place', () async {
+      final before = image('a', addedAt: now);
+      await pages.applyChange(PageChange(addedImages: [before]));
+      final after = before.copyWith(x: 50, width: 600, height: 400);
+
+      await pages.applyChange(
+        PageChange(addedImages: [after], removedImages: [before]),
+      );
+
+      final saved = (await pages.getImages(pageId)).single;
+      expect((saved.x, saved.width, saved.height), (50, 600, 400));
+      expect(saved.rotation, 0);
+      expect(saved.addedAt, now);
+    });
+
+    test('keeps how far an image is turned', () async {
+      final before = image('a', addedAt: now);
+      await pages.applyChange(PageChange(addedImages: [before]));
+      final after = before.copyWith(rotation: 1.25);
+
+      await pages.applyChange(
+        PageChange(addedImages: [after], removedImages: [before]),
+      );
+
+      expect((await pages.getImages(pageId)).single.rotation, 1.25);
+    });
+
+    test('changing images marks the notebook as edited', () async {
+      now = now.add(const Duration(minutes: 5));
+
+      await pages.applyChange(
+        PageChange(addedImages: [image('a', addedAt: now)]),
+      );
+
+      final edited = await notebooks.watchNotebook(notebook.id).first;
+      expect(edited!.updatedAt, now);
+      final page = await db.select(db.pages).getSingle();
+      expect(page.updatedAt, now);
+    });
+
+    test('undoing removes an image', () async {
+      final change = PageChange(addedImages: [image('a', addedAt: now)]);
+
+      await pages.applyChange(change);
+      await pages.applyChange(change.inverse);
+
+      expect(await pages.getImages(pageId), isEmpty);
+    });
+
+    test('deleting a page or the notebook deletes its images', () async {
+      await pages.insertPage(
+        NotebookPage(id: 'b', notebookId: notebook.id, position: 1),
+      );
+      await pages.applyChange(
+        PageChange(
+          addedImages: [
+            image('on a', addedAt: now),
+            PageImage(
+              id: 'on b',
+              pageId: 'b',
+              fileId: fileId,
+              x: 0,
+              y: 0,
+              width: 1,
+              height: 1,
+              addedAt: now,
+            ),
+          ],
+        ),
+      );
+
+      await pages.deletePage('b');
+      expect(await pages.getImages('b'), isEmpty);
+      expect((await pages.getImages(pageId)).single.id, 'on a');
+
+      await notebooks.deleteNotebook(notebook.id);
+      expect(await db.select(db.pageImages).get(), isEmpty);
+      expect(await db.select(db.imageFiles).get(), isEmpty);
+    });
+  });
+
+  group('text', () {
+    PageText text({String content = 'Mitosis', double y = 5}) => PageText(
+      id: 'text',
+      pageId: pageId,
+      content: content,
+      font: 'google:Caveat',
+      fontSize: 18,
+      color: 0xFF1565C0,
+      x: 10,
+      y: y,
+      width: 200,
+      height: 24,
+      rotation: 0.5,
+      addedAt: now,
+    );
+
+    test('is saved, changed, and brought back by undo', () async {
+      final before = text();
+      final after = text(content: 'Meiosis', y: 60);
+      await pages.applyChange(PageChange(addedTexts: [before]));
+      final edit = PageChange(addedTexts: [after], removedTexts: [before]);
+
+      await pages.applyChange(edit);
+      final edited = (await pages.getTexts(pageId)).single;
+      await pages.applyChange(edit.inverse);
+      final undone = (await pages.getTexts(pageId)).single;
+
+      expect((edited.content, edited.y), ('Meiosis', 60));
+      expect((undone.content, undone.y), ('Mitosis', 5));
+      expect(
+        (undone.font, undone.fontSize, undone.color, undone.rotation),
+        ('google:Caveat', 18, 0xFF1565C0, 0.5),
+      );
+    });
+
+    test('goes with its notebook, and marks it as edited', () async {
+      now = now.add(const Duration(hours: 1));
+      await pages.applyChange(PageChange(addedTexts: [text()]));
+      expect(
+        (await notebooks.watchNotebook(notebook.id).first)!.updatedAt,
+        now,
+      );
+
+      await notebooks.deleteNotebook(notebook.id);
+      expect(await db.select(db.pageTexts).get(), isEmpty);
+    });
   });
 
   group('pages', () {
@@ -106,7 +396,7 @@ void main() {
       id: id,
       notebookId: notebook.id,
       position: position,
-      paper: PaperStyle.lined,
+      paper: const PagePaper(style: PaperStyle.lined),
     );
 
     Future<List<(String, int)>> order() async => [
@@ -119,16 +409,19 @@ void main() {
       await pages.insertPage(page('c', 1));
 
       expect(await order(), [(pageId, 0), ('c', 1), ('b', 2)]);
-      expect((await pages.getPages(notebook.id)).last.paper, PaperStyle.lined);
+      expect(
+        (await pages.getPages(notebook.id)).last.paper,
+        const PagePaper(style: PaperStyle.lined),
+      );
     });
 
     test('deleting a page removes its ink and moves later pages up', () async {
       await pages.insertPage(page('b', 1));
       await pages.insertPage(page('c', 2));
       final onB = stroke('on b', startedAt: now);
-      await pages.applyStrokeChange(
-        StrokeChange(
-          added: [
+      await pages.applyChange(
+        PageChange(
+          addedStrokes: [
             Stroke(
               id: onB.id,
               pageId: 'b',

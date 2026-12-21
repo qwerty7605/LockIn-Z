@@ -1,20 +1,29 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/page_paper.dart';
 import '../ink/eraser_cursor.dart';
+import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
+import '../ink/text_layer_painter.dart';
+import '../view_models/editor_view_model.dart';
 import '../view_models/page_ink.dart';
+import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
+import 'paper_ruling.dart';
 import 'pdf_page_layer.dart';
 
-/// One page filling the space it's given, showing its paper and ink and
-/// passing pointer input on in page coordinates. The page scroller gives it
+/// One page filling the space it's given, showing its paper, images, text and
+/// ink and passing pointer input on in page coordinates. The page scroller gives it
 /// the page's proportions at the current zoom.
 class PageCanvas extends StatelessWidget {
   const PageCanvas({
     super.key,
     required this.ink,
+    required this.pictures,
+    this.plannerFill,
     required this.onPointerDown,
     required this.onPointerMove,
     required this.onPointerUp,
@@ -22,9 +31,18 @@ class PageCanvas extends StatelessWidget {
   });
 
   final PageInk ink;
+
+  /// The decoded images that [ink]'s images show.
+  final PagePictures pictures;
+
+  /// For a planner's page, its entries and study time.
+  final ValueListenable<PlannerFill>? plannerFill;
   final ValueChanged<InkPointer> onPointerDown;
-  final ValueChanged<InkPointer> onPointerMove;
-  final ValueChanged<InkPointer> onPointerUp;
+
+  /// Called as a pointer that touched this page moves, with where it is on
+  /// the screen, as it may have moved onto another page.
+  final void Function(InkPointer pointer, Offset globalPosition) onPointerMove;
+  final void Function(InkPointer pointer, Offset globalPosition) onPointerUp;
 
   /// Called with the pointer's ID when the system takes the pointer away.
   final ValueChanged<int> onPointerCancel;
@@ -32,9 +50,11 @@ class PageCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    // Paper stays white in dark mode, like a real page.
+    final paperColor = ink.pdf == null ? ink.paper.color : PagePaper.white;
+    final onDark = isDarkPaper(paperColor);
+    // Paper keeps its color in dark mode, like a real page.
     return Material(
-      color: Colors.white,
+      color: Color(paperColor),
       elevation: 2,
       clipBehavior: Clip.hardEdge,
       child: LayoutBuilder(
@@ -44,10 +64,12 @@ class PageCanvas extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onPointerDown: (event) =>
                 onPointerDown(InkPointer.fromEvent(event, scale)),
-            onPointerMove: (event) =>
-                onPointerMove(InkPointer.fromEvent(event, scale)),
+            onPointerMove: (event) => onPointerMove(
+              InkPointer.fromEvent(event, scale),
+              event.position,
+            ),
             onPointerUp: (event) =>
-                onPointerUp(InkPointer.fromEvent(event, scale)),
+                onPointerUp(InkPointer.fromEvent(event, scale), event.position),
             onPointerCancel: (event) => onPointerCancel(event.pointer),
             child: Stack(
               fit: StackFit.expand,
@@ -62,11 +84,49 @@ class PageCanvas extends StatelessWidget {
                     ),
                   ),
                 ),
+                if ((ink.paper.template, plannerFill) case (
+                  final template?,
+                  final fill?,
+                ))
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      painter: PlannerEntriesPainter(
+                        template,
+                        fill,
+                        pageSize: Size(ink.width, ink.height),
+                      ),
+                    ),
+                  ),
+                // Images lie under all the ink, so writing on them shows.
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: ImageLayerPainter(
+                      images: ink.images,
+                      selection: ink.selection,
+                      pictures: pictures,
+                      pageWidth: ink.width,
+                    ),
+                  ),
+                ),
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: TextLayerPainter(
+                      texts: ink.texts,
+                      selection: ink.selection,
+                      pageWidth: ink.width,
+                    ),
+                  ),
+                ),
                 // Separate layers: drawing repaints only the stroke in
                 // progress, not every finished stroke.
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: InkLayerPainter(ink.strokes, pageWidth: ink.width),
+                    painter: InkLayerPainter(
+                      ink.strokes,
+                      shownThrough: ink.shownThrough,
+                      onDark: onDark,
+                      pageWidth: ink.width,
+                    ),
                   ),
                 ),
                 RepaintBoundary(
@@ -74,6 +134,7 @@ class PageCanvas extends StatelessWidget {
                     painter: SelectionPainter(
                       ink.selection,
                       color: colors.primary,
+                      onDark: onDark,
                       pageWidth: ink.width,
                     ),
                     foregroundPainter: LassoPainter(
@@ -85,12 +146,35 @@ class PageCanvas extends StatelessWidget {
                 ),
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: InkLayerPainter(ink.active, pageWidth: ink.width),
+                    painter: InkLayerPainter(
+                      ink.active,
+                      onDark: onDark,
+                      pageWidth: ink.width,
+                    ),
                     foregroundPainter: EraserCursorPainter(
                       ink.eraser,
                       pageWidth: ink.width,
                     ),
                   ),
+                ),
+                // A ribbon on the corner of a bookmarked page. It doesn't
+                // take touches, so writing there still works.
+                ValueListenableBuilder(
+                  valueListenable: ink.bookmark,
+                  builder: (context, bookmark, _) => bookmark == null
+                      ? const SizedBox.shrink()
+                      : Positioned(
+                          top: 0,
+                          right: 24 * scale,
+                          child: IgnorePointer(
+                            child: Icon(
+                              Icons.bookmark,
+                              size: 28 * scale,
+                              color: colors.primary,
+                              semanticLabel: 'Bookmarked',
+                            ),
+                          ),
+                        ),
                 ),
               ],
             ),

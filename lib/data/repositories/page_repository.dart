@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/page_change.dart';
+import '../../domain/models/page_image.dart';
+import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
-import '../../domain/models/stroke_change.dart';
 import '../database/app_database.dart';
 
-/// Reads and writes pages and the ink on them.
+/// Reads and writes pages and the ink, images and text on them.
 class PageRepository {
   PageRepository(this._db, {DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
@@ -24,7 +28,13 @@ class PageRepository {
           id: row.id,
           notebookId: row.notebookId,
           position: row.position,
-          paper: row.paper,
+          paper: PagePaper(
+            style: row.paper,
+            spacing: row.paperSpacing,
+            color: row.paperColor ?? PagePaper.white,
+            lineColor: row.paperLineColor,
+            template: templateFromSql(row.paperTemplate),
+          ),
           width: row.width,
           height: row.height,
           pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
@@ -34,6 +44,7 @@ class PageRepository {
             ),
             _ => null,
           },
+          bookmark: row.bookmark,
         ),
     ];
   }
@@ -59,11 +70,16 @@ class PageRepository {
               id: page.id,
               notebookId: page.notebookId,
               position: page.position,
-              paper: page.paper,
+              paper: page.paper.style,
+              paperSpacing: page.paper.spacing,
+              paperColor: _savedColor(page.paper),
+              paperLineColor: page.paper.lineColor,
+              paperTemplate: templateToSql(page.paper.template),
               width: page.width,
               height: page.height,
               pdfFileId: page.pdf?.fileId,
               pdfPageIndex: page.pdf?.index,
+              bookmark: page.bookmark,
               createdAt: now,
               updatedAt: now,
             ),
@@ -96,12 +112,70 @@ class PageRepository {
     });
   }
 
-  /// Changes the paper of the page with [pageId].
-  Future<void> setPaper(String pageId, PaperStyle paper) async {
+  /// Puts the pages of [notebookId] in the order of [pageIds], which holds
+  /// all of them.
+  Future<void> reorderPages(String notebookId, List<String> pageIds) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      // Out of the way first, as two pages can't share a position.
+      await (_db.update(
+        _db.pages,
+      )..where((p) => p.notebookId.equals(notebookId))).write(
+        PagesCompanion.custom(
+          position: -_db.pages.position - const Constant(1),
+        ),
+      );
+      for (final (index, id) in pageIds.indexed) {
+        await (_db.update(_db.pages)..where((p) => p.id.equals(id))).write(
+          PagesCompanion(position: Value(index)),
+        );
+      }
+      await _touchNotebook(notebookId, now);
+    });
+  }
+
+  /// [template] as saved; null for none.
+  static String? templateToSql(PlannerTemplate? template) =>
+      template == null ? null : jsonEncode(template.toJson());
+
+  /// A saved template; null for none, or one that can't be read.
+  static PlannerTemplate? templateFromSql(String? json) {
+    if (json == null) return null;
+    try {
+      return PlannerTemplate.fromJson(jsonDecode(json));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The color to save for [paper]: null if it's white.
+  static int? _savedColor(PagePaper paper) =>
+      paper.color == PagePaper.white ? null : paper.color;
+
+  /// Changes the paper of the pages with [pageIds].
+  Future<void> setPaper(Set<String> pageIds, PagePaper paper) async {
+    final now = _clock();
+    await _db.transaction(() async {
+      await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
+        PagesCompanion(
+          paper: Value(paper.style),
+          paperSpacing: Value(paper.spacing),
+          paperColor: Value(_savedColor(paper)),
+          paperLineColor: Value(paper.lineColor),
+          updatedAt: Value(now),
+        ),
+      );
+      await _touchNotebooksOf(pageIds, now);
+    });
+  }
+
+  /// Bookmarks the page with [pageId] as [name], empty for none, or takes
+  /// its bookmark away when [name] is null.
+  Future<void> setBookmark(String pageId, String? name) async {
     final now = _clock();
     await _db.transaction(() async {
       await (_db.update(_db.pages)..where((p) => p.id.equals(pageId))).write(
-        PagesCompanion(paper: Value(paper), updatedAt: Value(now)),
+        PagesCompanion(bookmark: Value(name), updatedAt: Value(now)),
       );
       await _touchNotebooksOf({pageId}, now);
     });
@@ -118,25 +192,119 @@ class PageRepository {
     return [for (final row in await query.get()) _toStroke(row)];
   }
 
+  /// The page's images, bottom first.
+  Future<List<PageImage>> getImages(String pageId) async {
+    final query = _db.select(_db.pageImages)
+      ..where((i) => i.pageId.equals(pageId))
+      ..orderBy([
+        (i) => OrderingTerm.asc(i.addedAt),
+        (i) => OrderingTerm.asc(i.id),
+      ]);
+    return [for (final row in await query.get()) _toImage(row)];
+  }
+
+  /// The page's text, bottom first.
+  Future<List<PageText>> getTexts(String pageId) async {
+    final query = _db.select(_db.pageTexts)
+      ..where((t) => t.pageId.equals(pageId))
+      ..orderBy([
+        (t) => OrderingTerm.asc(t.addedAt),
+        (t) => OrderingTerm.asc(t.id),
+      ]);
+    return [for (final row in await query.get()) _toText(row)];
+  }
+
+  /// The strokes, images and text of every page in the notebook, by page
+  /// ID, each bottom first as in getStrokes, getImages and getTexts. Three
+  /// queries in all, however many pages there are.
+  Future<Map<String, PageContent>> getNotebookContent(String notebookId) async {
+    Expression<bool> inNotebook(GeneratedColumn<String> pageId) =>
+        pageId.isInQuery(
+          _db.selectOnly(_db.pages)
+            ..addColumns([_db.pages.id])
+            ..where(_db.pages.notebookId.equals(notebookId)),
+        );
+    final strokes =
+        await (_db.select(_db.strokes)
+              ..where((s) => inNotebook(s.pageId))
+              ..orderBy([
+                (s) => OrderingTerm.asc(s.startedAt),
+                (s) => OrderingTerm.asc(s.id),
+              ]))
+            .get();
+    final images =
+        await (_db.select(_db.pageImages)
+              ..where((i) => inNotebook(i.pageId))
+              ..orderBy([
+                (i) => OrderingTerm.asc(i.addedAt),
+                (i) => OrderingTerm.asc(i.id),
+              ]))
+            .get();
+    final texts =
+        await (_db.select(_db.pageTexts)
+              ..where((t) => inNotebook(t.pageId))
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.addedAt),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
+            .get();
+    final content = <String, PageContent>{};
+    PageContent of(String pageId) =>
+        content[pageId] ??= (strokes: [], images: [], texts: []);
+    for (final row in strokes) {
+      of(row.pageId).strokes.add(_toStroke(row));
+    }
+    for (final row in images) {
+      of(row.pageId).images.add(_toImage(row));
+    }
+    for (final row in texts) {
+      of(row.pageId).texts.add(_toText(row));
+    }
+    return content;
+  }
+
   /// Saves [change] in one transaction, and marks the pages and notebooks it
-  /// touches as edited.
-  Future<void> applyStrokeChange(StrokeChange change) async {
+  /// touches as edited. The files of the images it adds must be kept
+  /// already; see ImageRepository.
+  Future<void> applyChange(PageChange change) async {
     if (change.isEmpty) return;
     final now = _clock();
     final pageIds = {
-      for (final stroke in [...change.removed, ...change.added]) stroke.pageId,
+      for (final stroke in [...change.removedStrokes, ...change.addedStrokes])
+        stroke.pageId,
+      for (final image in [...change.removedImages, ...change.addedImages])
+        image.pageId,
+      for (final text in [...change.removedTexts, ...change.addedTexts])
+        text.pageId,
     };
     await _db.transaction(() async {
-      if (change.removed.isNotEmpty) {
-        final ids = [for (final stroke in change.removed) stroke.id];
+      if (change.removedStrokes.isNotEmpty) {
+        final ids = [for (final stroke in change.removedStrokes) stroke.id];
         await (_db.delete(_db.strokes)..where((s) => s.id.isIn(ids))).go();
       }
-      if (change.added.isNotEmpty) {
-        await _db.batch(
-          (batch) => batch.insertAll(_db.strokes, [
-            for (final stroke in change.added) _toRow(stroke, now),
-          ], mode: InsertMode.insertOrReplace),
-        );
+      if (change.removedImages.isNotEmpty) {
+        final ids = [for (final image in change.removedImages) image.id];
+        await (_db.delete(_db.pageImages)..where((i) => i.id.isIn(ids))).go();
+      }
+      if (change.removedTexts.isNotEmpty) {
+        final ids = [for (final text in change.removedTexts) text.id];
+        await (_db.delete(_db.pageTexts)..where((t) => t.id.isIn(ids))).go();
+      }
+      if (change.addedStrokes.isNotEmpty ||
+          change.addedImages.isNotEmpty ||
+          change.addedTexts.isNotEmpty) {
+        await _db.batch((batch) {
+          batch
+            ..insertAll(_db.strokes, [
+              for (final stroke in change.addedStrokes) _toRow(stroke, now),
+            ], mode: InsertMode.insertOrReplace)
+            ..insertAll(_db.pageImages, [
+              for (final image in change.addedImages) _toImageRow(image, now),
+            ], mode: InsertMode.insertOrReplace)
+            ..insertAll(_db.pageTexts, [
+              for (final text in change.addedTexts) _toTextRow(text, now),
+            ], mode: InsertMode.insertOrReplace);
+        });
       }
       await (_db.update(_db.pages)..where((p) => p.id.isIn(pageIds))).write(
         PagesCompanion(updatedAt: Value(now)),
@@ -167,6 +335,8 @@ class PageRepository {
     width: row.width,
     points: row.points,
     startedAt: row.startedAt,
+    pattern: row.pattern,
+    roundEnds: row.roundEnds,
   );
 
   StrokeRow _toRow(Stroke stroke, DateTime now) => StrokeRow(
@@ -176,8 +346,80 @@ class PageRepository {
     color: stroke.color,
     width: stroke.width,
     points: stroke.points,
+    pattern: stroke.pattern,
+    roundEnds: stroke.roundEnds,
     startedAt: stroke.startedAt,
     createdAt: now,
     updatedAt: now,
   );
+
+  PageText _toText(PageTextRow row) => PageText(
+    id: row.id,
+    pageId: row.pageId,
+    content: row.content,
+    font: row.font,
+    fontSize: row.fontSize,
+    color: row.color,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    rotation: row.rotation,
+    addedAt: row.addedAt,
+  );
+
+  PageTextRow _toTextRow(PageText text, DateTime now) => PageTextRow(
+    id: text.id,
+    pageId: text.pageId,
+    content: text.content,
+    font: text.font,
+    fontSize: text.fontSize,
+    color: text.color,
+    x: text.x,
+    y: text.y,
+    width: text.width,
+    height: text.height,
+    rotation: text.rotation,
+    addedAt: text.addedAt,
+    createdAt: now,
+    updatedAt: now,
+  );
+
+  PageImage _toImage(PageImageRow row) => PageImage(
+    id: row.id,
+    pageId: row.pageId,
+    fileId: row.imageFileId,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    crop: ImageCrop(row.cropLeft, row.cropTop, row.cropRight, row.cropBottom),
+    rotation: row.rotation,
+    addedAt: row.addedAt,
+  );
+
+  PageImageRow _toImageRow(PageImage image, DateTime now) => PageImageRow(
+    id: image.id,
+    pageId: image.pageId,
+    imageFileId: image.fileId,
+    x: image.x,
+    y: image.y,
+    width: image.width,
+    height: image.height,
+    cropLeft: image.crop.left,
+    cropTop: image.crop.top,
+    cropRight: image.crop.right,
+    cropBottom: image.crop.bottom,
+    rotation: image.rotation,
+    addedAt: image.addedAt,
+    createdAt: now,
+    updatedAt: now,
+  );
 }
+
+/// What's on a page: its ink, images and typed text, each bottom first.
+typedef PageContent = ({
+  List<Stroke> strokes,
+  List<PageImage> images,
+  List<PageText> texts,
+});

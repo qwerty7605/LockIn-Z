@@ -4,25 +4,48 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/cover_repository.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/handwriting_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
+import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
+import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
+import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
+import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
+import 'package:lockin_z/ui/notebooks/widgets/select_mark.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
+import '../../helpers/files.dart';
+import '../../helpers/fonts.dart';
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
+import '../../helpers/handwriting.dart';
+import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 
 /// Pixel 9 and Pixel Tablet (landscape) screen sizes, in logical pixels.
 const _phone = Size(412, 915);
@@ -36,12 +59,17 @@ Future<void> _pumpScreen(
   FakeNotebookArchive? archive,
   FakeOpenedFiles? openedFiles,
   DriveBackupRepository? backups,
+  MemoryPdfStore? pdfs,
+  FakePhoneFolder? phoneFolder,
+  bool isFirstTime = false,
+  MemoryImageStore? coverStore,
 }) async {
+  if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final pdfStore = MemoryPdfStore();
+  final pdfStore = pdfs ?? MemoryPdfStore();
   final recordingParts = FakeRecordingParts();
   final router = GoRouter(
     routes: [
@@ -56,6 +84,11 @@ Future<void> _pumpScreen(
               reader: pdfReader ?? FakePdfReader(),
             ),
             recordingRepository: recordingParts.repository(db),
+            imageRepository: ImageRepository(
+              db,
+              MemoryImageStore(),
+              decoder: FakePictureDecoder(),
+            ),
             settingsRepository: SettingsRepository(db),
             driveBackupRepository:
                 backups ??
@@ -63,15 +96,42 @@ Future<void> _pumpScreen(
                   db,
                   pdfStore,
                   recordingParts.store,
-                  account: FakeGoogleAccount(),
+                  fontStore: MemoryFontStore(),
+                  account: FakeGoogleAccount(isAvailable: false),
                   network: FakeNetworkStatus(),
                 ),
+            phoneFolderRepository: PhoneFolderRepository(
+              db,
+              pdfStore,
+              recordingParts.store,
+              MemoryImageStore(),
+              folder: phoneFolder ?? FakePhoneFolder(),
+            ),
             notebookFileRepository: NotebookFileRepository(
               db,
               pdfStore,
               recordingParts.store,
+              fontStore: MemoryFontStore(),
               archive: archive ?? FakeNotebookArchive(),
               openedFiles: openedFiles ?? FakeOpenedFiles(),
+            ),
+            coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
+            searchRepository: SearchRepository(
+              db,
+              notebookRepository: NotebookRepository(db),
+              pageRepository: PageRepository(db),
+              notebookTextRepository: NotebookTextRepository(
+                pageRepository: PageRepository(db),
+                pdfRepository: PdfRepository(
+                  db,
+                  pdfStore,
+                  reader: FakePdfReader(),
+                ),
+                handwritingRepository: HandwritingRepository(
+                  reader: FakeHandwritingReader(),
+                ),
+                settingsRepository: SettingsRepository(db),
+              ),
             ),
           ),
           child: const NotebookListScreen(),
@@ -80,19 +140,71 @@ Future<void> _pumpScreen(
           // Stands in for the editor, which has its own tests.
           GoRoute(
             path: Routes.editor,
-            builder: (context, state) =>
-                Text('Editor for ${state.pathParameters['id']}'),
+            builder: (context, state) => Text(
+              'Editor for ${state.pathParameters['id']}'
+              '${state.uri.queryParameters['page'] ?? ''}',
+            ),
+          ),
+          GoRoute(
+            path: Routes.permissions,
+            builder: (context, state) => TextButton(
+              onPressed: context.pop,
+              child: const Text('Permissions screen'),
+            ),
           ),
           GoRoute(
             path: Routes.driveBackup,
             builder: (context, state) => const Text('Drive backup screen'),
+          ),
+          GoRoute(
+            path: Routes.bin,
+            builder: (context, state) => ChangeNotifierProvider(
+              create: (_) => BinViewModel(
+                notebookRepository: NotebookRepository(db),
+                settingsRepository: SettingsRepository(db),
+                pdfRepository: PdfRepository(
+                  db,
+                  pdfStore,
+                  reader: FakePdfReader(),
+                ),
+                recordingRepository: recordingParts.repository(db),
+                imageRepository: ImageRepository(
+                  db,
+                  MemoryImageStore(),
+                  decoder: FakePictureDecoder(),
+                ),
+              ),
+              child: const BinScreen(),
+            ),
           ),
         ],
       ),
     ],
   );
   addTearDown(router.dispose);
-  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        Provider(create: (_) => SettingsRepository(db)),
+        Provider(create: (_) => ReminderRepository(FakeReminders())),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Waits until the notes are read for searching, and searched.
+Future<void> _waitForNoteSearch(WidgetTester tester) async {
+  final viewModel = Provider.of<NotebookListViewModel>(
+    tester.element(find.byType(NotebookListScreen)),
+    listen: false,
+  );
+  await tester.pump(NotebookListViewModel.noteSearchDelay);
+  await readFilesUntil(tester, () async {
+    await tester.pump(NotebookListViewModel.noteSearchDelay);
+    return viewModel.readingNotes == null;
+  });
   await tester.pumpAndSettle();
 }
 
@@ -146,6 +258,7 @@ Future<String> _notebookFile(
   db,
   MemoryPdfStore(),
   MemoryRecordingStore(),
+  fontStore: MemoryFontStore(),
   archive: archive,
 ).exportNotebook(id);
 
@@ -160,9 +273,66 @@ Future<void> _chooseFromMenu(
   await tester.pumpAndSettle();
 }
 
+/// Taps the + button, then [item] in what it offers.
+Future<void> _create(WidgetTester tester, String item) async {
+  await tester.tap(find.byTooltip('Create'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() => SharePlatform.instance = _share);
   setUp(_share.shared.clear);
+
+  testWidgetsWithDatabase('the menu at the top left lists the app', (
+    tester,
+    db,
+  ) async {
+    await _pumpScreen(tester, db);
+    // A phone keeps the parts of the app in the menu.
+    expect(find.text('Study time'), findsNothing);
+
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    for (final item in [
+      'Notebooks',
+      'Planner',
+      'Study timer',
+      'Study time',
+      'Study with friends',
+      'Recently deleted',
+      'Labels',
+      'Google Drive backup',
+      'Back up everything',
+      'AI usage',
+    ]) {
+      expect(find.text(item), findsOneWidget, reason: item);
+    }
+    // Nothing to back up yet.
+    expect(
+      tester
+          .widget<ListTile>(find.widgetWithText(ListTile, 'Back up everything'))
+          .enabled,
+      isFalse,
+    );
+    await tester.tap(find.text('Labels'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a tablet shows the parts of the app by name', (
+    tester,
+    db,
+  ) async {
+    await _pumpScreen(tester, db, size: _tablet);
+
+    expect(find.widgetWithText(TextButton, 'Planner'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Study time'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Friends'), findsOneWidget);
+    expect(find.byTooltip('Menu'), findsOneWidget);
+  });
 
   testWidgetsWithDatabase('shows a message when there are no notebooks', (
     tester,
@@ -179,8 +349,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, db);
 
-    await tester.tap(find.byTooltip('New notebook'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'New notebook');
     await tester.enterText(find.byType(TextField), 'Biology');
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
@@ -249,7 +418,7 @@ void main() {
     final picker = _pickFile(XFile(path, name: 'Biology.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
 
     expect(picker.acceptedTypeGroups!.single.extensions, ['lockinz']);
     expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
@@ -265,7 +434,7 @@ void main() {
     _pickFile(XFile(path, name: 'Biology.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
 
     expect(find.text('Replace "Biology"?'), findsOneWidget);
     expect(
@@ -291,8 +460,8 @@ void main() {
         'manifest.json': utf8.encode(
           jsonEncode({
             'type': 'lockinz',
-            'version': 2,
-            'minReaderVersion': 2,
+            'version': 99,
+            'minReaderVersion': 99,
             'notebooks': <Object>[],
           }),
         ),
@@ -302,10 +471,10 @@ void main() {
     _pickFile(XFile('/Download/new.lockinz', name: 'new.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
     expect(
       find.text(
-        'new.lockinz was made with a newer version of Lock In Z. Update the '
+        'new.lockinz was made with a newer version of LockIn Z. Update the '
         'app to open it.',
       ),
       findsOneWidget,
@@ -315,10 +484,10 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     _pickFile(XFile('/Download/photo.jpg', name: 'photo.jpg'));
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
     expect(
       find.text(
-        "photo.jpg couldn't be opened. It may be damaged, or not a Lock In Z "
+        "photo.jpg couldn't be opened. It may be damaged, or not a LockIn Z "
         'notebook file.',
       ),
       findsOneWidget,
@@ -369,7 +538,7 @@ void main() {
 
     final params = _share.shared.single;
     final path = params.files!.single.path;
-    expect(path, startsWith('/exports/Lock In Z backup '));
+    expect(path, startsWith('/exports/LockIn Z backup '));
     expect(archive.written[path]!.entries, contains('settings.json'));
     expect(params.sharePositionOrigin, isNotNull);
   });
@@ -383,14 +552,15 @@ void main() {
       db,
       MemoryPdfStore(),
       MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
       archive: archive,
     ).exportEverything(settings: const {});
     await notebooks.deleteNotebook(biology.id);
     await notebooks.deleteNotebook(chemistry.id);
-    _pickFile(XFile(path, name: 'Lock In Z backup.lockinz'));
+    _pickFile(XFile(path, name: 'LockIn Z backup.lockinz'));
     await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Open notebook file', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
 
     expect(
       find.text('Restored 2 notebooks and your pen and color settings.'),
@@ -411,6 +581,91 @@ void main() {
     expect(find.text('Drive backup screen'), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('asks for what it uses the first time it opens, '
+      'then about Google Drive', (tester, db) async {
+    final pdfs = MemoryPdfStore();
+    await PdfRepository(
+      db,
+      pdfs,
+      reader: FakePdfReader(),
+    ).importPdf('/Download/Week 1.pdf', fileName: 'Week 1.pdf');
+    final phoneFolder = FakePhoneFolder()..isAllowed = false;
+    await _pumpScreen(
+      tester,
+      db,
+      pdfs: pdfs,
+      phoneFolder: phoneFolder,
+      backups: DriveBackupRepository(
+        db,
+        pdfs,
+        MemoryRecordingStore(),
+        fontStore: MemoryFontStore(),
+        account: FakeGoogleAccount(),
+        network: FakeNetworkStatus(),
+      ),
+      isFirstTime: true,
+    );
+    expect(phoneFolder.files, isEmpty);
+
+    // The user allows it there.
+    phoneFolder.isAllowed = true;
+    await tester.tap(find.text('Permissions screen'));
+    await tester.pumpAndSettle();
+
+    expect(phoneFolder.files, {'Week 1/Week 1.pdf'});
+    expect(find.text('Drive backup screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks about Google Drive backup the first time it '
+      'opens', (tester, db) async {
+    final backups = DriveBackupRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
+      account: FakeGoogleAccount(),
+      network: FakeNetworkStatus(),
+    );
+
+    await _pumpScreen(tester, db, backups: backups);
+    expect(find.text('Drive backup screen'), findsOneWidget);
+
+    await _pumpScreen(tester, db, backups: backups);
+    expect(find.text('Drive backup screen'), findsNothing);
+    expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks about Google Drive the next time when it '
+      'opens with a file', (tester, db) async {
+    final backups = DriveBackupRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
+      account: FakeGoogleAccount(),
+      network: FakeNetworkStatus(),
+    );
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    final file = await _notebookFile(db, archive, biology.id);
+    await notebooks.deleteNotebook(biology.id);
+    final opened = FakeOpenedFiles()
+      ..waiting.add(OpenedFile(path: file, name: 'Biology.lockinz'));
+
+    await _pumpScreen(
+      tester,
+      db,
+      archive: archive,
+      openedFiles: opened,
+      backups: backups,
+    );
+    expect(find.text('Editor for ${biology.id}'), findsOneWidget);
+
+    await _pumpScreen(tester, db, backups: backups);
+    expect(find.text('Drive backup screen'), findsOneWidget);
+  });
+
   testWidgetsWithDatabase('offers to back up to Google Drive', (
     tester,
     db,
@@ -420,6 +675,7 @@ void main() {
       db,
       MemoryPdfStore(),
       MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
       account: account,
       network: FakeNetworkStatus(),
     );
@@ -452,57 +708,55 @@ void main() {
     expect(find.text('Biology 101'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('deletes a notebook after asking', (
-    tester,
-    db,
-  ) async {
-    final repository = NotebookRepository(db);
-    await repository.createNotebook('Biology');
-    await _pumpScreen(tester, db);
+  testWidgetsWithDatabase(
+    'deleting puts a notebook in Recently deleted, and it comes back',
+    (tester, db) async {
+      final repository = NotebookRepository(db);
+      await repository.createNotebook('Biology');
+      await _pumpScreen(tester, db);
 
-    await _chooseFromMenu(tester, 'Delete');
-    expect(find.text('Delete notebook?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
+      await _chooseFromMenu(tester, 'Delete');
+      expect(find.text('Biology'), findsNothing);
+      expect(find.text('No notebooks yet'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsOneWidget);
 
-    expect(find.text('Biology'), findsNothing);
-    expect(find.text('No notebooks yet'), findsOneWidget);
-  });
+      await _chooseFromMenu(tester, 'Delete');
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recently deleted'));
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsOneWidget);
+      expect(find.text('30 days left'), findsOneWidget);
 
-  testWidgetsWithDatabase('cancelling the delete keeps the notebook', (
-    tester,
-    db,
-  ) async {
-    final repository = NotebookRepository(db);
-    await repository.createNotebook('Biology');
-    await _pumpScreen(tester, db);
-
-    await _chooseFromMenu(tester, 'Delete');
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Biology'), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('Restore Biology'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nothing here'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsOneWidget);
+    },
+  );
 
   testWidgetsWithDatabase('phones show an icon button, tablets a labeled one', (
     tester,
     db,
   ) async {
     await _pumpScreen(tester, db);
-    expect(find.byTooltip('New notebook'), findsOneWidget);
-    expect(find.text('New notebook'), findsNothing);
+    expect(find.byTooltip('Create'), findsOneWidget);
+    expect(find.text('Create'), findsNothing);
 
     tester.view.physicalSize = _tablet;
     await tester.pumpAndSettle();
-    expect(find.text('New notebook'), findsOneWidget);
+    expect(find.text('Create'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('imports a PDF and opens it', (tester, db) async {
     final picker = _pickFile(XFile('/Download/Week 1.pdf', name: 'Week 1.pdf'));
     await _pumpScreen(tester, db);
 
-    await tester.tap(find.byTooltip('Import PDF'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'Import PDF');
 
     expect(picker.acceptedTypeGroups!.single.extensions, ['pdf']);
     final notebook = (await db.select(db.notebooks).get()).single;
@@ -517,8 +771,7 @@ void main() {
     _pickFile(XFile('/Download/notes.pdf', name: 'notes.pdf'));
     await _pumpScreen(tester, db, pdfReader: FakePdfReader(null));
 
-    await tester.tap(find.byTooltip('Import PDF'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'Import PDF');
 
     expect(find.textContaining("notes.pdf couldn't be opened"), findsOneWidget);
     expect(await db.select(db.notebooks).get(), isEmpty);
@@ -531,19 +784,389 @@ void main() {
     _pickFile(null);
     await _pumpScreen(tester, db);
 
-    await tester.tap(find.byTooltip('Import PDF'));
-    await tester.pumpAndSettle();
+    await _create(tester, 'Import PDF');
 
     expect(find.text('No notebooks yet'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgetsWithDatabase('tablets label the import button', (
-    tester,
-    db,
-  ) async {
-    await _pumpScreen(tester, db, size: _tablet);
+  group('folders', () {
+    /// Saves a folder called [name] on the home screen, with [notebooks] in
+    /// it, and returns its ID.
+    Future<String> folderWith(
+      AppDatabase db,
+      String name, [
+      List<String> notebooks = const [],
+    ]) async {
+      final settings = SettingsRepository(db);
+      final folder = Folder(
+        id: 'folder-$name',
+        name: name,
+        createdAt: DateTime.utc(2026),
+      );
+      var library = (await settings.library()).withFolder(folder);
+      for (final id in notebooks) {
+        library = library.withNotebookIn(id, folder.id);
+      }
+      await settings.setLibrary(library);
+      return folder.id;
+    }
 
-    expect(find.widgetWithText(TextButton, 'Import PDF'), findsOneWidget);
+    testWidgetsWithDatabase('a new notebook goes in the open folder', (
+      tester,
+      db,
+    ) async {
+      await _pumpScreen(tester, db);
+
+      await _create(tester, 'New folder');
+      await tester.enterText(find.byType(TextField), 'Biology');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(find.text('Empty'), findsOneWidget);
+
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+      expect(find.text('This folder is empty'), findsOneWidget);
+
+      await _create(tester, 'New notebook');
+      await tester.enterText(find.byType(TextField), 'Cells');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+
+      final notebook = (await db.select(db.notebooks).get()).single;
+      final library = await SettingsRepository(db).library();
+      expect(library.folders[library.folderOf(notebook.id)]?.name, 'Biology');
+    });
+
+    testWidgetsWithDatabase('notebooks move into folders, and Back comes '
+        'out', (tester, db) async {
+      await NotebookRepository(db).createNotebook('Cells');
+      await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+
+      await _chooseFromMenu(tester, 'Move to');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Biology'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cells'), findsNothing);
+      expect(find.text('1 notebook'), findsOneWidget);
+
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cells'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cells'), findsNothing);
+      expect(find.text('Biology'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase("deleting a folder keeps what's in it", (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Cells');
+      await folderWith(db, 'Biology', [notebook.id]);
+      await _pumpScreen(tester, db);
+      expect(find.text('Cells'), findsNothing);
+
+      await _chooseFromMenu(tester, 'Delete folder', menu: 'Folder options');
+      await tester.tap(find.widgetWithText(TextButton, 'Delete folder'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Biology'), findsNothing);
+      expect(find.text('Cells'), findsOneWidget);
+      expect(await db.select(db.notebooks).get(), hasLength(1));
+    });
+
+    testWidgetsWithDatabase('a long press picks notebooks to move together', (
+      tester,
+      db,
+    ) async {
+      final notebooks = NotebookRepository(db);
+      for (final title in ['Cells', 'Genes', 'Wars']) {
+        await notebooks.createNotebook(title);
+      }
+      await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.byTooltip('Create'), findsNothing);
+      // A tap picks another, instead of opening it.
+      await tester.tap(find.text('Genes'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((mark) => mark is SelectMark && mark.selected),
+        findsNWidgets(2),
+      );
+      // The others show they can be picked.
+      expect(find.byType(SelectMark), findsNWidgets(4));
+
+      await tester.tap(find.byTooltip('Move to'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Biology'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 notebooks'), findsOneWidget);
+      expect(find.text('Wars'), findsOneWidget);
+      expect(find.text('Cells'), findsNothing);
+      expect(find.textContaining('selected'), findsNothing);
+      expect(find.byTooltip('Create'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('picks everything to delete, with Undo for the '
+        'notebooks', (tester, db) async {
+      final notebooks = NotebookRepository(db);
+      final cells = await notebooks.createNotebook('Cells');
+      await notebooks.createNotebook('Wars');
+      await notebooks.createNotebook('Genes');
+      await folderWith(db, 'Biology', [cells.id]);
+      await _pumpScreen(tester, db);
+
+      await _chooseFromMenu(tester, 'Select', menu: 'Folder options');
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Select all'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete 1 folder and 2 notebooks?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      // The notebook in the folder stays, out on the home screen.
+      expect(find.text('Biology'), findsNothing);
+      expect(find.text('Wars'), findsNothing);
+      expect(find.text('Cells'), findsOneWidget);
+      expect(
+        find.text('Moved 2 notebooks to Recently deleted.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wars'), findsOneWidget);
+      expect(find.text('Genes'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('Back and the cross let go of what is picked', (
+      tester,
+      db,
+    ) async {
+      await NotebookRepository(db).createNotebook('Cells');
+      await _pumpScreen(tester, db);
+
+      await _chooseFromMenu(tester, 'Select');
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text('Cells'), findsOneWidget);
+
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Stop selecting'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+      // Picking the last one again lets go of it too.
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cells'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+    });
+
+    testWidgetsWithDatabase('one notebook picked can change its cover', (
+      tester,
+      db,
+    ) async {
+      final notebooks = NotebookRepository(db);
+      final cells = await notebooks.createNotebook('Cells');
+      await notebooks.createNotebook('Wars');
+      await _pumpScreen(tester, db);
+      final semantics = tester.ensureSemantics();
+
+      await tester.longPress(find.text('Cells'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wars'));
+      await tester.pumpAndSettle();
+      // Only for one.
+      expect(find.byTooltip('Change cover'), findsNothing);
+      await tester.tap(find.text('Wars'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Change cover'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a photo'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Cover color').at(1));
+      await tester.pumpAndSettle();
+
+      final library = await SettingsRepository(db).library();
+      expect(library.coverOf(cells.id).color, Folder.colors[1]);
+      semantics.dispose();
+    });
+
+    testWidgetsWithDatabase('folders take a color', (tester, db) async {
+      final id = await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+      final semantics = tester.ensureSemantics();
+
+      await _chooseFromMenu(tester, 'Color', menu: 'Folder options');
+      await tester.tap(find.bySemanticsLabel(colorName(Folder.colors[3])));
+      await tester.pumpAndSettle();
+
+      final library = await SettingsRepository(db).library();
+      expect(library.folders[id]?.color, Folder.colors[3]);
+      semantics.dispose();
+    });
+  });
+
+  testWidgetsWithDatabase('notebooks sort, pin to the top, and are found by '
+      'name', (tester, db) async {
+    final notebooks = NotebookRepository(db);
+    for (final title in ['Beta', 'Alpha', 'Gamma']) {
+      await notebooks.createNotebook(title);
+    }
+    await _pumpScreen(tester, db, size: _tablet);
+    List<String> order() {
+      final titles = ['Alpha', 'Beta', 'Gamma'];
+      Offset at(String title) => tester.getTopLeft(find.text(title));
+      return titles..sort((a, b) {
+        final byRow = at(a).dy.compareTo(at(b).dy);
+        return byRow != 0 ? byRow : at(a).dx.compareTo(at(b).dx);
+      });
+    }
+
+    expect(order(), ['Gamma', 'Alpha', 'Beta']);
+
+    await tester.tap(find.byTooltip('Sort'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Alpha', 'Beta', 'Gamma']);
+
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(NotebookCard, 'Gamma'),
+        matching: find.byTooltip('More options'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pin to top'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Gamma', 'Alpha', 'Beta']);
+    expect(find.byTooltip('Pinned'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'alp');
+    await _waitForNoteSearch(tester);
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Gamma'), findsNothing);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gamma'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('search finds words inside notes, and opens their '
+      'page', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Physics');
+    final pages = PageRepository(db);
+    await pages.insertPage(
+      NotebookPage(id: 'p2', notebookId: notebook.id, position: 1),
+    );
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          PageText(
+            id: 't',
+            pageId: 'p2',
+            content: "Newton's second law: force equals mass times speed-up.",
+            fontSize: 12,
+            color: 0xFF000000,
+            x: 40,
+            y: 40,
+            width: 200,
+            height: 20,
+            addedAt: DateTime.utc(2026, 12, 20),
+          ),
+        ],
+      ),
+    );
+    await _pumpScreen(tester, db);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'second law');
+    await _waitForNoteSearch(tester);
+
+    expect(find.text('In your notes'), findsOneWidget);
+    expect(find.text('Physics · page 2'), findsOneWidget);
+
+    await tester.tap(find.text('Physics · page 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editor for ${notebook.id}1'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('labels group notebooks across folders, and covers '
+      'change color', (tester, db) async {
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    await notebooks.createNotebook('History');
+    await _pumpScreen(tester, db, size: const Size(1280, 800));
+
+    Future<void> openCardMenu(String title) async {
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(NotebookCard, title),
+          matching: find.byTooltip('More options'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openCardMenu('Biology');
+    await tester.tap(find.text('Labels'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Midterms');
+    await tester.tap(find.byTooltip('Add label'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // The label shows on the card and in the bar at the top.
+    expect(find.widgetWithText(FilterChip, 'Midterms'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilterChip, 'Midterms'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(NotebookCard, 'Biology'), findsOneWidget);
+    expect(find.widgetWithText(NotebookCard, 'History'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterChip, 'Midterms'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(NotebookCard, 'History'), findsOneWidget);
+
+    await openCardMenu('Biology');
+    await tester.tap(find.text('Change cover'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Cover color').at(2));
+    await tester.pumpAndSettle();
+    final library = await SettingsRepository(db).library();
+    expect(library.coverOf(biology.id).color, Folder.colors[2]);
   });
 }

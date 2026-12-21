@@ -1,12 +1,16 @@
+import 'dart:collection';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:image/image.dart' as img;
 import 'package:pdfium_dart/pdfium_dart.dart' as pdfium;
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../domain/models/page_export.dart';
+import '../../domain/models/page_image.dart';
 
 /// Thrown when a PDF can't be written.
 class PdfWriteException implements Exception {
@@ -23,7 +27,9 @@ class PdfWriter {
   const PdfWriter();
 
   /// Writes [pages] as a PDF at [path]. Pages from PDFs are copied from the
-  /// files at [pdfPaths], by file ID, so their text stays text.
+  /// files at [pdfPaths], by file ID, so their text stays text. Images are
+  /// read from their files: JPEG photos go in as they are, PNG images as
+  /// their pixels.
   Future<void> write(
     List<PageExport> pages, {
     required Map<String, String> pdfPaths,
@@ -67,6 +73,11 @@ void _writePdf(_Job job) {
       throw const PdfWriteException("Couldn't start a PDF");
     }
     final sources = <String, pdfium.FPDF_DOCUMENT>{};
+    // One copy of each font, however much text is in it. The same file is
+    // the same object here too.
+    final fonts = HashMap<Uint8List, pdfium.FPDF_FONT>.identity();
+    pdfium.FPDF_FONT font(Uint8List bytes) =>
+        fonts[bytes] ??= _loadFont(lib, document, bytes);
     pdfium.FPDF_DOCUMENT source(String fileId) =>
         sources[fileId] ??= _openSource(lib, arena, job.pdfPaths[fileId]);
     try {
@@ -74,7 +85,16 @@ void _writePdf(_Job job) {
         final handle = _addPage(lib, arena, document, index, page, source);
         try {
           final toPdf = _pageTransform(lib, arena, handle);
-          for (final shape in page.shapes) {
+          for (final shape in page.paper) {
+            _addShape(lib, arena, handle, shape, toPdf);
+          }
+          for (final image in page.images) {
+            _addImage(lib, arena, document, handle, image, toPdf);
+          }
+          for (final text in page.texts) {
+            _addText(lib, arena, document, handle, text, font, toPdf);
+          }
+          for (final shape in page.ink) {
             _addShape(lib, arena, handle, shape, toPdf);
           }
           if (lib.FPDFPage_GenerateContent(handle) == 0) {
@@ -86,6 +106,7 @@ void _writePdf(_Job job) {
       }
       _save(lib, arena, document, job.path);
     } finally {
+      fonts.values.forEach(lib.FPDFFont_Close);
       for (final source in sources.values) {
         lib.FPDF_CloseDocument(source);
       }
@@ -232,6 +253,307 @@ void _addShape(
     // Once inserted, the page owns the shape.
     if (!inserted) lib.FPDFPageObj_Destroy(object);
   }
+}
+
+void _addImage(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_DOCUMENT document,
+  pdfium.FPDF_PAGE page,
+  ImageExport image,
+  _ToPdf toPdf,
+) {
+  final Uint8List bytes;
+  try {
+    bytes = image.bytes ?? File(image.path!).readAsBytesSync();
+  } on FileSystemException catch (error) {
+    throw PdfWriteException("Couldn't read an image: ${error.message}");
+  }
+  final object = lib.FPDFPageObj_NewImageObj(document);
+  if (object == nullptr) {
+    throw const PdfWriteException("Couldn't make an image");
+  }
+  var inserted = false;
+  try {
+    var orientation = 1;
+    if (image.crop.isWhole) {
+      switch (image.format) {
+        case ImageFormat.jpeg:
+          _loadJpeg(lib, arena, object, bytes);
+          orientation = img.decodeJpgExif(bytes)?.imageIfd.orientation ?? 1;
+        case ImageFormat.png:
+          _loadPixels(lib, object, _decodePng(bytes));
+      }
+    } else {
+      // Only the part that shows goes in, so what's cropped off can't be
+      // found in the PDF. It's the right way up already.
+      final part = _cropped(image.format, bytes, image.crop);
+      switch (image.format) {
+        case ImageFormat.jpeg:
+          _loadJpeg(lib, arena, object, img.encodeJpg(part, quality: 92));
+        case ImageFormat.png:
+          _loadPixels(lib, object, part);
+      }
+    }
+    final (a, b, c, d, e, f) = _imageMatrix(image, orientation, toPdf);
+    if (lib.FPDFImageObj_SetMatrix(object, a, b, c, d, e, f) == 0) {
+      throw const PdfWriteException("Couldn't place an image");
+    }
+    lib.FPDFPage_InsertObject(page, object);
+    inserted = true;
+  } finally {
+    // Once inserted, the page owns the image.
+    if (!inserted) lib.FPDFPageObj_Destroy(object);
+  }
+}
+
+const _trueType = 2;
+
+pdfium.FPDF_FONT _loadFont(
+  pdfium.PDFium lib,
+  pdfium.FPDF_DOCUMENT document,
+  Uint8List bytes,
+) {
+  final data = malloc<Uint8>(bytes.length);
+  try {
+    data.asTypedList(bytes.length).setAll(0, bytes);
+    // By glyph rather than by a small set of characters, so any letter in
+    // the font works. PDFium copies the file into the PDF.
+    final font = lib.FPDFText_LoadFont(
+      document,
+      data,
+      bytes.length,
+      _trueType,
+      1,
+    );
+    if (font == nullptr) throw const PdfWriteException("Couldn't use a font");
+    return font;
+  } finally {
+    malloc.free(data);
+  }
+}
+
+void _addText(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_DOCUMENT document,
+  pdfium.FPDF_PAGE page,
+  TextExport text,
+  pdfium.FPDF_FONT Function(Uint8List bytes) font,
+  _ToPdf toPdf,
+) {
+  final cos = math.cos(text.rotation);
+  final sin = math.sin(text.rotation);
+  (double, double) place(double x, double y) => toPdf(
+    text.middleX + (x - text.middleX) * cos - (y - text.middleY) * sin,
+    text.middleY + (x - text.middleX) * sin + (y - text.middleY) * cos,
+  );
+  for (final word in text.words) {
+    final object = lib.FPDFPageObj_CreateTextObj(
+      document,
+      font(text.font),
+      text.fontSize,
+    );
+    if (object == nullptr) {
+      throw const PdfWriteException("Couldn't make text");
+    }
+    // Letters start at the origin, with x to the right and y up.
+    final (e, f) = place(word.x, word.baseline);
+    final (rightX, rightY) = place(word.x + 1, word.baseline);
+    final (upX, upY) = place(word.x, word.baseline - 1);
+    final matrix = arena<pdfium.FS_MATRIX>();
+    matrix.ref
+      ..a = rightX - e
+      ..b = rightY - f
+      ..c = upX - e
+      ..d = upY - f
+      ..e = e
+      ..f = f;
+    final color = text.color;
+    final done =
+        lib.FPDFText_SetText(
+              object,
+              word.text.toNativeUtf16(allocator: arena).cast(),
+            ) !=
+            0 &&
+        lib.FPDFPageObj_SetFillColor(
+              object,
+              (color >> 16) & 0xFF,
+              (color >> 8) & 0xFF,
+              color & 0xFF,
+              (color >> 24) & 0xFF,
+            ) !=
+            0 &&
+        lib.FPDFPageObj_SetMatrix(object, matrix) != 0;
+    if (!done) {
+      lib.FPDFPageObj_Destroy(object);
+      throw const PdfWriteException("Couldn't write text");
+    }
+    lib.FPDFPage_InsertObject(page, object);
+  }
+}
+
+typedef _GetBlock = Int Function(
+  Pointer<Void> param,
+  UnsignedLong position,
+  Pointer<UnsignedChar> buffer,
+  UnsignedLong size,
+);
+
+/// Puts the JPEG file [bytes] into [object] as they are, so the photo
+/// loses nothing.
+void _loadJpeg(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_PAGEOBJECT object,
+  Uint8List bytes,
+) {
+  // PDFium calls this from inside FPDFImageObj_LoadJpegFileInline, on this
+  // thread, and copies what it reads.
+  final getBlock = NativeCallable<_GetBlock>.isolateLocal((
+    Pointer<Void> param,
+    int position,
+    Pointer<UnsignedChar> buffer,
+    int size,
+  ) {
+    if (position + size > bytes.length) return 0;
+    buffer.cast<Uint8>().asTypedList(size).setRange(0, size, bytes, position);
+    return 1;
+  }, exceptionalReturn: 0);
+  try {
+    final file = arena<pdfium.FPDF_FILEACCESS>();
+    file.ref
+      ..m_FileLen = bytes.length
+      ..m_GetBlock = getBlock.nativeFunction
+      ..m_Param = nullptr;
+    if (lib.FPDFImageObj_LoadJpegFileInline(nullptr, 0, object, file) == 0) {
+      throw const PdfWriteException("Couldn't read a JPEG image");
+    }
+  } finally {
+    getBlock.close();
+  }
+}
+
+img.Image _decodePng(Uint8List bytes) =>
+    img.decodePng(bytes) ??
+    (throw const PdfWriteException("Couldn't read a PNG image"));
+
+/// The part of the picture in [bytes] that [crop] shows, the right way up,
+/// without the photo's details, such as where it was taken.
+img.Image _cropped(ImageFormat format, Uint8List bytes, ImageCrop crop) {
+  final whole = switch (format) {
+    ImageFormat.jpeg => switch (img.decodeJpg(bytes)) {
+      final photo? => img.bakeOrientation(photo),
+      null => throw const PdfWriteException("Couldn't read a JPEG image"),
+    },
+    ImageFormat.png => _decodePng(bytes),
+  };
+  final left = (crop.left * whole.width).floor().clamp(0, whole.width - 1);
+  final top = (crop.top * whole.height).floor().clamp(0, whole.height - 1);
+  final right = (crop.right * whole.width).ceil().clamp(left + 1, whole.width);
+  final bottom = (crop.bottom * whole.height).ceil().clamp(
+    top + 1,
+    whole.height,
+  );
+  return img.copyCrop(
+    whole,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  )..exif = img.ExifData();
+}
+
+/// Puts [image]'s pixels into [object], with their see-through parts.
+void _loadPixels(
+  pdfium.PDFium lib,
+  pdfium.FPDF_PAGEOBJECT object,
+  img.Image image,
+) {
+  final seeThrough = image.hasAlpha;
+  final pixels8 =
+      image.format != img.Format.uint8 ||
+          image.numChannels != 4 ||
+          image.hasPalette
+      ? image.convert(format: img.Format.uint8, numChannels: 4)
+      : image;
+  final rgba = pixels8.toUint8List();
+  // Freed as soon as PDFium has copied it, as a notebook may have many.
+  final pixels = malloc<Uint8>(rgba.length);
+  try {
+    final bgra = pixels.asTypedList(rgba.length);
+    for (var i = 0; i < rgba.length; i += 4) {
+      bgra[i] = rgba[i + 2];
+      bgra[i + 1] = rgba[i + 1];
+      bgra[i + 2] = rgba[i];
+      bgra[i + 3] = rgba[i + 3];
+    }
+    final bitmap = lib.FPDFBitmap_CreateEx(
+      pixels8.width,
+      pixels8.height,
+      // An image without see-through parts needs no mask in the PDF.
+      seeThrough ? pdfium.FPDFBitmap_BGRA : pdfium.FPDFBitmap_BGRx,
+      pixels.cast(),
+      pixels8.width * 4,
+    );
+    if (bitmap == nullptr) {
+      throw const PdfWriteException("Couldn't make an image's pixels");
+    }
+    try {
+      if (lib.FPDFImageObj_SetBitmap(nullptr, 0, object, bitmap) == 0) {
+        throw const PdfWriteException("Couldn't add an image's pixels");
+      }
+    } finally {
+      lib.FPDFBitmap_Destroy(bitmap);
+    }
+  } finally {
+    malloc.free(pixels);
+  }
+}
+
+/// The matrix that draws an image's pixels as they're stored into its
+/// place on the page: PDF images fill a unit square, from the bottom-left
+/// corner of the stored pixels. Photos turned or flipped by their EXIF
+/// [orientation] are turned back, as they show everywhere else, and the
+/// image is turned as it is on the page.
+(double, double, double, double, double, double) _imageMatrix(
+  ImageExport image,
+  int orientation,
+  _ToPdf toPdf,
+) {
+  final left = image.x;
+  final top = image.y;
+  final right = image.x + image.width;
+  final bottom = image.y + image.height;
+  final middleX = image.x + image.width / 2;
+  final middleY = image.y + image.height / 2;
+  final cos = math.cos(image.rotation);
+  final sin = math.sin(image.rotation);
+  // [x], [y] turned clockwise about the image's middle.
+  (double, double) turned(double x, double y) => (
+    middleX + (x - middleX) * cos - (y - middleY) * sin,
+    middleY + (x - middleX) * sin + (y - middleY) * cos,
+  );
+  final topLeft = turned(left, top);
+  final topRight = turned(right, top);
+  final bottomLeft = turned(left, bottom);
+  final bottomRight = turned(right, bottom);
+  // Where the stored pixels' bottom-left, bottom-right and top-left
+  // corners show.
+  final (origin, xEnd, yEnd) = switch (orientation) {
+    2 => (bottomRight, bottomLeft, topRight),
+    3 => (topRight, topLeft, bottomRight),
+    4 => (topLeft, topRight, bottomLeft),
+    5 => (topRight, bottomRight, topLeft),
+    6 => (topLeft, bottomLeft, topRight),
+    7 => (bottomLeft, topLeft, bottomRight),
+    8 => (bottomRight, topRight, bottomLeft),
+    _ => (bottomLeft, bottomRight, topLeft),
+  };
+  final (e, f) = toPdf(origin.$1, origin.$2);
+  final (xEndX, xEndY) = toPdf(xEnd.$1, xEnd.$2);
+  final (yEndX, yEndY) = toPdf(yEnd.$1, yEnd.$2);
+  return (xEndX - e, xEndY - f, yEndX - e, yEndY - f, e, f);
 }
 
 typedef _WriteBlock = Int Function(
