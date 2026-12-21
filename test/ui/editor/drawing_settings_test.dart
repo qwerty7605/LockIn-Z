@@ -31,9 +31,38 @@ void main() {
     expect(saved.holdTime, ToolPreferences.maxHoldTime);
     expect(saved.straight, {EditorTool.tape, EditorTool.highlighter});
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(
+      find.widgetWithText(SwitchListTile, 'Hold for a perfect shape'),
+    );
     await tester.pumpAndSettle();
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+  });
+
+  testWidgetsWithDatabase('turns on the writing sound, and sets how loud', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Drawing settings'));
+    await tester.pumpAndSettle();
+    final volume = find.descendant(
+      of: find.ancestor(of: find.text('Volume'), matching: find.byType(Row)),
+      matching: find.byType(Slider),
+    );
+    expect(volume, findsNothing);
+
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Writing sound'));
+    await tester.pumpAndSettle();
+    expect(volume, findsOne);
+    await tester.drag(volume, const Offset(-1000, 0));
+    await tester.pumpAndSettle();
+
+    final saved = await SettingsRepository(db).toolPreferences();
+    expect(saved.writingSound, isTrue);
+    expect(saved.writingSoundVolume, 0);
   });
 
   testWidgetsWithDatabase("each tool's options can keep it straight", (

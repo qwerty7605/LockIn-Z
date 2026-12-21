@@ -141,7 +141,11 @@ class ToolPreferences {
     this.tapePattern,
     this.tapeRoundEnds = 0,
     this.steadiness = const {},
+    this.writingSound = false,
+    this.writingSoundVolume = defaultWritingSoundVolume,
   });
+
+  static const defaultWritingSoundVolume = 0.7;
 
   /// Tape goes on in straight strips, as it does in real life.
   static const defaultStraight = {EditorTool.tape};
@@ -222,6 +226,11 @@ class ToolPreferences {
         final num round => round.toDouble().clamp(0, 1),
         _ => 0,
       },
+      writingSound: json['writingSound'] == true,
+      writingSoundVolume: switch (json['writingSoundVolume']) {
+        final num volume => volume.toDouble().clamp(0, 1),
+        _ => defaultWritingSoundVolume,
+      },
       steadiness: {
         if (json['steadiness'] case final Map<String, Object?> steadiness)
           for (final MapEntry(:key, :value) in steadiness.entries)
@@ -232,6 +241,16 @@ class ToolPreferences {
       },
     );
   }
+
+  /// Whether writing makes the sound of its tool on paper, and how loud,
+  /// from 0 to 1.
+  final bool writingSound;
+  final double writingSoundVolume;
+
+  ToolPreferences withWritingSound(bool on) => _copy(writingSound: on);
+
+  ToolPreferences withWritingSoundVolume(double volume) =>
+      _copy(writingSoundVolume: volume.clamp(0.0, 1.0));
 
   /// How much each writing tool steadies its lines, from 0 (not at all,
   /// the default) to 1; only those the user set.
@@ -406,6 +425,8 @@ class ToolPreferences {
     TapePattern? Function()? tapePattern,
     double? tapeRoundEnds,
     Map<EditorTool, double>? steadiness,
+    bool? writingSound,
+    double? writingSoundVolume,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -422,6 +443,8 @@ class ToolPreferences {
     tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
     tapeRoundEnds: tapeRoundEnds ?? this.tapeRoundEnds,
     steadiness: steadiness ?? this.steadiness,
+    writingSound: writingSound ?? this.writingSound,
+    writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
   );
 
   Map<String, Object> toJson() => {
@@ -447,6 +470,9 @@ class ToolPreferences {
     'snapHighlights': snapHighlights,
     'tapePattern': ?tapePattern?.name,
     if (tapeRoundEnds > 0) 'tapeRoundEnds': tapeRoundEnds,
+    if (writingSound) 'writingSound': true,
+    if (writingSoundVolume != defaultWritingSoundVolume)
+      'writingSoundVolume': writingSoundVolume,
     if (steadiness.isNotEmpty)
       'steadiness': {
         for (final MapEntry(:key, :value) in steadiness.entries)

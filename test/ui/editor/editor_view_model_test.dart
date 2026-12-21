@@ -18,6 +18,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/repositories/undo_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
+import 'package:lockin_z/data/repositories/writing_sound_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -40,6 +41,7 @@ import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/writing_sound.dart';
 
 InkPointer _finger(double x, double y, {int pointer = 1, int ms = 0}) =>
     InkPointer(
@@ -115,6 +117,7 @@ void main() {
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
     DateTime Function()? clock,
+    WritingSoundRepository? writingSound,
   }) => EditorViewModel(
     notebookRepository: NotebookRepository(db),
     pageRepository: pages,
@@ -130,6 +133,7 @@ void main() {
     fontRepository: fakeFonts(registered: registeredFonts),
     handwritingRepository: HandwritingRepository(reader: handwriting),
     settingsRepository: settings,
+    writingSound: writingSound,
     notebookId: notebook ?? notebookId,
     clock: clock,
   );
@@ -399,6 +403,97 @@ void main() {
     );
     // Other tools, and the pen once it's off, draw as before.
     expect(viewModel.steadinessOf(EditorTool.pencil), 0);
+  });
+
+  group('the writing sound', () {
+    late FakeWritingSound sound;
+    late EditorViewModel viewModel;
+
+    setUp(() async {
+      sound = FakeWritingSound();
+      viewModel = newEditor(writingSound: WritingSoundRepository(sound));
+      await viewModel.ready;
+    });
+
+    /// Writes 10 points to the right in 10 ms: at 2 points a pixel, 2000
+    /// pixels a second.
+    void write() {
+      viewModel
+        ..pointerDown(viewModel.pages.single, _pen(10, 10))
+        ..pointerMove(_pen(20, 10, ms: 10))
+        ..pointerUp(_pen(20, 10, ms: 20));
+    }
+
+    test('is quiet until turned on', () async {
+      write();
+      viewModel.dispose();
+
+      expect(sound.events, isEmpty);
+    });
+
+    test('sounds like the tool on paper, as fast as the pen goes', () async {
+      viewModel.setWritingSound(true);
+      write();
+      viewModel
+        ..setTool(EditorTool.pencil)
+        ..setWritingSoundVolume(0.3);
+      write();
+      viewModel.setTool(EditorTool.highlighter);
+      write();
+      // Erasing and taping make no sound.
+      viewModel.setTool(EditorTool.eraser);
+      write();
+      viewModel.setTool(EditorTool.tape);
+      write();
+      viewModel.dispose();
+
+      expect(sound.events, [
+        'open',
+        ...['start pen 0.7', 'move 2000', 'stop'],
+        ...['start pencil 0.3', 'move 2000', 'stop'],
+        ...['start marker 0.3', 'move 2000', 'stop'],
+        'close',
+      ]);
+    });
+
+    test('is quiet while recording, which would hear it', () async {
+      viewModel.setWritingSound(true);
+      await viewModel.startRecording();
+      write();
+      await viewModel.stopRecording();
+      write();
+
+      expect(sound.events, ['open', 'start pen 0.7', 'move 2000', 'stop']);
+      viewModel.dispose();
+    });
+
+    test(
+      'lets go of the sound while the app is away, and when turned off',
+      () async {
+        viewModel
+          ..setWritingSound(true)
+          ..appPaused()
+          ..appResumed()
+          ..setWritingSound(false)
+          ..appPaused()
+          ..appResumed()
+          ..dispose();
+
+        expect(sound.events, ['open', 'close', 'open', 'close']);
+      },
+    );
+
+    test('stays on, at its volume', () async {
+      viewModel
+        ..setWritingSound(true)
+        ..setWritingSoundVolume(0.4);
+      await viewModel.saved;
+      viewModel.dispose();
+
+      final again = await openEditor();
+      expect(again.writingSound, isTrue);
+      expect(again.writingSoundVolume, 0.4);
+    });
   });
 
   test('fingers do nothing while finger drawing is off', () async {
