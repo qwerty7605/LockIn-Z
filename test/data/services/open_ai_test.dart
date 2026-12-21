@@ -7,13 +7,15 @@ import 'package:lockin_z/data/services/open_ai.dart';
 import '../../helpers/ai.dart';
 
 void main() {
-  Future<AiAnswer> ask(FakeOpenAi openAi) => openAi.ask(
-    model: 'gpt-4o-mini',
-    instructions: 'Be brief.',
-    text: 'Cells are small.',
-    schemaName: 'summary',
-    schema: {'type': 'object'},
-  );
+  Future<AiAnswer> ask(FakeOpenAi openAi, {String? effort = 'low'}) =>
+      openAi.ask(
+        model: 'gpt-6-luna',
+        effort: effort,
+        instructions: 'Be brief.',
+        text: 'Cells are small.',
+        schemaName: 'summary',
+        schema: {'type': 'object'},
+      );
 
   test('asks the server for an answer shaped like the schema', () async {
     final openAi = FakeOpenAi((_) => chatAnswer({'summary': 'Small cells'}));
@@ -31,7 +33,8 @@ void main() {
     // The server adds the key.
     expect(request.headers.containsKey('Authorization'), isFalse);
     final body = jsonDecode(request.body);
-    expect(body['model'], 'gpt-4o-mini');
+    expect(body['model'], 'gpt-6-luna');
+    expect(body['reasoning_effort'], 'low');
     expect(body['messages'], [
       {'role': 'system', 'content': 'Be brief.'},
       {'role': 'user', 'content': 'Cells are small.'},
@@ -44,6 +47,14 @@ void main() {
         'schema': {'type': 'object'},
       },
     });
+  });
+
+  test("doesn't ask a model that can't think to think", () async {
+    final openAi = FakeOpenAi((_) => chatAnswer({}));
+
+    await ask(openAi, effort: null);
+
+    expect(openAi.chats.single.containsKey('reasoning_effort'), isFalse);
   });
 
   test('takes only https addresses as servers', () {

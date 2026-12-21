@@ -54,8 +54,8 @@ void main() {
 
     expect(find.text('Energy'), findsOneWidget);
     expect(find.text('Cells use ATP.'), findsOneWidget);
-    // 1,000 × $0.15 + 200 × $0.60 per million.
-    expect(find.text('Used 1,200 tokens, about \$0.0003.'), findsOneWidget);
+    // 1,000 × $0.10 + 200 × $0.50 per million.
+    expect(find.text('Used 1,200 tokens, about \$0.0002.'), findsOneWidget);
     expect(find.text('Make again'), findsOneWidget);
   });
 

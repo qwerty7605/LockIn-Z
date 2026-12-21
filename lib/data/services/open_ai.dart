@@ -101,7 +101,9 @@ class OpenAi {
   bool get isSetUp => _server != null;
 
   /// Gives [model] the [instructions] and the [text] to work on, and asks
-  /// for an answer shaped like the JSON [schema], named [schemaName].
+  /// for an answer shaped like the JSON [schema], named [schemaName]. A
+  /// model that thinks before it answers does so with the [effort] given,
+  /// such as 'low'; leave it out for one that can't think.
   /// Throws [AiException] if it can't answer.
   Future<AiAnswer> ask({
     required String model,
@@ -109,6 +111,7 @@ class OpenAi {
     required String text,
     required String schemaName,
     required Map<String, Object?> schema,
+    String? effort,
   }) async {
     final server = _server;
     if (server == null) throw const AiException(AiProblem.noServer);
@@ -133,6 +136,7 @@ class OpenAi {
               'schema': schema,
             },
           },
+          'reasoning_effort': ?effort,
         }),
       ),
     );

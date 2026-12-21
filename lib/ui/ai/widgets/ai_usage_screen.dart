@@ -98,7 +98,7 @@ class _Usage extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'It read ${countText(usage.tokens.input)} tokens and wrote '
-              '${countText(usage.tokens.output)}.',
+              '${countText(usage.tokens.output)}, counting its thinking.',
             ),
             const SizedBox(height: 8),
             Text(

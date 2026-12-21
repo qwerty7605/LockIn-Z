@@ -2,7 +2,7 @@
 
 A small Cloudflare Worker that passes the app's study-tool requests to OpenAI with the developer's key. The key stays on Cloudflare; it's never in the app or this repo. Cloudflare's free plan allows 100,000 requests a day and needs no card.
 
-It only passes chat requests for the models in `MODELS` (gpt-4o-mini unless set), with only the fields the app sends. It has no usage limits yet; set a monthly budget on OpenAI's website (Settings → Limits) to cap spending.
+It only passes chat requests for the models in `MODELS`, with only the fields the app sends. Unless `MODELS` is set, that's gpt-6-luna, plus gpt-4o-mini for older copies of the app until OpenAI turns it off on 2027-01-14. A model that thinks before it answers may do so at `none`, `low` or `medium` effort; more costs more. It has no usage limits yet; set a monthly budget on OpenAI's website (Settings → Limits) to cap spending.
 
 ## Set up (once)
 In `server/ai`:
@@ -13,7 +13,7 @@ In `server/ai`:
 
 ## Changing things
 - New key: run step 3 again. No app update needed.
-- Other models: set `MODELS` in the dashboard, and change `AiRepository.model` in the app.
+- Other models: change `defaultModels` in `src/index.js` and deploy it, then change `AiRepository.model` in the app.
 - After changing `src/index.js`: `npm test`, then `npx wrangler deploy`.
 
 ## Study with friends

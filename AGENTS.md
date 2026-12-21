@@ -23,7 +23,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
-| Study tools | OpenAI Chat Completions (gpt-4o-mini) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |
+| Study tools | OpenAI Chat Completions (gpt-6-luna, `low` reasoning effort) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |
 | Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 
 ## Commands

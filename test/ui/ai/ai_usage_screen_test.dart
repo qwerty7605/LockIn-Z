@@ -34,7 +34,7 @@ void main() {
     );
 
     expect(find.byType(TextField), findsNothing);
-    expect(find.textContaining('ChatGPT (gpt-4o-mini)'), findsOneWidget);
+    expect(find.textContaining('ChatGPT (gpt-6-luna)'), findsOneWidget);
     expect(find.text('Nothing yet.'), findsOneWidget);
   });
 
@@ -67,11 +67,13 @@ void main() {
 
     expect(find.textContaining('Asked the AI 12 times since'), findsOneWidget);
     expect(
-      find.text('It read 50,000 tokens and wrote 10,000.'),
+      find.text(
+        'It read 50,000 tokens and wrote 10,000, counting its thinking.',
+      ),
       findsOneWidget,
     );
-    // 50,000 × $0.15 + 10,000 × $0.60 per million.
-    expect(find.text('About \$0.0135 at gpt-4o-mini prices.'), findsOneWidget);
+    // 50,000 × $0.10 + 10,000 × $0.50 per million.
+    expect(find.text('About \$0.0100 at gpt-6-luna prices.'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Count from zero'));
     await tester.tap(find.text('Count from zero'));
