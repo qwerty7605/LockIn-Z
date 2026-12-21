@@ -15,6 +15,7 @@ import 'package:lockin_z/data/services/web_images.dart';
 import 'package:lockin_z/ui/browser/view_models/browser_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
+import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -127,4 +128,16 @@ Future<void> pumpEditor(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Opens the options of the tool [label]: a tap picks a tool, and a tap on
+/// it once it's picked opens them.
+Future<void> openToolOptions(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip(label));
+  await tester.pumpAndSettle();
+  if (find.byType(ToolOptionsPanel).evaluate().isEmpty) {
+    await tester.tap(find.byTooltip(label));
+    await tester.pumpAndSettle();
+  }
+  expect(find.byType(ToolOptionsPanel), findsOneWidget);
 }
