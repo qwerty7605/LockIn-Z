@@ -42,12 +42,13 @@ void main() {
     expect(openAi.requests, isEmpty);
   });
 
-  test('asks for gpt-4o-mini', () async {
+  test('asks gpt-6-luna, thinking a little', () async {
     final openAi = FakeOpenAi((_) => chatAnswer({}));
 
     await ask(repository(openAi));
 
-    expect(openAi.chats.single['model'], 'gpt-4o-mini');
+    expect(openAi.chats.single['model'], 'gpt-6-luna');
+    expect(openAi.chats.single['reasoning_effort'], 'low');
   });
 
   test('counts what every request uses, failed ones too', () async {
@@ -68,6 +69,8 @@ void main() {
     expect(usage.tokens.input, 2010);
     expect(usage.tokens.output, 420);
     expect(usage.since, isNotNull);
+    // 2010 × $0.10 + 420 × $0.50 per million.
+    expect(usage.costWith('gpt-6-luna'), closeTo(0.000411, 1e-9));
     // 2010 × $0.15 + 420 × $0.60 per million.
     expect(usage.costWith('gpt-4o-mini'), closeTo(0.0005535, 1e-9));
     expect(usage.costWith('some-new-model'), isNull);

@@ -24,7 +24,7 @@ class NotebookTextRepository {
   final SettingsRepository _settingsRepository;
 
   /// About 75,000 tokens: a long textbook chapter, well within what the AI
-  /// reads at once, for under two cents with gpt-4o-mini.
+  /// reads at once, for about a cent with gpt-6-luna.
   static const maxLength = 300000;
 
   /// The words on [notebookId]'s pages, page by page. Each page's PDF text

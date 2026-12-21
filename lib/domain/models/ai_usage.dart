@@ -6,7 +6,7 @@ class AiTokens {
   /// What the AI read: the instructions and the notes.
   final int input;
 
-  /// What the AI wrote.
+  /// What the AI wrote, counting what it thought before answering.
   final int output;
 
   int get total => input + output;
@@ -37,6 +37,7 @@ class AiPrice {
   /// OpenAI's prices for the models people are likely to pick, as listed on
   /// openai.com/api/pricing. Prices change, so this is only an estimate.
   static const _known = {
+    'gpt-6-luna': AiPrice(inputPerMillion: 0.10, outputPerMillion: 0.50),
     'gpt-4o-mini': AiPrice(inputPerMillion: 0.15, outputPerMillion: 0.60),
     'gpt-4.1-mini': AiPrice(inputPerMillion: 0.40, outputPerMillion: 1.60),
     'gpt-4.1-nano': AiPrice(inputPerMillion: 0.10, outputPerMillion: 0.40),

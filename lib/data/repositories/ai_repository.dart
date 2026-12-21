@@ -13,8 +13,15 @@ class AiRepository {
   final SettingsRepository _settings;
   final OpenAi _openAi;
 
-  /// Cheap, and good enough for notes. The server must allow it.
-  static const model = 'gpt-4o-mini';
+  /// OpenAI's cheapest model, and good enough for notes. It replaces
+  /// gpt-4o-mini, which OpenAI turns off on 2027-01-14. The server must
+  /// allow it.
+  static const model = 'gpt-6-luna';
+
+  /// How long [model] thinks before it answers: a little, so it checks
+  /// its work without keeping people waiting. Thinking is paid for like
+  /// writing. The server must allow it.
+  static const effort = 'low';
 
   Future<void> _counting = Future.value();
 
@@ -40,6 +47,7 @@ class AiRepository {
     try {
       final answer = await _openAi.ask(
         model: model,
+        effort: effort,
         instructions: instructions,
         text: text,
         schemaName: schemaName,
