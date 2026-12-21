@@ -6,8 +6,11 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'config/dependencies.dart';
 import 'data/database/app_database.dart';
+import 'data/services/android_file_picker.dart';
 
 void main() {
+  // Big files would close the app otherwise.
+  AndroidFilePicker.use();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const [
       'Noto Sans',

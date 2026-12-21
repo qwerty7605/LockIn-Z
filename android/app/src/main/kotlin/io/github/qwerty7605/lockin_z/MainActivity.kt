@@ -17,6 +17,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.DragEvent
 import android.view.View
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -39,13 +40,18 @@ class MainActivity : FlutterActivity() {
 
     /** Waits for the user to answer Android's question for a permission. */
     private var askingUser: MethodChannel.Result? = null
+    private var picking: MethodChannel.Result? = null
 
     private val copying: ExecutorService = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A recreated activity gets the intent it was started with again,
         // whose file was taken already.
-        if (savedInstanceState == null) openedFile = fileIn(intent)
+        if (savedInstanceState == null) {
+            openedFile = fileIn(intent)
+            // Files picked last time were used then; big PDFs take room.
+            copying.execute { File(cacheDir, "picked").deleteRecursively() }
+        }
         super.onCreate(savedInstanceState)
         // Flutter has no drag and drop of its own on Android.
         findViewById<View>(FLUTTER_VIEW_ID)?.setOnDragListener { _, event -> onDrag(event) }
@@ -129,6 +135,18 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        // For android_file_picker.dart.
+        MethodChannel(messenger, "lockin_z/picked_files").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pick" -> pickFiles(
+                    mimeTypes = call.argument<List<String>>("mimeTypes").orEmpty(),
+                    extensions = call.argument<List<String>>("extensions").orEmpty(),
+                    multiple = call.argument<Boolean>("multiple") ?: false,
+                    result = result,
+                )
+                else -> result.notImplemented()
+            }
+        }
         // For clipboard_images.dart.
         MethodChannel(messenger, "lockin_z/clipboard_images").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -173,6 +191,78 @@ class MainActivity : FlutterActivity() {
         if (requestCode != PERMISSION_REQUEST) return
         askingUser?.success(null)
         askingUser = null
+    }
+
+    /**
+     * Has the user pick files of [mimeTypes], or with [extensions], or any
+     * file if neither is given, and answers [result] with copies once they
+     * have.
+     */
+    private fun pickFiles(
+        mimeTypes: List<String>,
+        extensions: List<String>,
+        multiple: Boolean,
+        result: MethodChannel.Result,
+    ) {
+        if (picking != null) return result.error("busy", "Already picking files", null)
+        val map = MimeTypeMap.getSingleton()
+        val types = (mimeTypes + extensions.mapNotNull { map.getMimeTypeFromExtension(it) }).toSet()
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = types.singleOrNull() ?: "*/*"
+            if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        }
+        picking = result
+        try {
+            startActivityForResult(intent, PICK_REQUEST)
+        } catch (e: Exception) {
+            picking = null
+            result.error("not_picked", e.message, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        // Plugins ask too, with their own numbers.
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_REQUEST) return
+        val result = picking ?: return
+        picking = null
+        val clip = data?.clipData
+        val uris = when {
+            resultCode != RESULT_OK || data == null -> emptyList()
+            clip != null -> (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            else -> listOfNotNull(data.data)
+        }
+        if (uris.isEmpty()) return result.success(emptyList<Map<String, String>>())
+        copyPicked(uris, result)
+    }
+
+    /**
+     * Copies the picked files into the app's cache, where Flutter can read
+     * them, a little at a time, as big ones don't fit in memory whole. Answers
+     * their paths and names.
+     */
+    private fun copyPicked(uris: List<Uri>, result: MethodChannel.Result) {
+        copying.execute {
+            try {
+                val folder = File(cacheDir, "picked").apply {
+                    deleteRecursively()
+                    mkdirs()
+                }
+                val files = uris.mapIndexed { i, uri ->
+                    val name = displayName(uri, fallback = "File")
+                    // Each in its own folder, as two may have the same name.
+                    val copy = File(File(folder, "$i").apply { mkdirs() }, name)
+                    val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
+                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+                    mapOf("path" to copy.path, "name" to name)
+                }
+                runOnUiThread { result.success(files) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("not_picked", e.message, null) }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -403,5 +493,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val PERMISSION_REQUEST = 1
+        const val PICK_REQUEST = 7605
     }
 }
