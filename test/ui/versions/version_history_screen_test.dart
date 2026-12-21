@@ -24,6 +24,7 @@ Future<void> _pump(WidgetTester tester, AppDatabase db, String id) async {
     MemoryPdfStore(),
     MemoryImageStore(),
     MemoryRecordingStore(),
+    inBackground: false,
   );
   final router = GoRouter(
     initialLocation: Routes.versionsPath(id),
