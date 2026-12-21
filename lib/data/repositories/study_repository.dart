@@ -138,9 +138,7 @@ class StudyRepository {
         'Summarize the main ideas for revising. Group them into sections, '
         'in the order the notes cover them, each with a short heading and a '
         'few short points of one sentence or less. Use more sections for '
-        'longer notes, and leave nothing important out. Cover all of the '
-        'notes evenly, the last pages as fully as the first.'
-        '${_only('sections')}',
+        'longer notes, and leave nothing important out.${_only('sections')}',
         focus,
       ),
       schemaName: _studyName,
