@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Lets the user change [text], or type new text if it's empty, and returns
-/// it, or null if they cancel.
+/// it, or null if they cancel or change nothing. Going back or tapping
+/// outside keeps what they typed: only Cancel throws it away.
 Future<String?> showTextEditor(BuildContext context, {String text = ''}) =>
     showDialog<String>(
       context: context,
@@ -26,8 +27,20 @@ class _TextEditorState extends State<_TextEditor> {
     super.dispose();
   }
 
+  /// Whether what's typed differs from what was there, spaces aside.
+  bool get _changed => _controller.text.trim() != widget.text.trim();
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope<String>(
+    // Typing can take a while, so a stray tap shouldn't lose it.
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) Navigator.pop(context, _changed ? _controller.text : null);
+    },
+    child: _dialog(context),
+  );
+
+  Widget _dialog(BuildContext context) => AlertDialog(
     title: Text(widget.text.isEmpty ? 'Add text' : 'Edit text'),
     content: SizedBox(
       width: 480,
