@@ -373,6 +373,34 @@ void main() {
     ]);
   });
 
+  test('a steadied pen saves a smoother line that still starts and ends at '
+      'the pen', () async {
+    final viewModel = await openEditor();
+    final page = viewModel.pages.single;
+    viewModel.setSteadinessOf(EditorTool.pen, 1);
+
+    // Across the page, shaking up and down with every point.
+    viewModel.pointerDown(page, _pen(10, 50));
+    for (var i = 1; i < 60; i++) {
+      viewModel.pointerMove(
+        _pen(10 + 2.0 * i, 50 + (i.isEven ? 1 : -1), ms: 4 * i),
+      );
+    }
+    viewModel.pointerUp(_pen(130, 50, ms: 240));
+    await viewModel.saved;
+
+    final points = (await pages.getStrokes(page.pageId)).single.points;
+    expect((points.first.x, points.first.y), (10, 50));
+    expect((points.last.x, points.last.y), (130, 50));
+    final middle = points.sublist(points.length ~/ 4, points.length * 3 ~/ 4);
+    expect(
+      middle.map((point) => (point.y - 50).abs()).reduce(math.max),
+      lessThan(0.3),
+    );
+    // Other tools, and the pen once it's off, draw as before.
+    expect(viewModel.steadinessOf(EditorTool.pencil), 0);
+  });
+
   test('fingers do nothing while finger drawing is off', () async {
     final viewModel = await openEditor();
     await viewModel.setDrawWithFinger(false);

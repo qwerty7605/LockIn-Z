@@ -114,6 +114,12 @@ enum EditorTool {
 
   /// Whether it draws freely, so it can be set to draw only straight lines.
   bool get drawsFreely => strokeTool != null && this != shapes;
+
+  /// Whether it writes, so its lines can be steadied.
+  bool get canSteady => switch (this) {
+    pen || pencil || brush || highlighter => true,
+    _ => false,
+  };
 }
 
 /// The picked tool and each tool's size and color, remembered between
@@ -134,6 +140,7 @@ class ToolPreferences {
     this.snapHighlights = true,
     this.tapePattern,
     this.tapeRoundEnds = 0,
+    this.steadiness = const {},
   });
 
   /// Tape goes on in straight strips, as it does in real life.
@@ -215,8 +222,33 @@ class ToolPreferences {
         final num round => round.toDouble().clamp(0, 1),
         _ => 0,
       },
+      steadiness: {
+        if (json['steadiness'] case final Map<String, Object?> steadiness)
+          for (final MapEntry(:key, :value) in steadiness.entries)
+            if ((tools[key], value)
+                case (final EditorTool tool, final num amount)
+                when tool.canSteady && amount > 0)
+              tool: amount.toDouble().clamp(0, 1),
+      },
     );
   }
+
+  /// How much each writing tool steadies its lines, from 0 (not at all,
+  /// the default) to 1; only those the user set.
+  final Map<EditorTool, double> steadiness;
+
+  double steadinessOf(EditorTool tool) => steadiness[tool] ?? 0;
+
+  ToolPreferences withSteadiness(EditorTool tool, double amount) =>
+      tool.canSteady
+      ? _copy(
+          steadiness: {
+            for (final MapEntry(:key, :value) in steadiness.entries)
+              if (key != tool) key: value,
+            if (amount > 0) tool: amount.clamp(0.0, 1.0),
+          },
+        )
+      : this;
 
   /// How round new tape's ends are: 0 cut square, 1 a half circle.
   final double tapeRoundEnds;
@@ -373,6 +405,7 @@ class ToolPreferences {
     Duration? holdTime,
     TapePattern? Function()? tapePattern,
     double? tapeRoundEnds,
+    Map<EditorTool, double>? steadiness,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -388,6 +421,7 @@ class ToolPreferences {
     snapHighlights: snapHighlights ?? this.snapHighlights,
     tapePattern: tapePattern == null ? this.tapePattern : tapePattern(),
     tapeRoundEnds: tapeRoundEnds ?? this.tapeRoundEnds,
+    steadiness: steadiness ?? this.steadiness,
   );
 
   Map<String, Object> toJson() => {
@@ -413,5 +447,10 @@ class ToolPreferences {
     'snapHighlights': snapHighlights,
     'tapePattern': ?tapePattern?.name,
     if (tapeRoundEnds > 0) 'tapeRoundEnds': tapeRoundEnds,
+    if (steadiness.isNotEmpty)
+      'steadiness': {
+        for (final MapEntry(:key, :value) in steadiness.entries)
+          key.name: value,
+      },
   };
 }

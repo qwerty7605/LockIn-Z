@@ -364,6 +364,8 @@ class ToolOptionsPanel extends StatelessWidget {
               const SizedBox(height: 4),
               ToolSizeSlider(viewModel: viewModel, tool: tool),
             ],
+            if (tool.canSteady)
+              ToolStabilitySlider(viewModel: viewModel, tool: tool),
             if (viewModel.colorOf(tool) != null) ...[
               const SizedBox(height: 8),
               ToolColors(viewModel: viewModel, tool: tool, onClose: onClose),
@@ -927,6 +929,57 @@ class PinnedSizes extends StatelessWidget {
           onPressed: canPin ? () => viewModel.pinSize(tool) : null,
           icon: const Icon(LucideIcons.pin),
         ),
+      ],
+    );
+  }
+}
+
+/// How much [tool] smooths the shakes out of its lines: Off, or from 1, a
+/// little, to 10, the most.
+class ToolStabilitySlider extends StatelessWidget {
+  const ToolStabilitySlider({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+  });
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+
+  static String describe(double amount) =>
+      amount <= 0 ? 'Off' : (amount * 10).round().toString();
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = viewModel.steadinessOf(tool);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('Stability', style: text.bodyMedium),
+            Expanded(
+              child: Slider(
+                value: amount,
+                divisions: 10,
+                label: describe(amount),
+                semanticFormatterCallback: (value) =>
+                    '${tool.label} stability ${describe(value)}',
+                onChanged: (value) => viewModel.setSteadinessOf(tool, value),
+              ),
+            ),
+            SizedBox(
+              width: 28,
+              child: Text(
+                describe(amount),
+                textAlign: TextAlign.end,
+                style: text.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+        Text('Smooths out shaky lines as you write.', style: text.bodySmall),
       ],
     );
   }

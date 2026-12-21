@@ -49,6 +49,7 @@ import '../ink/rendered_stroke.dart';
 import '../ink/selection_transform.dart';
 import '../ink/shape_recognition.dart';
 import '../ink/shapes.dart';
+import '../ink/steady_ink.dart';
 import '../ink/stroke_outline.dart';
 import '../ink/text_export.dart';
 import '../ink/text_highlight.dart';
@@ -798,6 +799,15 @@ class EditorViewModel extends ChangeNotifier {
   /// Sets [tool]'s size, kept within its range.
   void setSizeOf(EditorTool tool, double size) {
     _tools = _tools.withSize(tool, size);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// How much [tool] steadies its lines: 0, not at all, to 1.
+  double steadinessOf(EditorTool tool) => _tools.steadinessOf(tool);
+
+  void setSteadinessOf(EditorTool tool, double amount) {
+    _tools = _tools.withSteadiness(tool, amount);
     notifyListeners();
     _saveTools();
   }
@@ -2433,6 +2443,7 @@ class EditorViewModel extends ChangeNotifier {
     final strokeTool = _tools.strokeToolOf(tool);
     if (strokeTool == null) return;
     _readLetters(page);
+    final steadiness = _tools.steadinessOf(tool);
     final draft = _StrokeDraft(
       page: page,
       pointer: pointer.pointer,
@@ -2445,6 +2456,7 @@ class EditorViewModel extends ChangeNotifier {
       startTime: pointer.timeStamp,
       pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
       roundEnds: tool == EditorTool.tape ? _tools.tapeRoundEnds : 0,
+      steady: steadiness > 0 ? SteadyInk(steadiness) : null,
     );
     _gesture = draft;
     _addPoint(draft, pointer);
@@ -2546,7 +2558,7 @@ class EditorViewModel extends ChangeNotifier {
       width: neat == null ? draft.width : _averageWidth(draft),
       points: List.unmodifiable(
         neat == null
-            ? draft.points
+            ? draft.steady?.steady(draft.points) ?? draft.points
             : [
                 for (final point in neat.outline)
                   StrokePoint(x: point.dx, y: point.dy),
@@ -3362,7 +3374,12 @@ class _StrokeDraft extends _Gesture {
     required this.startTime,
     this.pattern,
     this.roundEnds = 0,
+    this.steady,
   });
+
+  /// Smooths the shakes out of the line, if its tool is set to; [points]
+  /// stay as drawn.
+  final SteadyInk? steady;
 
   /// For tape, the pattern printed on it.
   final String? pattern;

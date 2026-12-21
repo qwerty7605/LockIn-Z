@@ -154,6 +154,35 @@ void main() {
     expect(ToolPreferences.fromJson(none.toJson()).penButton, isNull);
   });
 
+  test('each writing tool remembers how much it steadies its lines', () {
+    const none = ToolPreferences();
+    expect(none.steadinessOf(EditorTool.pen), 0);
+
+    final set = none
+        .withSteadiness(EditorTool.pen, 0.6)
+        .withSteadiness(EditorTool.highlighter, 3)
+        .withSteadiness(EditorTool.eraser, 0.5)
+        .withSteadiness(EditorTool.brush, 0.4)
+        .withSteadiness(EditorTool.brush, 0);
+    expect(set.steadinessOf(EditorTool.pen), 0.6);
+    expect(set.steadinessOf(EditorTool.highlighter), 1);
+    // Only tools that write steady their lines, and 0 is the default.
+    expect(set.steadinessOf(EditorTool.eraser), 0);
+    expect(set.steadiness.keys, {EditorTool.pen, EditorTool.highlighter});
+
+    final restored = ToolPreferences.fromJson(
+      jsonDecode(jsonEncode(set.toJson())),
+    );
+    expect(restored.steadiness, set.steadiness);
+    expect(none.toJson().containsKey('steadiness'), isFalse);
+    expect(
+      ToolPreferences.fromJson({
+        'steadiness': {'pen': 'a lot', 'lasso': 0.5, 'pencil': 0.3},
+      }).steadiness,
+      {EditorTool.pencil: 0.3},
+    );
+  });
+
   test('highlights snap to PDF text unless switched off', () {
     expect(const ToolPreferences().snapHighlights, isTrue);
     final off = const ToolPreferences().withSnapHighlights(false);
