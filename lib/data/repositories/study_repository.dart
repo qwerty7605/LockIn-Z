@@ -55,11 +55,18 @@ class StudyRepository {
   /// random variation, so a card comes back when its button said.
   static final _scheduler = fsrs.Scheduler(enableFuzzing: false);
 
-  /// How many questions a quiz has, at most.
+  /// How many questions a quiz has, at most, unless more are asked for.
   static const quizLength = 10;
 
-  /// About how many flashcards to ask for at a time.
+  /// The most questions one quiz can have.
+  static const maxQuizLength = 50;
+
+  /// About how many flashcards to ask for at a time, unless more are asked
+  /// for.
   static const flashcardsAtOnce = 15;
+
+  /// The most flashcards to ask for at a time.
+  static const maxFlashcardsAtOnce = 50;
 
   /// What every request tells the AI about the notes it gets.
   static const _aboutNotes =
@@ -68,8 +75,8 @@ class StudyRepository {
       'which may have small reading mistakes, and the text of PDF pages. '
       "Use only what the notes say: don't add facts from elsewhere. Keep "
       'names, numbers, dates, formulas and definitions exactly as written, '
-      'but fix obvious reading mistakes. Write in the language the notes '
-      'are mostly in.';
+      'but fix obvious reading mistakes. Start with the language the notes '
+      'are mostly in, then write everything in that language.';
 
   /// The most a student's request about what to focus on can be.
   static const maxFocusLength = 500;
@@ -122,7 +129,7 @@ class StudyRepository {
       ),
       text: notes.text,
       schemaName: 'summary',
-      schema: _object({
+      schema: _answer({
         'sections': _list(
           _object({'heading': _string, 'points': _list(_string)}),
         ),
@@ -169,13 +176,16 @@ class StudyRepository {
       _flashcard(row),
   ];
 
-  /// Has the AI make about [flashcardsAtOnce] flashcards of [notebookId]'s
-  /// notes, unlike the ones it has, and adds them. Throws
-  /// [NothingToStudyException] or [AiException] like [makeSummary].
+  /// Has the AI make [count] flashcards of [notebookId]'s notes (at most
+  /// [maxFlashcardsAtOnce]), unlike the ones it has, and adds them, no more
+  /// than [count] even if it made more. Throws [NothingToStudyException] or
+  /// [AiException] like [makeSummary].
   Future<Made<List<Flashcard>>> makeFlashcards(
     String notebookId, {
     String? focus,
+    int count = flashcardsAtOnce,
   }) async {
+    final asked = count.clamp(1, maxFlashcardsAtOnce);
     final notes = await _notes(notebookId);
     final existing = await flashcards(notebookId);
     final fronts = [for (final card in existing) '- ${card.front}'];
@@ -185,16 +195,17 @@ class StudyRepository {
               'repeat them; cover other things:\n${fronts.join('\n')}';
     final answer = await _aiRepository.ask(
       instructions: _withFocus(
-        '$_aboutNotes\n\nMake about $flashcardsAtOnce flashcards for '
-        'remembering the most important ideas, fewer if the notes are '
-        'short. Each card tests one thing. The front is a clear question '
-        'or a term; the back is the answer, as short as it can be while '
-        'still complete.$unlike',
+        '$_aboutNotes\n\nMake $asked flashcards for remembering the most '
+        'important ideas, spread over all of the notes: no more than '
+        '$asked, and fewer only if the notes are too short for that many. '
+        'Each card tests one thing. The front is a clear question or a '
+        'term; the back is the answer, as short as it can be while still '
+        'complete.$unlike',
         focus,
       ),
       text: notes.text,
       schemaName: 'flashcards',
-      schema: _object({
+      schema: _answer({
         'cards': _list(_object({'front': _string, 'back': _string})),
       }),
     );
@@ -228,15 +239,16 @@ class StudyRepository {
         tokens: answer.tokens,
       );
     }
+    final kept = _spreadOut(made, asked);
     await _db.transaction(() async {
       await _db.batch(
         (batch) => batch.insertAll(_db.flashcards, [
-          for (final card in made) _row(card, updatedAt: now),
+          for (final card in kept) _row(card, updatedAt: now),
         ]),
       );
       await _touch(notebookId, now);
     });
-    return Made(made, tokens: answer.tokens, source: notes);
+    return Made(kept, tokens: answer.tokens, source: notes);
   }
 
   /// Adds a flashcard the user wrote, due now.
@@ -392,15 +404,22 @@ class StudyRepository {
     );
   }
 
-  /// Has the AI write a multiple-choice quiz on [notebookId]'s notes, and
-  /// keeps it in place of the one before. Throws like [makeSummary].
-  Future<Made<Quiz>> makeQuiz(String notebookId, {String? focus}) async {
+  /// Has the AI write a multiple-choice quiz of up to [count] questions on
+  /// [notebookId]'s notes (at most [maxQuizLength]), and keeps it in place
+  /// of the one before. Throws like [makeSummary].
+  Future<Made<Quiz>> makeQuiz(
+    String notebookId, {
+    String? focus,
+    int count = quizLength,
+  }) async {
+    final asked = count.clamp(1, maxQuizLength);
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
       instructions: _withFocus(
-        '$_aboutNotes\n\nWrite a multiple-choice quiz of $quizLength '
-        'questions, fewer if the notes are short, that checks '
-        'understanding of the most important ideas, not just wording. Each '
+        '$_aboutNotes\n\nWrite a multiple-choice quiz of $asked '
+        'questions, spread over all of the notes (fewer only if the notes '
+        'are too short for that many), that checks understanding of the '
+        'most important ideas, not just wording. Each '
         'question has 4 choices, exactly one of them right; the wrong ones '
         'are believable mistakes. Give the number of the right choice, '
         'counting from 0, and a one or two sentence explanation of why '
@@ -409,7 +428,7 @@ class StudyRepository {
       ),
       text: notes.text,
       schemaName: 'quiz',
-      schema: _object({
+      schema: _answer({
         'questions': _list(
           _object({
             'question': _string,
@@ -420,10 +439,10 @@ class StudyRepository {
         ),
       }),
     );
-    final questions = [
+    final questions = _spreadOut([
       for (final question in Quiz.questionsFromJson(answer.json['questions']))
         _shuffled(question),
-    ].take(quizLength).toList();
+    ], asked);
     if (questions.isEmpty) {
       throw AiException(
         AiProblem.failed,
@@ -477,6 +496,19 @@ class StudyRepository {
 
   /// [question] with its choices in a random order, as AIs tend to put the
   /// right one in the same place.
+  /// [items], cut down to [count] if there are more, by leaving out some
+  /// from all along them rather than the last ones: the AI goes through
+  /// the notes in order, so what's kept still covers all of them.
+  static List<T> _spreadOut<T>(List<T> items, int count) => [
+    if (items.length <= count)
+      ...items
+    else if (count == 1)
+      items.first
+    else
+      for (var i = 0; i < count; i++)
+        items[i * (items.length - 1) ~/ (count - 1)],
+  ];
+
   QuizQuestion _shuffled(QuizQuestion question) {
     final order = [for (var i = 0; i < question.choices.length; i++) i]
       ..shuffle(_random);
@@ -515,6 +547,13 @@ class StudyRepository {
     'type': 'array',
     'items': items,
   };
+
+  /// The shape of an answer with [properties], after the language the
+  /// notes are in. Naming it first keeps the AI writing in it: asked only
+  /// to keep to the notes' language, it wrote summaries of English notes in
+  /// Spanish or Italian four times out of four.
+  static Map<String, Object?> _answer(Map<String, Object?> properties) =>
+      _object({'language': _string, ...properties});
 
   static Map<String, Object?> _object(Map<String, Object?> properties) => {
     'type': 'object',

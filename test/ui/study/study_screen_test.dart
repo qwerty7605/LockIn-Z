@@ -82,6 +82,8 @@ void main() {
 
     await tester.tap(find.text('Make summary'));
     await tester.pumpAndSettle();
+    // There's one summary, so there's no number to pick.
+    expect(find.textContaining('How many'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Only ATP');
     await tester.tap(find.text('In simple words'));
     await tester.pumpAndSettle();

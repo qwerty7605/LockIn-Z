@@ -55,6 +55,14 @@ void main() {
       );
       final format = chat['response_format'] as Map;
       expect((format['json_schema'] as Map)['strict'], isTrue);
+      // It names the notes' language first, which keeps it writing in it.
+      final schema = (format['json_schema'] as Map)['schema'] as Map;
+      expect((schema['properties'] as Map).keys, ['language', 'sections']);
+      expect(schema['required'], ['language', 'sections']);
+      expect(
+        (messages[0] as Map)['content'],
+        contains('Start with the language the notes are mostly in'),
+      );
 
       final kept = (await study(openAi).summary(notebook.id))!;
       expect(kept.sections.single.heading, 'Cells');
@@ -185,6 +193,48 @@ void main() {
       expect(kept.every((card) => card.isNew && card.isDue(now)), isTrue);
     });
 
+    test('can be asked for 50 at a time, no more', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      var call = 0;
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            {'front': 'Card ${++call}', 'back': 'Back'},
+          ],
+        }),
+      );
+      final repository = study(openAi);
+
+      await repository.makeFlashcards(notebook.id, count: 50);
+      await repository.makeFlashcards(notebook.id, count: 500);
+
+      for (final chat in openAi.chats) {
+        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        expect(instructions, contains('Make 50 flashcards'));
+      }
+      expect(await repository.flashcards(notebook.id), hasLength(2));
+    });
+
+    test('made too many, keep the number asked for, from all along', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final made = await study(
+        FakeOpenAi(
+          (_) => chatAnswer({
+            'cards': [
+              for (var i = 0; i < 57; i++) {'front': 'Card $i', 'back': 'Back'},
+            ],
+          }),
+        ),
+      ).makeFlashcards(notebook.id, count: 50);
+
+      final fronts = [for (final card in made.value) card.front];
+      expect(fronts, hasLength(50));
+      // The first and the last parts of the notes are both still there.
+      expect(fronts.first, 'Card 0');
+      expect(fronts.last, 'Card 56');
+      expect(fronts.toSet(), hasLength(50));
+    });
+
     test('say so when the AI made none that are new', () async {
       final notebook = await notebookWith(db, 'Notes');
       await study(FakeOpenAi())
@@ -305,6 +355,32 @@ void main() {
       final kept = (await study(FakeOpenAi()).quiz(notebook.id))!;
       expect(kept.questions.first.question, 'Q0');
       expect(kept.lastScore, isNull);
+    });
+
+    test('can have up to 50 questions', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'questions': [for (var i = 0; i < 60; i++) question('Q$i')],
+        }),
+      );
+      final repository = study(openAi);
+
+      final made = await repository.makeQuiz(notebook.id, count: 50);
+      await repository.makeQuiz(notebook.id, count: 500);
+
+      expect(made.value.questions, hasLength(50));
+      // Too many are cut down from all along, keeping the first and last.
+      expect(made.value.questions.first.question, 'Q0');
+      expect(made.value.questions.last.question, 'Q59');
+      for (final chat in openAi.chats) {
+        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        expect(
+          instructions,
+          contains('a multiple-choice quiz of 50 questions'),
+        );
+      }
+      expect((await repository.quiz(notebook.id))!.questions, hasLength(50));
     });
 
     test('keep their last score, until a new quiz', () async {
