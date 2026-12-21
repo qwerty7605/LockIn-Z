@@ -6,6 +6,21 @@ A study app for Android phones and tablets, built with Flutter. Write notes with
 
 > **Status:** in development, not in app stores yet. Every part in the [plan](docs/PLAN.md) is built and being tested on Android phones and tablets; iOS comes later. Website and privacy policy: [qwerty7605.github.io/LockIn-Z](https://qwerty7605.github.io/LockIn-Z/).
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/home.png" width="200" alt="The home screen: notebooks with colored covers, a folder, a pinned notebook and an Exam soon label">
+  <img src="docs/screenshots/pdf.png" width="200" alt="A page of a PDF study guide with highlights, a circled number and handwritten notes in the margin">
+  <img src="docs/screenshots/flashcard.png" width="200" alt="Reviewing a flashcard made from the PDF, with Forgot, Hard, Good and Easy buttons">
+  <img src="docs/screenshots/quiz.png" width="200" alt="A multiple-choice quiz question made from the PDF, answered right, with its explanation">
+</p>
+<p>
+  <img src="docs/screenshots/notes-tablet.png" height="320" alt="Handwritten notes on lined paper on a tablet, with a highlight, a labeled drawing and tape hiding an answer">
+  <img src="docs/screenshots/planner-tablet.png" height="320" alt="A binder planner's month spread on a tablet held sideways, with tabs, rings and planner entries on their days">
+</p>
+
+The notes in the screenshots are made up.
+
 ## Features
 
 **Writing**
