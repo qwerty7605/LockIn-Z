@@ -5,22 +5,22 @@ Build in this order, one part at a time, starting each only when the owner says 
 | # | Part | Status |
 |---|---|---|
 | 0 | Repo setup: git, LICENSE, agent docs | Done (2026-12-16) |
-| 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16); waiting for the owner's tests |
-| 2 | PDF: import, annotate, export | Done (2026-12-16); waiting for the owner's tests |
-| 3 | Voice recording and playback | Done (2026-12-16); waiting for the owner's tests |
-| 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); waiting for the owner's tests and Google Cloud setup |
-| 5 | Handwriting to text, with user fonts | Done (2026-12-17) in `develop`; waiting for the owner's tests |
-| 6 | Study tools: summaries, quizzes, flashcards, FSRS | Done (2026-12-19) in `develop`; waiting for the owner's tests |
-| 7 | Web search (in-app browser) | Done (2026-12-19) in `develop`; waiting for the owner's tests |
-| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17); all steps combined in `develop`, waiting for the owner's tests before it goes into `main` |
+| 1 | Canvas, drawing tools, colors; notes saved in SQLite | Done (2026-12-16) |
+| 2 | PDF: import, annotate, export | Done (2026-12-16) |
+| 3 | Voice recording and playback | Done (2026-12-16) |
+| 4 | Moving notebooks: export/import files, Google Drive backup, a folder on the phone | Done (2026-12-17); Drive sign-in waits for Google's Publish app (Next, 2) |
+| 5 | Handwriting to text, with user fonts | Done (2026-12-17) |
+| 6 | Study tools: summaries, quizzes, flashcards, FSRS | Done (2026-12-19) |
+| 7 | Web search (in-app browser) | Done (2026-12-19) |
+| 8 | Images: drop them from other apps or insert them, move and resize; paste, crop, turn, stickers | Done (2026-12-17) |
 
-Also in `develop`: the owner's colors on an always-light, mostly white look, and the app icon made from the owner's drawing (both 2026-12-19; see `docs/DECISIONS.md`).
+Also: the owner's colors on an always-light, mostly white look, and the app icon made from the owner's drawing (both 2026-12-19; see `docs/DECISIONS.md`).
 
 ## Next
 Every part above is built. What's left, in order:
-1. The owner tries `develop` on their phone, their tablet and the emulators. Then it's merged into `main` (`git merge --no-ff develop`), when the owner says so.
-2. Google Drive: sign-in stays off until the owner finishes the Google Cloud setup in `docs/GOOGLE_DRIVE.md` and the app is built with the client ID. Then backup and restore need a test on a phone.
-3. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing and privacy policy, and a test on Android 10 or earlier.
+1. Everything above is in `main` since 2026-12-21, merged from `develop` at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
+2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
+3. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing (the privacy policy is on the website, branch `gh-pages`), and a test on Android 10 or earlier.
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
 ## 1. Canvas, drawing tools, colors
@@ -219,7 +219,7 @@ Steps, each pushed as its own branch, stacked from `main`:
 8. Stickers in "Back up everything" files and Google Drive backups. Branch `feature/sticker-backup`. Done (2026-12-17)
 9. Turn pictures: a handle above the selection turns it freely, standing it straight near quarter turns, and "Turn right" in the selection bar turns it a quarter turn. Branch `feature/image-rotate`. Done (2026-12-17)
 
-All nine steps are merged together, in order, in `develop` (called `feature/images` until 2026-12-19), which goes into `main` once the owner has tried it. The rename to LockIn Z (branch `chore/rename-to-lockin-z`) is merged in after them.
+All nine steps are merged together, in order, in `develop` (called `feature/images` until 2026-12-19), and in `main` since 2026-12-21. The rename to LockIn Z (branch `chore/rename-to-lockin-z`) is merged in after them.
 
 Notes:
 - An image lies above the paper or PDF page and under all ink, so writing on it always shows. Images added later lie on top of earlier ones. The eraser leaves images alone; delete them from the selection bar.
@@ -259,12 +259,12 @@ Notes:
 
 ## 6. Study tools
 Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `develop`. The owner chose OpenAI's gpt-4o-mini (gpt-6-luna since 2026-12-21, section 16), paid by the developer: the app asks OpenAI through `server/ai` (branch `feature/ai-server`), a Cloudflare Worker that holds the key, so users paste nothing. No usage limits yet, at the owner's wish while testing. Online since 2026-12-19 on the owner's Cloudflare account, with the key as a Secret there; its address is in `~/.config/lockin/ai.json`, which `lockin` builds in. Tested: a summary, 6 flashcards and a 10-question quiz of a short note cost about $0.0006 together.
-- ⋮ on the notebook list → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
+- ☰ → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
 - Builds made without the server's address (`lockin ai ADDRESS` saves it) say the study tools aren't switched on; flashcards written by hand still work.
 - ⋮ in a notebook → "Study" has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text and handwriting (when its language is downloaded); drawings and pictures aren't read.
 - Summary: headings with short points. Making it again replaces it.
-- Flashcards: about 15 at a time, more can be added without repeats, and cards can be written, changed or deleted by hand. Reviews show the front, then the answer, and Forgot / Hard / Good / Easy, each with when the card comes back (FSRS). Forgotten cards come back in the same review.
-- Quiz: 10 multiple-choice questions with an explanation after each answer, and the last score.
+- Flashcards: about 15 at a time (15, 30 or 50 since 2026-12-21, section 16), more can be added without repeats, and cards can be written, changed or deleted by hand. Reviews show the front, then the answer, and Forgot / Hard / Good / Easy, each with when the card comes back (FSRS). Forgotten cards come back in the same review.
+- Quiz: 10 multiple-choice questions (10, 20, 30 or 50 since 2026-12-21) with an explanation after each answer, and the last score.
 - After each AI request a message says how many tokens it used and about what it cost.
 - Summaries, flashcards with their review schedule, and quizzes travel in notebook files and Drive backups (format version 5).
 
@@ -278,7 +278,7 @@ Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows 
 - Without internet it says so, with "Try again".
 - Google sometimes asks shared networks to prove they aren't robots. Searching again, or picking another website in ⋮, gets past it.
 
-## Server: not needed
+## Server: only `server/ai`
 - All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Summaries, flashcards and quizzes go along with their notebook.
-- The one exception is `server/ai`, which hides the OpenAI key (Part 6). It keeps no data. Any other server would only be for things Drive can't do, such as sharing between users. It would hold small data only, never PDFs or recordings. Expected scale: under 1,000 users.
+- The one exception is `server/ai`, which hides the OpenAI key (Part 6) and, since 2026-12-20, keeps Study with friends' names, study time and friend lists (section 11): sharing between users, which Drive can't do. It holds small data only, never notes, PDFs or recordings. Expected scale: under 1,000 users.
 - Hosting options then: Supabase (Postgres, auth, Flutter SDK; the free tier pauses after 7 idle days), Cloudflare Workers with D1, Vercel (the free plan is non-commercial only), AWS Lambda with Bref (reuses Laravel). Serverless hosts have no permanent disk: files go to object storage, data to a database, secrets to environment variables.

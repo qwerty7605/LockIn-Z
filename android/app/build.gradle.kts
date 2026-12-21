@@ -19,7 +19,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // The app's ID on Android and Google Play. It can't change once the
+        // app is published.
         applicationId = "io.github.qwerty7605.lockin_z"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -35,8 +36,8 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Signed with the debug key until the first release, which needs
+            // its own key (docs/PLAN.md, Next).
             signingConfig = signingConfigs.getByName("debug")
             // Flutter shrinks and rewrites Android code in release builds by
             // default. That breaks ML Kit, which reads handwriting: the app
