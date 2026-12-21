@@ -133,7 +133,18 @@ void main() {
     await _openSheet(tester, _stickers(db));
 
     await tester.tap(find.byTooltip('Add pictures'));
-    await readFiles(tester);
+    // Real time to read the files, which takes longer on a busy computer.
+    await readFilesUntil(
+      tester,
+      () async =>
+          find
+              .text(
+                "Couldn't add a picture. It may be too big, or not a picture.",
+              )
+              .evaluate()
+              .isNotEmpty &&
+          (await db.select(db.stickerImages).get()).isNotEmpty,
+    );
     await tester.pumpAndSettle();
 
     expect(picker.acceptedTypeGroups!.single.mimeTypes, ['image/*']);
@@ -155,7 +166,10 @@ void main() {
     await _openSheet(tester, _stickers(db, clipboard: clipboard));
 
     await tester.tap(find.byTooltip('Paste a picture'));
-    await readFiles(tester);
+    await readFilesUntil(
+      tester,
+      () async => (await db.select(db.stickerImages).get()).isNotEmpty,
+    );
     await tester.pumpAndSettle();
 
     expect(_tiles, findsOneWidget);
