@@ -2,7 +2,7 @@
 // the developer's key, so the key is never in the app or this repo. It runs
 // on Cloudflare Workers. The key is the secret OPENAI_API_KEY, set with
 // `npx wrangler secret put OPENAI_API_KEY`; MODELS lists the models the app
-// may ask for, comma-separated (gpt-4o-mini unless set).
+// may ask for, comma-separated (defaultModels unless set).
 //
 // Only chat requests pass, with only the fields the app sends, so the key
 // can't be used for anything else.
@@ -12,6 +12,14 @@
 export { FriendsHub } from './friends.js';
 
 const openAi = 'https://api.openai.com/v1/chat/completions';
+
+// gpt-4o-mini is for copies of the app from before gpt-6-luna, until OpenAI
+// turns it off on 2027-01-14.
+const defaultModels = 'gpt-6-luna, gpt-4o-mini';
+
+// How long a reasoning model may think before it answers. More costs more,
+// and notes don't need it.
+const efforts = ['none', 'low', 'medium'];
 
 export default {
   async fetch(request, env) {
@@ -35,8 +43,13 @@ export default {
     } catch {
       return problem(400, 'bad_request', 'The request is not JSON.');
     }
-    const { model, messages, response_format: responseFormat } = body ?? {};
-    const models = (env.MODELS || 'gpt-4o-mini')
+    const {
+      model,
+      messages,
+      response_format: responseFormat,
+      reasoning_effort: effort,
+    } = body ?? {};
+    const models = (env.MODELS || defaultModels)
       .split(',')
       .map((name) => name.trim())
       .filter(Boolean);
@@ -45,6 +58,9 @@ export default {
     }
     if (!Array.isArray(messages) || messages.length === 0) {
       return problem(400, 'bad_request', 'No messages.');
+    }
+    if (effort != null && !efforts.includes(effort)) {
+      return problem(400, 'bad_request', "The server doesn't allow that effort.");
     }
 
     const answer = await fetch(openAi, {
@@ -57,6 +73,7 @@ export default {
         model,
         messages,
         ...(responseFormat ? { response_format: responseFormat } : {}),
+        ...(effort != null ? { reasoning_effort: effort } : {}),
       }),
     });
     return new Response(answer.body, {

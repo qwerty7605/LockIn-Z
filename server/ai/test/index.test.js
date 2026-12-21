@@ -20,9 +20,10 @@ function chat(body, { path = '/v1/chat/completions', method = 'POST' } = {}) {
 }
 
 const question = {
-  model: 'gpt-4o-mini',
+  model: 'gpt-6-luna',
   messages: [{ role: 'user', content: 'Notes' }],
   response_format: { type: 'json_schema', json_schema: { name: 'summary' } },
+  reasoning_effort: 'low',
 };
 
 test('passes chat requests to OpenAI with the key', async () => {
@@ -63,6 +64,8 @@ test('refuses anything else, without asking OpenAI', async () => {
     [chat(question, { method: 'GET' }), 405],
     [chat({ ...question, model: 'gpt-4o' }), 404],
     [chat({ ...question, messages: [] }), 400],
+    [chat({ ...question, reasoning_effort: 'max' }), 400],
+    [chat({ ...question, reasoning_effort: 2 }), 400],
   ];
   for (const [request, status] of cases) {
     assert.equal((await server.fetch(request, env)).status, status);
@@ -81,4 +84,23 @@ test('allows the models in MODELS', async () => {
   });
 
   assert.equal(response.status, 200);
+});
+
+test('still allows gpt-4o-mini, for older copies of the app', async () => {
+  let sent;
+  globalThis.fetch = async (url, init) => {
+    sent = init;
+    return new Response('{}', { status: 200 });
+  };
+  const older = {
+    model: 'gpt-4o-mini',
+    messages: question.messages,
+    response_format: question.response_format,
+  };
+
+  const response = await server.fetch(chat(older), env);
+
+  assert.equal(response.status, 200);
+  // It can't think, so nothing about effort is added.
+  assert.deepEqual(JSON.parse(sent.body), older);
 });
