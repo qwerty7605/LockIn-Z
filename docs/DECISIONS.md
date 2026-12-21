@@ -127,3 +127,6 @@ The owner wanted 50-question quizzes and 50 flashcards from a long PDF. Asked fo
 
 Asked only to write in the notes' language, it wrote summaries of English notes in Spanish or Italian, four times out of four with a firmer rule. A reminder placed after the notes still failed once in four. Naming English worked, but the app can't assume English. So every answer starts with a `language` field, the language the notes are mostly in, and the AI then keeps to it: eight summaries out of eight came out in English, and a note in Filipino was summed up in Filipino.
 
+## The website on GitHub Pages (2026-12-20)
+Google won't publish the Drive consent screen without a home page and a privacy policy, and the Play Store will want a privacy policy too. GitHub Pages hosts both for free at qwerty7605.github.io/LockIn-Z, from the `gh-pages` branch. That branch holds only the website, so it has its own history instead of coming from `develop`. The privacy policy says what leaves the device: a notebook's text for the study tools (through `server/ai` to OpenAI), the name and study time for Study with friends, and backups to the user's own Drive. It's updated with any change to those (on 2026-12-21, for Study with friends).
+
