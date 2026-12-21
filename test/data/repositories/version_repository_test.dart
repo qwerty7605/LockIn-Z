@@ -148,12 +148,22 @@ void main() {
   });
 
   test('keeps fewer versions as they get older', () async {
+    // Copies made right here: this is about which versions are kept, and
+    // 480 copies made on threads of their own take too long for a test.
+    final inPlace = VersionRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryImageStore(),
+      MemoryRecordingStore(),
+      clock: () => now,
+      inBackground: false,
+    );
     final start = now;
     // One every two hours, for 40 days.
     for (var hour = 0; hour < 40 * 24; hour += 2) {
       now = start.add(Duration(hours: hour));
       await draw();
-      await versions.saveIfChanged(notebook.id);
+      await inPlace.saveIfChanged(notebook.id);
     }
 
     final list = await saved();
