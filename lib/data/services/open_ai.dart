@@ -100,17 +100,23 @@ class OpenAi {
   /// Whether there's a server to ask.
   bool get isSetUp => _server != null;
 
-  /// Gives [model] the [instructions] and the [text] to work on, and asks
-  /// for an answer shaped like the JSON [schema], named [schemaName]. A
-  /// model that thinks before it answers does so with the [effort] given,
-  /// such as 'low'; leave it out for one that can't think.
+  /// Gives [model] the [instructions], the [text] to work on and then the
+  /// [task], and asks for an answer shaped like the JSON [schema], named
+  /// [schemaName]. A model that thinks before it answers does so with the
+  /// [effort] given, such as 'low'; leave it out for one that can't think.
   /// Throws [AiException] if it can't answer.
+  ///
+  /// OpenAI keeps what a request starts with for a while, and reads it
+  /// again at a tenth of the price when the next request starts the same,
+  /// shape included. So what changes from one request to the next goes in
+  /// the [task], after the [text].
   Future<AiAnswer> ask({
     required String model,
     required String instructions,
     required String text,
     required String schemaName,
     required Map<String, Object?> schema,
+    String? task,
     String? effort,
   }) async {
     final server = _server;
@@ -127,6 +133,7 @@ class OpenAi {
           'messages': [
             {'role': 'system', 'content': instructions},
             {'role': 'user', 'content': text},
+            if (task != null) {'role': 'system', 'content': task},
           ],
           'response_format': {
             'type': 'json_schema',
@@ -141,10 +148,13 @@ class OpenAi {
       ),
     );
     final usage = body['usage'];
+    final read = usage is Map ? usage['prompt_tokens_details'] : null;
     final tokens = usage is Map
         ? AiTokens(
             input: _count(usage['prompt_tokens']),
             output: _count(usage['completion_tokens']),
+            reused: read is Map ? _count(read['cached_tokens']) : 0,
+            stored: read is Map ? _count(read['cache_write_tokens']) : 0,
           )
         : const AiTokens();
     final choices = body['choices'];

@@ -39,11 +39,25 @@ class FakeOpenAi extends OpenAi {
 /// The AI server tests ask.
 final testServer = Uri.parse('https://ai.example.test/');
 
+/// What a [chat] request said before the notes, the same every time.
+String instructionsOf(Map<String, Object?> chat) => _message(chat, 0);
+
+/// The notes a [chat] request sent.
+String notesOf(Map<String, Object?> chat) => _message(chat, 1);
+
+/// What a [chat] request asked to make from the notes, after them.
+String taskOf(Map<String, Object?> chat) => _message(chat, 2);
+
+String _message(Map<String, Object?> chat, int index) =>
+    ((chat['messages'] as List)[index] as Map)['content'] as String;
+
 /// OpenAI's answer to a chat request, with [json] as what the AI wrote.
 http.Response chatAnswer(
   Object? json, {
   int input = 1000,
   int output = 200,
+  int reused = 0,
+  int stored = 0,
   String finish = 'stop',
   String? refusal,
 }) => http.Response.bytes(
@@ -66,6 +80,11 @@ http.Response chatAnswer(
         'prompt_tokens': input,
         'completion_tokens': output,
         'total_tokens': input + output,
+        'prompt_tokens_details': {
+          'cached_tokens': reused,
+          'cache_write_tokens': stored,
+          'audio_tokens': 0,
+        },
       },
     }),
   ),

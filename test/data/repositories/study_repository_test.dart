@@ -22,6 +22,230 @@ void main() {
   StudyRepository study(FakeOpenAi openAi) =>
       studyRepository(db, openAi: openAi, clock: () => now);
 
+  test(
+    'every request starts the same, so OpenAI can reuse the notes',
+    () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Cells',
+              'points': ['Mitochondria make ATP.'],
+            },
+          ],
+          'cards': [
+            {'front': 'What makes ATP?', 'back': 'Mitochondria'},
+          ],
+          'questions': [
+            {
+              'question': 'What makes ATP?',
+              'right': 'Mitochondria',
+              'wrong': ['Ribosomes', 'Nuclei', 'Vacuoles'],
+              'explanation': 'The notes say so.',
+            },
+          ],
+        }),
+      );
+      final repository = study(openAi);
+
+      await repository.makeSummary(notebook.id);
+      await repository.makeFlashcards(notebook.id, count: 30);
+      await repository.makeQuiz(notebook.id, focus: 'Only ATP');
+
+      final [summary, cards, quiz] = openAi.chats;
+      for (final chat in [cards, quiz]) {
+        expect(instructionsOf(chat), instructionsOf(summary));
+        expect(notesOf(chat), notesOf(summary));
+        expect(chat['response_format'], summary['response_format']);
+        expect(chat['model'], summary['model']);
+        expect(chat['reasoning_effort'], summary['reasoning_effort']);
+      }
+      // What to make comes after the notes.
+      expect(taskOf(summary), contains('Fill in `sections`'));
+      expect(taskOf(cards), contains('Fill in `cards`'));
+      expect(taskOf(quiz), contains('Fill in `questions`'));
+      expect(taskOf(quiz), endsWith('Student: "Only ATP"'));
+    },
+  );
+
+  group('fair shares', () {
+    test('ask each part of the notes for its share, by its text', () async {
+      final notebook = await notebookWithPages(db, [
+        'a' * 300,
+        'b' * 100,
+        'c' * 100,
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id, count: 15),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains(
+          'Give each part of the notes its fair share: page 1: 9 cards; '
+          'page 2: 3 cards; page 3: 3 cards.',
+        ),
+      );
+    });
+
+    test('cut the notes into runs of pages with about as much text', () async {
+      final notebook = await notebookWithPages(db, [
+        for (var page = 0; page < 6; page++) 'x' * 100,
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'questions': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeQuiz(notebook.id, count: 10),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains('pages 1–3: 5 questions; pages 4–6: 5 questions.'),
+      );
+    });
+
+    test('give a part too small for a share to the one before', () async {
+      final notebook = await notebookWithPages(db, [
+        'a' * 1000,
+        'b' * 1000,
+        'c' * 1000,
+        'd',
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id, count: 15),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains('pages 1–2: 10 cards; pages 3–4: 5 cards.'),
+      );
+    });
+
+    test('are left out for short notes and requests of their own', () async {
+      final notebook = await notebookWithPages(db, ['a' * 100, 'b' * 100]);
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+      final repository = study(openAi);
+
+      for (final (count, focus) in [(5, null), (30, 'Only page 2')]) {
+        await expectLater(
+          repository.makeFlashcards(notebook.id, count: count, focus: focus),
+          throwsA(isA<AiException>()),
+        );
+      }
+
+      for (final chat in openAi.chats) {
+        expect(taskOf(chat), isNot(contains('fair share')));
+      }
+    });
+
+    test('are kept when the AI makes too many from one part', () async {
+      final notebook = await notebookWithPages(db, ['a' * 100, 'b' * 100]);
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'cards': [
+            for (var i = 0; i < 18; i++)
+              {'page': 1, 'front': 'One $i', 'back': 'Back'},
+            for (var i = 0; i < 2; i++)
+              {'page': 2, 'front': 'Two $i', 'back': 'Back'},
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeFlashcards(notebook.id, count: 10);
+
+      final fronts = [for (final card in made.value) card.front];
+      expect(fronts, hasLength(10));
+      // Both from page 2, and the rest spread over page 1, in order.
+      expect(fronts.where((front) => front.startsWith('Two')), [
+        'Two 0',
+        'Two 1',
+      ]);
+      expect(fronts.first, 'One 0');
+      expect(fronts, contains('One 17'));
+    });
+
+    test('are kept for quizzes too', () async {
+      final notebook = await notebookWithPages(db, ['a' * 100, 'b' * 100]);
+      Map<String, Object?> question(int page, int i) => {
+        'page': page,
+        'question': 'Q$page.$i',
+        'right': 'A',
+        'wrong': ['B', 'C', 'D'],
+        'explanation': 'Because.',
+      };
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'questions': [
+            for (var i = 0; i < 3; i++) question(1, i),
+            for (var i = 0; i < 12; i++) question(2, i),
+          ],
+        }),
+      );
+
+      final made = await study(openAi).makeQuiz(notebook.id, count: 10);
+
+      final asked = [for (final q in made.value.questions) q.question];
+      expect(asked, hasLength(10));
+      expect(asked.where((q) => q.startsWith('Q1.')), ['Q1.0', 'Q1.1', 'Q1.2']);
+    });
+
+    test('ask for the page each card and question is from', () async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi((_) => chatAnswer({'cards': <Object>[]}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id),
+        throwsA(isA<AiException>()),
+      );
+
+      final format = openAi.chats.single['response_format'] as Map;
+      final schema = (format['json_schema'] as Map)['schema'] as Map;
+      Map<String, Object?> itemOf(String part) {
+        final list = ((schema['properties'] as Map)[part] as Map)['anyOf'];
+        return ((list as List).first as Map)['items'] as Map<String, Object?>;
+      }
+
+      expect((itemOf('cards')['properties'] as Map).keys.first, 'page');
+      expect((itemOf('questions')['properties'] as Map).keys.first, 'page');
+    });
+  });
+
+  test('ask for one thing a card and believable wrong choices', () async {
+    final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+    final openAi = FakeOpenAi((_) => chatAnswer({}));
+    final repository = study(openAi);
+
+    await expectLater(
+      repository.makeFlashcards(notebook.id),
+      throwsA(isA<AiException>()),
+    );
+    await expectLater(
+      repository.makeQuiz(notebook.id),
+      throwsA(isA<AiException>()),
+    );
+
+    final [cards, quiz] = [for (final chat in openAi.chats) taskOf(chat)];
+    expect(cards, contains('never join two questions with "and"'));
+    expect(cards, contains('split a list of more than three things'));
+    // The AI wrote "(Page 2)" after every answer until told not to.
+    expect(cards, contains("in `page` only, not in the card's words"));
+    expect(quiz, contains('mistakes a student could really make'));
+    expect(quiz, contains('no "all of the above"'));
+    expect(quiz, contains('Give its right answer, then three wrong ones'));
+    // Written right after the right answer, the wrong ones match it: the
+    // right one was the longest in 22% of questions, down from 66% when
+    // all four came at once.
+    expect(quiz, contains('so its length gives nothing away'));
+  });
+
   group('summaries', () {
     test('are made from the notes, kept, and replaced by the next', () async {
       final notebook = await notebookWith(db, 'Mitochondria make ATP.');
@@ -41,26 +265,34 @@ void main() {
 
       expect(made.tokens.total, 1200);
       final chat = openAi.chats.single;
-      final messages = chat['messages'] as List;
-      expect((messages[0] as Map)['content'], contains('Summarize'));
-      expect((messages[1] as Map)['content'], 'Page 1\nMitochondria make ATP.');
-      expect((messages[0] as Map)['content'], isNot(contains('Student:')));
+      expect(taskOf(chat), contains('Summarize'));
+      expect(notesOf(chat), 'Page 1\nMitochondria make ATP.');
+      expect(taskOf(chat), isNot(contains('Student:')));
 
       await study(openAi)
           .makeSummary(notebook.id, focus: '  Only ATP, in simple words ');
-      final focused = (openAi.chats.last['messages'] as List)[0] as Map;
       expect(
-        focused['content'],
+        taskOf(openAi.chats.last),
         endsWith('Student: "Only ATP, in simple words"'),
       );
       final format = chat['response_format'] as Map;
       expect((format['json_schema'] as Map)['strict'], isTrue);
       // It names the notes' language first, which keeps it writing in it.
       final schema = (format['json_schema'] as Map)['schema'] as Map;
-      expect((schema['properties'] as Map).keys, ['language', 'sections']);
-      expect(schema['required'], ['language', 'sections']);
+      expect((schema['properties'] as Map).keys, [
+        'language',
+        'sections',
+        'cards',
+        'questions',
+      ]);
+      expect(schema['required'], [
+        'language',
+        'sections',
+        'cards',
+        'questions',
+      ]);
       expect(
-        (messages[0] as Map)['content'],
+        instructionsOf(chat),
         contains('Start with the language the notes are mostly in'),
       );
 
@@ -182,9 +414,7 @@ void main() {
         [for (final card in made.value) card.front],
         ['What is ATP?', 'Where is ATP made?'],
       );
-      final instructions =
-          ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
-      expect(instructions, contains('- What makes ATP?'));
+      expect(taskOf(openAi.chats.single), contains('- What makes ATP?'));
       final kept = await repository.flashcards(notebook.id);
       expect(
         [for (final card in kept) card.front],
@@ -209,7 +439,7 @@ void main() {
       await repository.makeFlashcards(notebook.id, count: 500);
 
       for (final chat in openAi.chats) {
-        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        final instructions = taskOf(chat);
         expect(instructions, contains('Make 50 flashcards'));
       }
       expect(await repository.flashcards(notebook.id), hasLength(2));
@@ -316,10 +546,10 @@ void main() {
   });
 
   group('quizzes', () {
-    Map<String, Object?> question(String text, {int answer = 0}) => {
+    Map<String, Object?> question(String text) => {
       'question': text,
-      'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
-      'answer': answer,
+      'right': 'Right',
+      'wrong': ['Wrong 1', 'Wrong 2', 'Wrong 3'],
       'explanation': 'Because.',
     };
 
@@ -332,9 +562,13 @@ void main() {
               for (var i = 0; i < 30; i++) question('Q$i'),
               {
                 'question': 'Broken',
-                'choices': ['Only'],
-                'answer': 3,
+                'right': 'Only',
+                'wrong': <String>[],
                 'explanation': '',
+              },
+              {
+                'question': 'No right answer',
+                'wrong': ['A', 'B', 'C'],
               },
             ],
           }),
@@ -374,7 +608,7 @@ void main() {
       expect(made.value.questions.first.question, 'Q0');
       expect(made.value.questions.last.question, 'Q59');
       for (final chat in openAi.chats) {
-        final instructions = ((chat['messages'] as List)[0] as Map)['content'];
+        final instructions = taskOf(chat);
         expect(
           instructions,
           contains('a multiple-choice quiz of 50 questions'),

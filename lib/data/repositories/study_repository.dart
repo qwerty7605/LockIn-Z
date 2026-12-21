@@ -14,6 +14,10 @@ import '../database/app_database.dart';
 import 'ai_repository.dart';
 import 'notebook_text_repository.dart';
 
+/// A run of the notes' pages, from page [first] to page [last], and how
+/// many cards or questions to make from it.
+typedef _Part = ({int first, int last, int share});
+
 /// Thrown when a notebook has no words for the AI to study.
 class NothingToStudyException implements Exception {
   const NothingToStudyException(this.notebookText);
@@ -68,15 +72,24 @@ class StudyRepository {
   /// The most flashcards to ask for at a time.
   static const maxFlashcardsAtOnce = 50;
 
-  /// What every request tells the AI about the notes it gets.
+  /// What every request tells the AI about the notes it gets, before
+  /// them. It's the same for every request, and what to make comes after
+  /// the notes, so OpenAI can reuse what it read for the next request on
+  /// the same notes (see [AiRepository.ask]).
   static const _aboutNotes =
       'You help a student study. You get the text of one of their '
       'notebooks, page by page: typed notes, handwriting read by a computer, '
       'which may have small reading mistakes, and the text of PDF pages. '
+      'After the notes, you are told what to make from them. '
       "Use only what the notes say: don't add facts from elsewhere. Keep "
       'names, numbers, dates, formulas and definitions exactly as written, '
       'but fix obvious reading mistakes. Start with the language the notes '
       'are mostly in, then write everything in that language.';
+
+  /// Says which part of the answer's shape to fill in: the shape has room
+  /// for every kind of answer (see [_study]).
+  static String _only(String part) =>
+      ' Fill in `$part`, and set the other parts of the answer to null.';
 
   /// The most a student's request about what to focus on can be.
   static const maxFocusLength = 500;
@@ -119,21 +132,17 @@ class StudyRepository {
   }) async {
     final notes = await _notes(notebookId);
     final answer = await _aiRepository.ask(
-      instructions: _withFocus(
-        '$_aboutNotes\n\nSummarize the main ideas for revising. Group them '
-        'into sections, in the order the notes cover them, each with a '
-        'short heading and a few short points of one sentence or less. '
-        'Use more sections for longer notes, and leave nothing important '
-        'out.',
+      instructions: _aboutNotes,
+      text: notes.text,
+      task: _withFocus(
+        'Summarize the main ideas for revising. Group them into sections, '
+        'in the order the notes cover them, each with a short heading and a '
+        'few short points of one sentence or less. Use more sections for '
+        'longer notes, and leave nothing important out.${_only('sections')}',
         focus,
       ),
-      text: notes.text,
-      schemaName: 'summary',
-      schema: _answer({
-        'sections': _list(
-          _object({'heading': _string, 'points': _list(_string)}),
-        ),
-      }),
+      schemaName: _studyName,
+      schema: _study,
     );
     final sections = NotebookSummary.sectionsFromJson(answer.json['sections']);
     if (sections.isEmpty) {
@@ -193,25 +202,29 @@ class StudyRepository {
         ? ''
         : "\n\nThe student already has cards with these fronts. Don't "
               'repeat them; cover other things:\n${fronts.join('\n')}';
+    final parts = _parts(notes, asked, focus);
     final answer = await _aiRepository.ask(
-      instructions: _withFocus(
-        '$_aboutNotes\n\nMake $asked flashcards for remembering the most '
-        'important ideas, spread over all of the notes: no more than '
-        '$asked, and fewer only if the notes are too short for that many. '
-        'Each card tests one thing. The front is a clear question or a '
-        'term; the back is the answer, as short as it can be while still '
-        'complete.$unlike',
+      instructions: _aboutNotes,
+      text: notes.text,
+      task: _withFocus(
+        'Make $asked flashcards for remembering the most important ideas, '
+        'spread over all of the notes: no more than $asked, and fewer only '
+        'if the notes are too short for that many.'
+        '${_shares(parts, 'card', 'cards')} Each card tests one fact or '
+        'idea: never join two questions with "and", and split a list of '
+        "more than three things over several cards. Don't make two cards "
+        'that test the same thing. The front is a clear question or a term; '
+        'the back is the answer, as short as it can be while still '
+        'complete. Give the page each answer is on, in `page` only, not in '
+        "the card's words.${_only('cards')}$unlike",
         focus,
       ),
-      text: notes.text,
-      schemaName: 'flashcards',
-      schema: _answer({
-        'cards': _list(_object({'front': _string, 'back': _string})),
-      }),
+      schemaName: _studyName,
+      schema: _study,
     );
     final known = {for (final card in existing) _plain(card.front)};
     final now = _time();
-    final made = <Flashcard>[];
+    final made = <({Flashcard card, int? page})>[];
     final cards = answer.json['cards'];
     for (final card in cards is List ? cards : const []) {
       if (card is! Map) continue;
@@ -220,8 +233,8 @@ class StudyRepository {
       if (front is! String || back is! String) continue;
       if (front.trim().isEmpty || back.trim().isEmpty) continue;
       if (!known.add(_plain(front))) continue;
-      made.add(
-        Flashcard(
+      made.add((
+        card: Flashcard(
           id: _uuid.v4(),
           notebookId: notebookId,
           front: front.trim(),
@@ -230,7 +243,8 @@ class StudyRepository {
           // Keeps the AI's order.
           createdAt: now.add(Duration(milliseconds: made.length)),
         ),
-      );
+        page: _pageOf(card),
+      ));
     }
     if (made.isEmpty) {
       throw AiException(
@@ -239,7 +253,10 @@ class StudyRepository {
         tokens: answer.tokens,
       );
     }
-    final kept = _spreadOut(made, asked);
+    final kept = [
+      for (final made in _fairShare(made, asked, parts, (made) => made.page))
+        made.card,
+    ];
     await _db.transaction(() async {
       await _db.batch(
         (batch) => batch.insertAll(_db.flashcards, [
@@ -414,35 +431,43 @@ class StudyRepository {
   }) async {
     final asked = count.clamp(1, maxQuizLength);
     final notes = await _notes(notebookId);
+    final parts = _parts(notes, asked, focus);
     final answer = await _aiRepository.ask(
-      instructions: _withFocus(
-        '$_aboutNotes\n\nWrite a multiple-choice quiz of $asked '
-        'questions, spread over all of the notes (fewer only if the notes '
-        'are too short for that many), that checks understanding of the '
-        'most important ideas, not just wording. Each '
-        'question has 4 choices, exactly one of them right; the wrong ones '
-        'are believable mistakes. Give the number of the right choice, '
-        'counting from 0, and a one or two sentence explanation of why '
-        "it's right.",
+      instructions: _aboutNotes,
+      text: notes.text,
+      task: _withFocus(
+        'Write a multiple-choice quiz of $asked questions, spread over all '
+        'of the notes (fewer only if the notes are too short for that '
+        'many), that checks understanding of the most important ideas, not '
+        'just wording.${_shares(parts, 'question', 'questions')} Mix kinds '
+        'of questions: what things are, how and why they happen, and using '
+        'an idea in a new example. Each question asks one thing. Give its '
+        'right answer, then three wrong ones: mistakes a student could '
+        'really make, the same kind of thing as the right answer and as '
+        'long and as detailed as it, using words from the notes, so its '
+        'length gives nothing away. No joke answers and no "all of the '
+        'above" or "none of the above". Give a one or two sentence '
+        "explanation of why the right answer is right, and the page the "
+        "question is about, in `page` only.${_only('questions')}",
         focus,
       ),
-      text: notes.text,
-      schemaName: 'quiz',
-      schema: _answer({
-        'questions': _list(
-          _object({
-            'question': _string,
-            'choices': _list(_string),
-            'answer': {'type': 'integer'},
-            'explanation': _string,
-          }),
-        ),
-      }),
+      schemaName: _studyName,
+      schema: _study,
     );
-    final questions = _spreadOut([
-      for (final question in Quiz.questionsFromJson(answer.json['questions']))
-        _shuffled(question),
-    ], asked);
+    final written = answer.json['questions'];
+    final questions = [
+      for (final made in _fairShare(
+        [
+          for (final item in written is List ? written : const [])
+            if (_question(item) case final question?)
+              (question: _shuffled(question), page: _pageOf(item)),
+        ],
+        asked,
+        parts,
+        (made) => made.page,
+      ))
+        made.question,
+    ];
     if (questions.isEmpty) {
       throw AiException(
         AiProblem.failed,
@@ -494,8 +519,129 @@ class StudyRepository {
     if (card != null) await _touch(card.notebookId, now);
   }
 
-  /// [question] with its choices in a random order, as AIs tend to put the
-  /// right one in the same place.
+  /// The parts of [notes] to spread [asked] cards or questions over, each a
+  /// run of pages with about as much text as the others, and each part's
+  /// share, by how much text it has: about one part for every five, and
+  /// none if there's only one part or the student asked for something in
+  /// their own words (a [focus]), which may be about one part only.
+  static List<_Part> _parts(NotebookText notes, int asked, String? focus) {
+    final pages = notes.pages;
+    final count = math.min(math.min(asked ~/ 5, 10), pages.length);
+    if (count < 2 || (focus?.trim().isNotEmpty ?? false)) return const [];
+    final total = pages.fold(0, (total, page) => total + page.length);
+    // Cuts after the page that passes each count-th of the text.
+    final runs = <({int first, int last, int length})>[];
+    var first = 0;
+    var passed = 0;
+    var before = 0;
+    var sum = 0;
+    for (final (index, page) in pages.indexed) {
+      sum += page.length;
+      final marks = sum * count ~/ total;
+      if (marks > passed || index == pages.length - 1) {
+        runs.add((
+          first: pages[first].number,
+          last: page.number,
+          length: sum - before,
+        ));
+        first = index + 1;
+        passed = marks;
+        before = sum;
+      }
+    }
+    // Shares by text, the rounding going to the parts it shorted most.
+    final exact = [for (final run in runs) asked * run.length / total];
+    final shares = [for (final share in exact) share.floor()];
+    final unrounded = [for (var i = 0; i < runs.length; i++) i]
+      ..sort((a, b) => (exact[b] - shares[b]).compareTo(exact[a] - shares[a]));
+    final left = asked - shares.fold<int>(0, (total, share) => total + share);
+    for (final i in unrounded.take(left)) {
+      shares[i]++;
+    }
+    // A part too small for a share joins the one before it, or after.
+    final parts = <_Part>[];
+    int? joining;
+    for (final (i, run) in runs.indexed) {
+      if (shares[i] == 0 && parts.isNotEmpty) {
+        final before = parts.removeLast();
+        parts.add((first: before.first, last: run.last, share: before.share));
+      } else if (shares[i] == 0) {
+        joining ??= run.first;
+      } else {
+        parts.add((
+          first: joining ?? run.first,
+          last: run.last,
+          share: shares[i],
+        ));
+        joining = null;
+      }
+    }
+    return parts.length < 2 ? const [] : parts;
+  }
+
+  /// What to tell the AI about the [parts]' shares, of things called [one]
+  /// or [many].
+  static String _shares(List<_Part> parts, String one, String many) {
+    if (parts.isEmpty) return '';
+    String pages(_Part part) => part.first == part.last
+        ? 'page ${part.first}'
+        : 'pages ${part.first}–${part.last}';
+    return ' Give each part of the notes its fair share: ${[for (final part in parts) '${pages(part)}: ${part.share} '
+          '${part.share == 1 ? one : many}'].join('; ')}.';
+  }
+
+  /// The quiz question the AI wrote as [item], with its right answer as the
+  /// first choice; null if something is missing.
+  static QuizQuestion? _question(Object? item) => switch (item) {
+    {'right': final String right, 'wrong': final List<Object?> wrong} =>
+      QuizQuestion.fromJson({
+        'question': item['question'],
+        'choices': [right, ...wrong],
+        'answer': 0,
+        'explanation': item['explanation'],
+      }),
+    _ => null,
+  };
+
+  /// The page the AI said [item] is from; null if it didn't.
+  static int? _pageOf(Object? item) => switch (item) {
+    {'page': final num page} => page.toInt(),
+    _ => null,
+  };
+
+  /// [made], each from the page [pageOf] gives, cut down to [asked] if there
+  /// are more: each of the [parts] keeps up to its share, spread out over
+  /// it, and what's still missing comes from the rest, spread out over them.
+  static List<T> _fairShare<T>(
+    List<T> made,
+    int asked,
+    List<_Part> parts,
+    int? Function(T made) pageOf,
+  ) {
+    if (made.length <= asked) return made;
+    if (parts.isEmpty) return _spreadOut(made, asked);
+    final inParts = [for (final _ in parts) <int>[]];
+    for (final (index, item) in made.indexed) {
+      final page = pageOf(item);
+      if (page == null || page > parts.last.last) continue;
+      final part = parts.lastIndexWhere((part) => part.first <= page);
+      if (part >= 0) inParts[part].add(index);
+    }
+    final kept = {
+      for (final (part, indexes) in inParts.indexed)
+        ..._spreadOut(indexes, parts[part].share),
+    };
+    final rest = [
+      for (var index = 0; index < made.length; index++)
+        if (!kept.contains(index)) index,
+    ];
+    kept.addAll(_spreadOut(rest, asked - kept.length));
+    return [
+      for (final (index, item) in made.indexed)
+        if (kept.contains(index)) item,
+    ];
+  }
+
   /// [items], cut down to [count] if there are more, by leaving out some
   /// from all along them rather than the last ones: the AI goes through
   /// the notes in order, so what's kept still covers all of them.
@@ -509,6 +655,8 @@ class StudyRepository {
         items[i * (items.length - 1) ~/ (count - 1)],
   ];
 
+  /// [question] with its choices in a random order, as AIs tend to put the
+  /// right one in the same place.
   QuizQuestion _shuffled(QuizQuestion question) {
     final order = [for (var i = 0; i < question.choices.length; i++) i]
       ..shuffle(_random);
@@ -543,6 +691,8 @@ class StudyRepository {
   // every property required, and no others allowed.
   static const _string = {'type': 'string'};
 
+  static const _integer = {'type': 'integer'};
+
   static Map<String, Object?> _list(Map<String, Object?> items) => {
     'type': 'array',
     'items': items,
@@ -554,6 +704,43 @@ class StudyRepository {
   /// Spanish or Italian four times out of four.
   static Map<String, Object?> _answer(Map<String, Object?> properties) =>
       _object({'language': _string, ...properties});
+
+  /// The name of [_study].
+  static const _studyName = 'study';
+
+  /// The shape of every answer, with room for a summary's sections,
+  /// flashcards and quiz questions; each request fills in one and leaves
+  /// the others null. OpenAI reuses what it read only for a request whose
+  /// shape is the same too, so with one shape for all three, making cards
+  /// or a quiz soon after a summary of the same notes reads them again for
+  /// a tenth of the price.
+  static final _study = _answer({
+    'sections': _orNull(
+      _list(_object({'heading': _string, 'points': _list(_string)})),
+    ),
+    'cards': _orNull(
+      _list(_object({'page': _integer, 'front': _string, 'back': _string})),
+    ),
+    'questions': _orNull(
+      _list(
+        _object({
+          'page': _integer,
+          'question': _string,
+          'right': _string,
+          'wrong': _list(_string),
+          'explanation': _string,
+        }),
+      ),
+    ),
+  });
+
+  /// [schema], or null.
+  static Map<String, Object?> _orNull(Map<String, Object?> schema) => {
+    'anyOf': [
+      schema,
+      {'type': 'null'},
+    ],
+  };
 
   static Map<String, Object?> _object(Map<String, Object?> properties) => {
     'type': 'object',

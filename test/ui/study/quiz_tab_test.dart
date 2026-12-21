@@ -20,8 +20,8 @@ void main() {
             for (final question in ['What makes ATP?', 'What is ATP?'])
               {
                 'question': question,
-                'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
-                'answer': 0,
+                'right': 'Right',
+                'wrong': ['Wrong 1', 'Wrong 2', 'Wrong 3'],
                 'explanation': 'The notes say so.',
               },
           ],
@@ -72,8 +72,8 @@ void main() {
         'questions': [
           {
             'question': 'What makes ATP?',
-            'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
-            'answer': 0,
+            'right': 'Right',
+            'wrong': ['Wrong 1', 'Wrong 2', 'Wrong 3'],
             'explanation': 'The notes say so.',
           },
         ],
@@ -82,9 +82,7 @@ void main() {
     await pumpStudy(tester, db, notebook.id, openAi: openAi);
     await tester.tap(find.text('Quiz'));
     await tester.pumpAndSettle();
-    String asked(int request) =>
-        ((openAi.chats[request]['messages'] as List)[0] as Map)['content']
-            as String;
+    String asked(int request) => taskOf(openAi.chats[request]);
 
     await tester.tap(find.text('Make quiz'));
     await tester.pumpAndSettle();

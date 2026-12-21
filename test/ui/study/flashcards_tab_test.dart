@@ -227,9 +227,7 @@ void main() {
     await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
 
-    final instructions =
-        ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
-    expect(instructions, contains('Make 30 flashcards'));
+    expect(taskOf(openAi.chats.single), contains('Make 30 flashcards'));
     expect(find.text('What makes ATP?'), findsOneWidget);
   });
 }

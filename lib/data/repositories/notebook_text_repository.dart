@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_text.dart';
 import 'handwriting_repository.dart';
@@ -37,6 +39,7 @@ class NotebookTextRepository {
     var handwritingUnread = false;
     final pdfTexts = <String, List<String>>{};
     final parts = <String>[];
+    final pagesRead = <NotesPage>[];
     final content = await _pageRepository.getNotebookContent(notebookId);
     for (final page in pages) {
       final words = await pageWords(
@@ -48,16 +51,35 @@ class NotebookTextRepository {
       handwritingUnread |= words.handwritingUnread;
       if (words.text.isNotEmpty) {
         parts.add('Page ${page.position + 1}\n${words.text}');
+        pagesRead.add((number: page.position + 1, length: words.text.length));
       }
     }
     final text = parts.join('\n\n');
-    return text.length > maxLength
-        ? NotebookText(
-            text.substring(0, maxLength),
-            cutShort: true,
-            handwritingUnread: handwritingUnread,
-          )
-        : NotebookText(text, handwritingUnread: handwritingUnread);
+    if (text.length <= maxLength) {
+      return NotebookText(
+        text,
+        pages: pagesRead,
+        handwritingUnread: handwritingUnread,
+      );
+    }
+    // Only the pages whose words start before the cut, the last shortened.
+    final kept = <NotesPage>[];
+    var start = 0;
+    for (final (index, page) in pagesRead.indexed) {
+      final words = start + parts[index].length - page.length;
+      if (words >= maxLength) break;
+      kept.add((
+        number: page.number,
+        length: math.min(page.length, maxLength - words),
+      ));
+      start += parts[index].length + 2;
+    }
+    return NotebookText(
+      text.substring(0, maxLength),
+      pages: kept,
+      cutShort: true,
+      handwritingUnread: handwritingUnread,
+    );
   }
 
   /// The language handwriting is read in, and whether it's on the phone.

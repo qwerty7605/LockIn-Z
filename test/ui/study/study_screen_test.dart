@@ -90,8 +90,10 @@ void main() {
     await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
 
-    final instructions = (openAi.chats.single['messages'] as List)[0] as Map;
-    expect(instructions['content'], contains('"Only ATP. In simple words"'));
+    expect(
+      taskOf(openAi.chats.single),
+      contains('"Only ATP. In simple words"'),
+    );
     expect(find.text('Energy'), findsOneWidget);
 
     // It remembers the request for next time.
