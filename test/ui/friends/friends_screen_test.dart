@@ -51,13 +51,7 @@ void main() {
         ),
       ),
     );
-    Future<void> settle() async {
-      await readFilesUntil(tester, () async {
-        await tester.pump(const Duration(milliseconds: 50));
-        return !tester.binding.hasScheduledFrame;
-      });
-      await tester.pump();
-    }
+    Future<void> settle() => _settle(tester);
 
     await settle();
     expect(find.text('Study with friends'), findsWidgets);
@@ -94,4 +88,86 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgetsWithDatabase('shows changes as they happen, and closes the live '
+      'connection while the app is away', (tester, db) async {
+    final now = DateTime(2026, 12, 20, 15);
+    Map<String, Object?> leo({DateTime? studyingUntil}) => {
+      'id': 'leo',
+      'name': 'Leo',
+      'tag': '1234',
+      'studyingUntil': studyingUntil?.millisecondsSinceEpoch,
+      'today': 3600,
+      'week': 7200,
+      'month': 7200,
+      'total': 7200,
+      'day': '2026-12-20',
+    };
+    final server = FakeFriendsServer()
+      ..overview = {
+        'friends': [leo()],
+        'incoming': <Object?>[],
+        'outgoing': <Object?>[],
+      };
+    final friends = FriendsRepository(
+      SettingsRepository(db),
+      server.api(),
+      clock: () => now,
+    );
+    addTearDown(friends.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider(
+          create: (_) =>
+              FriendsViewModel(friendsRepository: friends, clock: () => now),
+          child: const FriendsScreen(),
+        ),
+      ),
+    );
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField), 'Mia');
+    await tester.tap(find.text('Start'));
+    await _settle(tester);
+    expect(find.text('Leo#1234'), findsOneWidget);
+    expect(find.text('Studying now'), findsNothing);
+    expect(server.sockets, hasLength(1));
+
+    // Leo starts studying, and it shows without refreshing.
+    server.push({
+      'type': 'study',
+      'study': leo(studyingUntil: now.add(const Duration(minutes: 25))),
+    });
+    await _settle(tester);
+    expect(find.text('Studying now'), findsOneWidget);
+
+    // Away from the app, the connection closes, and opens again on return.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _settle(tester);
+    expect(server.sockets, isEmpty);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _settle(tester);
+    expect(server.sockets, hasLength(1));
+    expect(find.text('Studying now'), findsOneWidget);
+  });
+}
+
+/// Pumps until nothing more changes, letting the database work in between.
+Future<void> _settle(WidgetTester tester) async {
+  await readFilesUntil(tester, () async {
+    await tester.pump(const Duration(milliseconds: 50));
+    return !tester.binding.hasScheduledFrame;
+  });
+  await tester.pump();
 }

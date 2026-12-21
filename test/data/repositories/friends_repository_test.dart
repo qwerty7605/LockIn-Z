@@ -4,6 +4,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/friends_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/friends_api.dart';
+import 'package:lockin_z/domain/models/friend.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 
 import '../../helpers/friends.dart';
@@ -19,7 +20,13 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     settings = SettingsRepository(db);
     server = FakeFriendsServer();
-    friends = FriendsRepository(settings, server.api(), clock: () => now);
+    friends = FriendsRepository(
+      settings,
+      server.api(),
+      clock: () => now,
+      checkEvery: const Duration(milliseconds: 30),
+      retryDelays: const [Duration(milliseconds: 10)],
+    );
   });
   tearDown(() async {
     friends.dispose();
@@ -73,5 +80,163 @@ void main() {
       ),
     );
     expect(await friends.me(), isNull);
+  });
+
+  group('live', () {
+    Map<String, Object?> leo({DateTime? studyingUntil}) => {
+      'id': 'leo',
+      'name': 'Leo',
+      'tag': '1234',
+      'studyingUntil': studyingUntil?.millisecondsSinceEpoch,
+      'today': 600,
+      'week': 600,
+      'month': 600,
+      'total': 600,
+      'day': '2026-12-20',
+    };
+
+    /// Waits until [done], for up to two seconds.
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(done(), isTrue);
+    }
+
+    /// Joins, then waits for joining's study time to be sent.
+    Future<void> join() async {
+      await friends.join('Mia');
+      await until(() => server.paths.contains('/v1/friends/status'));
+    }
+
+    test('shows changes as the server sends them, and sends the study time '
+        'down the connection', () async {
+      server.overview = {
+        'friends': [leo()],
+        'incoming': <Object?>[],
+        'outgoing': <Object?>[],
+      };
+      await join();
+      final overviews = <FriendsOverview>[];
+      final watching = friends.watchOverview().listen(overviews.add);
+      addTearDown(watching.cancel);
+
+      await until(() => overviews.isNotEmpty);
+      // What changed while it was closed, then everything to show.
+      expect(server.liveSent.map((m) => m['type']), ['status', 'overview']);
+      expect(overviews.last.friends.single.isStudyingAt(now), isFalse);
+
+      // Leo starts studying.
+      server.push({
+        'type': 'study',
+        'study': leo(studyingUntil: now.add(const Duration(minutes: 25))),
+      });
+      await until(() => overviews.last.friends.single.isStudyingAt(now));
+
+      final requests = server.paths.length;
+      await friends.sendNow();
+      expect(server.liveSent.last['type'], 'status');
+      final refreshed = await friends.refreshOverview();
+      expect(refreshed.friends.single.who.name, 'Leo');
+      expect(server.liveSent.last['type'], 'overview');
+      // Both went down the connection, not as requests.
+      expect(server.paths, hasLength(requests));
+    });
+
+    test('opens the connection again when it drops', () async {
+      await join();
+      final overviews = <FriendsOverview>[];
+      final watching = friends.watchOverview().listen(overviews.add);
+      addTearDown(watching.cancel);
+      await until(() => overviews.isNotEmpty);
+      final first = server.sockets.single;
+
+      // As when the phone changes networks.
+      first.drop();
+
+      await until(() => overviews.length >= 2);
+      expect(server.sockets.single, isNot(first));
+    });
+
+    test('keeps trying while offline', () async {
+      await join();
+      server.offline = true;
+      final overviews = <FriendsOverview>[];
+      final problems = <Object>[];
+      final watching = friends.watchOverview().listen(
+        overviews.add,
+        onError: problems.add,
+      );
+      addTearDown(watching.cancel);
+
+      await until(() => problems.length >= 2);
+      expect(
+        problems.first,
+        isA<FriendsException>().having(
+          (e) => e.problem,
+          'problem',
+          FriendsProblem.offline,
+        ),
+      );
+      server.offline = false;
+      await until(() => overviews.isNotEmpty);
+      expect(server.sockets, hasLength(1));
+    });
+
+    test('forgets the name when the server closes the connection for '
+        'that', () async {
+      await join();
+      final problems = <Object>[];
+      final overviews = <FriendsOverview>[];
+      final watching = friends.watchOverview().listen(
+        overviews.add,
+        onError: problems.add,
+      );
+      addTearDown(watching.cancel);
+      await until(() => overviews.isNotEmpty);
+
+      server.sockets.single.drop(FriendsApi.signedOutCode);
+
+      await until(() => problems.isNotEmpty);
+      expect(
+        problems.single,
+        isA<FriendsException>().having(
+          (e) => e.problem,
+          'problem',
+          FriendsProblem.signedOut,
+        ),
+      );
+      await until(() => server.sockets.isEmpty);
+      expect(await friends.me(), isNull);
+    });
+
+    test("fetches friends now and then if the server can't keep a "
+        'connection', () async {
+      server.noLive = true;
+      await join();
+      final overviews = <FriendsOverview>[];
+      final watching = friends.watchOverview().listen(overviews.add);
+      addTearDown(watching.cancel);
+
+      await until(() => overviews.length >= 2);
+      expect(server.sockets, isEmpty);
+      await friends.sendNow();
+      expect(server.paths.last, '/v1/friends/status');
+    });
+
+    test('closes the connection when nothing watches', () async {
+      await join();
+      final overviews = <FriendsOverview>[];
+      final watching = friends.watchOverview().listen(overviews.add);
+      await until(() => overviews.isNotEmpty);
+      expect(server.sockets, hasLength(1));
+
+      await watching.cancel();
+
+      expect(server.sockets, isEmpty);
+      // The study time goes as a request again.
+      await friends.sendNow();
+      expect(server.paths.last, '/v1/friends/status');
+    });
   });
 }
