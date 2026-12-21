@@ -113,6 +113,7 @@ The owner showed a video of a bought digital planner PDF in another app (binder 
 ## 16. From testing on the phone, 2026-12-21
 The owner tried the app on their phone and asked for these.
 1. Tool buttons work as in most apps: a tap picks a tool, and a tap on the tool already picked opens its options beside it (or closes them). A touch on the page while they're open only closes them, without drawing; a tap on another button still works. Branch `feature/tool-options-second-tap`. Done (2026-12-21)
+2. Stability: the pen, pencil, brush and highlighter options have a Stability slider, Off (the default) or 1 to 10, kept per tool. It smooths small shakes out of the line as it's drawn without it trailing behind the pen: each point is averaged with the points drawn just before and after it, weighted by time (a Gaussian whose spread goes from 4 ms at 1 to 28 ms at 10, `SteadyInk`), shrinking towards both ends so the line starts and ends where the pen did. Shakes (8 to 12 a second) even out while letters' loops (4 to 6 a second) keep their shape; a causal filter (the "1€ filter") was tried first and dropped, since the trailing it needs to steady as much collapses loops. Only what's saved changes: the points as drawn stay in the draft. Branch `feature/stroke-stability`. Done (2026-12-21)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
