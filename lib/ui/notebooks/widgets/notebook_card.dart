@@ -190,7 +190,7 @@ class NotebookCard extends StatelessWidget {
                       if (onCover != null)
                         const PopupMenuItem(
                           value: _CardAction.cover,
-                          child: MenuLabel(LucideIcons.palette, 'Cover'),
+                          child: MenuLabel(LucideIcons.image, 'Change cover'),
                         ),
                       const PopupMenuItem(
                         value: _CardAction.delete,

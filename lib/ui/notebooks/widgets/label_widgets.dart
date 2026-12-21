@@ -284,7 +284,7 @@ class _CoverSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Cover', style: Theme.of(context).textTheme.titleLarge),
+            Text('Change cover', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             Wrap(
               spacing: 12,
@@ -329,14 +329,14 @@ class _CoverSheet extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(LucideIcons.image),
-              title: const Text('Choose a picture'),
+              title: const Text('Choose a photo'),
               onTap: () => _pickPicture(context, viewModel),
             ),
             if (look.pictureId != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(LucideIcons.imageOff),
-                title: const Text('Remove the picture'),
+                title: const Text('Remove the photo'),
                 onTap: () {
                   Navigator.pop(context);
                   viewModel.removeCoverPicture(notebook.id);

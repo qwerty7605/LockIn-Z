@@ -1026,7 +1026,7 @@ void main() {
     expect(find.widgetWithText(NotebookCard, 'History'), findsOneWidget);
 
     await openCardMenu('Biology');
-    await tester.tap(find.text('Cover'));
+    await tester.tap(find.text('Change cover'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Cover color').at(2));
     await tester.pumpAndSettle();
