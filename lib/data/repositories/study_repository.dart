@@ -76,20 +76,23 @@ class StudyRepository {
       "Use only what the notes say: don't add facts from elsewhere. Keep "
       'names, numbers, dates, formulas and definitions exactly as written, '
       'but fix obvious reading mistakes. Write in the language the notes '
-      'are mostly in.';
+      'are mostly in, never in another one.';
 
   /// The most a student's request about what to focus on can be.
   static const maxFocusLength = 500;
 
-  /// [instructions] with the student's own request added, if they made
-  /// one: a topic to focus on, a style, a level.
+  /// [instructions] with a reminder of the notes' language, and the
+  /// student's own request added, if they made one: a topic to focus on, a
+  /// style, a level. The language is said again last because the AI once
+  /// wrote a quiz on English notes in Spanish.
   static String _withFocus(String instructions, String? focus) {
+    final task = '$instructions Write it all in the language of the notes.';
     var asked = focus?.trim() ?? '';
-    if (asked.isEmpty) return instructions;
+    if (asked.isEmpty) return task;
     if (asked.length > maxFocusLength) {
       asked = asked.substring(0, maxFocusLength);
     }
-    return '$instructions\n\nThe student asked for this, in their own '
+    return '$task\n\nThe student asked for this, in their own '
         'words. Follow it as closely as the notes allow, within the rules '
         'above. If it names a topic, cover that topic and leave out the '
         "rest; if the notes say nothing about it, say so in what you write "

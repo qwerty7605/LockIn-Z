@@ -203,6 +203,10 @@ void main() {
       for (final chat in openAi.chats) {
         final instructions = ((chat['messages'] as List)[0] as Map)['content'];
         expect(instructions, contains('Make 50 flashcards'));
+        expect(
+          instructions,
+          endsWith('Write it all in the language of the notes.'),
+        );
       }
       expect(await repository.flashcards(notebook.id), hasLength(2));
     });
