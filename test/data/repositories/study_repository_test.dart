@@ -40,8 +40,8 @@ void main() {
           'questions': [
             {
               'question': 'What makes ATP?',
-              'choices': ['Mitochondria', 'Ribosomes', 'Nuclei', 'Vacuoles'],
-              'answer': 0,
+              'right': 'Mitochondria',
+              'wrong': ['Ribosomes', 'Nuclei', 'Vacuoles'],
               'explanation': 'The notes say so.',
             },
           ],
@@ -177,8 +177,8 @@ void main() {
       Map<String, Object?> question(int page, int i) => {
         'page': page,
         'question': 'Q$page.$i',
-        'choices': ['A', 'B', 'C', 'D'],
-        'answer': 0,
+        'right': 'A',
+        'wrong': ['B', 'C', 'D'],
         'explanation': 'Because.',
       };
       final openAi = FakeOpenAi(
@@ -239,7 +239,11 @@ void main() {
     expect(cards, contains("in `page` only, not in the card's words"));
     expect(quiz, contains('mistakes a student could really make'));
     expect(quiz, contains('no "all of the above"'));
-    expect(quiz, contains("the right one doesn't stand out"));
+    expect(quiz, contains('Give its right answer, then three wrong ones'));
+    // Written right after the right answer, the wrong ones match it: the
+    // right one was the longest in 22% of questions, down from 66% when
+    // all four came at once.
+    expect(quiz, contains('so its length gives nothing away'));
   });
 
   group('summaries', () {
@@ -542,10 +546,10 @@ void main() {
   });
 
   group('quizzes', () {
-    Map<String, Object?> question(String text, {int answer = 0}) => {
+    Map<String, Object?> question(String text) => {
       'question': text,
-      'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
-      'answer': answer,
+      'right': 'Right',
+      'wrong': ['Wrong 1', 'Wrong 2', 'Wrong 3'],
       'explanation': 'Because.',
     };
 
@@ -558,9 +562,13 @@ void main() {
               for (var i = 0; i < 30; i++) question('Q$i'),
               {
                 'question': 'Broken',
-                'choices': ['Only'],
-                'answer': 3,
+                'right': 'Only',
+                'wrong': <String>[],
                 'explanation': '',
+              },
+              {
+                'question': 'No right answer',
+                'wrong': ['A', 'B', 'C'],
               },
             ],
           }),

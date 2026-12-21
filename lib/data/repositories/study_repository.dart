@@ -441,15 +441,14 @@ class StudyRepository {
         'many), that checks understanding of the most important ideas, not '
         'just wording.${_shares(parts, 'question', 'questions')} Mix kinds '
         'of questions: what things are, how and why they happen, and using '
-        'an idea in a new example. Each question asks one thing and has 4 '
-        'choices, exactly one of them right. The wrong choices are mistakes '
-        'a student could really make: the same kind of thing as the right '
-        'one, about as long and as detailed, using words from the notes. No '
-        'joke choices and no "all of the above" or "none of the above", and '
-        "the right one doesn't stand out by being longer or more detailed. "
-        'Give the number of the right choice, counting from 0, a one or two '
-        "sentence explanation of why it's right, and the page the question "
-        'is about.${_only('questions')}',
+        'an idea in a new example. Each question asks one thing. Give its '
+        'right answer, then three wrong ones: mistakes a student could '
+        'really make, the same kind of thing as the right answer and as '
+        'long and as detailed as it, using words from the notes, so its '
+        'length gives nothing away. No joke answers and no "all of the '
+        'above" or "none of the above". Give a one or two sentence '
+        "explanation of why the right answer is right, and the page the "
+        "question is about, in `page` only.${_only('questions')}",
         focus,
       ),
       schemaName: _studyName,
@@ -460,7 +459,7 @@ class StudyRepository {
       for (final made in _fairShare(
         [
           for (final item in written is List ? written : const [])
-            if (QuizQuestion.fromJson(item) case final question?)
+            if (_question(item) case final question?)
               (question: _shuffled(question), page: _pageOf(item)),
         ],
         asked,
@@ -591,6 +590,19 @@ class StudyRepository {
           '${part.share == 1 ? one : many}'].join('; ')}.';
   }
 
+  /// The quiz question the AI wrote as [item], with its right answer as the
+  /// first choice; null if something is missing.
+  static QuizQuestion? _question(Object? item) => switch (item) {
+    {'right': final String right, 'wrong': final List<Object?> wrong} =>
+      QuizQuestion.fromJson({
+        'question': item['question'],
+        'choices': [right, ...wrong],
+        'answer': 0,
+        'explanation': item['explanation'],
+      }),
+    _ => null,
+  };
+
   /// The page the AI said [item] is from; null if it didn't.
   static int? _pageOf(Object? item) => switch (item) {
     {'page': final num page} => page.toInt(),
@@ -714,8 +726,8 @@ class StudyRepository {
         _object({
           'page': _integer,
           'question': _string,
-          'choices': _list(_string),
-          'answer': _integer,
+          'right': _string,
+          'wrong': _list(_string),
           'explanation': _string,
         }),
       ),

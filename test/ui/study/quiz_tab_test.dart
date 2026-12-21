@@ -20,8 +20,8 @@ void main() {
             for (final question in ['What makes ATP?', 'What is ATP?'])
               {
                 'question': question,
-                'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
-                'answer': 0,
+                'right': 'Right',
+                'wrong': ['Wrong 1', 'Wrong 2', 'Wrong 3'],
                 'explanation': 'The notes say so.',
               },
           ],
@@ -72,8 +72,8 @@ void main() {
         'questions': [
           {
             'question': 'What makes ATP?',
-            'choices': ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
-            'answer': 0,
+            'right': 'Right',
+            'wrong': ['Wrong 1', 'Wrong 2', 'Wrong 3'],
             'explanation': 'The notes say so.',
           },
         ],
