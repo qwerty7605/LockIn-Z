@@ -38,8 +38,16 @@ class NotebookData {
   /// only finished ones whose IDs are in [withAudio] are read: a recording
   /// without its audio is of no use, unlike a PDF, which its pages still
   /// point at. Of its image files, only those its pages show are read: the
-  /// others are of deleted images, kept only for undo.
+  /// others are of deleted images, kept only for undo. It's all read as it
+  /// was at one moment: a page added in between could leave its ink without
+  /// its page, which couldn't be put back.
   static Future<NotebookData> read(
+    AppDatabase db,
+    NotebookRow notebook, {
+    required Set<String> withAudio,
+  }) => db.transaction(() => _read(db, notebook, withAudio: withAudio));
+
+  static Future<NotebookData> _read(
     AppDatabase db,
     NotebookRow notebook, {
     required Set<String> withAudio,
