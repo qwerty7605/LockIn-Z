@@ -252,6 +252,86 @@ void main() {
     expect(find.text('Page 3'), findsNothing);
   });
 
+  // A real finger never flicks straight up: it drifts sideways a bit, where
+  // pages that fit the width can't go. Frames come every 16 ms, as on a
+  // phone.
+  const frame = Duration(milliseconds: 16);
+
+  testWidgets('a slanted flick glides on, though pages fit the width', (
+    tester,
+  ) async {
+    final pages = <int>[];
+    await _pumpScroller(
+      tester,
+      aspectRatios: List.filled(40, _a4),
+      onCurrentPageChanged: pages.add,
+    );
+
+    await tester.flingFrom(
+      const Offset(200, 600),
+      const Offset(40, -300),
+      3000,
+    );
+    await tester.pumpAndSettle(frame);
+
+    // The finger moved 300, under one page; the glide takes it pages on.
+    expect(pages.last, greaterThanOrEqualTo(4));
+  });
+
+  testWidgets('a slanted two-finger flick glides on', (tester) async {
+    final pages = <int>[];
+    await _pumpScroller(
+      tester,
+      panWithOneFinger: false,
+      aspectRatios: List.filled(40, _a4),
+      onCurrentPageChanged: pages.add,
+    );
+
+    final first = await tester.startGesture(const Offset(150, 600));
+    final second = await tester.startGesture(const Offset(250, 600));
+    for (var i = 1; i <= 5; i++) {
+      final at = Duration(milliseconds: 10 * i);
+      await first.moveBy(const Offset(6, -40), timeStamp: at);
+      await second.moveBy(const Offset(6, -40), timeStamp: at);
+    }
+    await first.up(timeStamp: const Duration(milliseconds: 60));
+    await second.up(timeStamp: const Duration(milliseconds: 80));
+    await tester.pumpAndSettle(frame);
+
+    expect(pages.last, greaterThanOrEqualTo(4));
+  });
+
+  testWidgets('a glide that reaches the side goes on down', (tester) async {
+    final pages = <int>[];
+    final key = await _pumpScroller(
+      tester,
+      aspectRatios: List.filled(40, _a4),
+      onCurrentPageChanged: pages.add,
+    );
+    // Zoomed in, the pages can move sideways too.
+    final first = await tester.startGesture(const Offset(150, 300));
+    final second = await tester.startGesture(const Offset(250, 300));
+    await first.moveBy(const Offset(-100, 0));
+    await second.moveBy(const Offset(100, 0));
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle(frame);
+    final zoom = key.currentState!.zoom;
+    expect(zoom, greaterThan(1.5));
+
+    await tester.flingFrom(
+      const Offset(200, 600),
+      const Offset(150, -300),
+      3000,
+    );
+    await tester.pumpAndSettle(frame);
+
+    // It stopped at the left side, and went on down pages.
+    final shown = pages.last;
+    expect(shown, greaterThanOrEqualTo(2));
+    expect(_page(tester, shown).left, closeTo(16 * zoom, 1e-6));
+  });
+
   testWidgets('flicking again while it glides goes further', (tester) async {
     Future<void> flick() =>
         tester.flingFrom(const Offset(200, 600), const Offset(0, -300), 3000);

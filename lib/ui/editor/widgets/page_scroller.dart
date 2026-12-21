@@ -475,8 +475,15 @@ class PageScrollerState extends State<PageScroller>
   void _onFlingTick() {
     final target = _flingStart - _flingDirection * _fling.value;
     setState(() => _setView(_zoom, target));
-    // Stop at the ends instead of pushing against them.
-    if ((_offset - target).distance > 0.5) _fling.stop();
+    // A way that reaches its end stops there while the other glides on: no
+    // flick is quite straight, and pages that fit the width can't go
+    // sideways at all. Stop once neither way can go further.
+    bool stuck(double direction, double at, double wanted) =>
+        direction.abs() < 1e-3 || (at - wanted).abs() > 0.5;
+    if (stuck(_flingDirection.dx, _offset.dx, target.dx) &&
+        stuck(_flingDirection.dy, _offset.dy, target.dy)) {
+      _fling.stop();
+    }
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
