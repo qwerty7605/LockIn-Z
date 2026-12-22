@@ -2,6 +2,7 @@ import '../../helpers/images.dart';
 
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/domain/models/notebook_start.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/cover_repository.dart';
@@ -99,6 +100,11 @@ void main() {
       const ColorPreferences().withFavorite(0xFF445566),
     );
     await settings.setDrawWithFinger(false);
+    const start = NotebookStart(
+      paper: PagePaper(style: PaperStyle.calligraphy, color: 0xFFFFF5B8),
+      size: PageSize.b5,
+    );
+    await settings.setNotebookStart(start);
     final backup = jsonDecode(
       jsonEncode(await settings.userSettings()),
     ) as Map<String, Object?>;
@@ -111,6 +117,7 @@ void main() {
     expect((await other.toolPreferences()).tool, EditorTool.pencil);
     expect((await other.colorPreferences()).favorites, [0xFF445566]);
     expect(await other.searchEngine(), SearchEngine.wikipedia);
+    expect(await other.notebookStart(), start);
     expect(await other.drawWithFinger(), isTrue);
   });
 

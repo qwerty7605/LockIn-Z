@@ -3,8 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
-import 'package:lockin_z/domain/models/planner_template.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/notebook_start.dart';
 
 void main() {
   late AppDatabase db;
@@ -30,6 +31,33 @@ void main() {
     expect(page.position, 0);
   });
 
+  test(
+    "a notebook's first page starts with the paper and size given",
+    () async {
+      const paper = PagePaper(
+        style: PaperStyle.hexagons,
+        spacing: 7,
+        color: 0xFFFFF8E7,
+        lineColor: 0xFF757575,
+      );
+      final notebook = await repository.createNotebook(
+        'Chemistry',
+        start: const NotebookStart(
+          paper: paper,
+          size: PageSize.a5,
+          sideways: true,
+        ),
+      );
+      final page = (await PageRepository(db).getPages(notebook.id)).single;
+
+      expect(page.paper, paper);
+      expect(
+        (page.width, page.height),
+        (PageSize.a5.height, PageSize.a5.width),
+      );
+    },
+  );
+
   test('creates a planner with a printed page for each part', () async {
     final book = PlannerTemplate.book(start: DateTime(2027, 1));
     final notebook = await repository.createNotebook(
@@ -39,6 +67,7 @@ void main() {
     final pages = await PageRepository(db).getPages(notebook.id);
 
     expect(pages.map((page) => page.paper.template), book);
+    expect(pages.first.width, NotebookPage.a4Width);
     expect(pages.map((page) => page.position), [
       for (var i = 0; i < book.length; i++) i,
     ]);

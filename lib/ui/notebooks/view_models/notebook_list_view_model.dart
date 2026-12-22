@@ -14,11 +14,11 @@ import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
-import '../../../domain/models/planner_template.dart';
 import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
+import '../../../domain/models/notebook_start.dart';
 import '../../../domain/models/note_match.dart';
 
 /// State and actions for the notebook list. Follows the database, so the list
@@ -605,10 +605,24 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Whether a notebook file is being made.
   bool get isExporting => _isExporting;
 
-  /// Makes a notebook in the folder being shown.
-  Future<Notebook> createNotebook(String title) async {
-    final notebook = await _notebookRepository.createNotebook(title);
+  /// How the last notebook made started: its paper, size and way up, for
+  /// the next one to start the same.
+  Future<NotebookStart> notebookStart() => _settingsRepository.notebookStart();
+
+  /// Makes a notebook in the folder being shown, its pages as [start] says,
+  /// and keeps [start] for the next one.
+  Future<Notebook> createNotebook(
+    String title, {
+    NotebookStart start = const NotebookStart(),
+  }) async {
+    final notebook = await _notebookRepository.createNotebook(
+      title,
+      start: start,
+    );
     await _placeHere([notebook]);
+    if (start != await _settingsRepository.notebookStart()) {
+      await _settingsRepository.setNotebookStart(start);
+    }
     return notebook;
   }
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
 import '../../domain/models/library.dart';
+import '../../domain/models/notebook_start.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
@@ -44,6 +45,7 @@ class SettingsRepository {
   static const _subjects = SubjectRepository.key;
   static const _schedules = ScheduleRepository.key;
   static const _coverPictures = 'cover_pictures';
+  static const _notebookStart = 'new_notebooks';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -127,6 +129,14 @@ class SettingsRepository {
   Future<void> setToolBarPreferences(ToolBarPreferences value) =>
       _write(_toolBar, value.toJson());
 
+  /// How new notebooks' pages start: the paper, size and way up picked
+  /// for the last one.
+  Future<NotebookStart> notebookStart() async =>
+      NotebookStart.fromJson(await _read(_notebookStart));
+
+  Future<void> setNotebookStart(NotebookStart value) =>
+      _write(_notebookStart, value.toJson());
+
   /// The website web search searches with.
   Future<SearchEngine> searchEngine() async =>
       SearchEngine.named(await _read(_searchEngine));
@@ -185,8 +195,8 @@ class SettingsRepository {
 
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the website web search
-  /// uses, the folders, labels and covers, the planner, and the focus time
-  /// logged. Cover pictures come along when [covers] is given. Finger
+  /// uses, how new notebooks start, the folders, labels and covers, the
+  /// planner, and the focus time logged. Cover pictures come along when [covers] is given. Finger
   /// drawing and where the tool bar is depend on the device.
   Future<Map<String, Object?>> userSettings({CoverRepository? covers}) async {
     final library = await this.library();
@@ -196,6 +206,7 @@ class SettingsRepository {
       _colors: (await colorPreferences()).toJson(),
       _text: (await textPreferences()).toJson(),
       _searchEngine: (await searchEngine()).name,
+      _notebookStart: (await notebookStart()).toJson(),
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
       _subjects: await SubjectRepository(_db).toJson(),
@@ -229,6 +240,9 @@ class SettingsRepository {
     }
     if (settings.containsKey(_searchEngine)) {
       await setSearchEngine(SearchEngine.named(settings[_searchEngine]));
+    }
+    if (settings.containsKey(_notebookStart)) {
+      await setNotebookStart(NotebookStart.fromJson(settings[_notebookStart]));
     }
     // Folders made here since stay, beside those from the backup.
     if (settings.containsKey(_library)) {

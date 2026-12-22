@@ -21,6 +21,7 @@ import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/notebook_start.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/routing/routes.dart';
@@ -359,6 +360,60 @@ void main() {
     final notebook = (await db.select(db.notebooks).get()).single;
     expect(notebook.title, 'Biology');
     expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a new notebook starts with the paper and size '
+      'picked, and the next one starts the same', (tester, db) async {
+    await _pumpScreen(tester, db);
+
+    await _create(tester, 'New notebook');
+    await tester.enterText(find.byType(TextField), 'Physics');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Letter'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"short" bond paper'), findsOne);
+    await tester.tap(find.widgetWithText(SwitchListTile, 'On its side'));
+    final grid = find.widgetWithText(ChoiceChip, 'Bold grid');
+    await tester.ensureVisible(grid);
+    await tester.pumpAndSettle();
+    await tester.tap(grid);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    final page = (await db.select(db.pages).get()).single;
+    expect(page.paper, PaperStyle.boldGrid);
+    expect((page.width, page.height), (792, 612));
+    expect(
+      await SettingsRepository(db).notebookStart(),
+      const NotebookStart(
+        paper: PagePaper(style: PaperStyle.boldGrid),
+        size: PageSize.letter,
+        sideways: true,
+      ),
+    );
+  });
+
+  testWidgetsWithDatabase('the New notebook sheet starts as the last one '
+      'made', (tester, db) async {
+    await SettingsRepository(db).setNotebookStart(
+      const NotebookStart(
+        paper: PagePaper(style: PaperStyle.handwriting),
+        size: PageSize.long,
+      ),
+    );
+    await _pumpScreen(tester, db);
+
+    await _create(tester, 'New notebook');
+    bool picked(String label) => tester
+        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
+        .selected;
+    expect(picked('Long bond'), isTrue);
+    expect(picked('Handwriting'), isTrue);
+    expect(picked('A4'), isFalse);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.notebooks).get(), isEmpty);
   });
 
   testWidgetsWithDatabase('opens a notebook when tapped', (tester, db) async {
