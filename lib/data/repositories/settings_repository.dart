@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/app_look.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
 import '../../domain/models/library.dart';
@@ -38,6 +39,7 @@ class SettingsRepository {
   static const _friendsAccount = 'friends_account';
   static const _twoPages = 'two_pages';
   static const _shareSubject = 'share_subject';
+  static const _look = 'app_look';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -138,6 +140,19 @@ class SettingsRepository {
   Future<void> setNotebookStart(NotebookStart value) =>
       _write(_notebookStart, value.toJson());
 
+  /// The app's main color, light or dark, and word size, emitted again
+  /// after each change.
+  Stream<AppLook> watchAppLook() =>
+      (_db.select(
+        _db.settings,
+      )..where((s) => s.key.equals(_look))).watchSingleOrNull().map(
+        (row) => AppLook.fromJson(row == null ? null : jsonDecode(row.value)),
+      );
+
+  Future<AppLook> appLook() async => AppLook.fromJson(await _read(_look));
+
+  Future<void> setAppLook(AppLook value) => _write(_look, value.toJson());
+
   /// The website web search searches with.
   Future<SearchEngine> searchEngine() async =>
       SearchEngine.named(await _read(_searchEngine));
@@ -195,9 +210,9 @@ class SettingsRepository {
       _write(_friendsAccount, account);
 
   /// The settings that belong to the user rather than to this device, for
-  /// backups: the tools, colors, language and font, the website web search
-  /// uses, how new notebooks start, page designs, the folders, labels and
-  /// covers, the planner, and the focus time logged. Cover pictures come along when [covers] is given. Finger
+  /// backups: the tools, colors, language and font, the app's look, the
+  /// website web search uses, how new notebooks start, page designs, the
+  /// folders, labels and covers, the planner, and the focus time logged. Cover pictures come along when [covers] is given. Finger
   /// drawing and where the tool bar is depend on the device.
   Future<Map<String, Object?>> userSettings({CoverRepository? covers}) async {
     final library = await this.library();
@@ -207,6 +222,7 @@ class SettingsRepository {
       _colors: (await colorPreferences()).toJson(),
       _text: (await textPreferences()).toJson(),
       _searchEngine: (await searchEngine()).name,
+      _look: (await appLook()).toJson(),
       _notebookStart: (await notebookStart()).toJson(),
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
@@ -249,6 +265,9 @@ class SettingsRepository {
     }
     if (settings.containsKey(_notebookStart)) {
       await setNotebookStart(NotebookStart.fromJson(settings[_notebookStart]));
+    }
+    if (settings.containsKey(_look)) {
+      await setAppLook(AppLook.fromJson(settings[_look]));
     }
     // Folders made here since stay, beside those from the backup.
     if (settings.containsKey(_library)) {

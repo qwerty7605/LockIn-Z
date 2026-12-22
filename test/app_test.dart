@@ -3,7 +3,9 @@ import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lockin_z/ui/look/widgets/look_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -60,6 +62,63 @@ void main() {
     final context = tester.element(find.text('No notebooks yet'));
     expect(Theme.of(context).brightness, Brightness.light);
     expect(Theme.of(context).colorScheme.surface, const Color(0xFFFFFFFF));
+  });
+
+  testWidgetsWithDatabase('takes the color, dark look and word size '
+      'picked, and keeps them', (tester, db) async {
+    await _pumpApp(tester, db);
+    ThemeData theme() => Theme.of(tester.element(find.byType(Scaffold).last));
+
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Colors and words'));
+    await tester.pumpAndSettle();
+    expect(theme().colorScheme.primary, const Color(0xFF6E4F80));
+
+    await tester.tap(find.bySemanticsLabel('Blue'));
+    await tester.pumpAndSettle();
+    final blue = theme().colorScheme.primary;
+    expect(blue, isNot(const Color(0xFF6E4F80)));
+    expect(blue.b, greaterThan(blue.r));
+    expect(theme().colorScheme.surface, const Color(0xFFFFFFFF));
+
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(theme().brightness, Brightness.dark);
+
+    final slider = find.byType(Slider);
+    await tester.scrollUntilVisible(
+      slider,
+      200,
+      scrollable: find.descendant(
+        of: find.byType(LookScreen),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getTopRight(slider) - const Offset(30, -24));
+    await tester.pumpAndSettle();
+    final words = tester.element(find.textContaining("The app's words"));
+    expect(MediaQuery.textScalerOf(words).scale(10), closeTo(13, 0.01));
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    final kept = await SettingsRepository(db).appLook();
+    expect(kept.dark, DarkLook.always);
+    expect(kept.wordSize, 1.3);
+    expect(kept.color, isNotNull);
+  });
+
+  testWidgetsWithDatabase('can be dark like the phone', (tester, db) async {
+    await SettingsRepository(db)
+        .setAppLook(const AppLook(dark: DarkLook.withPhone));
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await _pumpApp(tester, db);
+
+    final context = tester.element(find.text('No notebooks yet'));
+    expect(Theme.of(context).brightness, Brightness.dark);
   });
 
   testWidgetsWithDatabase('says what it uses the first time it opens', (

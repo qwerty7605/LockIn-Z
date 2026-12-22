@@ -754,6 +754,7 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final covers = CoverColors.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -763,15 +764,15 @@ class _Message extends StatelessWidget {
             Container(
               width: 112,
               height: 112,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.blush, AppTheme.lilac],
+                  colors: [covers.pairs[1].$1, covers.pairs[1].$2],
                 ),
               ),
-              child: Icon(icon, size: 48, color: const Color(0xFF3B2449)),
+              child: Icon(icon, size: 48, color: covers.ink),
             ),
             const SizedBox(height: 24),
             Text(

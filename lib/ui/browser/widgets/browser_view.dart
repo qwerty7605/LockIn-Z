@@ -432,6 +432,7 @@ class _StartHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final covers = CoverColors.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -443,19 +444,15 @@ class _StartHint extends StatelessWidget {
               Container(
                 width: 96,
                 height: 96,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [AppTheme.blush, AppTheme.lilac],
+                    colors: [covers.pairs[1].$1, covers.pairs[1].$2],
                   ),
                 ),
-                child: const Icon(
-                  LucideIcons.globe,
-                  size: 44,
-                  color: Color(0xFF3B2449),
-                ),
+                child: Icon(LucideIcons.globe, size: 44, color: covers.ink),
               ),
               const SizedBox(height: 20),
               Text(
