@@ -14,6 +14,7 @@ import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -102,6 +103,59 @@ void main() {
 
     expect(find.text('Biology'), findsOneWidget);
     expect(find.byType(PageCanvas), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('planner links turn the page where it is, and a '
+      'day opens on a page of its own', (tester, db) async {
+    final planner = await NotebookRepository(db).createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+    );
+    final pages = await PageRepository(db).getPages(planner.id);
+    await pumpEditor(tester, db, planner.id);
+    Rect rectOf(String pageId) => tester.getRect(find.byKey(ValueKey(pageId)));
+    // Taps the link of [page] that [which] picks, where it is on screen.
+    Future<void> tapLink(
+      NotebookPage page,
+      Rect onScreen,
+      bool Function(PlannerLink) which,
+    ) async {
+      final link = plannerPrint(
+        page.paper.template!,
+        Size(page.width, page.height),
+      ).links.lastWhere(which);
+      final scale = onScreen.width / page.width;
+      await tester.tapAt(
+        onScreen.topLeft + (link.area.topLeft + const Offset(6, 6)) * scale,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // January, from the year page: it takes the year's place.
+    final year = rectOf(pages[0].id);
+    await tapLink(
+      pages[0],
+      year,
+      (link) =>
+          link.kind == PlannerPageKind.month && link.date == DateTime(2027, 1),
+    );
+    final month = rectOf(pages[1].id);
+    expect(month.topLeft, year.topLeft);
+
+    // Then a day, which gets its page there.
+    await tapLink(
+      pages[1],
+      month,
+      (link) =>
+          link.kind == PlannerPageKind.day && link.date == DateTime(2027, 1, 6),
+    );
+    final now = await PageRepository(db).getPages(planner.id);
+    expect(now, hasLength(pages.length + 1));
+    final day = now.firstWhere(
+      (page) => page.paper.template?.kind == PlannerPageKind.day,
+    );
+    expect(day.paper.template?.date, DateTime(2027, 1, 6));
+    expect(rectOf(day.id).topLeft, month.topLeft);
   });
 
   testWidgetsWithDatabase('shows PDF pages under their ink', (
