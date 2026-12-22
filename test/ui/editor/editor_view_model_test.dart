@@ -558,6 +558,29 @@ void main() {
     expect(page.active.value, isEmpty);
   });
 
+  test('no finger draws until fingers together all lift', () async {
+    final viewModel = await openEditor();
+    final page = viewModel.pages.single;
+
+    viewModel
+      ..pointerDown(page, _finger(10, 10))
+      ..pointerDown(page, _finger(80, 80, pointer: 2))
+      ..pointerDown(page, _finger(150, 80, pointer: 3))
+      ..pointerMove(_finger(160, 90, pointer: 3, ms: 8))
+      ..pointerUp(_finger(10, 10, ms: 16))
+      ..pointerUp(_finger(80, 80, pointer: 2, ms: 16))
+      ..pointerMove(_finger(170, 100, pointer: 3, ms: 24))
+      ..pointerUp(_finger(170, 100, pointer: 3, ms: 32));
+    expect(await savedStrokeCount(viewModel), 0);
+
+    // Then one finger draws again.
+    viewModel
+      ..pointerDown(page, _finger(10, 10, pointer: 4))
+      ..pointerMove(_finger(40, 40, pointer: 4, ms: 8))
+      ..pointerUp(_finger(40, 40, pointer: 4, ms: 16));
+    expect(await savedStrokeCount(viewModel), 1);
+  });
+
   test('the first pen turns finger drawing off, and says so once', () async {
     final viewModel = await openEditor();
     var announcements = 0;
