@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/study_timer.dart';
 import '../../../routing/routes.dart';
+import '../../core/floating_pill.dart';
 import '../view_models/study_timer_view_model.dart';
 import 'timer_choices.dart';
 import '../../subjects/widgets/subjects_sheet.dart';
@@ -15,9 +16,17 @@ import '../../subjects/widgets/subjects_sheet.dart';
 /// is paused, otherwise a timer icon, or nothing if [onlyWhenActive]. Tells
 /// the user when a part ends.
 class StudyTimerButton extends StatelessWidget {
-  const StudyTimerButton({super.key, this.onlyWhenActive = false});
+  const StudyTimerButton({
+    super.key,
+    this.onlyWhenActive = false,
+    this.floating = false,
+  });
 
   final bool onlyWhenActive;
+
+  /// Whether it floats over a notebook's pages, small, instead of being in
+  /// the top bar.
+  final bool floating;
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
@@ -25,7 +34,7 @@ class StudyTimerButton extends StatelessWidget {
       settingsRepository: context.read(),
       reminderRepository: context.read(),
     ),
-    child: _TimerButton(onlyWhenActive: onlyWhenActive),
+    child: _TimerButton(onlyWhenActive: onlyWhenActive, floating: floating),
   );
 }
 
@@ -46,9 +55,10 @@ Future<void> showStudyTimer(BuildContext context) => showModalBottomSheet<void>(
 );
 
 class _TimerButton extends StatefulWidget {
-  const _TimerButton({required this.onlyWhenActive});
+  const _TimerButton({required this.onlyWhenActive, required this.floating});
 
   final bool onlyWhenActive;
+  final bool floating;
 
   @override
   State<_TimerButton> createState() => _TimerButtonState();
@@ -81,20 +91,46 @@ class _TimerButtonState extends State<_TimerButton> {
     final viewModel = context.watch<StudyTimerViewModel>();
     if (viewModel.isActive) {
       final timer = viewModel.timer;
+      final icon = timer.isPaused
+          ? LucideIcons.pause
+          : timer.phase.isBreak
+          ? LucideIcons.coffee
+          : LucideIcons.timer;
+      final left = formatTimeLeft(viewModel.left);
+      if (widget.floating) {
+        return MergeSemantics(
+          child: Semantics(
+            button: true,
+            child: Tooltip(
+              message: 'Study timer',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showStudyTimer(context),
+                // Room for a finger around it.
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                  child: FloatingPill(
+                    icon: Icon(
+                      icon,
+                      size: 14,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    text: left,
+                    spoken: '$left left',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Tooltip(
           message: 'Study timer',
           child: ActionChip(
-            avatar: Icon(
-              timer.isPaused
-                  ? LucideIcons.pause
-                  : timer.phase.isBreak
-                  ? LucideIcons.coffee
-                  : LucideIcons.timer,
-              size: 18,
-            ),
-            label: Text(formatTimeLeft(viewModel.left)),
+            avatar: Icon(icon, size: 18),
+            label: Text(left),
             onPressed: () => showStudyTimer(context),
           ),
         ),

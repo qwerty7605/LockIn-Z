@@ -17,6 +17,7 @@ import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
@@ -247,6 +248,9 @@ class _Walk {
             Provider<PhoneCalendarRepository>(
               create: (_) => PhoneCalendarRepository(db, service: _calendar),
             ),
+            Provider<RecordingRepository>(
+              create: (_) => FakeRecordingParts().repository(db),
+            ),
             Provider<PhotoRepository>(
               create: (_) => PhotoRepository(
                 SettingsRepository(db),
@@ -276,6 +280,7 @@ class _Walk {
     _where = what;
     await settle();
     _findSquashed();
+    _findCovered();
     _keepProblems();
     _count++;
     final folder = _shots;
@@ -304,6 +309,41 @@ class _Walk {
       final Size(:width, :height) = (box as RenderBox).size;
       if ((width == 0) == (height == 0)) continue;
       _new.add('drawn $width by $height: ${element.debugGetCreatorChain(6)}');
+    }
+  }
+
+  /// Looks for buttons over each other in a top bar, which doesn't complain
+  /// when it has more of them than fit.
+  void _findCovered() {
+    for (final bar in find.byType(NavigationToolbar).evaluate()) {
+      final buttons = find.descendant(
+        of: find.byElementPredicate((element) => element == bar),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton ||
+              widget is ActionChip ||
+              widget is TextButton,
+        ),
+      );
+      final places = [
+        // Back is a button in a button, both of them the same box.
+        for (final box in {
+          for (final button in buttons.evaluate())
+            button.renderObject! as RenderBox,
+        })
+          MatrixUtils.transformRect(
+            box.getTransformTo(null),
+            Offset.zero & box.size,
+          ),
+      ];
+      for (final (i, place) in places.indexed) {
+        for (final other in places.skip(i + 1)) {
+          final both = place.intersect(other);
+          if (both.width > 1 && both.height > 1) {
+            _new.add('top bar buttons over each other, at $place and $other');
+          }
+        }
+      }
     }
   }
 
@@ -651,6 +691,21 @@ class _Walk {
     await see('paste');
     await tap(find.byTooltip("Don't paste"));
     await tap(find.byTooltip('Pen'));
+    // The most there is in the top bar and over the pages.
+    await more('Study timer');
+    await tap(find.text('Start focus'));
+    await tap(find.text('Pause'));
+    await back();
+    await see('notebook, study timer');
+    await tap(find.byTooltip('Record'));
+    await see('notebook, recording');
+    await tap(find.byTooltip('More options'));
+    await see('notebook menu, recording');
+    await back();
+    await tap(find.byTooltip('Stop recording'));
+    await tap(find.byTooltip('Study timer'));
+    await tap(find.text('Stop'));
+    await back();
   }
 
   Future<void> _plannerNotebook() async {

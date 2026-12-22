@@ -19,6 +19,7 @@ import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
 import '../../core/clock_text.dart';
+import '../../core/floating_pill.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
@@ -320,6 +321,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }) => switch (item) {
     _MenuItem.study => context.go(Routes.studyPath(viewModel.notebookId)),
     _MenuItem.studyTimer => showStudyTimer(context),
+    _MenuItem.webSearch => _toggleBrowser(isPhone: isPhone),
     _MenuItem.versions => _openVersions(viewModel),
     _MenuItem.pages => _openPageOverview(),
     _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
@@ -1176,15 +1178,28 @@ class _EditorScreenState extends State<EditorScreen> {
           // A binder planner's tabs run along the top of its pages, so the
           // page number keeps out of their way at the bottom.
           Positioned(
-            top: viewModel.plannerHasTabs ? null : 8,
-            right: viewModel.plannerHasTabs ? null : 12,
-            bottom: viewModel.plannerHasTabs ? 8 : null,
-            left: viewModel.plannerHasTabs ? 12 : null,
-            child: IgnorePointer(
-              child: _PageNumber(
-                current: viewModel.currentPage + 1,
-                count: pages.length,
-              ),
+            top: viewModel.plannerHasTabs ? null : 0,
+            right: viewModel.plannerHasTabs ? null : 4,
+            bottom: viewModel.plannerHasTabs ? 0 : null,
+            left: viewModel.plannerHasTabs ? 4 : null,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // A phone's top bar has no room for it.
+                if (isPhone)
+                  const StudyTimerButton(onlyWhenActive: true, floating: true),
+                IgnorePointer(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: FloatingPill(
+                      text: '${viewModel.currentPage + 1} / ${pages.length}',
+                      spoken:
+                          'Page ${viewModel.currentPage + 1} of '
+                          '${pages.length}',
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           if (viewModel.isPlanner && !viewModel.plannerHasTabs)
@@ -1486,13 +1501,19 @@ class _EditorScreenState extends State<EditorScreen> {
     final PreferredSizeWidget levelBar = isPhone
         ? CompactToolBar(viewModel: viewModel, onShortcut: onShortcut)
         : WideToolBar(viewModel: viewModel, onShortcut: onShortcut);
+    // While recording, the top bar has Back and seven buttons, too wide for
+    // the narrowest phones, where web search is in the menu then.
+    final searchInMenu =
+        viewModel.isRecording &&
+        MediaQuery.sizeOf(context).width <
+            kToolbarHeight + 7 * kMinInteractiveDimension;
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: AppBar(
         title: Text(notebook?.title ?? ''),
         actions: [
-          const StudyTimerButton(onlyWhenActive: true),
-          if (canEdit)
+          if (!isPhone) const StudyTimerButton(onlyWhenActive: true),
+          if (canEdit && !searchInMenu)
             IconButton(
               tooltip: showBrowser ? 'Close web search' : 'Web search',
               isSelected: showBrowser,
@@ -1559,6 +1580,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.studyTimer,
                 child: MenuLabel(LucideIcons.timer, 'Study timer'),
               ),
+              if (canEdit && searchInMenu)
+                const PopupMenuItem(
+                  value: _MenuItem.webSearch,
+                  child: MenuLabel(LucideIcons.globe, 'Web search'),
+                ),
               const PopupMenuDivider(),
               PopupMenuItem(
                 value: _MenuItem.drawWithFinger,
@@ -1855,6 +1881,7 @@ bool _isWide(BuildContext context) {
 enum _MenuItem {
   study,
   studyTimer,
+  webSearch,
   versions,
   pages,
   twoPages,
@@ -2040,58 +2067,6 @@ class _RecordingTimeState extends State<_RecordingTime> {
             time,
             'Recording, $time',
           );
-    return Semantics(
-      label: spoken,
-      excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.9),
-          shape: const StadiumBorder(),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              icon,
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Which page is being viewed, such as "2 / 5".
-class _PageNumber extends StatelessWidget {
-  const _PageNumber({required this.current, required this.count});
-
-  final int current;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      label: 'Page $current of $count',
-      excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.9),
-          shape: const StadiumBorder(),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Text('$current / $count', style: theme.textTheme.labelMedium),
-        ),
-      ),
-    );
+    return FloatingPill(icon: icon, text: label, spoken: spoken);
   }
 }

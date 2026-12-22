@@ -571,6 +571,69 @@ void main() {
     expect(await db.select(db.recordings).get(), isEmpty);
   });
 
+  testWidgetsWithDatabase('the study timer leaves room for Back', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final now = DateTime.now().toUtc();
+    await SettingsRepository(db)
+        .changeStudyTimer((timer) => timer.started(now).paused(now));
+    final timer = find.byTooltip('Study timer');
+
+    // A phone's top bar has none left, so it floats over the pages.
+    await pumpEditor(tester, db, notebook.id);
+    expect(
+      tester.getRect(timer).top,
+      greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+    );
+    expect(
+      tester.getSemantics(timer),
+      isSemantics(
+        label: '25:00 left',
+        tooltip: 'Study timer',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+    await tester.tap(timer);
+    await tester.pumpAndSettle();
+    expect(find.text('Resume'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpEditor(tester, db, notebook.id, size: const Size(600, 960));
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: timer),
+      findsOneWidget,
+    );
+    expect(tester.getRect(timer).left, greaterThan(kToolbarHeight));
+  });
+
+  for (final (width, place) in [(360.0, 'menu'), (412.0, 'top bar')]) {
+    testWidgetsWithDatabase('while recording on a phone $width wide, web '
+        'search is in the $place', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await pumpEditor(tester, db, notebook.id, size: Size(width, 780));
+      expect(find.byTooltip('Web search'), findsOneWidget);
+      await tester.tap(find.byTooltip('Record'));
+      await tester.pumpAndSettle();
+      final inBar = place == 'top bar';
+      expect(
+        find.byTooltip('Web search'),
+        inBar ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Web search'), inBar ? findsNothing : findsOneWidget);
+
+      await tester.tapAt(const Offset(5, 600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Stop recording'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Web search'), findsOneWidget);
+    });
+  }
+
   testWidgetsWithDatabase('pauses and resumes recording', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final parts = FakeRecordingParts();
