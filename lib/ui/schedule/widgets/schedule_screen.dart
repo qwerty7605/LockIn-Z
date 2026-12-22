@@ -7,6 +7,7 @@ import '../../../data/services/picture_gallery.dart';
 import '../../../domain/models/class_schedule.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/schedule_view_model.dart';
 import 'class_sheet.dart';
 import 'schedule_picture.dart';
@@ -42,7 +43,7 @@ class ScheduleScreen extends StatelessWidget {
     final tabs = schedule != null && !wide;
     final scaffold = Scaffold(
       appBar: AppBar(
-        title: const Text('Class schedule'),
+        title: const ScreenTitle('Class schedule'),
         actions: [if (schedule != null) _ScheduleMenu(viewModel: viewModel)],
         bottom: switch ((tabs, viewModel.isBusy)) {
           (true, final busy) => PreferredSize(

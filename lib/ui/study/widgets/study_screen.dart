@@ -27,7 +27,11 @@ class StudyScreen extends StatelessWidget {
                 ? 'Study'
                 : 'Study: ${viewModel.notebookTitle}',
           ),
-          bottom: TabBar(tabs: [for (final tab in tabs) Tab(text: tab.label)]),
+          bottom: TabBar(
+            // Leaves "Flashcards" its room on a phone with big words.
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            tabs: [for (final tab in tabs) Tab(text: tab.label)],
+          ),
         ),
         body: viewModel.isLoading
             ? const Center(child: CircularProgressIndicator())

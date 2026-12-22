@@ -1811,7 +1811,11 @@ List<PageText> plannerEntries(
           if (studied(day) case final time?) {
             labels.add(
               _label(
-                _fit(time.replaceFirst(' studied', ''), cell / 2, 6),
+                // "1h 55m", to stay on one line in its corner.
+                time
+                    .replaceFirst(' studied', '')
+                    .replaceFirst(' h', 'h')
+                    .replaceFirst(' min', 'm'),
                 x + cell / 2 - 2,
                 top + r * rowHeight + 4,
                 size: 6,

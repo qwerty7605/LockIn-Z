@@ -84,33 +84,26 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
     final library = viewModel.library;
     final has = library.notebookLabels[widget.notebook.id] ?? const {};
     return AlertDialog(
+      // The name too, so a long one leaves room on a phone on its side.
+      scrollable: true,
       title: Text('Labels for "${widget.notebook.title}"'),
       content: SizedBox(
         width: 360,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final label in library.sortedLabels)
-                    CheckboxListTile(
-                      value: has.contains(label.id),
-                      onChanged: (value) => viewModel.setNotebookLabel(
-                        widget.notebook.id,
-                        label.id,
-                        value ?? false,
-                      ),
-                      secondary: Icon(
-                        LucideIcons.tag,
-                        color: Color(label.color),
-                      ),
-                      title: Text(label.name),
-                    ),
-                ],
+            for (final label in library.sortedLabels)
+              CheckboxListTile(
+                value: has.contains(label.id),
+                onChanged: (value) => viewModel.setNotebookLabel(
+                  widget.notebook.id,
+                  label.id,
+                  value ?? false,
+                ),
+                secondary: Icon(LucideIcons.tag, color: Color(label.color)),
+                title: Text(label.name),
               ),
-            ),
+            if (library.labels.isNotEmpty) const SizedBox(height: 8),
             TextField(
               controller: _name,
               textInputAction: TextInputAction.done,
@@ -235,6 +228,8 @@ Future<void> showCoverSheet(BuildContext context, Notebook notebook) {
   final viewModel = context.read<NotebookListViewModel>();
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (context) => ChangeNotifierProvider.value(
       value: viewModel,
@@ -278,10 +273,9 @@ class _CoverSheet extends StatelessWidget {
     final look = viewModel.library.coverOf(notebook.id);
     final scheme = Theme.of(context).colorScheme;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Change cover', style: Theme.of(context).textTheme.titleLarge),

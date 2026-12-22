@@ -6,6 +6,7 @@ import '../../../domain/models/app_look.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
+import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
 import '../view_models/look_view_model.dart';
 
@@ -46,7 +47,7 @@ class LookScreen extends StatelessWidget {
       child: Text(text, style: texts.titleMedium),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Colors and words')),
+      appBar: AppBar(title: const ScreenTitle('Colors and words')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [

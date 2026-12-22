@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/drive_backup.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/drive_backup_view_model.dart';
 import 'drive_backup_problem.dart';
 import 'drive_question.dart';
@@ -23,7 +24,7 @@ class DriveBackupScreen extends StatelessWidget {
     final device = deviceName(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Google Drive backup'),
+        title: const ScreenTitle('Google Drive backup'),
         bottom: busy
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/planner_view_model.dart';
 import 'kinds_sheet.dart';
 import 'month_calendar.dart';
@@ -101,7 +102,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Planner'),
+        title: const ScreenTitle('Planner'),
         actions: [
           TextButton(
             onPressed: viewModel.goToToday,

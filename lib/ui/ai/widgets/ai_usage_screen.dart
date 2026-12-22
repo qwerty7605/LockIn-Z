@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/ai_text.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/ai_usage_view_model.dart';
 
 /// How much the study tools have used the AI on this phone, and about
@@ -15,7 +16,7 @@ class AiUsageScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<AiUsageViewModel>();
     return Scaffold(
-      appBar: AppBar(title: const Text('AI usage')),
+      appBar: AppBar(title: const ScreenTitle('AI usage')),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
           : Align(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/binned_notebook.dart';
+import '../../core/screen_title.dart';
 import '../view_models/bin_view_model.dart';
 
 /// Recently deleted: notebooks wait here for 30 days, to be brought back or
@@ -38,7 +39,7 @@ class BinScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Recently deleted'),
+        title: const ScreenTitle('Recently deleted'),
         actions: [
           if (viewModel.notebooks.isNotEmpty)
             TextButton(

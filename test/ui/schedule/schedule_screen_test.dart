@@ -10,6 +10,7 @@ import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
+import 'package:lockin_z/ui/schedule/widgets/class_sheet.dart';
 import 'package:lockin_z/ui/schedule/widgets/schedule_picture.dart';
 import 'package:lockin_z/ui/schedule/widgets/schedule_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -184,6 +185,50 @@ void main() {
       expect(find.textContaining('In your planner'), findsOneWidget);
     },
   );
+
+  testWidgets('on a phone the room goes under the times, to fit', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    for (final (size, under) in [
+      (const Size(360, 780), true),
+      (const Size(800, 1280), false),
+    ]) {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showClassSheet(
+                context,
+                const ScheduleClass(
+                  id: '',
+                  name: 'Data Structures',
+                  color: 0xFFD32F2F,
+                  meetings: [
+                    ClassMeeting(weekdays: {2}, start: 480, end: 570),
+                  ],
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final room = tester.getRect(find.widgetWithText(TextField, 'Room'));
+      expect(room.width, greaterThan(200));
+      final time = tester.getRect(find.byType(OutlinedButton).first);
+      expect(
+        room.top,
+        under ? greaterThan(time.bottom) : lessThan(time.bottom),
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgetsWithDatabase('a class is typed in, then changed', (
     tester,

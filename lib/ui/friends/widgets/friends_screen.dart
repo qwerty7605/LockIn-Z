@@ -7,6 +7,7 @@ import '../../../data/services/friends_api.dart';
 import '../../../domain/models/friend.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
+import '../../core/screen_title.dart';
 import '../../stats/view_models/study_stats_view_model.dart';
 import '../view_models/friends_view_model.dart';
 
@@ -44,7 +45,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final me = viewModel.me;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Study with friends'),
+        title: const ScreenTitle('Study with friends'),
         actions: [
           if (me != null) ...[
             IconButton(
@@ -302,27 +303,47 @@ class _Friends extends StatelessWidget {
             const SizedBox(height: 16),
             Text('Friend requests', style: theme.textTheme.titleMedium),
             for (final person in overview.incoming)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(LucideIcons.userRound),
-                title: Text(person.handle),
-                trailing: Wrap(
-                  spacing: 8,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                // The answers go under a name too long to have beside them.
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    TextButton(
-                      onPressed: () => _tryOrTell(
-                        context,
-                        () => viewModel.decline(person.id),
-                      ),
-                      child: const Text('Decline'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(LucideIcons.userRound),
+                        const SizedBox(width: 16),
+                        Flexible(
+                          child: Text(
+                            person.handle,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
                     ),
-                    FilledButton(
-                      onPressed: () => _tryOrTell(
-                        context,
-                        () => viewModel.accept(person.id),
-                        done: '${person.name} is your friend now.',
-                      ),
-                      child: const Text('Accept'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          onPressed: () => _tryOrTell(
+                            context,
+                            () => viewModel.decline(person.id),
+                          ),
+                          child: const Text('Decline'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () => _tryOrTell(
+                            context,
+                            () => viewModel.accept(person.id),
+                            done: '${person.name} is your friend now.',
+                          ),
+                          child: const Text('Accept'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

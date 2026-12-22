@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/permissions_view_model.dart';
 
 /// Says what the app uses on the device and why, then has the device ask for
@@ -23,7 +24,7 @@ class PermissionsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Welcome to LockIn Z'),
+        title: const ScreenTitle('Welcome to LockIn Z'),
       ),
       body: Align(
         alignment: Alignment.topCenter,

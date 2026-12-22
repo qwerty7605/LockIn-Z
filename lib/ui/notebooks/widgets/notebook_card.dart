@@ -72,8 +72,7 @@ class NotebookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final edited = MaterialLocalizations.of(context)
-        .formatShortDate(notebook.updatedAt.toLocal());
+    final edited = _editedText(context, notebook.updatedAt.toLocal());
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -153,7 +152,7 @@ class NotebookCard extends StatelessWidget {
                           style: theme.textTheme.titleSmall,
                         ),
                         Text(
-                          'Edited $edited',
+                          edited,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -237,6 +236,17 @@ class NotebookCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// When a notebook was last edited, short enough for a card on a phone: the
+/// year only when it isn't this one.
+String _editedText(BuildContext context, DateTime edited) {
+  final now = DateTime.now();
+  if (DateUtils.isSameDay(edited, now)) return 'Edited today';
+  final localizations = MaterialLocalizations.of(context);
+  return edited.year == now.year
+      ? 'Edited ${localizations.formatShortMonthDay(edited)}'
+      : 'Edited ${localizations.formatShortDate(edited)}';
 }
 
 enum _CardAction { select, share, rename, move, pin, labels, cover, delete }

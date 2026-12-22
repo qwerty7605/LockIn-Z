@@ -9,6 +9,7 @@ import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../../notebooks/widgets/notebook_dialogs.dart';
 import '../view_models/drive_restore_view_model.dart';
 import 'drive_backup_problem.dart';
@@ -112,7 +113,7 @@ class DriveRestoreScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Restore from Google Drive'),
+        title: const ScreenTitle('Restore from Google Drive'),
         bottom: viewModel.isRestoring
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(4),
