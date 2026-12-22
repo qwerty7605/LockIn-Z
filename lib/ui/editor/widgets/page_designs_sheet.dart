@@ -30,7 +30,6 @@ class _PageDesignsSheet extends StatelessWidget {
   final EditorViewModel viewModel;
 
   Future<void> _save(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
     final name = await showNotebookNameDialog(
       context,
       title: 'Save as a design',
@@ -40,14 +39,23 @@ class _PageDesignsSheet extends StatelessWidget {
     );
     if (name == null) return;
     final design = await viewModel.savePageAsDesign(name);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          design == null
-              ? 'There is room for ${PageDesign.most} designs. Delete one to '
-                    'save another.'
-              : 'Saved "${design.name}". Tap it to add a page like it.',
+    // A saved one shows up in the list; a snack bar would be under the
+    // sheet.
+    if (design != null || !context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('No room for another design'),
+        content: const Text(
+          'There is room for ${PageDesign.most} designs. Delete one to save '
+          'this page.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
@@ -117,6 +125,13 @@ class _PageDesignsSheet extends StatelessWidget {
               label: const Text('Save this page as a design'),
             ),
           ),
+          if (!viewModel.canSaveDesign) ...[
+            const SizedBox(height: 4),
+            Text(
+              "A PDF's page can't be saved as a design.",
+              style: texts.bodySmall,
+            ),
+          ],
           const SizedBox(height: 12),
           if (designs.isEmpty)
             Padding(

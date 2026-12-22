@@ -639,11 +639,16 @@ class NotebookListViewModel extends ChangeNotifier {
       design: design,
     );
     if (design != null) {
-      await designs!.fillFirstPage(
-        notebook.id,
-        design,
-        images: _imageRepository,
-      );
+      try {
+        await designs!.fillFirstPage(
+          notebook.id,
+          design,
+          images: _imageRepository,
+        );
+      } on Object catch (error, stackTrace) {
+        // The notebook is made all the same, with the design's paper.
+        _report(error, stackTrace);
+      }
     }
     await _placeHere([notebook]);
     if (start != await _settingsRepository.notebookStart()) {

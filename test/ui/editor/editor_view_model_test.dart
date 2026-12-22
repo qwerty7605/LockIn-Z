@@ -3546,6 +3546,14 @@ void main() {
       ).importPdf('/Slides.pdf', fileName: 'Slides.pdf')).id;
     });
 
+    test("can't be saved as page designs", () async {
+      final viewModel = await openEditor(notebook: slides, pdfReader: reader);
+
+      expect(viewModel.canSaveDesign, isFalse);
+      expect(await viewModel.savePageAsDesign('Slide'), isNull);
+      expect(await PageDesignRepository(db).designs(), isEmpty);
+    });
+
     test('highlighting snaps to the words, unless switched off', () async {
       final viewModel = await openEditor(notebook: slides, pdfReader: reader);
       final page = viewModel.pages.first;
