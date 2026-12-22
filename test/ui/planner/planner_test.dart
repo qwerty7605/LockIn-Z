@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/services/phone_calendar_service.dart';
+import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/subject.dart';
@@ -17,9 +20,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/phone_calendar.dart';
 import '../../helpers/reminders.dart';
 
-Future<FakeReminders> _pumpPlanner(WidgetTester tester, AppDatabase db) async {
+Future<FakeReminders> _pumpPlanner(
+  WidgetTester tester,
+  AppDatabase db, {
+  PhoneCalendarRepository? phoneCalendar,
+  DateTime? day,
+}) async {
   tester.view
     ..physicalSize = const Size(1280, 800)
     ..devicePixelRatio = 1;
@@ -40,6 +49,8 @@ Future<FakeReminders> _pumpPlanner(WidgetTester tester, AppDatabase db) async {
                 notebookRepository: NotebookRepository(db),
                 reminderRepository: ReminderRepository(reminders),
                 subjectRepository: SubjectRepository(db),
+                phoneCalendarRepository: phoneCalendar,
+                day: day,
               ),
               child: const PlannerScreen(),
             ),
@@ -59,7 +70,148 @@ Future<FakeReminders> _pumpPlanner(WidgetTester tester, AppDatabase db) async {
   return reminders;
 }
 
+/// Waits for the database and the phone's calendar, which need real time.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
+  testWidgetsWithDatabase(
+    "the phone's calendar shows when turned on, and goes when turned off",
+    (tester, db) async {
+      final day = DateTime(2027, 1, 12);
+      final phone = FakePhoneCalendar(
+        calendars: [
+          const PhoneCalendar(
+            id: '1',
+            name: 'School',
+            account: 'student@example.com',
+            color: 0xFF3F51B5,
+          ),
+          const PhoneCalendar(id: '2', name: 'Holidays', color: 0xFF0B8043),
+        ],
+        events: [
+          PhoneEvent(
+            id: 'a@1',
+            calendarId: '1',
+            title: 'Org meeting',
+            start: DateTime(2027, 1, 12, 16),
+            end: DateTime(2027, 1, 12, 17),
+            location: 'Room 204',
+          ),
+          PhoneEvent(
+            id: 'b@1',
+            calendarId: '2',
+            title: 'Founding Day',
+            start: day,
+            end: DateTime(2027, 1, 13),
+            allDay: true,
+          ),
+        ],
+      );
+      await _pumpPlanner(
+        tester,
+        db,
+        phoneCalendar: PhoneCalendarRepository(db, service: phone),
+        day: day,
+      );
+      await _settle(tester);
+      expect(find.textContaining('Nothing planned'), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Phone's calendar"));
+      await _settle(tester);
+      expect(find.text('Show it in the planner'), findsOneWidget);
+      await tester.tap(find.text('Show it in the planner'));
+      await _settle(tester);
+      expect(phone.asked, 1);
+      expect(find.text('Calendars'), findsOneWidget);
+      expect(find.text('student@example.com'), findsOneWidget);
+
+      // Holidays hidden, then shown again.
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Holidays'));
+      await _settle(tester);
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.text('Org meeting'), findsOneWidget);
+      expect(find.text('Founding Day'), findsNothing);
+      expect(find.textContaining('4:00 PM – 5:00 PM · School'), findsOneWidget);
+      expect(find.text('Room 204'), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Phone's calendar"));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Holidays'));
+      await _settle(tester);
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.text('Founding Day'), findsOneWidget);
+      expect(find.textContaining('All day · Holidays'), findsOneWidget);
+
+      // Tapping one opens it in the phone's calendar app.
+      await tester.tap(find.text('Org meeting'));
+      await _settle(tester);
+      expect(phone.shown, ['a@1']);
+      expect(await PlannerRepository(db).items(), isEmpty);
+
+      // Turned off, it goes, and the phone's settings can take back the OK.
+      await tester.tap(find.byTooltip("Phone's calendar"));
+      await _settle(tester);
+      await tester.tap(find.text('Show it in the planner'));
+      await _settle(tester);
+      expect(
+        find.text('LockIn Z may still read your calendar.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Settings'));
+      await _settle(tester);
+      expect(phone.settingsOpened, 1);
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.text('Org meeting'), findsNothing);
+      expect(find.text('Founding Day'), findsNothing);
+    },
+  );
+
+  testWidgetsWithDatabase(
+    "the phone's calendar stays off when the phone says no",
+    (tester, db) async {
+      final phone = FakePhoneCalendar(answer: CalendarAccess.notAsked);
+      await _pumpPlanner(
+        tester,
+        db,
+        phoneCalendar: PhoneCalendarRepository(db, service: phone),
+      );
+      await _settle(tester);
+      await tester.tap(find.byTooltip("Phone's calendar"));
+      await _settle(tester);
+      await tester.tap(find.text('Show it in the planner'));
+      await _settle(tester);
+      expect(
+        find.text("Without your OK, LockIn Z can't show your calendar."),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+
+      // Turned down for good: only the phone's settings can allow it.
+      phone.allowed = CalendarAccess.denied;
+      await tester.tap(find.text('Show it in the planner'));
+      await _settle(tester);
+      expect(
+        find.text("LockIn Z isn't allowed to read your calendar."),
+        findsOneWidget,
+      );
+      expect(phone.asked, 1);
+      expect((await PhoneCalendarRepository(db).settings()).on, isFalse);
+    },
+  );
+
   testWidgetsWithDatabase(
     'adds an exam with a reminder, ticks off a to-do, and links a notebook',
     (tester, db) async {

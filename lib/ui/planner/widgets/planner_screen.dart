@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,12 +11,37 @@ import '../../core/layout/window_size.dart';
 import '../view_models/planner_view_model.dart';
 import 'kinds_sheet.dart';
 import 'month_calendar.dart';
+import 'phone_calendar_sheet.dart';
 import 'plan_item_sheet.dart';
 
 /// Classes, exams, due dates, study sessions and to-dos on a calendar,
 /// with what's coming up.
-class PlannerScreen extends StatelessWidget {
+class PlannerScreen extends StatefulWidget {
   const PlannerScreen({super.key});
+
+  @override
+  State<PlannerScreen> createState() => _PlannerScreenState();
+}
+
+class _PlannerScreenState extends State<PlannerScreen> {
+  /// Reads the phone's calendar again when the app comes back, as it may
+  /// have changed meanwhile.
+  late final _lifecycle = AppLifecycleListener(
+    onResume: () =>
+        unawaited(context.read<PlannerViewModel>().refreshPhoneCalendar()),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +117,12 @@ class PlannerScreen extends StatelessWidget {
             onPressed: () => showKindsSheet(context, viewModel),
             icon: const Icon(LucideIcons.palette),
           ),
+          if (viewModel.canShowPhoneCalendar)
+            IconButton(
+              tooltip: "Phone's calendar",
+              onPressed: () => showPhoneCalendarSheet(context, viewModel),
+              icon: const Icon(LucideIcons.smartphone),
+            ),
           const SizedBox(width: 8),
         ],
       ),
@@ -103,6 +136,22 @@ class PlannerScreen extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Opens the phone's calendar event [item] shows in the calendar app.
+Future<void> _openPhoneEvent(
+  BuildContext context,
+  PlannerViewModel viewModel,
+  PlanItem item,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (!await viewModel.openPhoneEvent(item)) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text("Couldn't open it in your calendar app.")),
+    );
+  }
+  // It may have been changed there.
+  await viewModel.refreshPhoneCalendar();
 }
 
 /// Opens the form for [item], or for a new entry on the day shown, and
@@ -232,7 +281,9 @@ class _PlanTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _edit(context, item),
+        onTap: () => item.isFromPhone
+            ? _openPhoneEvent(context, viewModel, item)
+            : _edit(context, item),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -282,6 +333,15 @@ class _PlanTile extends StatelessWidget {
                   semanticLabel: 'Done: ${item.title}',
                   onChanged: (done) =>
                       viewModel.setDone(item.id, done ?? false),
+                )
+              else if (item.isFromPhone)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Icon(
+                    LucideIcons.smartphone,
+                    size: 18,
+                    semanticLabel: "From your phone's calendar",
+                  ),
                 ),
             ],
           ),

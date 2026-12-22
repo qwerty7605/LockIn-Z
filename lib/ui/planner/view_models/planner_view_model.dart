@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/phone_calendar_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
+import '../../../data/services/phone_calendar_service.dart';
 import '../../../domain/models/notebook.dart';
+import '../../../domain/models/phone_calendar.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/subject.dart';
 
@@ -20,9 +23,11 @@ class PlannerViewModel extends ChangeNotifier {
     required this._notebookRepository,
     required this._reminderRepository,
     SubjectRepository? subjectRepository,
+    PhoneCalendarRepository? phoneCalendarRepository,
     DateTime Function()? clock,
     DateTime? day,
-  }) : _clock = clock ?? DateTime.now {
+  }) : _phoneCalendar = phoneCalendarRepository,
+       _clock = clock ?? DateTime.now {
     final start = day ?? _today;
     _day = DateTime(start.year, start.month, start.day);
     _month = DateTime(start.year, start.month);
@@ -58,6 +63,13 @@ class PlannerViewModel extends ChangeNotifier {
       _notebooks = notebooks;
       notifyListeners();
     }, onError: _report);
+    _phoneSettingsSubscription = phoneCalendarRepository
+        ?.watchSettings()
+        .listen((settings) {
+          _phoneSettings = settings;
+          notifyListeners();
+          unawaited(refreshPhoneCalendar());
+        }, onError: _report);
   }
 
   /// How far ahead "Coming up" looks.
@@ -66,12 +78,28 @@ class PlannerViewModel extends ChangeNotifier {
   final PlannerRepository _plannerRepository;
   final NotebookRepository _notebookRepository;
   final ReminderRepository _reminderRepository;
+  final PhoneCalendarRepository? _phoneCalendar;
   final DateTime Function() _clock;
   late final StreamSubscription<List<PlanItem>> _itemsSubscription;
   late final StreamSubscription<List<Notebook>> _notebooksSubscription;
   late final StreamSubscription<List<PlanKind>> _kindsSubscription;
   StreamSubscription<List<Subject>>? _subjectsSubscription;
+  StreamSubscription<PhoneCalendarSettings>? _phoneSettingsSubscription;
   List<Subject> _subjects = const [];
+
+  PhoneCalendarSettings _phoneSettings = const PhoneCalendarSettings();
+  CalendarAccess? _phoneAccess;
+  List<PhoneCalendar> _phoneCalendars = const [];
+
+  /// The phone's events, as entries, for the months from [_phoneFrom] up
+  /// to [_phoneTo].
+  List<PlanItem> _phoneItems = const [];
+  DateTime? _phoneFrom;
+  DateTime? _phoneTo;
+
+  /// Counts reads of the phone's calendar, so an older one finishing late
+  /// is ignored.
+  int _phoneReads = 0;
 
   List<PlanItem> _items = const [];
   List<PlanKind> _kinds = PlanKind.builtIn;
@@ -143,10 +171,11 @@ class PlannerViewModel extends ChangeNotifier {
   /// hasn't allowed exact times.
   bool get remindersLate => _remindersLate;
 
-  /// [day]'s entries: all-day ones first, then by time.
+  /// [day]'s entries, with the phone's events if it shows them: all-day
+  /// ones first, then by time.
   List<PlanItem> itemsOn(DateTime day) {
     final items = [
-      for (final item in _items)
+      for (final item in [..._items, ..._phoneItems])
         if (item.occursOn(day)) item,
     ];
     items.sort((a, b) {
@@ -202,6 +231,7 @@ class PlannerViewModel extends ChangeNotifier {
     _day = DateTime(day.year, day.month, day.day);
     if (_day.year != _month.year || _day.month != _month.month) {
       _month = DateTime(_day.year, _day.month);
+      _readPhoneIfNeeded();
     }
     notifyListeners();
   }
@@ -209,7 +239,133 @@ class PlannerViewModel extends ChangeNotifier {
   /// Shows the month [months] away from the one shown.
   void moveMonth(int months) {
     _month = DateTime(_month.year, _month.month + months);
+    _readPhoneIfNeeded();
     notifyListeners();
+  }
+
+  /// Whether the planner can show the phone's calendar.
+  bool get canShowPhoneCalendar => _phoneCalendar != null;
+
+  /// Whether to show the phone's calendar, and which calendars.
+  PhoneCalendarSettings get phoneCalendar => _phoneSettings;
+
+  /// Whether the app may read the phone's calendar, once [loadPhoneCalendars]
+  /// has asked the phone.
+  CalendarAccess? get phoneAccess => _phoneAccess;
+
+  /// The phone's calendars, once [loadPhoneCalendars] has read them.
+  List<PhoneCalendar> get phoneCalendars => _phoneCalendars;
+
+  /// Finds out whether the app may read the phone's calendar, and its
+  /// calendars, to choose from.
+  Future<void> loadPhoneCalendars() async {
+    final repository = _phoneCalendar;
+    if (repository == null) return;
+    try {
+      _phoneAccess = await repository.access();
+      _phoneCalendars = await repository.calendars();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+    notifyListeners();
+  }
+
+  /// Shows the phone's calendar in the planner, asking the user first if
+  /// the phone needs that; or stops showing it. Returns whether it shows.
+  Future<bool> setPhoneCalendarOn(bool on) async {
+    final repository = _phoneCalendar;
+    if (repository == null) return false;
+    if (on) {
+      try {
+        _phoneAccess = await repository.askForAccess();
+        if (_phoneAccess == CalendarAccess.allowed) {
+          _phoneCalendars = await repository.calendars();
+        }
+      } catch (error, stackTrace) {
+        _report(error, stackTrace);
+      }
+      if (_phoneAccess != CalendarAccess.allowed) {
+        notifyListeners();
+        return false;
+      }
+    } else {
+      _phoneItems = const [];
+    }
+    _phoneSettings = _phoneSettings.copyWith(on: on);
+    notifyListeners();
+    // The settings coming back read the calendar again.
+    await repository.saveSettings(_phoneSettings);
+    return on;
+  }
+
+  /// Shows or hides the phone's [calendar] in the planner.
+  Future<void> setPhoneCalendarShown(PhoneCalendar calendar, bool shown) async {
+    final repository = _phoneCalendar;
+    if (repository == null) return;
+    _phoneSettings = _phoneSettings.copyWith(
+      choices: {..._phoneSettings.choices, calendar.id: shown},
+    );
+    notifyListeners();
+    await repository.saveSettings(_phoneSettings);
+  }
+
+  /// Opens the app's page in the phone's settings, to allow the calendar or
+  /// take that back.
+  Future<void> openPhoneSettings() async {
+    try {
+      await _phoneCalendar?.openPhoneSettings();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Opens the event [item] shows in the phone's calendar app. Returns
+  /// whether it could.
+  Future<bool> openPhoneEvent(PlanItem item) async {
+    try {
+      await _phoneCalendar?.open(item);
+      return true;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
+
+  /// Reads the phone's calendar again for the months around the one
+  /// shown, as it may have changed, such as when the app comes back.
+  Future<void> refreshPhoneCalendar() async {
+    final repository = _phoneCalendar;
+    if (repository == null || _isDisposed) return;
+    final read = ++_phoneReads;
+    final from = DateTime(_month.year, _month.month - 1);
+    final to = DateTime(_month.year, _month.month + 3);
+    try {
+      final items = _phoneSettings.on
+          ? await repository.items(from, to, settings: _phoneSettings)
+          : const <PlanItem>[];
+      if (_isDisposed || read != _phoneReads) return;
+      _phoneItems = items;
+      _phoneFrom = from;
+      _phoneTo = to;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Reads the phone's calendar when the month shown, with the weeks around
+  /// it, isn't read yet.
+  void _readPhoneIfNeeded() {
+    if (!_phoneSettings.on) return;
+    final from = _phoneFrom;
+    final to = _phoneTo;
+    if (from != null &&
+        to != null &&
+        !_month.isBefore(DateTime(from.year, from.month + 1)) &&
+        !_month.isAfter(DateTime(to.year, to.month - 2))) {
+      return;
+    }
+    unawaited(refreshPhoneCalendar());
   }
 
   void goToToday() => selectDay(_today);
@@ -282,12 +438,19 @@ class PlannerViewModel extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    // The phone's calendar can answer after the planner closed.
+    if (!_isDisposed) super.notifyListeners();
+  }
+
+  @override
   void dispose() {
     _isDisposed = true;
     _itemsSubscription.cancel();
     _notebooksSubscription.cancel();
     _kindsSubscription.cancel();
     _subjectsSubscription?.cancel();
+    _phoneSettingsSubscription?.cancel();
     super.dispose();
   }
 }
