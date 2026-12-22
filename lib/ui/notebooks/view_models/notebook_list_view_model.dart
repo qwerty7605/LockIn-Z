@@ -8,6 +8,7 @@ import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
@@ -19,6 +20,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../domain/models/notebook_start.dart';
+import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
 
 /// State and actions for the notebook list. Follows the database, so the list
@@ -35,6 +37,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._phoneFolderRepository,
     this._searchRepository,
     this._coverRepository,
+    this._designRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -90,6 +93,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final ImageRepository _imageRepository;
   final SearchRepository? _searchRepository;
   final CoverRepository? _coverRepository;
+  final PageDesignRepository? _designRepository;
 
   /// Where each cover picture is kept, by picture ID, once known.
   final Map<String, String> _coverPaths = {};
@@ -611,14 +615,36 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Makes a notebook in the folder being shown, its pages as [start] says,
   /// and keeps [start] for the next one.
+  /// The pages the user saved as designs, to start notebooks from.
+  Future<List<PageDesign>> designs() async =>
+      await _designRepository?.designs() ?? const [];
+
+  /// What's on design [id], to show it.
+  Future<PageDesignContent> designContent(String id) async =>
+      await _designRepository?.content(id) ?? const PageDesignContent();
+
   Future<Notebook> createNotebook(
     String title, {
     NotebookStart start = const NotebookStart(),
   }) async {
+    final designs = _designRepository;
+    final design = start.design == null || designs == null
+        ? null
+        : (await designs.designs())
+              .where((design) => design.id == start.design)
+              .firstOrNull;
     final notebook = await _notebookRepository.createNotebook(
       title,
       start: start,
+      design: design,
     );
+    if (design != null) {
+      await designs!.fillFirstPage(
+        notebook.id,
+        design,
+        images: _imageRepository,
+      );
+    }
     await _placeHere([notebook]);
     if (start != await _settingsRepository.notebookStart()) {
       await _settingsRepository.setNotebookStart(start);

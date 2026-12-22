@@ -51,4 +51,15 @@ void main() {
     expect(start.paper.template, isNull);
     expect(start.paper.style, PaperStyle.lined);
   });
+
+  test('keeps the design the first page is made from', () {
+    const start = NotebookStart(size: PageSize.long, design: 'cornell');
+
+    expect(NotebookStart.fromJson(start.toJson()), start);
+    expect(start.copyWith(sideways: true).design, 'cornell');
+    expect(start.withDesign(null).design, isNull);
+    expect(start.withDesign(null).size, PageSize.long);
+    expect(NotebookStart.fromJson({'design': ''}).design, isNull);
+    expect(start, isNot(start.withDesign('other')));
+  });
 }
