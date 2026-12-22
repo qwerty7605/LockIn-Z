@@ -2767,15 +2767,245 @@ void main() {
         [for (final page in added) page.paper.template!.side],
         [PlannerSide.right, PlannerSide.left],
       );
-      // New pages show from their top.
+      // Each takes the place of the page tapped.
       expect(shown, [
-        (index: notes + 1, inPlaceOf: null),
-        (index: notes + 2, inPlaceOf: null),
+        (index: notes + 1, inPlaceOf: notes),
+        (index: notes + 2, inPlaceOf: notes),
       ]);
       expect(viewModel.pages[notes].strokes.value, isEmpty);
       // Kept.
       final pages = await PageRepository(db).getPages(planner);
       expect(pages.last.paper.style, PaperStyle.dotted);
+    });
+  });
+
+  group('day pages', () {
+    // A binder planner as phones make it: pages alone, weeks but no days.
+    late String planner;
+
+    setUp(() async {
+      planner = (await NotebookRepository(db).createNotebook(
+        'Planner',
+        planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+      )).id;
+    });
+
+    Future<void> tap(EditorViewModel viewModel, int index, PlannerLink link) {
+      final page = viewModel.pages[index];
+      final at = link.area.center;
+      viewModel
+        ..pointerDown(page, _pen(at.dx, at.dy))
+        ..pointerUp(_pen(at.dx, at.dy, ms: 50));
+      return pumpEventQueue();
+    }
+
+    PlannerLink linkOn(
+      EditorViewModel viewModel,
+      int index,
+      bool Function(PlannerLink) which,
+    ) {
+      final page = viewModel.pages[index];
+      return plannerPrint(
+        page.paper.template!,
+        Size(page.width, page.height),
+      ).links.firstWhere(which);
+    }
+
+    bool Function(PlannerLink) dayLink(DateTime day) =>
+        (link) => link.kind == PlannerPageKind.day && link.date == day;
+    bool addsNotes(PlannerLink link) => link.kind == PlannerPageKind.dayNotes;
+
+    int pageOf(
+      EditorViewModel viewModel,
+      PlannerPageKind kind,
+      DateTime date,
+    ) => viewModel.pages.indexWhere(
+      (page) =>
+          page.paper.template?.kind == kind &&
+          page.paper.template?.date == date,
+    );
+
+    test('a day gets its page when first opened, after its week', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final january = pageOf(
+        viewModel,
+        PlannerPageKind.month,
+        DateTime(2027, 1),
+      );
+      final count = viewModel.pages.length;
+
+      await tap(
+        viewModel,
+        january,
+        linkOn(viewModel, january, dayLink(DateTime(2027, 1, 6))),
+      );
+
+      expect(viewModel.pages, hasLength(count + 1));
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+      expect(
+        day,
+        pageOf(viewModel, PlannerPageKind.week, DateTime(2027, 1, 4)) + 1,
+      );
+      // It takes the month's place on screen.
+      expect(shown, [(index: day, inPlaceOf: january)]);
+      // Kept.
+      await viewModel.saved;
+      final saved = await PageRepository(db).getPages(planner);
+      expect(saved[day].paper.template?.kind, PlannerPageKind.day);
+      expect(saved[day].paper.template?.date, DateTime(2027, 1, 6));
+      expect(saved[day].paper.template?.binder, isTrue);
+    });
+
+    test("a week's days keep their order, and each has one page", () async {
+      final viewModel = await openEditor(notebook: planner);
+      final january = pageOf(
+        viewModel,
+        PlannerPageKind.month,
+        DateTime(2027, 1),
+      );
+      Future<void> open(DateTime day) =>
+          tap(viewModel, january, linkOn(viewModel, january, dayLink(day)));
+
+      await open(DateTime(2027, 1, 8));
+      await open(DateTime(2027, 1, 5));
+      final count = viewModel.pages.length;
+      await open(DateTime(2027, 1, 8));
+
+      expect(viewModel.pages, hasLength(count));
+      final week = pageOf(
+        viewModel,
+        PlannerPageKind.week,
+        DateTime(2027, 1, 4),
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 5)),
+        week + 1,
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 8)),
+        week + 2,
+      );
+    });
+
+    test('a day whose week starts in the month before goes after it', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final april = pageOf(viewModel, PlannerPageKind.month, DateTime(2027, 4));
+
+      await tap(
+        viewModel,
+        april,
+        linkOn(viewModel, april, dayLink(DateTime(2027, 4, 2))),
+      );
+
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 4, 2));
+      expect(
+        day,
+        pageOf(viewModel, PlannerPageKind.week, DateTime(2027, 3, 29)) + 1,
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.month, DateTime(2027, 4)),
+        april + 1,
+      );
+      // In place of the month as the screen shows it, before the day's
+      // page went in front of it.
+      expect(shown, [(index: day, inPlaceOf: april)]);
+    });
+
+    test("a day's notes pages follow it, in order", () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      // As Today does, from the page being viewed.
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+      expect(shown.single, (index: day, inPlaceOf: 0));
+
+      await tap(viewModel, day, linkOn(viewModel, day, addsNotes));
+      await tap(viewModel, day + 1, linkOn(viewModel, day + 1, addsNotes));
+      await tap(viewModel, day, linkOn(viewModel, day, addsNotes));
+
+      expect(
+        [
+          for (final page in viewModel.pages.skip(day).take(5))
+            page.paper.template?.kind,
+        ],
+        [
+          PlannerPageKind.day,
+          PlannerPageKind.dayNotes,
+          PlannerPageKind.dayNotes,
+          PlannerPageKind.dayNotes,
+          PlannerPageKind.week,
+        ],
+      );
+      for (final page in viewModel.pages.skip(day + 1).take(3)) {
+        expect(page.paper.template?.date, DateTime(2027, 1, 6));
+        expect(page.paper.style, PaperStyle.blank);
+      }
+      expect(shown.skip(1), [
+        (index: day + 1, inPlaceOf: day),
+        (index: day + 2, inPlaceOf: day + 1),
+        (index: day + 3, inPlaceOf: day),
+      ]);
+      // Notes are about their day.
+      viewModel.setCurrentPage(day + 2);
+      expect(viewModel.plannerDay, DateTime(2027, 1, 6));
+    });
+
+    test('in spreads, a day and its notes make a spread', () async {
+      final spreads = (await NotebookRepository(db).createNotebook(
+        'Spreads',
+        planner: PlannerTemplate.book(
+          start: DateTime(2027, 1),
+          binder: true,
+          spreads: true,
+        ),
+      )).id;
+      final viewModel = await openEditor(notebook: spreads);
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+
+      await tap(viewModel, day, linkOn(viewModel, day, addsNotes));
+
+      expect(viewModel.pages[day].paper.template?.side, PlannerSide.left);
+      expect(viewModel.pages[day + 1].paper.template?.side, PlannerSide.right);
+      // The week's right page, the day and its notes, the next week.
+      expect(viewModel.pageColumns.sublist(day - 1, day + 3), [1, 0, 1, 0]);
+    });
+
+    test('without weeks, a day goes after its month', () async {
+      final noWeeks = (await NotebookRepository(db).createNotebook(
+        'No weeks',
+        planner: PlannerTemplate.book(
+          start: DateTime(2027, 1),
+          hasWeeks: false,
+        ),
+      )).id;
+      final viewModel = await openEditor(notebook: noWeeks);
+
+      viewModel
+        ..showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 20))
+        ..showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 3));
+      await pumpEventQueue();
+
+      final january = pageOf(
+        viewModel,
+        PlannerPageKind.month,
+        DateTime(2027, 1),
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 3)),
+        january + 1,
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 20)),
+        january + 2,
+      );
     });
   });
 

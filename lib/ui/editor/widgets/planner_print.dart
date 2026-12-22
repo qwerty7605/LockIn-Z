@@ -9,7 +9,8 @@ import '../../core/readable_color.dart';
 import 'paper_ruling.dart';
 
 /// Where a tap on a planner page goes: the page of [kind] that covers
-/// [date], or, with [paper], a new page of the notes section on that paper.
+/// [date], or, with [paper], a new page on that paper: at the end of the
+/// notes section, or for [PlannerPageKind.dayNotes], after [date]'s page.
 class PlannerLink {
   const PlannerLink({
     required this.area,
@@ -101,6 +102,8 @@ String plannerTitle(PlannerTemplate template) {
     PlannerPageKind.day =>
       '${_weekdays[date.weekday - 1]}, ${_months[date.month - 1]} '
           '${date.day}, ${date.year}',
+    PlannerPageKind.dayNotes =>
+      'Notes, ${_weekdays[date.weekday - 1]}, ${_shortDate(date)}',
     _ => _sectionTitle(template.kind),
   };
 }
@@ -108,7 +111,7 @@ String plannerTitle(PlannerTemplate template) {
 String _sectionTitle(PlannerPageKind kind) => switch (kind) {
   PlannerPageKind.todo => 'To-do list',
   PlannerPageKind.stickers => 'My stickers',
-  PlannerPageKind.notes => 'Notes',
+  PlannerPageKind.notes || PlannerPageKind.dayNotes => 'Notes',
   _ => '',
 };
 
@@ -179,6 +182,7 @@ PlannerLink? _upLink(PlannerTemplate template, Rect area) {
     PlannerPageKind.month => PlannerPageKind.year,
     PlannerPageKind.week => PlannerPageKind.month,
     PlannerPageKind.day => PlannerPageKind.week,
+    PlannerPageKind.dayNotes => PlannerPageKind.day,
     _ => null,
   };
   if (up == null) return null;
@@ -209,8 +213,12 @@ void _heading(
     if (template.kind == PlannerPageKind.paper) return;
     final band = Rect.fromLTWH(area.left, area.top, area.width, 30);
     // The right of a split year, month or week carries on from the left,
-    // so it has no title.
-    if (template.side != PlannerSide.right || !template.kind.isDated) {
+    // so it has no title. A day is a whole page, wherever it is.
+    final carriesOn =
+        template.side == PlannerSide.right &&
+        template.kind.isDated &&
+        template.kind != PlannerPageKind.day;
+    if (!carriesOn) {
       labels.add(
         _label(
           plannerTitle(template).toUpperCase(),
@@ -288,6 +296,8 @@ PlannerPrint plannerPrint(PlannerTemplate template, Size page) {
       _todo(template, body, marks);
     case PlannerPageKind.notes:
       _notesSection(template, page, body, marks, labels, links);
+    case PlannerPageKind.dayNotes:
+      _addNotesLink(template, Offset(body.right, body.top), labels, links);
     case PlannerPageKind.stickers:
     case PlannerPageKind.paper:
       break;
@@ -365,7 +375,9 @@ Color _monthTabColor(PlannerTemplate template, DateTime month, bool here) {
 
 /// The month the page is in, for its tab to stand out.
 DateTime? _monthOf(PlannerTemplate template) => switch (template.kind) {
-  PlannerPageKind.month || PlannerPageKind.day => template.date,
+  PlannerPageKind.month ||
+  PlannerPageKind.day ||
+  PlannerPageKind.dayNotes => template.date,
   PlannerPageKind.week =>
     template.undated
         ? template.date
@@ -671,10 +683,19 @@ void _year(
     } else {
       const size = 7.5;
       for (final (r, row) in weeks.indexed) {
+        final top = area.top + 36 + r * rowHeight;
         // In the middle of its row.
-        final y = area.top + 36 + r * rowHeight + (rowHeight - size * 1.3) / 2;
+        final y = top + (rowHeight - size * 1.3) / 2;
         for (final (d, day) in row.indexed) {
           if (day == null) continue;
+          // Its day, over the month the rest of the box goes to.
+          links.add(
+            PlannerLink(
+              area: Rect.fromLTWH(area.left + d * cell, top, cell, rowHeight),
+              kind: PlannerPageKind.day,
+              date: day,
+            ),
+          );
           labels.add(
             _label(
               '${day.day}',
@@ -864,7 +885,7 @@ void _month(
       links.add(
         PlannerLink(
           area: Rect.fromLTWH(x, y, column.width, 16),
-          kind: template.hasDays ? PlannerPageKind.day : PlannerPageKind.week,
+          kind: PlannerPageKind.day,
           date: day,
         ),
       );
@@ -1006,7 +1027,7 @@ void _week(
           width: box.width / 2,
         ),
       );
-      if (template.hasDays && !template.undated) {
+      if (!template.undated) {
         links.add(
           PlannerLink(area: heading, kind: PlannerPageKind.day, date: day),
         );
@@ -1106,10 +1127,50 @@ void _day(
   marks
     ..add(_lines(boxes, color: Color(template.accent), width: 0.9))
     ..add(_lines(rules));
-  _notes(
-    Rect.fromLTRB(todo.left, todo.bottom + 18, todo.right, body.bottom),
-    marks,
-    labels,
+  final notes = Rect.fromLTRB(
+    todo.left,
+    todo.bottom + 18,
+    todo.right,
+    body.bottom,
+  );
+  _notes(notes, marks, labels);
+  _addNotesLink(template, notes.topRight, labels, links);
+}
+
+/// "+ Notes page" ending at [topRight], which adds a blank page of notes
+/// for the day after its page and the notes it has.
+void _addNotesLink(
+  PlannerTemplate template,
+  Offset topRight,
+  List<PageText> labels,
+  List<PlannerLink> links,
+) {
+  const text = '+ Notes page';
+  const size = 9.0;
+  const width = text.length * size * 0.56;
+  labels.add(
+    _label(
+      text,
+      topRight.dx - width,
+      topRight.dy,
+      size: size,
+      color: _headingInk(template.accent),
+      width: width + 4,
+    ),
+  );
+  // Big enough for a finger.
+  links.add(
+    PlannerLink(
+      area: Rect.fromLTRB(
+        topRight.dx - width - 10,
+        topRight.dy - 8,
+        topRight.dx + 4,
+        topRight.dy + size * 1.3 + 8,
+      ),
+      kind: PlannerPageKind.dayNotes,
+      date: template.date,
+      paper: PaperStyle.blank,
+    ),
   );
 }
 
@@ -1284,6 +1345,7 @@ List<PageText> plannerEntries(
     case PlannerPageKind.stickers:
     case PlannerPageKind.notes:
     case PlannerPageKind.paper:
+    case PlannerPageKind.dayNotes:
       break;
     case PlannerPageKind.month:
       final (:columns, :top, :bottom, arrows: _, notes: _) = _monthLayout(

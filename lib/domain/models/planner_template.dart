@@ -2,9 +2,10 @@ import 'page_paper.dart';
 
 /// The kinds of page a planner notebook has. Stored by name, so values can
 /// be added but never renamed. The first four are about dates, biggest
-/// first; the rest are a binder planner's sections: a to-do list, a page
-/// for stickers, the notes section's first page, which adds pages of the
-/// paper picked on it, and those pages.
+/// first; then a binder planner's sections: a to-do list, a page for
+/// stickers, the notes section's first page, which adds pages of the paper
+/// picked on it, and those pages; and last, pages of notes for a day, which
+/// follow its page.
 enum PlannerPageKind {
   year,
   month,
@@ -13,7 +14,8 @@ enum PlannerPageKind {
   todo,
   stickers,
   notes,
-  paper;
+  paper,
+  dayNotes;
 
   /// Whether pages of this kind are about dates.
   bool get isDated => index <= day.index;

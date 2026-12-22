@@ -424,6 +424,56 @@ void main() {
     expect(reported.last, 7);
   });
 
+  testWidgets('waits for a page just added, then shows it in place', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(400, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final reported = <int>[];
+    final key = GlobalKey<PageScrollerState>();
+    Widget scroller(int count) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: PageScroller(
+        key: key,
+        pageAspectRatios: List.filled(count, _a4),
+        pageKey: ValueKey<int>.new,
+        panWithOneFinger: true,
+        onCurrentPageChanged: reported.add,
+        pageBuilder: (context, index) => ColoredBox(
+          color: const Color(0xFFFFFFFF),
+          child: Text('Page $index'),
+        ),
+      ),
+    );
+    await tester.pumpWidget(scroller(10));
+    key.currentState!.showPage(5);
+    await tester.pump();
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(mouse.hover(const Offset(200, 400)));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 30)));
+    await tester.pump();
+    final before = _page(tester, 5);
+
+    // A page goes in at 3, before the one in view, and is asked for before
+    // it's laid out.
+    key.currentState!.showPage(3, inPlaceOf: 5, pageCount: 11);
+    await tester.pump();
+    expect(_page(tester, 5).top, before.top);
+    await tester.pumpWidget(scroller(11));
+
+    // In the same frame, so the view never jumps.
+    expect(_page(tester, 3).top, closeTo(before.top, 1e-6));
+    await tester.pump();
+    expect(reported.last, 3);
+
+    // One added without a page to stand in for shows from its top.
+    key.currentState!.showPage(8, pageCount: 12);
+    await tester.pumpWidget(scroller(12));
+    expect(_page(tester, 8).top, closeTo(16, 1e-6));
+  });
+
   testWidgets('the wheel zooms with Ctrl held', (tester) async {
     final key = await _pumpScroller(tester);
     final mouse = TestPointer(1, PointerDeviceKind.mouse);

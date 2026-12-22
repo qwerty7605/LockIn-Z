@@ -1,8 +1,8 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
-import 'package:lockin_z/domain/models/planner_template.dart';
 import 'package:lockin_z/ui/core/readable_color.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 
@@ -33,18 +33,28 @@ void main() {
     );
   });
 
-  test("a month's days go to their week, and its heading to the year", () {
+  test("a month's days go to their day, its rows to their week, and its "
+      'heading to the year', () {
+    // Even in a planner made without day pages: a day gets its page when
+    // it's opened.
+    expect(january.hasDays, isFalse);
     final print = plannerPrint(january, a4);
     final fifth = print.links.firstWhere(
       (link) =>
+          link.kind == PlannerPageKind.day && link.date == DateTime(2027, 1, 5),
+    );
+    final row = print.links.firstWhere(
+      (link) =>
           link.kind == PlannerPageKind.week &&
-          link.date == DateTime(2027, 1, 5),
+          link.area.top <= fifth.area.top &&
+          link.area.bottom > fifth.area.top,
     );
 
     expect(
       plannerLinkAt(january, a4, fifth.area.center)?.date,
       DateTime(2027, 1, 5),
     );
+    expect(row.date, DateTime(2027, 1, 4));
     expect(
       plannerLinkAt(january, a4, const Offset(100, 50))?.kind,
       PlannerPageKind.year,
@@ -89,6 +99,89 @@ void main() {
       expect(top, inInclusiveRange(rows.top, rows.top + row));
       expect(bottom, inInclusiveRange(rows.bottom - row, rows.bottom));
     }
+  });
+
+  test("the year's days go to their day, and the rest of a month to it", () {
+    final year = january.other(PlannerPageKind.year, DateTime(2027, 1));
+    final print = plannerPrint(year, a4);
+    final march = print.links
+        .firstWhere(
+          (link) =>
+              link.kind == PlannerPageKind.month &&
+              link.date == DateTime(2027, 3),
+        )
+        .area;
+    final seventeenth = print.labels.firstWhere(
+      (label) =>
+          label.content == '17' && march.contains(Offset(label.x, label.y)),
+    );
+
+    final day = plannerLinkAt(
+      year,
+      a4,
+      Offset(seventeenth.x + 3, seventeenth.y + 4),
+    );
+    expect(
+      (day?.kind, day?.date),
+      (PlannerPageKind.day, DateTime(2027, 3, 17)),
+    );
+    // The month's name goes to the month.
+    final name = plannerLinkAt(year, a4, march.topLeft + const Offset(20, 8));
+    expect(
+      (name?.kind, name?.date),
+      (PlannerPageKind.month, DateTime(2027, 3)),
+    );
+  });
+
+  test("a week's days go to their day, even without day pages", () {
+    final week = january.other(PlannerPageKind.week, DateTime(2027, 1, 4));
+    expect(
+      [
+        for (final link in plannerPrint(week, a4).links)
+          if (link.kind == PlannerPageKind.day) link.date.day,
+      ],
+      [4, 5, 6, 7, 8, 9, 10],
+    );
+  });
+
+  test('a day adds pages of notes, which go back to it', () {
+    final day = january.other(PlannerPageKind.day, DateTime(2027, 1, 5));
+    final notes = january.other(PlannerPageKind.dayNotes, DateTime(2027, 1, 5));
+    PlannerLink adds(PlannerTemplate page) => plannerPrint(
+      page,
+      a4,
+    ).links.singleWhere((link) => link.kind == PlannerPageKind.dayNotes);
+
+    for (final page in [day, notes]) {
+      final link = adds(page);
+      expect((link.date, link.paper), (DateTime(2027, 1, 5), PaperStyle.blank));
+      expect(
+        plannerPrint(page, a4).labels.where((l) => l.content == '+ Notes page'),
+        hasLength(1),
+      );
+      // Big enough for a finger.
+      expect(link.area.height, greaterThanOrEqualTo(24));
+    }
+    expect(plannerTitle(notes), 'Notes, Tuesday, Jan 5');
+    final back = plannerLinkAt(notes, a4, const Offset(100, 50));
+    expect(
+      (back?.kind, back?.date),
+      (PlannerPageKind.day, DateTime(2027, 1, 5)),
+    );
+    // No entries print on notes.
+    expect(
+      plannerEntries(notes, a4, [
+        PlanItem(
+          id: 'a',
+          title: 'Quiz',
+          kind: PlanKind.exam,
+          startsAt: DateTime(2027, 1, 5, 9).toUtc(),
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      ], const {}),
+      isEmpty,
+    );
   });
 
   test('entries and study time show on their days', () {
@@ -183,6 +276,23 @@ void main() {
           left.where((link) => link.kind == kind && link.area.left < 10),
           hasLength(1),
           reason: kind.name,
+        );
+      }
+    });
+
+    test('a day on either side of a spread shows its date', () {
+      final days = PlannerTemplate.book(
+        start: DateTime(2027, 1),
+        binder: true,
+        spreads: true,
+        hasDays: true,
+      ).where((page) => page.kind == PlannerPageKind.day);
+      for (final side in [PlannerSide.left, PlannerSide.right]) {
+        final day = days.firstWhere((page) => page.side == side);
+        expect(
+          plannerPrint(day, a4).labels.map((label) => label.content),
+          contains(plannerTitle(day).toUpperCase()),
+          reason: side.name,
         );
       }
     });

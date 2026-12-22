@@ -297,17 +297,117 @@ class EditorViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// Goes to the page of [kind] for [day], if the planner has one. It takes
-  /// the place of the page at [from] (the page being viewed unless given)
-  /// on screen, so the view stays as it is and only the page changes, as
-  /// when turning a paper planner's pages.
+  /// Goes to the page of [kind] for [day], if the planner has one. A day
+  /// gets its page the first time it's opened, so every day has one
+  /// without a planner starting with hundreds of empty pages. The page
+  /// takes the place of the page at [from] (the page being viewed unless
+  /// given) on screen, so the view stays as it is and only the page
+  /// changes, as when turning a paper planner's pages.
   void showPlannerPage(PlannerPageKind kind, DateTime day, {int? from}) {
-    final index = plannerPageFor(kind, day);
+    final shown = from == null || from < 0 ? _currentPage : from;
+    final index = kind == PlannerPageKind.day && !_hasDayPage(day)
+        ? _addDayPage(day) ?? plannerPageFor(kind, day)
+        : plannerPageFor(kind, day);
     if (index == null) return;
-    _pagesToShow.add((
-      index: index,
-      inPlaceOf: from == null || from < 0 ? _currentPage : from,
-    ));
+    _pagesToShow.add((index: index, inPlaceOf: shown));
+  }
+
+  bool _hasDayPage(DateTime day) => _pages.any(
+    (page) =>
+        page.paper.template?.kind == PlannerPageKind.day &&
+        page.paper.template!.covers(day),
+  );
+
+  /// Adds [day]'s page in date order: after the week that covers it, or
+  /// its month in a planner without weeks, and the days before it with
+  /// their notes. Returns its index; null if the planner doesn't cover the
+  /// day or its dates aren't known.
+  int? _addDayPage(DateTime when) {
+    // The day, without the time of day.
+    final day = DateTime(when.year, when.month, when.day);
+    int? week;
+    int? month;
+    for (final (i, page) in _pages.indexed) {
+      final template = page.paper.template;
+      if (template == null || template.undated || !template.covers(day)) {
+        continue;
+      }
+      if (template.kind == PlannerPageKind.week) week = i;
+      if (template.kind == PlannerPageKind.month) month = i;
+    }
+    final after = week ?? month;
+    if (after == null) return null;
+    var index = after + 1;
+    while (index < _pages.length) {
+      final template = _pages[index].paper.template;
+      final isDay =
+          template?.kind == PlannerPageKind.day ||
+          template?.kind == PlannerPageKind.dayNotes;
+      if (!isDay || !template!.date.isBefore(day)) break;
+      index++;
+    }
+    final before = _pages[after];
+    return _insertPage(
+      index,
+      PagePaper(
+        style: before.paper.style,
+        template: before.paper.template!.other(
+          PlannerPageKind.day,
+          day,
+          side: _sideAt(index),
+        ),
+      ),
+      width: before.width,
+      height: before.height,
+    );
+  }
+
+  /// Adds a page of notes on [style] for [day] after its page and the
+  /// notes it has. Returns its index; null if the day has no page.
+  int? _addDayNotesPage(DateTime day, PaperStyle style) {
+    final at = _pages.indexWhere(
+      (page) =>
+          page.paper.template?.kind == PlannerPageKind.day &&
+          page.paper.template!.covers(day),
+    );
+    if (at < 0) return null;
+    var index = at + 1;
+    while (index < _pages.length &&
+        _pages[index].paper.template?.kind == PlannerPageKind.dayNotes &&
+        _pages[index].paper.template!.date == _pages[at].paper.template!.date) {
+      index++;
+    }
+    final dayPage = _pages[at];
+    final template = dayPage.paper.template!;
+    return _insertPage(
+      index,
+      PagePaper(
+        style: style,
+        template: template.other(
+          PlannerPageKind.dayNotes,
+          template.date,
+          side: _sideAt(index),
+        ),
+      ),
+      width: dayPage.width,
+      height: dayPage.height,
+    );
+  }
+
+  /// The side of a spread a page added at [index] goes on: facing a left
+  /// page just before it, as a day's notes face the day, or else on the
+  /// left. Pages of a planner without spreads are alone.
+  PlannerSide _sideAt(int index) {
+    final spreads = _pages.any(
+      (page) =>
+          (page.paper.template?.side ?? PlannerSide.single) !=
+          PlannerSide.single,
+    );
+    if (!spreads) return PlannerSide.single;
+    return index > 0 &&
+            _pages[index - 1].paper.template?.side == PlannerSide.left
+        ? PlannerSide.right
+        : PlannerSide.left;
   }
 
   /// The planner's year and month pages, for tabs to go to them.
@@ -345,7 +445,9 @@ class EditorViewModel extends ChangeNotifier {
   DateTime? get plannerDay {
     if (_pages.isEmpty) return null;
     final template = _pages[_currentPage].paper.template;
-    if (template == null || template.undated || !template.kind.isDated) {
+    if (template == null || template.undated) return null;
+    // A day's notes are about the day too.
+    if (!template.kind.isDated && template.kind != PlannerPageKind.dayNotes) {
       return null;
     }
     return template.date;
@@ -1133,8 +1235,8 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Adds a page of [style] to the end of a binder planner's notes section,
-  /// and goes there.
-  void _addNotesPage(PaperStyle style) {
+  /// and turns to it in place of the page at [from].
+  void _addNotesPage(PaperStyle style, {required int from}) {
     var last = -1;
     for (final (i, page) in _pages.indexed) {
       final kind = page.paper.template?.kind;
@@ -1151,7 +1253,7 @@ class EditorViewModel extends ChangeNotifier {
       width: before.width,
       height: before.height,
     );
-    _pagesToShow.add((index: index, inPlaceOf: null));
+    _pagesToShow.add((index: index, inPlaceOf: from));
   }
 
   /// Deletes [page] and its ink, which can't be undone. A notebook keeps at
@@ -2179,14 +2281,17 @@ class EditorViewModel extends ChangeNotifier {
         // Not a dot.
         _cancelGesture();
         if (tap.link case final link?) {
+          final from = _pages.indexOf(tap.page);
           if (link.paper case final style?) {
-            _addNotesPage(style);
+            if (link.kind == PlannerPageKind.dayNotes) {
+              if (_addDayNotesPage(link.date, style) case final index?) {
+                _pagesToShow.add((index: index, inPlaceOf: from));
+              }
+            } else {
+              _addNotesPage(style, from: from);
+            }
           } else {
-            showPlannerPage(
-              link.kind,
-              link.date,
-              from: _pages.indexOf(tap.page),
-            );
+            showPlannerPage(link.kind, link.date, from: from);
           }
           return;
         }
@@ -3460,6 +3565,8 @@ class EditorViewModel extends ChangeNotifier {
 /// A touch on tape, which is a tap if it lifts soon and stays in place.
 /// A page for the screen to go to: from its top, or in place of the page
 /// at [inPlaceOf], where that one is on screen, keeping the view as it is.
+/// [inPlaceOf] is that page's index as the screen shows it, before any
+/// page just added; [index] counts the pages added.
 typedef PageJump = ({int index, int? inPlaceOf});
 
 class _TapeTap {

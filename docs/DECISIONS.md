@@ -120,6 +120,9 @@ The planner, the focus log and cover pictures (base64 JPEGs, at most 720 pixels)
 ## Study with friends (2026-12-20)
 The owner picked a name plus a 4-digit number, with requests that must be accepted, over a code alone or Google sign-in: easy to say out loud, and strangers can't add you. It lives in the AI server's Worker, so the app needs no new address, in one SQLite-backed Durable Object (free plan, no account IDs in `wrangler.toml`, unlike D1 or KV). Joining gives a random token the server keeps only as a SHA-256; there are no passwords or emails. Only the name, whether the study timer's focus is running (as the time it ends, so it stops showing by itself), and focus totals are shared, and only with accepted friends. Limits: 200 friends and requests each, 20 new names a day from one network address. The token isn't in backups, as backup files can be shared.
 
+## A day's page is made when it's opened (2026-12-22)
+The owner asked for a tap on a day to open a part of its own, with its to-do list and notes. Making every day's page at the start puts about 365 mostly empty pages in the book, so a day gets its page the first time it's opened, in date order after its week, and the old switch stays for those who want them all. Extra notes for a day are a kind of their own (`dayNotes`) rather than plain pages, so they stay with their day and know its date: the month tab lights up and the calendar button plans on that day. Kinds are stored by name and only added at the end; an older copy of the app shows a `dayNotes` page as a plain page.
+
 ## The study tools stay open to everyone, for now (2026-12-22)
 A code lock for the AI study tools was built and put live on 2026-12-22 (merge 4f0bd3b), then undone the same day at the owner's word: for now they want everyone to use them. Spending is capped only by the monthly budget on OpenAI's website. To bring the lock back, revert commit 51c4b6c.
 
