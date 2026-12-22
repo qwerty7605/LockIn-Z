@@ -230,6 +230,9 @@ class StudyBars extends StatelessWidget {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: FractionallySizedBox(
+                          // As wide as its day: a box with nothing in it
+                          // would have no width.
+                          widthFactor: 1,
                           heightFactor: most == 0
                               ? 0.01
                               : (bar.seconds / most).clamp(0.01, 1.0),
