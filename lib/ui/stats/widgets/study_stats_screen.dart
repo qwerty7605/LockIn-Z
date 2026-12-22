@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../core/screen_title.dart';
 import '../view_models/study_stats_view_model.dart';
 
 /// How much the user focused with the study timer, by week, month and
@@ -17,7 +18,7 @@ class StudyStatsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Study time'),
+        title: const ScreenTitle('Study time'),
         actions: [
           TextButton.icon(
             onPressed: () => context.push(Routes.friendsPath),
@@ -191,7 +192,11 @@ class _Total extends StatelessWidget {
             children: [
               Text(label, style: theme.textTheme.labelMedium),
               const SizedBox(height: 4),
-              Text(value, style: theme.textTheme.titleLarge),
+              // On one line, however big the words are.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(value, style: theme.textTheme.titleLarge),
+              ),
             ],
           ),
         ),
@@ -230,6 +235,9 @@ class StudyBars extends StatelessWidget {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: FractionallySizedBox(
+                          // As wide as its day: a box with nothing in it
+                          // would have no width.
+                          widthFactor: 1,
                           heightFactor: most == 0
                               ? 0.01
                               : (bar.seconds / most).clamp(0.01, 1.0),

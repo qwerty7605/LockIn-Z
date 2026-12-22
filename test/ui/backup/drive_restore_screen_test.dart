@@ -134,7 +134,7 @@ void main() {
     await phone.backUpBiology();
     await _pumpScreen(tester, phone);
 
-    expect(find.textContaining('Not on this phone'), findsOneWidget);
+    expect(find.textContaining('Not on this tablet'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isTrue);
     // A new phone: the settings come too.
     expect(_ticked(tester, 'Pen and color settings'), isTrue);

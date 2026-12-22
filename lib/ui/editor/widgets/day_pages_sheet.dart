@@ -161,7 +161,7 @@ class _DayPagesFormState extends State<_DayPagesForm> {
             const SizedBox(height: 8),
             SegmentedButton<bool>(
               segments: const [
-                ButtonSegment(value: false, label: Text('12-hour, 3 PM')),
+                ButtonSegment(value: false, label: Text('12-hour, 3\u00A0PM')),
                 ButtonSegment(value: true, label: Text('24-hour, 15:00')),
               ],
               selected: {_clock24},

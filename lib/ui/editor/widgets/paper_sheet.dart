@@ -311,6 +311,7 @@ class PaperStrip extends StatelessWidget {
     final height = MediaQuery.sizeOf(context).height < 500 ? 64.0 : 150.0;
     return ExcludeSemantics(
       child: Container(
+        width: double.infinity,
         height: height,
         clipBehavior: Clip.antiAlias,
         foregroundDecoration: BoxDecoration(

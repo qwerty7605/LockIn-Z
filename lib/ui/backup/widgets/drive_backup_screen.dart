@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/drive_backup.dart';
 import '../../../routing/routes.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/drive_backup_view_model.dart';
 import 'drive_backup_problem.dart';
 import 'drive_question.dart';
@@ -19,9 +21,10 @@ class DriveBackupScreen extends StatelessWidget {
     final viewModel = context.watch<DriveBackupViewModel>();
     final busy = viewModel.isBackingUp || viewModel.isConnecting;
     final account = viewModel.isAvailable ? viewModel.account : null;
+    final device = deviceName(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Google Drive backup'),
+        title: const ScreenTitle('Google Drive backup'),
         bottom: busy
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),
@@ -41,15 +44,15 @@ class DriveBackupScreen extends StatelessWidget {
                     if (account == null)
                       const DriveQuestion()
                     else ...[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                         child: Text(
                           'Keep a copy of your notebooks in your own Google '
-                          'Drive, to bring them back on this phone or a new '
-                          'one. PDFs, images and recordings go in a "LockIn '
-                          'Z" folder you can open in Drive. Your ink and '
-                          'settings go in a hidden folder only LockIn Z can '
-                          'see.',
+                          'Drive, to bring them back on this $device or a '
+                          'new one. PDFs, images and recordings go in a '
+                          '"LockIn Z" folder you can open in Drive. Your ink '
+                          'and settings go in a hidden folder only LockIn Z '
+                          'can see.',
                         ),
                       ),
                       _AccountTile(account: account),
@@ -64,8 +67,9 @@ class DriveBackupScreen extends StatelessWidget {
                       ListTile(
                         leading: const Icon(LucideIcons.cloudDownload),
                         title: const Text('Restore from Google Drive'),
-                        subtitle: const Text(
-                          'Bring notebooks from your backup onto this phone.',
+                        subtitle: Text(
+                          'Bring notebooks from your backup onto this '
+                          '$device.',
                         ),
                         onTap: () => context.go(Routes.driveRestorePath),
                       ),
@@ -132,9 +136,9 @@ Future<void> _connect(
       content: Text(
         missing == 1
             ? "Your Google Drive backup has a notebook that isn't on this "
-                  'phone. Bring it here now?'
+                  '${deviceName(context)}. Bring it here now?'
             : 'Your Google Drive backup has $missing notebooks that aren\'t '
-                  'on this phone. Bring them here now?',
+                  'on this ${deviceName(context)}. Bring them here now?',
       ),
       actions: [
         TextButton(

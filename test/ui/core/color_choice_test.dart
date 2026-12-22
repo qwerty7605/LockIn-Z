@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/ui/core/color_choice.dart';
+import 'package:lockin_z/ui/core/readable_color.dart';
+import 'package:lockin_z/ui/core/themes/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -44,5 +47,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, isNotNull);
     expect(Color(picked!).a, 1);
+  });
+
+  test('samples as dark or as light as the app have a clear edge', () {
+    const black = Color(0xFF1B1B1F);
+    const white = Color(0xFFFFFFFF);
+    const blue = Color(0xFF1E5BD8);
+    final light = AppTheme.light.colorScheme;
+    final dark = AppTheme.of(const AppLook(), Brightness.dark).colorScheme;
+    for (final (color, scheme) in [(black, dark), (white, light)]) {
+      expect(
+        contrastOf(sampleEdge(color, scheme), scheme.surface),
+        greaterThan(3),
+      );
+    }
+    for (final (color, scheme) in [
+      (black, light),
+      (white, dark),
+      (blue, light),
+      (blue, dark),
+    ]) {
+      expect(sampleEdge(color, scheme), scheme.outlineVariant);
+    }
   });
 }

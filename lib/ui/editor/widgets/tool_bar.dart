@@ -5,7 +5,9 @@ import '../../../domain/models/stroke.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/rendered_stroke.dart';
+import '../../core/color_choice.dart';
 import '../../core/color_labels.dart';
+import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
@@ -161,7 +163,9 @@ class _QuickColor extends StatelessWidget {
                   color: Color(color),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: picked ? colors.primary : colors.outlineVariant,
+                    color: picked
+                        ? colors.primary
+                        : sampleEdge(Color(color), colors),
                     width: picked ? 3 : 1,
                   ),
                 ),
@@ -730,7 +734,7 @@ class _ColorDot extends StatelessWidget {
             color: Color(color),
             shape: BoxShape.circle,
             border: Border.all(
-              color: picked ? colors.primary : colors.outlineVariant,
+              color: picked ? colors.primary : sampleEdge(Color(color), colors),
               width: picked ? 3 : 1,
             ),
           ),
@@ -904,7 +908,14 @@ class _ToolBarButton extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Color(color!),
                         shape: BoxShape.circle,
-                        border: Border.all(color: colors.surface, width: 1.5),
+                        // Apart from the icon, and from the bar where it's
+                        // as dark or as light as the bar is.
+                        border: Border.all(
+                          color: contrastOf(Color(color!), colors.surface) < 1.5
+                              ? colors.outline
+                              : colors.surface,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                   ),

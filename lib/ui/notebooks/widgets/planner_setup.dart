@@ -205,14 +205,11 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               onChanged: (value) => setState(() => _undated = value),
             ),
             const SizedBox(height: 8),
-            if (!_undated)
+            if (!_undated) ...[
               DropdownMenu<DateTime>(
                 label: const Text('Starts in'),
                 expandedInsets: EdgeInsets.zero,
                 initialSelection: _start,
-                helperText:
-                    'It covers 12 months. For a school year, '
-                    'start in the month classes begin.',
                 dropdownMenuEntries: [
                   for (final month in _starts)
                     DropdownMenuEntry(
@@ -224,6 +221,16 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
                   if (month != null) setState(() => _start = month);
                 },
               ),
+              // Under the menu, whose own help is cut off after one line.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Text(
+                  'It covers 12 months. For a school year, start in the '
+                  'month classes begin.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Text('Weeks start on', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

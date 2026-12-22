@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/services/phone_calendar_service.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/planner_view_model.dart';
 
 /// Opens the choice to show the phone's calendar in the planner, and which
@@ -51,6 +52,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
     final settings = viewModel.phoneCalendar;
     final access = viewModel.phoneAccess;
     final calendars = viewModel.phoneCalendars;
+    final device = deviceName(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -61,7 +63,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
-            "Your phone's calendar",
+            "Your $device's calendar",
             style: theme.textTheme.titleLarge,
           ),
         ),
@@ -69,9 +71,9 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
           value: settings.on,
           onChanged: _turn,
           title: const Text('Show it in the planner'),
-          subtitle: const Text(
+          subtitle: Text(
             'Events from calendars like Google Calendar show here and on '
-            "planner pages. They're read on this phone, never saved in "
+            "planner pages. They're read on this $device, never saved in "
             'LockIn Z or sent anywhere.',
           ),
         ),
@@ -79,8 +81,8 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
           ListTile(
             leading: const Icon(LucideIcons.lock),
             title: const Text("LockIn Z isn't allowed to read your calendar."),
-            subtitle: const Text(
-              'Allow it in the phone\'s settings, under Permissions.',
+            subtitle: Text(
+              "Allow it in the $device's settings, under Permissions.",
             ),
             trailing: TextButton(
               onPressed: viewModel.openPhoneSettings,
@@ -102,7 +104,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
           if (calendars.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text('This phone has no calendars yet.', style: muted),
+              child: Text('This $device has no calendars yet.', style: muted),
             ),
           for (final calendar in calendars)
             CheckboxListTile(
@@ -124,8 +126,8 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
           ListTile(
             leading: const Icon(LucideIcons.shieldCheck),
             title: const Text('LockIn Z may still read your calendar.'),
-            subtitle: const Text(
-              "To take that back too, turn it off in the phone's settings, "
+            subtitle: Text(
+              "To take that back too, turn it off in the $device's settings, "
               'under Permissions.',
             ),
             trailing: TextButton(

@@ -42,6 +42,23 @@ void main() {
       findsOneWidget,
     );
 
+    // A bar for each day, as wide as each other and as tall as their time.
+    final bars = [
+      for (final bar
+          in find
+              .descendant(
+                of: find.byType(StudyBars),
+                matching: find.byType(DecoratedBox),
+              )
+              .evaluate())
+        bar.size!,
+    ];
+    expect(bars, hasLength(7));
+    expect(bars.map((bar) => bar.width).toSet().single, greaterThan(40));
+    expect(bars.last.height, greaterThan(100));
+    expect(bars.first.height, moreOrLessEquals(bars.last.height * 1200 / 5400));
+    expect(bars[1].height, lessThan(5));
+
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
     expect(find.text('December 2026'), findsOneWidget);

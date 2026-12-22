@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/planner_view_model.dart';
 import 'kinds_sheet.dart';
 import 'month_calendar.dart';
@@ -101,7 +102,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Planner'),
+        title: const ScreenTitle('Planner'),
         actions: [
           TextButton(
             onPressed: viewModel.goToToday,
@@ -119,9 +120,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
           ),
           if (viewModel.canShowPhoneCalendar)
             IconButton(
-              tooltip: "Phone's calendar",
+              tooltip: "Your ${deviceName(context)}'s calendar",
               onPressed: () => showPhoneCalendarSheet(context, viewModel),
-              icon: const Icon(LucideIcons.smartphone),
+              icon: Icon(deviceIcon(context)),
             ),
           const SizedBox(width: 8),
         ],
@@ -335,12 +336,13 @@ class _PlanTile extends StatelessWidget {
                       viewModel.setDone(item.id, done ?? false),
                 )
               else if (item.isFromPhone)
-                const Padding(
-                  padding: EdgeInsets.all(12),
+                Padding(
+                  padding: const EdgeInsets.all(12),
                   child: Icon(
-                    LucideIcons.smartphone,
+                    deviceIcon(context),
                     size: 18,
-                    semanticLabel: "From your phone's calendar",
+                    semanticLabel:
+                        "From your ${deviceName(context)}'s calendar",
                   ),
                 ),
             ],

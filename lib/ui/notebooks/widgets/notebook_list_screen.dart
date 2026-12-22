@@ -12,6 +12,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
@@ -217,7 +218,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         ),
                         onChanged: viewModel.setSearch,
                       )
-                    : Text(folder?.name ?? 'LockIn Z'),
+                    : folder == null
+                    ? const ScreenTitle('LockIn Z')
+                    : Text(folder.name),
                 actions: [
                   if (!_searching) const StudyTimerButton(),
                   // Tablets have room to show the parts of the app by name; phones
@@ -371,7 +374,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         onPressed: viewModel.clearSelection,
         icon: const Icon(LucideIcons.x),
       ),
-      title: Text('$count selected'),
+      title: ScreenTitle('$count selected'),
       actions: [
         for (final (:icon, :label, :onPressed) in actions)
           // Tablets have room to name what each does.

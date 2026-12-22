@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/notebook_version.dart';
 import '../../../routing/routes.dart';
+import '../../core/screen_title.dart';
 import '../view_models/version_history_view_model.dart';
 
 /// A notebook's saved versions, by day, newest first. Each can be opened as
@@ -30,7 +31,7 @@ class VersionHistoryScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Version history'),
+        title: const ScreenTitle('Version history'),
         actions: [
           IconButton(
             tooltip: 'Save a version now',

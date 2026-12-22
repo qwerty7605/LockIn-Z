@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/app_look.dart';
@@ -90,6 +91,10 @@ abstract final class AppTheme {
     const rounded = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(20)),
     );
+    // The font of everything else: a style without one gets the phone's own.
+    final titleFont = Typography.material2021(platform: defaultTargetPlatform)
+        .black
+        .titleLarge!;
     return ThemeData(
       colorScheme: colors,
       extensions: [covers],
@@ -99,7 +104,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 2,
         centerTitle: false,
-        titleTextStyle: TextStyle(
+        titleTextStyle: titleFont.copyWith(
           color: colors.onSurface,
           fontSize: 22,
           fontWeight: FontWeight.w600,

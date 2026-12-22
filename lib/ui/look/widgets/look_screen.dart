@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/app_look.dart';
 import '../../core/color_choice.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
+import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
 import '../view_models/look_view_model.dart';
 
@@ -20,9 +22,9 @@ const lookColors = {
 
 /// What each word size is called.
 extension WordSizeLabels on double {
-  String get wordSizeLabel => switch (this) {
+  String wordSizeLabel(BuildContext context) => switch (this) {
     < 1 => 'Smaller',
-    1 => 'As the phone has them',
+    1 => 'As the ${deviceName(context)} has them',
     < 1.2 => 'Bigger',
     _ => 'Biggest',
   };
@@ -45,7 +47,7 @@ class LookScreen extends StatelessWidget {
       child: Text(text, style: texts.titleMedium),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Colors and words')),
+      appBar: AppBar(title: const ScreenTitle('Colors and words')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -104,14 +106,14 @@ class LookScreen extends StatelessWidget {
             onChanged: (dark) {
               if (dark != null) viewModel.setDark(dark);
             },
-            child: const Column(
+            child: Column(
               children: [
-                RadioListTile(
+                const RadioListTile(
                   value: DarkLook.never,
                   title: Text('Light'),
                   secondary: Icon(LucideIcons.sun),
                 ),
-                RadioListTile(
+                const RadioListTile(
                   value: DarkLook.always,
                   title: Text('Dark'),
                   subtitle: Text('Easier on the eyes at night'),
@@ -119,9 +121,9 @@ class LookScreen extends StatelessWidget {
                 ),
                 RadioListTile(
                   value: DarkLook.withPhone,
-                  title: Text('Like the phone'),
-                  subtitle: Text('Dark while the phone is'),
-                  secondary: Icon(LucideIcons.smartphone),
+                  title: Text('Like the ${deviceName(context)}'),
+                  subtitle: Text('Dark while the ${deviceName(context)} is'),
+                  secondary: Icon(deviceIcon(context)),
                 ),
               ],
             ),
@@ -146,9 +148,9 @@ class LookScreen extends StatelessWidget {
                     value: AppLook.wordSizes.indexOf(look.wordSize).toDouble(),
                     max: AppLook.wordSizes.length - 1.0,
                     divisions: AppLook.wordSizes.length - 1,
-                    label: look.wordSize.wordSizeLabel,
+                    label: look.wordSize.wordSizeLabel(context),
                     semanticFormatterCallback: (value) =>
-                        AppLook.wordSizes[value.round()].wordSizeLabel,
+                        AppLook.wordSizes[value.round()].wordSizeLabel(context),
                     onChanged: (value) =>
                         viewModel.setWordSize(AppLook.wordSizes[value.round()]),
                   ),
@@ -165,7 +167,10 @@ class LookScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(look.wordSize.wordSizeLabel, style: texts.titleSmall),
+                    Text(
+                      look.wordSize.wordSizeLabel(context),
+                      style: texts.titleSmall,
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       "The app's words look like this. What's written on "

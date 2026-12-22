@@ -334,37 +334,61 @@ class _MeetingEditor extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                OutlinedButton(
-                  onPressed: () => pick(start: true),
-                  child: Text(time(meeting.start)),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('to'),
-                ),
-                OutlinedButton(
-                  onPressed: () => pick(start: false),
-                  child: Text(time(meeting.end % minutesInDay)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: draft.room,
-                    maxLength: ClassMeeting.maxRoomLength,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Room',
-                      counterText: '',
-                      isDense: true,
-                    ),
-                    onChanged: (room) =>
-                        draft.meeting = draft.meeting.copyWith(room: room),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final times = [
+                  OutlinedButton(
+                    onPressed: () => pick(start: true),
+                    child: Text(time(meeting.start)),
                   ),
-                ),
-                const SizedBox(width: 8),
-              ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('to'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => pick(start: false),
+                    child: Text(time(meeting.end % minutesInDay)),
+                  ),
+                ];
+                final room = TextField(
+                  controller: draft.room,
+                  maxLength: ClassMeeting.maxRoomLength,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Room',
+                    counterText: '',
+                    isDense: true,
+                  ),
+                  onChanged: (room) =>
+                      draft.meeting = draft.meeting.copyWith(room: room),
+                );
+                // Beside the times there'd be no room to type it on a phone.
+                final narrow =
+                    constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(400);
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: narrow
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: times,
+                            ),
+                            const SizedBox(height: 8),
+                            room,
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            ...times,
+                            const SizedBox(width: 12),
+                            Expanded(child: room),
+                          ],
+                        ),
+                );
+              },
             ),
             if (wrongTime)
               Padding(

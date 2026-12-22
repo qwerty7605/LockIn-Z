@@ -8,6 +8,8 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../../notebooks/widgets/notebook_dialogs.dart';
 import '../view_models/drive_restore_view_model.dart';
 import 'drive_backup_problem.dart';
@@ -111,7 +113,7 @@ class DriveRestoreScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Restore from Google Drive'),
+        title: const ScreenTitle('Restore from Google Drive'),
         bottom: viewModel.isRestoring
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(4),
@@ -162,9 +164,9 @@ class _Choices extends StatelessWidget {
 
   final DriveRestoreViewModel viewModel;
 
-  static String _status(NotebookFileEntry notebook) {
+  static String _status(NotebookFileEntry notebook, String device) {
     final here = notebook.existing;
-    if (here == null) return 'Not on this phone';
+    if (here == null) return 'Not on this $device';
     return switch (notebook.updatedAt.compareTo(here.updatedAt)) {
       > 0 => 'Newer than the copy here',
       < 0 => 'Older than the copy here',
@@ -176,12 +178,13 @@ class _Choices extends StatelessWidget {
   Widget build(BuildContext context) {
     final localizations = MaterialLocalizations.of(context);
     final enabled = !viewModel.isRestoring;
+    final device = deviceName(context);
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Text('Pick what to bring onto this phone.'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text('Pick what to bring onto this $device.'),
         ),
         for (final notebook in viewModel.notebooks)
           CheckboxListTile(
@@ -191,7 +194,7 @@ class _Choices extends StatelessWidget {
             subtitle: Text(
               'Changed '
               '${localizations.formatShortDate(notebook.updatedAt.toLocal())}'
-              ' · ${_status(notebook)}',
+              ' · ${_status(notebook, device)}',
             ),
           ),
         if (viewModel.hasSettings) ...[
@@ -202,7 +205,7 @@ class _Choices extends StatelessWidget {
                 ? (picked) => viewModel.setWithSettings(picked ?? false)
                 : null,
             title: const Text('Pen and color settings'),
-            subtitle: const Text('Replace the ones on this phone'),
+            subtitle: Text('Replace the ones on this $device'),
           ),
         ],
       ],
