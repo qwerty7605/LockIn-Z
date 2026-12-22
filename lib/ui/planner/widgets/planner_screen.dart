@@ -220,7 +220,11 @@ class _PlanTile extends StatelessWidget {
     final details = [
       when,
       item.kind.label,
-      if (viewModel.subjectOf(item.subjectId) case final subject?) subject.name,
+      // A class named after its subject says it once.
+      if (viewModel.subjectOf(item.subjectId) case final subject?
+          when subject.name.trim().toLowerCase() !=
+              item.title.trim().toLowerCase())
+        subject.name,
       if (item.repeat case final repeat?) repeat.describe(item.firstDate),
       if (item.remindBefore != null) 'Reminder',
     ].join(' · ');

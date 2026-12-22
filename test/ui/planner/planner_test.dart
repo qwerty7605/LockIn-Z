@@ -158,6 +158,30 @@ void main() {
     expect(find.textContaining('Study · Math'), findsWidgets);
   });
 
+  testWidgetsWithDatabase('an entry named after its subject says it once', (
+    tester,
+    db,
+  ) async {
+    final math = await SubjectRepository(db)
+        .save(const Subject(id: '', name: 'Math', color: 0xFF1E5BD8));
+    final now = DateTime.now().toUtc();
+    await PlannerRepository(db).add(
+      PlanItem(
+        id: '',
+        title: 'Math',
+        kind: PlanKind.lesson,
+        subjectId: math.id,
+        startsAt: now,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _pumpPlanner(tester, db);
+
+    expect(find.textContaining('Class · Math'), findsNothing);
+    expect(find.textContaining('Class'), findsWidgets);
+  });
+
   test('reminders are set for what comes, weekly ones ahead too', () async {
     final now = DateTime.utc(2026, 12, 20, 8);
     final reminders = FakeReminders();
