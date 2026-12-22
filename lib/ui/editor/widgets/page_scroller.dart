@@ -6,6 +6,9 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/quick_touches.dart';
+import 'quick_touch_detector.dart';
+
 /// The notebook's pages in a column that scrolls and zooms. At normal zoom
 /// every page is as wide as the view, so pages of other shapes are just
 /// taller or shorter. Only pages in view are built.
@@ -28,6 +31,8 @@ class PageScroller extends StatefulWidget {
     this.margin = 16,
     this.onCurrentPageChanged,
     this.holdsFingers,
+    this.quickTouches = const {},
+    this.onQuickTouch,
   });
 
   /// Each page's width over its height.
@@ -55,6 +60,11 @@ class PageScroller extends StatefulWidget {
   /// Whether the pages hold the fingers on them now, such as one dragging a
   /// selection, so they mustn't pan the view.
   final ValueGetter<bool>? holdsFingers;
+
+  /// The quick touches that do something, such as a two-finger tap. While
+  /// three-finger swipes do, three fingers don't move the view.
+  final Set<QuickTouch> quickTouches;
+  final ValueChanged<QuickTouch>? onQuickTouch;
 
   @override
   State<PageScroller> createState() => PageScrollerState();
@@ -409,7 +419,32 @@ class PageScrollerState extends State<PageScroller>
     });
   }
 
+  late final _quickTouches = QuickTouchDetector(
+    onTouch: (touch) {
+      // A finger held on a selection is about to drag it.
+      final held = widget.holdsFingers?.call() ?? false;
+      if (touch == QuickTouch.fingerHold && held) return;
+      widget.onQuickTouch?.call(touch);
+    },
+  );
+
+  bool get _threeFingerSwipes => widget.quickTouches.any(
+    (touch) =>
+        touch == QuickTouch.threeFingerSwipeLeft ||
+        touch == QuickTouch.threeFingerSwipeRight ||
+        touch == QuickTouch.threeFingerSwipeUp,
+  );
+
   void _onPointerDown(PointerDownEvent event) {
+    _quickTouches
+      ..touches = {
+        if (widget.onQuickTouch != null)
+          for (final touch in widget.quickTouches)
+            // A finger that draws can't be held still to do something else.
+            if (touch != QuickTouch.fingerHold || widget.panWithOneFinger)
+              touch,
+      }
+      ..down(event);
     _fingersDown.add(event.pointer);
     if (event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus) {
@@ -420,6 +455,12 @@ class PageScrollerState extends State<PageScroller>
   }
 
   void _onPointerGone(PointerEvent event) {
+    switch (event) {
+      case PointerUpEvent():
+        _quickTouches.up(event);
+      case PointerCancelEvent():
+        _quickTouches.cancel(event);
+    }
     _pensDown.remove(event.pointer);
     _fingersDown.remove(event.pointer);
     // The finger left after another lifted may never have moved, so the
@@ -455,7 +496,11 @@ class PageScrollerState extends State<PageScroller>
     final focal = details.localFocalPoint;
     final twoFingers = details.pointerCount >= 2 || _trackpad;
     final held = widget.holdsFingers?.call() ?? false;
-    if (_penTouched || held || !(twoFingers || widget.panWithOneFinger)) {
+    final swiping = _threeFingerSwipes && _quickTouches.fingers >= 3;
+    if (_penTouched ||
+        held ||
+        swiping ||
+        !(twoFingers || widget.panWithOneFinger)) {
       _lastFocal = focal;
       return;
     }
@@ -555,6 +600,7 @@ class PageScrollerState extends State<PageScroller>
   @override
   void dispose() {
     _fling.dispose();
+    _quickTouches.dispose();
     super.dispose();
   }
 
@@ -587,6 +633,7 @@ class PageScrollerState extends State<PageScroller>
         }
         return Listener(
           onPointerDown: _onPointerDown,
+          onPointerMove: _quickTouches.move,
           onPointerUp: _onPointerGone,
           onPointerCancel: _onPointerGone,
           onPointerSignal: _onPointerSignal,

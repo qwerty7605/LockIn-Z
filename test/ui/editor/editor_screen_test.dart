@@ -812,6 +812,39 @@ void main() {
     expect(await _strokeCount(db), 1);
   });
 
+  testWidgetsWithDatabase('two fingers tapping undo, and three redo', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
+    await tester.pumpAndSettle();
+    expect(await _strokeCount(db), 1);
+    Future<void> tap(int fingers) async {
+      final touches = [
+        for (var i = 0; i < fingers; i++)
+          await tester.startGesture(_onPage(tester) + Offset(30.0 * i, 0)),
+      ];
+      for (final touch in touches) {
+        await touch.up();
+      }
+      await tester.pump();
+    }
+
+    await tap(2);
+    expect(find.text('Undo'), findsOne, reason: 'says what it did');
+    await tester.pumpAndSettle();
+    expect(await _strokeCount(db), 0);
+
+    await tap(3);
+    expect(find.text('Redo'), findsOne);
+    await tester.pumpAndSettle();
+    expect(await _strokeCount(db), 1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Redo'), findsNothing);
+  });
+
   testWidgetsWithDatabase('undo and redo buttons', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);

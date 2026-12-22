@@ -1,12 +1,42 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_preferences.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
 
+/// Names for the quick touches.
+extension QuickTouchLabels on QuickTouch {
+  String get label => switch (this) {
+    QuickTouch.twoFingerTap => 'Tap with two fingers',
+    QuickTouch.threeFingerTap => 'Tap with three fingers',
+    QuickTouch.twoFingerDoubleTap => 'Tap twice with two fingers',
+    QuickTouch.threeFingerSwipeLeft => 'Swipe left with three fingers',
+    QuickTouch.threeFingerSwipeRight => 'Swipe right with three fingers',
+    QuickTouch.threeFingerSwipeUp => 'Swipe up with three fingers',
+    QuickTouch.fingerHold => 'Hold one finger still',
+  };
+}
+
+/// Names for what quick touches do.
+extension QuickTouchActionLabels on QuickTouchAction {
+  String get label => switch (this) {
+    QuickTouchAction.nothing => 'Nothing',
+    QuickTouchAction.undo => 'Undo',
+    QuickTouchAction.redo => 'Redo',
+    QuickTouchAction.eraser => 'Eraser and back',
+    QuickTouchAction.lasso => 'Lasso and back',
+    QuickTouchAction.lastTool => 'The tool before',
+    QuickTouchAction.hand => 'Finger draws or scrolls',
+    QuickTouchAction.nextPage => 'Next page',
+    QuickTouchAction.previousPage => 'Page before',
+    QuickTouchAction.allPages => 'All pages',
+  };
+}
+
 /// Opens the settings for drawing: the sound of writing, turning strokes
 /// into perfect shapes by holding still, tools that draw only straight
-/// lines, and the tool the pen's side button picks.
+/// lines, the tool the pen's side button picks, and quick touches.
 Future<void> showDrawingSettings(
   BuildContext context,
   EditorViewModel viewModel,
@@ -189,8 +219,58 @@ class _DrawingSettings extends StatelessWidget {
                 ],
               ),
             ),
+            const Divider(indent: 24, endIndent: 24),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              child: Text('Quick touches', style: texts.bodyLarge),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'Touches on the page that do something instead of drawing or '
+                "scrolling. They don't work while a pen writes, so a hand "
+                "resting on the page won't set them off. Holding a finger "
+                'works only while fingers scroll.',
+                style: texts.bodyMedium,
+              ),
+            ),
+            for (final touch in QuickTouch.values)
+              _QuickTouchTile(viewModel: viewModel, touch: touch),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A quick touch, and what it does; a tap opens a menu to pick.
+class _QuickTouchTile extends StatelessWidget {
+  const _QuickTouchTile({required this.viewModel, required this.touch});
+
+  final EditorViewModel viewModel;
+  final QuickTouch touch;
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = viewModel.quickTouches[touch];
+    return MenuAnchor(
+      alignmentOffset: const Offset(24, 0),
+      menuChildren: [
+        for (final action in QuickTouchAction.values)
+          MenuItemButton(
+            leadingIcon: action == picked
+                ? const Icon(LucideIcons.check, size: 20)
+                : const SizedBox(width: 20),
+            onPressed: () => viewModel.setQuickTouch(touch, action),
+            child: Text(action.label),
+          ),
+      ],
+      builder: (context, menu, _) => ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+        title: Text(touch.label),
+        subtitle: Text(picked.label),
+        trailing: const Icon(LucideIcons.chevronDown),
+        onTap: () => menu.isOpen ? menu.close() : menu.open(),
       ),
     );
   }
