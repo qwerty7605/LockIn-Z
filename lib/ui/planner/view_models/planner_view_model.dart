@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
+import '../../../data/repositories/subject_repository.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/plan_item.dart';
+import '../../../domain/models/subject.dart';
 
 /// A deadline coming up, and when.
 typedef ComingUp = ({PlanItem item, DateTime start});
@@ -17,6 +19,7 @@ class PlannerViewModel extends ChangeNotifier {
     required this._plannerRepository,
     required this._notebookRepository,
     required this._reminderRepository,
+    SubjectRepository? subjectRepository,
     DateTime Function()? clock,
     DateTime? day,
   }) : _clock = clock ?? DateTime.now {
@@ -39,6 +42,12 @@ class PlannerViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
+    _subjectsSubscription = subjectRepository?.watchSubjects().listen((
+      subjects,
+    ) {
+      _subjects = subjects;
+      notifyListeners();
+    }, onError: _report);
     _kindsSubscription = _plannerRepository.watchKinds().listen((kinds) {
       _kinds = kinds;
       notifyListeners();
@@ -61,6 +70,8 @@ class PlannerViewModel extends ChangeNotifier {
   late final StreamSubscription<List<PlanItem>> _itemsSubscription;
   late final StreamSubscription<List<Notebook>> _notebooksSubscription;
   late final StreamSubscription<List<PlanKind>> _kindsSubscription;
+  StreamSubscription<List<Subject>>? _subjectsSubscription;
+  List<Subject> _subjects = const [];
 
   List<PlanItem> _items = const [];
   List<PlanKind> _kinds = PlanKind.builtIn;
@@ -87,6 +98,17 @@ class PlannerViewModel extends ChangeNotifier {
 
   /// The first day of the month shown.
   DateTime get month => _month;
+
+  /// The user's subjects, which entries can be for.
+  List<Subject> get subjects => _subjects;
+
+  /// The subject [id], if it's still there.
+  Subject? subjectOf(String? id) {
+    for (final subject in _subjects) {
+      if (subject.id == id) return subject;
+    }
+    return null;
+  }
 
   /// Every kind of entry, in the user's order, hidden ones too.
   List<PlanKind> get kinds => _kinds;
@@ -265,6 +287,7 @@ class PlannerViewModel extends ChangeNotifier {
     _itemsSubscription.cancel();
     _notebooksSubscription.cancel();
     _kindsSubscription.cancel();
+    _subjectsSubscription?.cancel();
     super.dispose();
   }
 }

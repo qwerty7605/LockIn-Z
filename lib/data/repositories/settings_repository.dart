@@ -11,6 +11,7 @@ import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
 import 'cover_repository.dart';
 import 'planner_repository.dart';
+import 'subject_repository.dart';
 
 /// Reads and writes app settings, stored as JSON values by key.
 class SettingsRepository {
@@ -33,11 +34,13 @@ class SettingsRepository {
   static const _studyTimer = 'study_timer';
   static const _friendsAccount = 'friends_account';
   static const _twoPages = 'two_pages';
+  static const _shareSubject = 'share_subject';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
   static const _planner = 'planner';
   static const _planKinds = PlannerRepository.kindsKey;
+  static const _subjects = SubjectRepository.key;
   static const _coverPictures = 'cover_pictures';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
@@ -45,6 +48,12 @@ class SettingsRepository {
       (await _read(_drawWithFinger)) as bool? ?? true;
 
   Future<void> setDrawWithFinger(bool value) => _write(_drawWithFinger, value);
+
+  /// Whether friends see which subject the user is studying.
+  Future<bool> shareSubject() async =>
+      (await _read(_shareSubject)) as bool? ?? true;
+
+  Future<void> setShareSubject(bool value) => _write(_shareSubject, value);
 
   /// Whether flashcard reviews are rated, so each card comes back just
   /// before it'd be forgotten. Off, the cards are simply flipped through.
@@ -186,7 +195,8 @@ class SettingsRepository {
       _text: (await textPreferences()).toJson(),
       _searchEngine: (await searchEngine()).name,
       _library: library.toJson(),
-      _studyTime: {'focusLog': timer.focusLog},
+      _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
+      _subjects: await SubjectRepository(_db).toJson(),
       _planner: await PlannerRepository(_db).toJson(),
       _planKinds: await PlannerRepository(_db).kindsToJson(),
       if (covers != null)
@@ -234,6 +244,24 @@ class SettingsRepository {
             if (value is int && value > (timer.focusLog[key] ?? 0)) key: value,
         }),
       );
+    }
+    // Each subject on each day keeps the most logged here or in the backup.
+    if (settings[_studyTime] case {'subjectLog': final Object log}) {
+      final restored = StudyTimer.subjectLogFromJson(log);
+      await changeStudyTimer(
+        (timer) => timer.withSubjectLog({
+          ...timer.subjectLog,
+          for (final MapEntry(key: day, value: subjects) in restored.entries)
+            day: {
+              ...?timer.subjectLog[day],
+              for (final MapEntry(key: id, value: seconds) in subjects.entries)
+                if (seconds > (timer.subjectLog[day]?[id] ?? 0)) id: seconds,
+            },
+        }),
+      );
+    }
+    if (settings.containsKey(_subjects)) {
+      await SubjectRepository(_db).restore(settings[_subjects]);
     }
     if (settings.containsKey(_planKinds)) {
       await PlannerRepository(_db).restoreKinds(settings[_planKinds]);

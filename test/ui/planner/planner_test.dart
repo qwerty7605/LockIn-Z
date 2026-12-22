@@ -6,8 +6,10 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
+import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/planner/view_models/planner_view_model.dart';
 import 'package:lockin_z/ui/planner/widgets/planner_screen.dart';
@@ -37,6 +39,7 @@ Future<FakeReminders> _pumpPlanner(WidgetTester tester, AppDatabase db) async {
                 plannerRepository: PlannerRepository(db),
                 notebookRepository: NotebookRepository(db),
                 reminderRepository: ReminderRepository(reminders),
+                subjectRepository: SubjectRepository(db),
               ),
               child: const PlannerScreen(),
             ),
@@ -115,6 +118,44 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Done: Read chapter 3'));
     await tester.pumpAndSettle();
     expect((await PlannerRepository(db).items()).single.done, isTrue);
+  });
+
+  testWidgetsWithDatabase('an entry can be for one of the subjects', (
+    tester,
+    db,
+  ) async {
+    final math = await SubjectRepository(db)
+        .save(const Subject(id: '', name: 'Math', color: 0xFF1E5BD8));
+    final now = DateTime.now().toUtc();
+    await PlannerRepository(db).add(
+      PlanItem(
+        id: '',
+        title: 'Quiz review',
+        kind: PlanKind.study,
+        startsAt: now,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _pumpPlanner(tester, db);
+
+    await tester.tap(find.text('Quiz review').first);
+    await tester.pumpAndSettle();
+    final subject = find.widgetWithText(
+      DropdownButtonFormField<String?>,
+      'Subject',
+    );
+    await tester.ensureVisible(subject);
+    await tester.tap(subject);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Math').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect((await PlannerRepository(db).items()).single.subjectId, math.id);
+    expect(find.textContaining('Study · Math'), findsWidgets);
   });
 
   test('reminders are set for what comes, weekly ones ahead too', () async {

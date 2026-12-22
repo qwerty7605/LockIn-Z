@@ -6,14 +6,17 @@ import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
 import '../services/friends_api.dart';
 import 'settings_repository.dart';
+import 'subject_repository.dart';
 
 /// Study with friends: the user's name and number, friend requests, and
-/// the study time friends share. Only the study timer's totals and whether
-/// it's running are shared, never notes.
+/// the study time friends share. Only the study timer's totals, whether
+/// it's running and the subject's name, if the user lets it, are shared,
+/// never notes.
 class FriendsRepository {
   FriendsRepository(
     this._settings,
     this._api, {
+    this._subjects,
     DateTime Function()? clock,
     this.checkEvery = const Duration(minutes: 1),
     this.retryDelays = const [
@@ -27,6 +30,7 @@ class FriendsRepository {
   }) : _clock = clock ?? DateTime.now;
 
   final SettingsRepository _settings;
+  final SubjectRepository? _subjects;
   final FriendsApi _api;
   final DateTime Function() _clock;
   StreamSubscription<StudyTimer>? _timerSubscription;
@@ -165,7 +169,7 @@ class FriendsRepository {
   /// Sends [timer]'s state: when the focus running ends, and its totals.
   /// It goes down the live connection if one's open.
   Future<void> sendStatus(StudyTimer timer) async {
-    final status = _statusOf(timer);
+    final status = await _statusOf(timer);
     if (_live?.send({'type': 'status', ...status}) ?? false) return;
     await _signedIn(
       (token) => _api.call('/v1/friends/status', token: token, body: status),
@@ -175,7 +179,15 @@ class FriendsRepository {
   Future<Map<String, Object?>> _statusNow() async =>
       _statusOf(await _settings.watchStudyTimer().first);
 
-  Map<String, Object?> _statusOf(StudyTimer timer) {
+  /// Whether friends see which subject the user is studying.
+  Future<bool> sharesSubject() => _settings.shareSubject();
+
+  Future<void> setSharesSubject(bool value) async {
+    await _settings.setShareSubject(value);
+    await _sendNow();
+  }
+
+  Future<Map<String, Object?>> _statusOf(StudyTimer timer) async {
     final now = _clock();
     final today = DateTime(now.year, now.month, now.day);
     final stats = StudyStats(timer.focusLog);
@@ -184,8 +196,17 @@ class FriendsRepository {
         timer.phase == TimerPhase.focus &&
         endsAt != null &&
         endsAt.isAfter(now);
+    String? subject;
+    if ((studying, timer.subjectId, _subjects)
+        case (true, final id?, final subjects?)
+        when await _settings.shareSubject()) {
+      for (final each in await subjects.subjects()) {
+        if (each.id == id) subject = each.name;
+      }
+    }
     return {
       'studyingUntil': studying ? endsAt.millisecondsSinceEpoch : null,
+      'subject': ?subject,
       'today': stats.secondsOn(today),
       'week': stats.secondsInWeekOf(today),
       'month': stats.secondsInMonthOf(today),

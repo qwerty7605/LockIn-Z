@@ -25,6 +25,9 @@ class StudyTimer {
     this.endsAt,
     this.pausedLeft,
     this.focusLog = const {},
+    this.subjectId,
+    this.counted = Duration.zero,
+    this.subjectLog = const {},
   });
 
   factory StudyTimer.fromJson(Object? json) {
@@ -39,6 +42,7 @@ class StudyTimer {
     final rounds = json['rounds'];
     final round = json['round'];
     final left = json['pausedLeft'];
+    final counted = json['counted'];
     return StudyTimer(
       focus: minutes('focus', defaultFocus, maxMinutes),
       shortBreak: minutes('shortBreak', defaultShortBreak, maxMinutes),
@@ -58,8 +62,27 @@ class StudyTimer {
           for (final MapEntry(:key, :value) in log.entries)
             if (value is int && value > 0) key: value,
       },
+      subjectId: switch (json['subject']) {
+        final String id when id.isNotEmpty => id,
+        _ => null,
+      },
+      counted: counted is int && counted > 0
+          ? Duration(seconds: counted)
+          : Duration.zero,
+      subjectLog: subjectLogFromJson(json['subjectLog']),
     );
   }
+
+  /// Reads a [subjectLog] kept as JSON; damaged parts are left out.
+  static Map<String, Map<String, int>> subjectLogFromJson(Object? json) => {
+    if (json case final Map<String, Object?> log)
+      for (final MapEntry(:key, :value) in log.entries)
+        if (value case final Map<String, Object?> subjects)
+          key: {
+            for (final MapEntry(key: id, value: seconds) in subjects.entries)
+              if (seconds is int && seconds > 0) id: seconds,
+          },
+  };
 
   static const defaultFocus = Duration(minutes: 25);
   static const defaultShortBreak = Duration(minutes: 5);
@@ -91,6 +114,17 @@ class StudyTimer {
 
   /// Seconds of focus by day, as `yyyy-mm-dd` in local time.
   final Map<String, int> focusLog;
+
+  /// The subject being studied, a `Subject.id`; null for none.
+  final String? subjectId;
+
+  /// How much of the focus shown is in [focusLog] already, because the
+  /// subject changed part way through it.
+  final Duration counted;
+
+  /// Seconds of focus by day, as in [focusLog], then by subject ID. Focus
+  /// without a subject is only in [focusLog].
+  final Map<String, Map<String, int>> subjectLog;
 
   bool get isRunning => endsAt != null;
   bool get isPaused => pausedLeft != null;
@@ -144,6 +178,13 @@ class StudyTimer {
     );
   }
 
+  /// Studying [subjectId] from [now] on, or no subject. Focus done so far
+  /// counts for the subject studied until now.
+  StudyTimer withSubject(String? subjectId, DateTime now) {
+    if (subjectId == this.subjectId) return this;
+    return _logged(now, goingOn: true)._copy(subjectId: () => subjectId);
+  }
+
   /// Moves on if the running part is over at [now].
   StudyTimer finishedAt(DateTime now) => isOverAt(now) ? skipped(now) : this;
 
@@ -171,19 +212,38 @@ class StudyTimer {
   /// Minutes of focus on [day]'s date, in local time.
   int focusMinutesOn(DateTime day) => (focusLog[_dayKey(day)] ?? 0) ~/ 60;
 
-  /// Counts the focus done so far in the part shown.
-  StudyTimer _logged(DateTime now) {
+  /// This timer with [log] as its focus time per day and subject.
+  StudyTimer withSubjectLog(Map<String, Map<String, int>> log) =>
+      _copy(subjectLog: log);
+
+  /// Counts the focus done so far in the part shown and not counted yet.
+  /// [goingOn], the part goes on, so what's counted is remembered.
+  StudyTimer _logged(DateTime now, {bool goingOn = false}) {
     if (phase != TimerPhase.focus) return this;
-    final seconds = (focus - leftAt(now)).inSeconds;
-    if (seconds <= 0) return this;
+    final done = focus - leftAt(now);
+    final seconds = (done - counted).inSeconds;
+    final after = goingOn ? done : Duration.zero;
+    if (seconds <= 0) return _copy(counted: after);
     final today = _dayKey(now);
     final oldest = _dayKey(now.subtract(const Duration(days: logDays)));
+    final subject = subjectId;
     return _copy(
+      counted: after,
       focusLog: {
         for (final MapEntry(:key, :value) in focusLog.entries)
           if (key.compareTo(oldest) > 0) key: value,
         today: (focusLog[today] ?? 0) + seconds,
       },
+      subjectLog: subject == null
+          ? null
+          : {
+              for (final MapEntry(:key, :value) in subjectLog.entries)
+                if (key.compareTo(oldest) > 0) key: value,
+              today: {
+                ...?subjectLog[today],
+                subject: (subjectLog[today]?[subject] ?? 0) + seconds,
+              },
+            },
     );
   }
 
@@ -203,6 +263,9 @@ class StudyTimer {
     Object? endsAt = _keep,
     Object? pausedLeft = _keep,
     Map<String, int>? focusLog,
+    String? Function()? subjectId,
+    Duration? counted,
+    Map<String, Map<String, int>>? subjectLog,
   }) => StudyTimer(
     focus: focus ?? this.focus,
     shortBreak: shortBreak ?? this.shortBreak,
@@ -213,6 +276,9 @@ class StudyTimer {
     endsAt: endsAt == _keep ? this.endsAt : endsAt as DateTime?,
     pausedLeft: pausedLeft == _keep ? this.pausedLeft : pausedLeft as Duration?,
     focusLog: focusLog ?? this.focusLog,
+    subjectId: subjectId == null ? this.subjectId : subjectId(),
+    counted: counted ?? this.counted,
+    subjectLog: subjectLog ?? this.subjectLog,
   );
 
   static const _keep = Object();
@@ -227,5 +293,8 @@ class StudyTimer {
     'endsAt': endsAt?.toUtc().toIso8601String(),
     'pausedLeft': pausedLeft?.inSeconds,
     'focusLog': focusLog,
+    'subject': subjectId,
+    'counted': counted.inSeconds,
+    'subjectLog': subjectLog,
   };
 }

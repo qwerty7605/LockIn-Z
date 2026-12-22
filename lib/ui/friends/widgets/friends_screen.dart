@@ -55,14 +55,22 @@ class _FriendsScreenState extends State<FriendsScreen> {
               tooltip: 'More options',
               onSelected: (action) => switch (action) {
                 _Action.rename => _rename(context, viewModel, me),
+                _Action.subject => viewModel.setSharesSubject(
+                  !viewModel.sharesSubject,
+                ),
                 _Action.leave => _leave(context, viewModel),
               },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
+              itemBuilder: (context) => [
+                const PopupMenuItem(
                   value: _Action.rename,
                   child: MenuLabel(LucideIcons.pencil, 'Change my name'),
                 ),
-                PopupMenuItem(
+                CheckedPopupMenuItem(
+                  value: _Action.subject,
+                  checked: viewModel.sharesSubject,
+                  child: const Text('Show what I study'),
+                ),
+                const PopupMenuItem(
                   value: _Action.leave,
                   child: MenuLabel(LucideIcons.logOut, 'Stop sharing'),
                 ),
@@ -86,7 +94,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 }
 
-enum _Action { rename, leave }
+enum _Action { rename, subject, leave }
 
 Future<void> _rename(
   BuildContext context,
@@ -442,7 +450,16 @@ class _StudyRow extends StatelessWidget {
                   fill: 1,
                 ),
                 const SizedBox(width: 6),
-                const Text('Studying now'),
+                Flexible(
+                  child: Text(
+                    switch (study.subject) {
+                      final subject? => 'Studying $subject now',
+                      null => 'Studying now',
+                    },
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             )
           : null,

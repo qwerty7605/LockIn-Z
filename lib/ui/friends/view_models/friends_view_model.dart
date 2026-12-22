@@ -36,6 +36,7 @@ class FriendsViewModel extends ChangeNotifier {
   FriendsOverview? _overview;
   FriendsProblem? _problem;
   FriendsPeriod _period = FriendsPeriod.week;
+  bool _sharesSubject = true;
 
   /// Friends as they change, while the screen's up.
   StreamSubscription<FriendsOverview>? _watching;
@@ -58,12 +59,32 @@ class FriendsViewModel extends ChangeNotifier {
   FriendsProblem? get problem => _problem;
   FriendsPeriod get period => _period;
 
+  /// Whether friends see which subject the user is studying.
+  bool get sharesSubject => _sharesSubject;
+
+  Future<void> setSharesSubject(bool value) async {
+    _sharesSubject = value;
+    notifyListeners();
+    try {
+      await _friendsRepository.setSharesSubject(value);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'friends',
+        ),
+      );
+    }
+  }
+
   void setPeriod(FriendsPeriod period) {
     _period = period;
     notifyListeners();
   }
 
   Future<void> _load() async {
+    _sharesSubject = await _friendsRepository.sharesSubject();
     _me = await _friendsRepository.me();
     _isLoading = false;
     if (_isDisposed) return;

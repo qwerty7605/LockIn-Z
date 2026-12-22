@@ -1,9 +1,31 @@
 /// Totals of focus time from a log of seconds per local day, keyed
 /// `YYYY-MM-DD`, as the study timer keeps it.
 class StudyStats {
-  const StudyStats(this.log);
+  const StudyStats(this.log, {this.subjectLog = const {}});
 
   final Map<String, int> log;
+
+  /// The same seconds by day, then by subject ID, for focus with a subject.
+  final Map<String, Map<String, int>> subjectLog;
+
+  /// Seconds of focus by subject on [day]'s local date.
+  Map<String, int> subjectSecondsOn(DateTime day) =>
+      subjectLog[dayKey(day)] ?? const {};
+
+  /// Seconds of focus by subject from [from]'s date up to, not including,
+  /// [to]'s.
+  Map<String, int> subjectSecondsBetween(DateTime from, DateTime to) {
+    final first = dayKey(from);
+    final end = dayKey(to);
+    final totals = <String, int>{};
+    for (final MapEntry(:key, :value) in subjectLog.entries) {
+      if (key.compareTo(first) < 0 || key.compareTo(end) >= 0) continue;
+      for (final MapEntry(key: id, value: seconds) in value.entries) {
+        totals[id] = (totals[id] ?? 0) + seconds;
+      }
+    }
+    return totals;
+  }
 
   /// Seconds of focus on [day]'s local date.
   int secondsOn(DateTime day) => log[dayKey(day)] ?? 0;

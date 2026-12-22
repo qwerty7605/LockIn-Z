@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/subject.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/ui/stats/view_models/study_stats_view_model.dart';
@@ -52,5 +54,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2026'), findsOneWidget);
     expect(find.textContaining('Total 2 h'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('shows the time studied on each subject', (
+    tester,
+    db,
+  ) async {
+    final settings = SettingsRepository(db);
+    final subjects = SubjectRepository(db);
+    final math = await subjects.save(
+      const Subject(id: '', name: 'Math', color: 0xFF1E5BD8),
+    );
+    await settings.changeStudyTimer(
+      (_) => StudyTimer(
+        focusLog: const {'2026-12-14': 1200, '2026-12-20': 5400},
+        subjectLog: {
+          '2026-12-14': {math.id: 1200},
+          '2026-12-20': {math.id: 1800, 'gone': 600},
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider(
+          create: (_) => StudyStatsViewModel(
+            settingsRepository: settings,
+            subjectRepository: subjects,
+            clock: () => DateTime(2026, 12, 20, 18),
+          ),
+          child: const StudyStatsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('No subject'), 100);
+
+    expect(find.text('By subject'), findsOneWidget);
+    expect(find.text('Math'), findsOneWidget);
+    // Math and no subject, 50 minutes each; 10 for the deleted one.
+    expect(find.text('50 min'), findsNWidgets(2));
+    expect(find.text('Deleted subjects'), findsOneWidget);
+    expect(find.text('10 min'), findsOneWidget);
+    expect(find.text('No subject'), findsOneWidget);
   });
 }

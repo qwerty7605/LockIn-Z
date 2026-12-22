@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/repeat.dart';
+import '../../../domain/models/subject.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -30,6 +31,7 @@ Future<PlanEdit?> showPlanItemSheet(
   required List<Notebook> notebooks,
   required List<PlanKind> kinds,
   Future<List<PlanKind>> Function()? editKinds,
+  List<Subject> subjects = const [],
 }) => showModalBottomSheet<PlanEdit>(
   context: context,
   isScrollControlled: true,
@@ -41,6 +43,7 @@ Future<PlanEdit?> showPlanItemSheet(
     notebooks: notebooks,
     kinds: kinds,
     editKinds: editKinds,
+    subjects: subjects,
   ),
 );
 
@@ -51,6 +54,7 @@ class _PlanItemForm extends StatefulWidget {
     required this.notebooks,
     required this.kinds,
     required this.editKinds,
+    required this.subjects,
   });
 
   final PlanItem? item;
@@ -58,6 +62,7 @@ class _PlanItemForm extends StatefulWidget {
   final List<Notebook> notebooks;
   final List<PlanKind> kinds;
   final Future<List<PlanKind>> Function()? editKinds;
+  final List<Subject> subjects;
 
   @override
   State<_PlanItemForm> createState() => _PlanItemFormState();
@@ -74,6 +79,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   TimeOfDay? _end;
   Repeat? _repeat;
   String? _notebookId;
+  String? _subjectId;
   int? _remindBefore;
 
   @override
@@ -104,6 +110,11 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     _allDay = item?.allDay ?? false;
     _repeat = item?.repeat;
     _notebookId = item?.notebookId;
+    _subjectId = item?.subjectId;
+    if (_subjectId != null &&
+        !widget.subjects.any((subject) => subject.id == _subjectId)) {
+      _subjectId = null;
+    }
     _remindBefore = item?.remindBefore?.inMinutes;
     if (_notebookId != null &&
         !widget.notebooks.any((notebook) => notebook.id == _notebookId)) {
@@ -166,6 +177,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           allDay: _allDay,
           repeat: _repeat,
           notebookId: _notebookId,
+          subjectId: _subjectId,
           // Repeating entries aren't ticked off.
           done: _repeat != null ? false : null,
           note: _note.text,
@@ -396,6 +408,40 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               ],
               onChanged: (value) => setState(() => _remindBefore = value),
             ),
+            if (widget.subjects.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String?>(
+                initialValue: _subjectId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Subject',
+                  prefixIcon: Icon(LucideIcons.bookOpen),
+                ),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('None')),
+                  for (final subject in widget.subjects)
+                    DropdownMenuItem(
+                      value: subject.id,
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: Color(subject.color),
+                            radius: 6,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              subject.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _subjectId = value),
+              ),
+            ],
             const SizedBox(height: 16),
             DropdownButtonFormField<String?>(
               initialValue: _notebookId,

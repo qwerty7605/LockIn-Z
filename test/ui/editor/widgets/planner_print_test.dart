@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/ui/core/readable_color.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 
@@ -211,6 +212,25 @@ void main() {
     expect(
       month.map((label) => label.content),
       containsAll(['Biology', 'Essay']),
+    );
+
+    // With subjects, the day says how long each one was studied.
+    final bySubject = plannerEntries(
+      day,
+      a4,
+      items,
+      const {'2027-01-05': 5400},
+      subjectLog: const {
+        '2027-01-05': {'math': 3600, 'bio': 1200, 'gone': 600},
+      },
+      subjects: const [
+        Subject(id: 'bio', name: 'Bio', color: 0xFF2E7D32),
+        Subject(id: 'math', name: 'Math', color: 0xFF1E5BD8),
+      ],
+    ).map((label) => label.content);
+    expect(
+      bySubject,
+      contains('1 h 30 min studied: Math 1 h 0 min, Bio 20 min'),
     );
   });
 

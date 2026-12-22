@@ -23,6 +23,8 @@ import '../../../data/repositories/writing_sound_repository.dart';
 import '../../../data/repositories/undo_repository.dart';
 import '../../../data/repositories/version_repository.dart';
 import '../../../data/repositories/sticker_repository.dart';
+import '../../../domain/models/subject.dart';
+import '../../../data/repositories/subject_repository.dart';
 import '../../../data/services/handwriting_lines.dart';
 import '../../../data/services/pdf_reader.dart';
 import '../../../data/services/voice_player.dart';
@@ -84,6 +86,7 @@ class EditorViewModel extends ChangeNotifier {
     this._versionRepository,
     this._undoRepository,
     this._plannerRepository,
+    this._subjectRepository,
     this._writingSound,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -264,6 +267,8 @@ class EditorViewModel extends ChangeNotifier {
   /// For a planner notebook: its entries and study time, printed on its
   /// pages.
   final PlannerRepository? _plannerRepository;
+  final SubjectRepository? _subjectRepository;
+  StreamSubscription<List<Subject>>? _subjectsSubscription;
   final plannerFill = ValueNotifier(const PlannerFill());
   StreamSubscription<List<PlanItem>>? _planSubscription;
   StreamSubscription<StudyTimer>? _studySubscription;
@@ -467,17 +472,19 @@ class EditorViewModel extends ChangeNotifier {
     final planner = _plannerRepository;
     if (planner == null || !isPlanner || _planSubscription != null) return;
     _planSubscription = planner.watchItems().listen(
-      (items) => plannerFill.value = PlannerFill(
-        items: items,
-        focusLog: plannerFill.value.focusLog,
-      ),
+      (items) => plannerFill.value = plannerFill.value.copyWith(items: items),
       onError: _report,
     );
     _studySubscription = _settings.watchStudyTimer().listen(
-      (timer) => plannerFill.value = PlannerFill(
-        items: plannerFill.value.items,
+      (timer) => plannerFill.value = plannerFill.value.copyWith(
         focusLog: timer.focusLog,
+        subjectLog: timer.subjectLog,
       ),
+      onError: _report,
+    );
+    _subjectsSubscription = _subjectRepository?.watchSubjects().listen(
+      (subjects) =>
+          plannerFill.value = plannerFill.value.copyWith(subjects: subjects),
       onError: _report,
     );
   }
@@ -3368,6 +3375,8 @@ class EditorViewModel extends ChangeNotifier {
           pageSize,
           plannerFill.value.items,
           plannerFill.value.focusLog,
+          subjectLog: plannerFill.value.subjectLog,
+          subjects: plannerFill.value.subjects,
         ),
       ],
       null => const <PageText>[],
@@ -3530,6 +3539,7 @@ class EditorViewModel extends ChangeNotifier {
     _openWritingSound(false);
     unawaited(_planSubscription?.cancel());
     unawaited(_studySubscription?.cancel());
+    unawaited(_subjectsSubscription?.cancel());
     unawaited(_pagesToShow.close());
     unawaited(_webLinks.close());
     plannerFill.dispose();
@@ -3793,10 +3803,29 @@ class _Erase extends _Gesture {
 }
 
 /// What a planner notebook prints on its pages that changes: the planner's
-/// entries and the seconds studied each day.
+/// entries and the seconds studied each day, also by subject.
 class PlannerFill {
-  const PlannerFill({this.items = const [], this.focusLog = const {}});
+  const PlannerFill({
+    this.items = const [],
+    this.focusLog = const {},
+    this.subjectLog = const {},
+    this.subjects = const [],
+  });
 
   final List<PlanItem> items;
   final Map<String, int> focusLog;
+  final Map<String, Map<String, int>> subjectLog;
+  final List<Subject> subjects;
+
+  PlannerFill copyWith({
+    List<PlanItem>? items,
+    Map<String, int>? focusLog,
+    Map<String, Map<String, int>>? subjectLog,
+    List<Subject>? subjects,
+  }) => PlannerFill(
+    items: items ?? this.items,
+    focusLog: focusLog ?? this.focusLog,
+    subjectLog: subjectLog ?? this.subjectLog,
+    subjects: subjects ?? this.subjects,
+  );
 }

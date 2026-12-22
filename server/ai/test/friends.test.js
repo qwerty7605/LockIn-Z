@@ -6,6 +6,7 @@ import { beforeEach, test } from 'node:test';
 import {
   FriendsStore,
   cleanName,
+  cleanSubject,
   maxJoinsPerDay,
   maxStatusesPerMinute,
   signedOutCode,
@@ -168,7 +169,14 @@ test('study times reach friends with a live connection at once', async () => {
 
   const study = {
     type: 'study',
-    study: { id: mia.id, name: 'Mia', tag: mia.tag, ...status, updatedAt: now },
+    study: {
+      id: mia.id,
+      name: 'Mia',
+      tag: mia.tag,
+      subject: null,
+      ...status,
+      updatedAt: now,
+    },
   };
   assert.deepEqual(live.sent.get(leo.id), [study]);
   // Mia's own screen hears it too.
@@ -253,4 +261,59 @@ test('takes only a few study times a minute from one person', async () => {
 
   now += 60000;
   assert.equal((await send(99)).status, 200);
+});
+
+test('friends see the subject while it is being studied', async () => {
+  const mia = await join('Mia');
+  const leo = await join('Leo');
+  await call('/v1/friends/request', { token: mia.token, body: { name: 'leo', tag: leo.tag } });
+  await call('/v1/friends/accept', { token: leo.token, body: { id: mia.id } });
+
+  await call('/v1/friends/status', {
+    token: leo.token,
+    body: { studyingUntil: now + 20 * 60000, subject: '  Math\u0000  21 ', today: 60 },
+  });
+  let mias = (await call('/v1/friends', { token: mia.token })).json;
+  assert.equal(mias.friends[0].subject, 'Math 21');
+
+  // Not while they're not studying, even if the app sends one.
+  await call('/v1/friends/status', {
+    token: leo.token,
+    body: { studyingUntil: null, subject: 'Math', today: 120 },
+  });
+  mias = (await call('/v1/friends', { token: mia.token })).json;
+  assert.equal(mias.friends[0].subject, null);
+
+  // Nor once their time is up.
+  await call('/v1/friends/status', {
+    token: leo.token,
+    body: { studyingUntil: now + 60000, subject: 'Biology', today: 180 },
+  });
+  now += 2 * 60000;
+  mias = (await call('/v1/friends', { token: mia.token })).json;
+  assert.equal(mias.friends[0].subject, null);
+});
+
+test('subject names are cleaned and kept short', () => {
+  assert.equal(cleanSubject('  Organic   Chemistry '), 'Organic Chemistry');
+  assert.equal(cleanSubject('x'.repeat(50)), 'x'.repeat(40));
+  assert.equal(cleanSubject('   '), null);
+  assert.equal(cleanSubject(42), null);
+  assert.equal(cleanSubject(undefined), null);
+});
+
+test('a database from before subjects gets the column', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE users (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL,
+    tag TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL, studying_until INTEGER,
+    today INTEGER NOT NULL DEFAULT 0, week INTEGER NOT NULL DEFAULT 0,
+    month INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
+    day TEXT, updated_at INTEGER, UNIQUE (name_key, tag))`);
+  const exec = (sql, ...params) => db.prepare(sql).all(...params);
+  new FriendsStore(exec);
+  new FriendsStore(exec); // Twice is fine.
+  const columns = exec('PRAGMA table_info(users)').map((column) => column.name);
+  assert.ok(columns.includes('subject'));
 });
