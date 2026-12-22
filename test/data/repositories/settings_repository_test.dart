@@ -23,6 +23,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
 void main() {
@@ -35,6 +36,27 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  test('reads the timer again after something else changed it', () async {
+    final seen = <bool>[];
+    final watching = settings.watchStudyTimer().listen(
+      (timer) => seen.add(timer.isRunning),
+    );
+    await pumpEventQueue();
+    // Written as the timer widget's button does, past what's watched.
+    final running = const StudyTimer().started(DateTime.now().toUtc());
+    await db.customStatement(
+      'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+      ['study_timer', jsonEncode(running.toJson())],
+    );
+    await pumpEventQueue();
+    expect(seen, [false]);
+
+    settings.reread();
+    await pumpEventQueue();
+    expect(seen, [false, true]);
+    await watching.cancel();
+  });
 
   test('fingers draw and no pen is known at first', () async {
     expect(await settings.drawWithFinger(), isTrue);

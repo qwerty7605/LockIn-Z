@@ -1,10 +1,18 @@
 import 'dart:convert';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/home_widget_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
+
+import '../../helpers/home_screen_widget.dart';
+import '../../helpers/reminders.dart';
 
 void main() {
   final now = DateTime(2026, 12, 21, 8); // Monday
@@ -59,5 +67,117 @@ void main() {
       values['focus_ends'],
       now.toUtc().add(const Duration(minutes: 5)).millisecondsSinceEpoch,
     );
+  });
+
+  group('the timer widget', () {
+    Map<String, Object?> shown(StudyTimer timer) =>
+        jsonDecode(HomeWidgetRepository.timerText(timer, now))
+            as Map<String, Object?>;
+    int at(int minutes) =>
+        now.toUtc().add(Duration(minutes: minutes)).millisecondsSinceEpoch;
+
+    test('shows a timer waiting to start, or paused', () {
+      expect(shown(const StudyTimer()), {
+        'parts': <Object?>[],
+        'then': {
+          'l': 'Focus · round 1 of 4',
+          'left': 25 * 60000,
+          'b': 'Start focus',
+        },
+      });
+      final paused = const StudyTimer()
+          .started(now.toUtc())
+          .paused(now.toUtc().add(const Duration(minutes: 10)));
+      expect(shown(paused)['then'], {
+        'l': 'Focus · round 1 of 4',
+        'left': 15 * 60000,
+        'b': 'Resume',
+      });
+    });
+
+    test('gives the part running and what waits after it', () {
+      final timer = const StudyTimer().started(now.toUtc());
+      expect(shown(timer), {
+        'parts': [
+          {'l': 'Focus · round 1 of 4', 'e': at(25)},
+        ],
+        'then': {'l': 'Break', 'left': 5 * 60000, 'b': 'Start break'},
+      });
+    });
+
+    test('gives each part that starts by itself', () {
+      final timer = const StudyTimer(
+        rounds: 2,
+        autoStart: true,
+      ).started(now.toUtc());
+      expect(shown(timer), {
+        'parts': [
+          {'l': 'Focus · round 1 of 2', 'e': at(25)},
+          {'l': 'Break', 'e': at(30)},
+          {'l': 'Focus · round 2 of 2', 'e': at(55)},
+          {'l': 'Long break', 'e': at(70)},
+        ],
+        'then': {
+          'l': 'Focus · round 1 of 2',
+          'left': 25 * 60000,
+          'b': 'Start focus',
+        },
+      });
+    });
+  });
+
+  test("the exam countdown gets the next exams, under their kind's name", () {
+    final exam = PlanKind.exam.copyWith(label: 'Test');
+    final items = [
+      item('Done before', exam, DateTime(2026, 12, 20, 9)),
+      item('Biology', exam, DateTime(2026, 12, 23, 9)),
+      item('Essay', PlanKind.due, DateTime(2026, 12, 22), allDay: true),
+      item('Math', exam, DateTime(2026, 12, 21, 13)),
+      for (var i = 1; i <= 5; i++)
+        item('Later $i', exam, DateTime(2027, 1, i, 9)),
+    ];
+    expect(jsonDecode(HomeWidgetRepository.examsText(items, now)), {
+      'k': 'Test',
+      'list': [
+        {'d': '2026-12-21', 't': 'Math'},
+        {'d': '2026-12-23', 't': 'Biology'},
+        {'d': '2027-01-01', 't': 'Later 1'},
+        {'d': '2027-01-02', 't': 'Later 2'},
+      ],
+    });
+    expect(jsonDecode(HomeWidgetRepository.examsText(const [], now)), {
+      'k': 'Exam',
+      'list': <Object?>[],
+    });
+  });
+
+  test("the timer widget's button starts and pauses the timer, with "
+      'reminders', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final widget = FakeHomeScreenWidget();
+    final reminders = FakeReminders();
+    final settings = SettingsRepository(db);
+    var clock = DateTime.now();
+    final repository = HomeWidgetRepository(
+      PlannerRepository(db),
+      settings,
+      widget,
+      clock: () => clock,
+    );
+
+    await repository.toggleTimer(ReminderRepository(reminders));
+    var timer = await settings.watchStudyTimer().first;
+    expect(timer.isRunning, isTrue);
+    expect(reminders.scheduled.values.single.title, 'Focus done');
+    final shown = jsonDecode(widget.values['timer']! as String) as Map;
+    expect(shown['parts'], hasLength(1));
+
+    clock = clock.add(const Duration(minutes: 5));
+    await repository.toggleTimer(ReminderRepository(reminders));
+    timer = await settings.watchStudyTimer().first;
+    expect(timer.isPaused, isTrue);
+    expect(timer.leftAt(clock), const Duration(minutes: 20));
+    expect(reminders.scheduled, isEmpty);
   });
 }

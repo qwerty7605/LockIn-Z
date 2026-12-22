@@ -137,12 +137,7 @@ class _TimerSheet extends StatelessWidget {
           children: [
             Text('Study timer', style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
-            Text(
-              timer.phase == TimerPhase.focus
-                  ? 'Focus · round ${timer.round} of ${timer.rounds}'
-                  : timer.phase.label,
-              style: theme.textTheme.titleMedium,
-            ),
+            Text(timer.partLabel, style: theme.textTheme.titleMedium),
             Semantics(
               label: 'Time left',
               child: Text(

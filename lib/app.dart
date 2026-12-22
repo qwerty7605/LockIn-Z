@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'data/repositories/home_widget_repository.dart';
+import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_look.dart';
 import 'routing/router.dart';
+import 'routing/routes.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/look/view_models/look_view_model.dart';
 import 'ui/timer/view_models/study_sounds_view_model.dart';
@@ -23,9 +28,44 @@ class LockInZApp extends StatefulWidget {
 class _LockInZAppState extends State<LockInZApp> {
   // Created once, so rebuilding the app never resets navigation.
   late final GoRouter _router = createRouter();
+  late final AppLifecycleListener _lifecycle;
+  StreamSubscription<Uri>? _widgetLinks;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      // The timer widget's button may have changed the timer meanwhile.
+      onResume: () => context.read<SettingsRepository>().reread(),
+    );
+    _widgetLinks = context.read<HomeWidgetRepository>().opened.listen(
+      _openFromWidget,
+      onError: (Object error, StackTrace stackTrace) =>
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              library: 'home screen widgets',
+            ),
+          ),
+    );
+  }
+
+  /// Goes where a home screen widget was tapped: the timer's opens the
+  /// focus view, the exam countdown's the planner.
+  void _openFromWidget(Uri uri) {
+    switch (uri.host) {
+      case 'focus':
+        unawaited(_router.push(Routes.focusPath));
+      case 'planner':
+        _router.go(Routes.plannerPath);
+    }
+  }
 
   @override
   void dispose() {
+    unawaited(_widgetLinks?.cancel());
+    _lifecycle.dispose();
     _router.dispose();
     super.dispose();
   }

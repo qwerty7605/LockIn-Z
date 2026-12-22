@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="today_widget_description">Today\'s plan and study time</string>
+    <string name="timer_widget_description">The study timer, to start or pause from here</string>
+    <string name="exam_widget_description">Days left to your next exams</string>
 </resources>
