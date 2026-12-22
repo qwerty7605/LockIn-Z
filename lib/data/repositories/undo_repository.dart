@@ -4,11 +4,9 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/page_change.dart';
-import '../../domain/models/page_image.dart';
-import '../../domain/models/page_text.dart';
-import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
 import '../database/stroke_points_converter.dart';
+import '../services/page_content_json.dart';
 
 /// What can be undone and redone, oldest first.
 typedef SavedUndo = ({List<PageChange> undoable, List<PageChange> redoable});
@@ -29,7 +27,6 @@ class UndoRepository {
   static const maxSteps = 100;
 
   static const _version = 1;
-  static const _points = StrokePointsConverter();
 
   final AppDatabase _db;
   final DateTime Function() _clock;
@@ -48,8 +45,8 @@ class UndoRepository {
         return null;
       }
       saved = (
-        undoable: _changes(json['undoable']),
-        redoable: _changes(json['redoable']),
+        undoable: pageChangesFromJson(json['undoable']),
+        redoable: pageChangesFromJson(json['redoable']),
       );
     } on Object {
       // Damaged steps are only lost steps.
@@ -91,8 +88,12 @@ class UndoRepository {
     }
     final json = {
       'version': _version,
-      'undoable': [for (final change in kept.undoable) _changeJson(change)],
-      'redoable': [for (final change in kept.redoable) _changeJson(change)],
+      'undoable': [
+        for (final change in kept.undoable) pageChangeToJson(change),
+      ],
+      'redoable': [
+        for (final change in kept.redoable) pageChangeToJson(change),
+      ],
     };
     final files = {
       for (final change in [...kept.undoable, ...kept.redoable])
@@ -145,131 +146,5 @@ class UndoRepository {
       for (final text in change.removedTexts)
         if (pages.contains(text.pageId)) text,
     ],
-  );
-
-  static Map<String, Object?> _changeJson(PageChange change) => {
-    if (change.addedStrokes.isNotEmpty)
-      'addedStrokes': change.addedStrokes.map(_strokeJson).toList(),
-    if (change.removedStrokes.isNotEmpty)
-      'removedStrokes': change.removedStrokes.map(_strokeJson).toList(),
-    if (change.addedImages.isNotEmpty)
-      'addedImages': change.addedImages.map(_imageJson).toList(),
-    if (change.removedImages.isNotEmpty)
-      'removedImages': change.removedImages.map(_imageJson).toList(),
-    if (change.addedTexts.isNotEmpty)
-      'addedTexts': change.addedTexts.map(_textJson).toList(),
-    if (change.removedTexts.isNotEmpty)
-      'removedTexts': change.removedTexts.map(_textJson).toList(),
-  };
-
-  static List<PageChange> _changes(Object? json) => [
-    for (final change in json! as List<Object?>)
-      _change(change! as Map<String, Object?>),
-  ];
-
-  static PageChange _change(Map<String, Object?> json) {
-    List<T> list<T>(String key, T Function(Map<String, Object?>) read) => [
-      for (final item in (json[key] as List<Object?>?) ?? const [])
-        read(item! as Map<String, Object?>),
-    ];
-    return PageChange(
-      addedStrokes: list('addedStrokes', _stroke),
-      removedStrokes: list('removedStrokes', _stroke),
-      addedImages: list('addedImages', _image),
-      removedImages: list('removedImages', _image),
-      addedTexts: list('addedTexts', _text),
-      removedTexts: list('removedTexts', _text),
-    );
-  }
-
-  static Map<String, Object?> _strokeJson(Stroke stroke) => {
-    'id': stroke.id,
-    'pageId': stroke.pageId,
-    'tool': stroke.tool.name,
-    'color': stroke.color,
-    'width': stroke.width,
-    'points': base64.encode(_points.toSql(stroke.points)),
-    'startedAt': stroke.startedAt.toUtc().toIso8601String(),
-    'pattern': ?stroke.pattern,
-    if (stroke.roundEnds > 0) 'roundEnds': stroke.roundEnds,
-  };
-
-  static Stroke _stroke(Map<String, Object?> json) => Stroke(
-    id: json['id']! as String,
-    pageId: json['pageId']! as String,
-    tool: StrokeTool.values.byName(json['tool']! as String),
-    color: json['color']! as int,
-    width: (json['width']! as num).toDouble(),
-    points: _points.fromSql(base64.decode(json['points']! as String)),
-    startedAt: DateTime.parse(json['startedAt']! as String).toUtc(),
-    pattern: json['pattern'] as String?,
-    roundEnds: (json['roundEnds'] as num?)?.toDouble() ?? 0,
-  );
-
-  static Map<String, Object?> _imageJson(PageImage image) => {
-    'id': image.id,
-    'pageId': image.pageId,
-    'fileId': image.fileId,
-    'x': image.x,
-    'y': image.y,
-    'width': image.width,
-    'height': image.height,
-    'crop': [
-      image.crop.left,
-      image.crop.top,
-      image.crop.right,
-      image.crop.bottom,
-    ],
-    'rotation': image.rotation,
-    'addedAt': image.addedAt.toUtc().toIso8601String(),
-  };
-
-  static PageImage _image(Map<String, Object?> json) {
-    final crop = [
-      for (final side in json['crop']! as List<Object?>)
-        (side! as num).toDouble(),
-    ];
-    return PageImage(
-      id: json['id']! as String,
-      pageId: json['pageId']! as String,
-      fileId: json['fileId']! as String,
-      x: (json['x']! as num).toDouble(),
-      y: (json['y']! as num).toDouble(),
-      width: (json['width']! as num).toDouble(),
-      height: (json['height']! as num).toDouble(),
-      crop: ImageCrop(crop[0], crop[1], crop[2], crop[3]),
-      rotation: (json['rotation']! as num).toDouble(),
-      addedAt: DateTime.parse(json['addedAt']! as String).toUtc(),
-    );
-  }
-
-  static Map<String, Object?> _textJson(PageText text) => {
-    'id': text.id,
-    'pageId': text.pageId,
-    'content': text.content,
-    'font': ?text.font,
-    'fontSize': text.fontSize,
-    'color': text.color,
-    'x': text.x,
-    'y': text.y,
-    'width': text.width,
-    'height': text.height,
-    'rotation': text.rotation,
-    'addedAt': text.addedAt.toUtc().toIso8601String(),
-  };
-
-  static PageText _text(Map<String, Object?> json) => PageText(
-    id: json['id']! as String,
-    pageId: json['pageId']! as String,
-    content: json['content']! as String,
-    font: json['font'] as String?,
-    fontSize: (json['fontSize']! as num).toDouble(),
-    color: json['color']! as int,
-    x: (json['x']! as num).toDouble(),
-    y: (json['y']! as num).toDouble(),
-    width: (json['width']! as num).toDouble(),
-    height: (json['height']! as num).toDouble(),
-    rotation: (json['rotation']! as num).toDouble(),
-    addedAt: DateTime.parse(json['addedAt']! as String).toUtc(),
   );
 }

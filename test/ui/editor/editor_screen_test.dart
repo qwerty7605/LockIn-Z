@@ -440,6 +440,9 @@ void main() {
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
+    // At the bottom of a long menu.
+    await tester.ensureVisible(find.text('Share page as image'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Share page as image'));
     await tester.pumpAndSettle();
 
@@ -1670,6 +1673,57 @@ void main() {
 
     expect(find.text('1 / 1'), findsOneWidget);
     expect(await db.select(db.pages).get(), hasLength(1));
+  });
+
+  testWidgetsWithDatabase('saves a page as a design and adds pages like it', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+
+    Future<void> openDesigns() async {
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Page designs'));
+      await tester.pumpAndSettle();
+    }
+
+    await openDesigns();
+    expect(find.text('No designs yet.'), findsOneWidget);
+    await tester.tap(find.text('Save this page as a design'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Cornell notes');
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Cornell notes'), findsOneWidget);
+    expect(find.text('No designs yet.'), findsNothing);
+
+    await tester.tap(find.text('Cornell notes'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Page designs'), findsNothing);
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(await db.select(db.pages).get(), hasLength(2));
+
+    await openDesigns();
+    await tester.tap(find.byTooltip('More for Cornell notes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete the design "Cornell notes"?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No designs yet.'), findsOneWidget);
   });
 
   group('colors', () {

@@ -11,6 +11,7 @@ import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
@@ -41,6 +42,7 @@ import '../../../domain/models/recording.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
+import '../../../domain/models/page_design.dart';
 import '../../../domain/models/text_preferences.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
@@ -93,6 +95,7 @@ class EditorViewModel extends ChangeNotifier {
     this._phoneCalendarRepository,
     this._reminderRepository,
     this._writingSound,
+    this._designRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _notebookRepository = notebookRepository,
@@ -117,6 +120,10 @@ class EditorViewModel extends ChangeNotifier {
           _recordings = recordings;
           notifyListeners();
         }, onError: _report);
+    _designsSubscription = _designRepository?.watchDesigns().listen((designs) {
+      _designs = designs;
+      notifyListeners();
+    }, onError: _report);
     // Recordings cut off when the app was killed, finished while the
     // notebook opens.
     unawaited(
@@ -1532,6 +1539,88 @@ class EditorViewModel extends ChangeNotifier {
     if (index >= 0) _pagesToShow.add((index: index, inPlaceOf: null));
   }
 
+  final PageDesignRepository? _designRepository;
+  StreamSubscription<List<PageDesign>>? _designsSubscription;
+  List<PageDesign> _designs = const [];
+
+  /// The pages the user saved as designs, oldest first.
+  List<PageDesign> get designs => _designs;
+
+  /// Whether the page being viewed can be saved as a design: not a PDF's.
+  bool get canSaveDesign =>
+      _designRepository != null &&
+      _pages.isNotEmpty &&
+      _pages[_currentPage].pdf == null;
+
+  /// Saves the page being viewed as a design called [name], with all that's
+  /// on it, to use again for new pages and notebooks. Returns null if there
+  /// are as many designs as can be kept, or the page can't be one.
+  Future<PageDesign?> savePageAsDesign(String name) async {
+    final repository = _designRepository;
+    if (repository == null || !canSaveDesign) return null;
+    final page = _pages[_currentPage];
+    final images = page.images.value;
+    final files = <String, DesignFile>{};
+    for (final image in images) {
+      if (files.containsKey(image.fileId)) continue;
+      final file = await _imageRepository.readFile(image.fileId);
+      files[image.fileId] = (bytes: file.bytes, name: file.name);
+    }
+    return repository.save(
+      name: name,
+      paper: page.paper,
+      width: page.width,
+      height: page.height,
+      strokes: [for (final rendered in page.strokes.value) rendered.stroke],
+      texts: page.texts.value,
+      images: images,
+      files: files,
+    );
+  }
+
+  /// Adds a page made from [design] after the one being viewed, makes it
+  /// the page being viewed, and returns its index. A binder planner's page
+  /// keeps its tabs.
+  Future<int?> addPageFromDesign(PageDesign design) async {
+    final repository = _designRepository;
+    if (repository == null) return null;
+    final pageId = _uuid.v7();
+    final change = await repository.contentFor(
+      design,
+      notebookId: notebookId,
+      pageId: pageId,
+      images: _imageRepository,
+    );
+    if (_disposed) return null;
+    final current = _pages.isEmpty ? null : _pages[_currentPage];
+    final template = current?.paper.template;
+    final index = _insertPage(
+      current == null ? 0 : _currentPage + 1,
+      template != null && template.binder
+          ? design.paper.withTemplate(template.notesPage(template))
+          : design.paper,
+      width: design.width,
+      height: design.height,
+      id: pageId,
+    );
+    // The page comes with them, and adding it isn't undone.
+    _show(change);
+    _save(change);
+    notifyListeners();
+    return index;
+  }
+
+  /// What's on design [id], to show it.
+  Future<PageDesignContent> designContent(String id) async =>
+      await _designRepository?.content(id) ?? const PageDesignContent();
+
+  /// Renames design [id].
+  Future<void> renameDesign(String id, String name) async =>
+      _designRepository?.rename(id, name);
+
+  /// Deletes design [id]. Pages made from it stay as they are.
+  Future<void> deleteDesign(String id) async => _designRepository?.delete(id);
+
   /// Adds a page after the one being viewed, with the same paper and size,
   /// makes it the page being viewed, and returns its index.
   int addPage() {
@@ -1551,9 +1640,15 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Adds a page of [paper] at [index], makes it the page being viewed, and
   /// returns its index.
-  int _insertPage(int index, PagePaper paper, {double? width, double? height}) {
+  int _insertPage(
+    int index,
+    PagePaper paper, {
+    double? width,
+    double? height,
+    String? id,
+  }) {
     final page = NotebookPage(
-      id: _uuid.v7(),
+      id: id ?? _uuid.v7(),
       notebookId: notebookId,
       position: index,
       paper: paper,
@@ -3917,6 +4012,7 @@ class EditorViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _openWritingSound(false);
+    unawaited(_designsSubscription?.cancel());
     unawaited(_planSubscription?.cancel());
     unawaited(_phoneSettingsSubscription?.cancel());
     unawaited(_studySubscription?.cancel());

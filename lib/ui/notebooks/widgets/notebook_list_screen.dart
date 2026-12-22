@@ -801,8 +801,14 @@ class _Message extends StatelessWidget {
 Future<void> _createNotebook(BuildContext context) async {
   final viewModel = context.read<NotebookListViewModel>();
   final start = await viewModel.notebookStart();
+  final designs = await viewModel.designs();
   if (!context.mounted) return;
-  final created = await showNewNotebookSheet(context, start: start);
+  final created = await showNewNotebookSheet(
+    context,
+    start: start,
+    designs: designs,
+    loadDesign: viewModel.designContent,
+  );
   if (created == null || !context.mounted) return;
   final notebook = await _tryOrTell(
     context,

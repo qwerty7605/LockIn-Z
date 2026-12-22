@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
@@ -22,6 +23,7 @@ import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/notebook_start.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/routing/routes.dart';
@@ -117,6 +119,7 @@ Future<void> _pumpScreen(
               openedFiles: openedFiles ?? FakeOpenedFiles(),
             ),
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
+            designRepository: PageDesignRepository(db),
             searchRepository: SearchRepository(
               db,
               notebookRepository: NotebookRepository(db),
@@ -414,6 +417,88 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(await db.select(db.notebooks).get(), isEmpty);
+  });
+
+  testWidgetsWithDatabase('a new notebook can start from a page design', (
+    tester,
+    db,
+  ) async {
+    final design = (await PageDesignRepository(db).save(
+      name: 'Lecture layout',
+      paper: const PagePaper(style: PaperStyle.lined),
+      width: 612,
+      height: 936,
+      strokes: [
+        Stroke(
+          id: 'line',
+          pageId: 'saved page',
+          tool: StrokeTool.pen,
+          color: 0xFF000000,
+          width: 2,
+          points: const [
+            StrokePoint(x: 10, y: 10, pressure: 0.5),
+            StrokePoint(x: 200, y: 10, pressure: 0.5, time: 8),
+          ],
+          startedAt: DateTime.utc(2026, 12, 20),
+        ),
+      ],
+    ))!;
+    await _pumpScreen(tester, db);
+
+    await _create(tester, 'New notebook');
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'A plain page'))
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Lecture layout'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('a copy of "Lecture layout"'), findsOne);
+    expect(find.text('Page size'), findsNothing);
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    final page = (await db.select(db.pages).get()).single;
+    expect(page.paper, PaperStyle.lined);
+    expect((page.width, page.height), (612, 936));
+    final line = (await db.select(db.strokes).get()).single;
+    expect(line.pageId, page.id);
+    expect((await SettingsRepository(db).notebookStart()).design, design.id);
+  });
+
+  testWidgetsWithDatabase('the New notebook sheet starts with the last '
+      'design, unless it was deleted', (tester, db) async {
+    final designs = PageDesignRepository(db);
+    final design = (await designs.save(
+      name: 'Lecture layout',
+      paper: const PagePaper(),
+      width: 612,
+      height: 936,
+    ))!;
+    await SettingsRepository(db)
+        .setNotebookStart(NotebookStart(design: design.id));
+    await _pumpScreen(tester, db);
+
+    await _create(tester, 'New notebook');
+    bool picked(String label) => tester
+        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
+        .selected;
+    expect(picked('Lecture layout'), isTrue);
+    expect(picked('A plain page'), isFalse);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await designs.delete(design.id);
+    await designs.save(
+      name: 'Lab report',
+      paper: const PagePaper(),
+      width: 612,
+      height: 936,
+    );
+    await _create(tester, 'New notebook');
+    expect(picked('A plain page'), isTrue);
+    expect(find.text('Page size'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('opens a notebook when tapped', (tester, db) async {

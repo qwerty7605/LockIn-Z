@@ -123,6 +123,9 @@ The owner picked a name plus a 4-digit number, with requests that must be accept
 ## A day's page is made when it's opened (2026-12-22)
 The owner asked for a tap on a day to open a part of its own, with its to-do list and notes. Making every day's page at the start puts about 365 mostly empty pages in the book, so a day gets its page the first time it's opened, in date order after its week, and the old switch stays for those who want them all. Extra notes for a day are a kind of their own (`dayNotes`) rather than plain pages, so they stay with their day and know its date: the month tab lights up and the calendar button plans on that day. Kinds are stored by name and only added at the end; an older copy of the app shows a `dayNotes` page as a plain page.
 
+## Page designs are kept in the settings table (2026-12-22)
+Until the first release the database schema stays at version 1, and a new table would need a reinstall, which deletes the owner's notes. So each design is a row of the settings table, as JSON: the list under `page_designs`, and what's on each under `page_design.<id>`, pictures' files included in base64, so a design still works after its page or notebook is deleted, and backups carry it whole. Pictures are copied into a notebook the first time a design is used there, once per design. Up to 40 designs keep the table small; a page full of photos makes a big design, so this is a limit to revisit if users save many.
+
 ## New notebooks start like the last one made (2026-12-22)
 Instead of a setting kept somewhere else, the New notebook sheet shows the paper and page size, starting with the last ones picked, as GoodNotes and Noteshelf do: picking once is enough, and it's always clear what a new notebook will look like. Long bond paper (8.5 × 13 in) is offered because it's the usual paper at schools in the Philippines. Sizes are for new notebooks only: changing the size of pages already written on would move the writing.
 

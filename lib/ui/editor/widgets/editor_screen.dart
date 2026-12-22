@@ -41,6 +41,7 @@ import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
 import 'find_bar.dart';
+import 'page_designs_sheet.dart';
 import 'page_overview.dart';
 import 'planner_tabs.dart';
 import 'page_scroller.dart';
@@ -324,6 +325,7 @@ class _EditorScreenState extends State<EditorScreen> {
       !viewModel.drawWithFinger,
     ),
     _MenuItem.addPage => _addPage(viewModel),
+    _MenuItem.pageDesigns => _openPageDesigns(viewModel),
     _MenuItem.deletePage => _deletePage(viewModel),
     _MenuItem.paper => showPaperSheet(context, viewModel),
     _MenuItem.dayPages => _editDayPages(viewModel),
@@ -871,6 +873,15 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _addPage(EditorViewModel viewModel) {
     final index = viewModel.addPage();
+    // Scroll once the new page is laid out.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scroller.currentState?.showPage(index),
+    );
+  }
+
+  Future<void> _openPageDesigns(EditorViewModel viewModel) async {
+    final index = await showPageDesignsSheet(context, viewModel);
+    if (index == null || !mounted) return;
     // Scroll once the new page is laid out.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scroller.currentState?.showPage(index),
@@ -1466,6 +1477,14 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
               ),
               PopupMenuItem(
+                value: _MenuItem.pageDesigns,
+                enabled: canEdit,
+                child: const MenuLabel(
+                  LucideIcons.layoutTemplate,
+                  'Page designs',
+                ),
+              ),
+              PopupMenuItem(
                 value: _MenuItem.find,
                 enabled: canEdit && context.read<SearchRepository?>() != null,
                 child: const MenuLabel(LucideIcons.search, 'Find in notebook'),
@@ -1725,6 +1744,7 @@ enum _MenuItem {
   drawingSettings,
   toolBar,
   addPage,
+  pageDesigns,
   deletePage,
   paper,
   dayPages,

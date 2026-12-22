@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
@@ -149,6 +150,7 @@ void main() {
     plannerRepository: plannerRepository,
     phoneCalendarRepository: phoneCalendarRepository,
     reminderRepository: reminderRepository,
+    designRepository: PageDesignRepository(db),
     notebookId: notebook ?? notebookId,
     clock: clock,
   );
@@ -2787,6 +2789,110 @@ void main() {
     });
   });
 
+  group('page designs', () {
+    /// Puts a line, a text box and a picture on the first page.
+    Future<String> fillFirstPage() async {
+      final pageId = (await pages.getPages(notebookId)).single.id;
+      final file = await images.importBytes(
+        notebookId,
+        fakeImage(40, 30),
+        name: 'logo.png',
+      );
+      await pages.applyChange(
+        PageChange(
+          addedStrokes: [
+            Stroke(
+              id: 'line',
+              pageId: pageId,
+              tool: StrokeTool.pen,
+              color: 0xFF000000,
+              width: 2,
+              points: const [
+                StrokePoint(x: 10, y: 10, pressure: 0.5),
+                StrokePoint(x: 200, y: 10, pressure: 0.5, time: 8),
+              ],
+              startedAt: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+          addedTexts: [
+            PageText(
+              id: 'cues',
+              pageId: pageId,
+              content: 'Cues',
+              fontSize: 16,
+              color: 0xFF000000,
+              x: 10,
+              y: 30,
+              width: 80,
+              height: 20,
+              rotation: 0,
+              addedAt: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+          addedImages: [
+            PageImage(
+              id: 'logo',
+              pageId: pageId,
+              fileId: file.id,
+              x: 300,
+              y: 30,
+              width: 40,
+              height: 30,
+              crop: const ImageCrop(0, 0, 1, 1),
+              rotation: 0,
+              addedAt: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+        ),
+      );
+      return pageId;
+    }
+
+    test('saves a page with all on it, and adds pages like it', () async {
+      final first = await fillFirstPage();
+      final viewModel = await openEditor();
+      viewModel.setPaper(const PagePaper(style: PaperStyle.lined));
+      expect(viewModel.canSaveDesign, isTrue);
+
+      final design = (await viewModel.savePageAsDesign('Cornell'))!;
+      await pumpEventQueue();
+      expect(viewModel.designs, [design]);
+      expect(design.paper.style, PaperStyle.lined);
+
+      final index = await viewModel.addPageFromDesign(design);
+
+      expect(index, 1);
+      expect(viewModel.currentPage, 1);
+      final added = viewModel.pages[1];
+      expect(added.paper.style, PaperStyle.lined);
+      expect(added.strokes.value.single.stroke.points.last.x, 200);
+      expect(added.texts.value.single.content, 'Cues');
+      expect(added.images.value.single.x, 300);
+      await viewModel.saved;
+      expect(await pages.getStrokes(added.pageId), hasLength(1));
+      expect(await pages.getTexts(added.pageId), hasLength(1));
+      final shown = (await pages.getImages(added.pageId)).single;
+      expect((await images.readFile(shown.fileId)).bytes, fakeImage(40, 30));
+      expect(await pages.getStrokes(first), hasLength(1));
+    });
+
+    test('renames and deletes designs', () async {
+      await fillFirstPage();
+      final viewModel = await openEditor();
+      final design = (await viewModel.savePageAsDesign('Cornell'))!;
+
+      await viewModel.renameDesign(design.id, 'Lab report');
+      await pumpEventQueue();
+      expect(viewModel.designs.single.name, 'Lab report');
+      final content = await viewModel.designContent(design.id);
+      expect(content.strokes, hasLength(1));
+
+      await viewModel.deleteDesign(design.id);
+      await pumpEventQueue();
+      expect(viewModel.designs, isEmpty);
+    });
+  });
+
   group('binder planner', () {
     late String planner;
     final book = PlannerTemplate.book(
@@ -3438,6 +3544,14 @@ void main() {
         MemoryPdfStore(),
         reader: reader,
       ).importPdf('/Slides.pdf', fileName: 'Slides.pdf')).id;
+    });
+
+    test("can't be saved as page designs", () async {
+      final viewModel = await openEditor(notebook: slides, pdfReader: reader);
+
+      expect(viewModel.canSaveDesign, isFalse);
+      expect(await viewModel.savePageAsDesign('Slide'), isNull);
+      expect(await PageDesignRepository(db).designs(), isEmpty);
     });
 
     test('highlighting snaps to the words, unless switched off', () async {
