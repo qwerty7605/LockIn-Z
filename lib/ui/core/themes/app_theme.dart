@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The app's look: always light, mostly white, with Soft Lilac and Blush
-/// Petal as its colors, about 60% white, 30% soft color and 10% strong
-/// accent. The pastels fill calm areas (cards, covers, the picked tool);
-/// deeper shades of the same hues carry text and buttons, so everything
-/// reads at 4.5:1 or better. Running text stays dark gray: color goes on
-/// fills, icons and lines, not on words. Sage green, across the color wheel from both,
-/// marks what's right or done.
+import '../../../domain/models/app_look.dart';
+
+/// The app's look: light unless the user picks dark, mostly white, with
+/// Soft Lilac and Blush Petal as its colors unless the user picks another,
+/// about 60% white, 30% soft color and 10% strong accent. The pastels fill
+/// calm areas (cards, covers, the picked tool); deeper shades of the same
+/// hues carry text and buttons, so everything reads at 4.5:1 or better.
+/// Running text stays dark gray: color goes on fills, icons and lines, not
+/// on words. Sage green, across the color wheel from both, marks what's
+/// right or done.
 abstract final class AppTheme {
   /// Soft Lilac, #C8B0D4.
   static const lilac = Color(0xFFC8B0D4);
@@ -60,14 +63,36 @@ abstract final class AppTheme {
     surfaceTint: Color(0xFF6E4F80),
   );
 
-  static final ThemeData light = _theme(_scheme);
+  static final ThemeData light = _theme(_scheme, CoverColors.lilacAndBlush);
 
-  static ThemeData _theme(ColorScheme colors) {
+  /// The app's look as [look] has it, light or dark as [brightness] says:
+  /// another main color, or the dark look, makes its colors from that
+  /// color, or from the lilac.
+  static ThemeData of(AppLook look, Brightness brightness) {
+    final color = look.color;
+    if (color == null && brightness == Brightness.light) return light;
+    var colors = ColorScheme.fromSeed(
+      seedColor: color == null ? _scheme.primary : Color(color),
+      brightness: brightness,
+    );
+    if (brightness == Brightness.light) {
+      // White, as the app is.
+      colors = colors.copyWith(
+        surface: Colors.white,
+        surfaceBright: Colors.white,
+        surfaceContainerLowest: Colors.white,
+      );
+    }
+    return _theme(colors, CoverColors.from(colors));
+  }
+
+  static ThemeData _theme(ColorScheme colors, CoverColors covers) {
     const rounded = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(20)),
     );
     return ThemeData(
       colorScheme: colors,
+      extensions: [covers],
       scaffoldBackgroundColor: colors.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: colors.surface,
@@ -178,6 +203,64 @@ abstract final class AppTheme {
         color: colors.primary,
         linearTrackColor: colors.secondaryContainer,
       ),
+    );
+  }
+}
+
+/// The soft colors of notebook covers that have none of their own, and of
+/// the circles on empty screens, with the dark ink drawn on them. They
+/// follow the app's main color, and stay light in the dark look, as paper
+/// does.
+class CoverColors extends ThemeExtension<CoverColors> {
+  const CoverColors({required this.pairs, required this.ink});
+
+  /// The app's own: lilac and blush.
+  static const lilacAndBlush = CoverColors(
+    pairs: [
+      (AppTheme.lilac, AppTheme.blush),
+      (AppTheme.blush, AppTheme.lilac),
+      (Color(0xFFE6D9EE), AppTheme.lilac),
+      (Color(0xFFFDE6EE), AppTheme.blush),
+    ],
+    ink: Color(0xFF3B2449),
+  );
+
+  /// Made from [colors]' light shades, which are the same in light and
+  /// dark.
+  factory CoverColors.from(ColorScheme colors) => CoverColors(
+    pairs: [
+      (colors.primaryFixedDim, colors.secondaryFixedDim),
+      (colors.secondaryFixedDim, colors.primaryFixedDim),
+      (colors.primaryFixed, colors.primaryFixedDim),
+      (colors.secondaryFixed, colors.secondaryFixedDim),
+    ],
+    ink: colors.onPrimaryFixed,
+  );
+
+  /// Each a top left and bottom right color.
+  final List<(Color, Color)> pairs;
+  final Color ink;
+
+  /// The theme's, or the app's own.
+  static CoverColors of(BuildContext context) =>
+      Theme.of(context).extension<CoverColors>() ?? lilacAndBlush;
+
+  @override
+  CoverColors copyWith({List<(Color, Color)>? pairs, Color? ink}) =>
+      CoverColors(pairs: pairs ?? this.pairs, ink: ink ?? this.ink);
+
+  @override
+  CoverColors lerp(CoverColors? other, double t) {
+    if (other == null || other.pairs.length != pairs.length) return this;
+    return CoverColors(
+      pairs: [
+        for (final (i, (from, to)) in pairs.indexed)
+          (
+            Color.lerp(from, other.pairs[i].$1, t)!,
+            Color.lerp(to, other.pairs[i].$2, t)!,
+          ),
+      ],
+      ink: Color.lerp(ink, other.ink, t)!,
     );
   }
 }

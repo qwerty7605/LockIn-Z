@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/look/widgets/look_screen.dart';
 import '../ui/friends/view_models/friends_view_model.dart';
 import '../ui/friends/widgets/friends_screen.dart';
 import '../ui/stats/view_models/study_stats_view_model.dart';
@@ -188,6 +189,11 @@ GoRouter createRouter() => GoRouter(
             ),
             child: const StudyStatsScreen(),
           ),
+        ),
+        // Its view model is the whole app's, made above the router.
+        GoRoute(
+          path: Routes.look,
+          builder: (context, state) => const LookScreen(),
         ),
         GoRoute(
           path: Routes.ai,

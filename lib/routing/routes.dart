@@ -67,4 +67,9 @@ abstract final class Routes {
   static const friends = 'friends';
 
   static const friendsPath = '/friends';
+
+  /// The app's colors and word size, nested under [notebooks].
+  static const look = 'look';
+
+  static const lookPath = '/look';
 }

@@ -7,7 +7,8 @@ import '../../timer/widgets/study_timer.dart';
 import 'label_widgets.dart';
 
 /// The app's menu, opened with ☰ on the home screen: the parts of the app
-/// first, then what's set up once: labels, backups and AI usage.
+/// first, then what's set up once: labels, the app's look, backups and AI
+/// usage.
 class AppMenu extends StatelessWidget {
   const AppMenu({
     super.key,
@@ -88,6 +89,11 @@ class AppMenu extends StatelessWidget {
             ),
             const Divider(indent: 16, endIndent: 16, height: 24),
             item(LucideIcons.tags, 'Labels', showLabelEditor),
+            item(
+              LucideIcons.palette,
+              'Colors and words',
+              (context) => context.go(Routes.lookPath),
+            ),
             item(
               LucideIcons.cloudUpload,
               'Google Drive backup',

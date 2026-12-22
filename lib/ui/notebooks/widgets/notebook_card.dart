@@ -257,26 +257,18 @@ class NotebookCover extends StatelessWidget {
   /// Where [look]'s picture is kept, once known.
   final String? picturePath;
 
-  static const _ink = Color(0xFF3B2449);
-
-  /// Top left to bottom right.
-  static const _covers = [
-    (AppTheme.lilac, AppTheme.blush),
-    (AppTheme.blush, AppTheme.lilac),
-    (Color(0xFFE6D9EE), AppTheme.lilac),
-    (Color(0xFFFDE6EE), AppTheme.blush),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final covers = CoverColors.of(context);
+    final ink = covers.ink;
     final (from, to) = switch (look.color) {
       final color? => (
         Color(color),
         Color.lerp(Color(color), Colors.white, 0.35)!,
       ),
       null =>
-        _covers[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
-            _covers.length],
+        covers.pairs[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
+            covers.pairs.length],
     };
     final picture = look.pictureId == null ? null : picturePath;
     final title = notebook.title.trim();
@@ -306,7 +298,7 @@ class NotebookCover extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: 14,
-            child: ColoredBox(color: _ink.withValues(alpha: 0.12)),
+            child: ColoredBox(color: ink.withValues(alpha: 0.12)),
           ),
           Positioned(
             left: 18,
@@ -326,7 +318,7 @@ class NotebookCover extends StatelessWidget {
                     // Dark on light covers, white on dark ones.
                     color: textOn(from) == Colors.white
                         ? Colors.white.withValues(alpha: 0.9)
-                        : _ink.withValues(alpha: 0.75),
+                        : ink.withValues(alpha: 0.75),
                   ),
                 ),
               ),
