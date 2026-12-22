@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
@@ -124,6 +125,7 @@ Future<void> pumpEditor(
               settingsRepository: SettingsRepository(db),
               plannerRepository: planner,
               reminderRepository: reminders,
+              designRepository: PageDesignRepository(db),
               notebookId: notebookId,
             ),
             child: const EditorScreen(),

@@ -11,6 +11,7 @@ Future<String?> showNotebookNameDialog(
   required String confirmLabel,
   String initialName = '',
   String hint = Notebook.defaultTitle,
+  int maxLength = 100,
 }) {
   return showDialog<String>(
     context: context,
@@ -19,6 +20,7 @@ Future<String?> showNotebookNameDialog(
       confirmLabel: confirmLabel,
       initialName: initialName,
       hint: hint,
+      maxLength: maxLength,
     ),
   );
 }
@@ -79,12 +81,14 @@ class _NotebookNameDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.initialName,
     required this.hint,
+    required this.maxLength,
   });
 
   final String title;
   final String confirmLabel;
   final String initialName;
   final String hint;
+  final int maxLength;
 
   @override
   State<_NotebookNameDialog> createState() => _NotebookNameDialogState();
@@ -113,7 +117,7 @@ class _NotebookNameDialogState extends State<_NotebookNameDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        maxLength: 100,
+        maxLength: widget.maxLength,
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(labelText: 'Name', hintText: widget.hint),
         onSubmitted: (_) => _submit(),
