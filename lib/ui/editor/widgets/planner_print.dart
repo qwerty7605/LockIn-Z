@@ -649,29 +649,38 @@ void _year(
         ),
       );
     }
-    final rowHeight = (area.height - 40) / 6;
+    // A row for each week the month has, filling its box. An undated
+    // month doesn't know its weeks, so it has room for six.
+    final weeks = _monthRows(template, month);
+    final rowHeight = (area.height - 40) / weeks.length;
     if (template.undated) {
       // Boxes to write the days in.
-      for (var r = 0; r <= 6; r++) {
+      for (var r = 0; r <= weeks.length; r++) {
         final y = area.top + 36 + r * rowHeight;
         cells.addAll([Offset(area.left, y), Offset(area.right, y)]);
       }
       for (var d = 1; d < 7; d++) {
         cells.addAll([
           Offset(area.left + d * cell, area.top + 36),
-          Offset(area.left + d * cell, area.top + 36 + 6 * rowHeight),
+          Offset(
+            area.left + d * cell,
+            area.top + 36 + weeks.length * rowHeight,
+          ),
         ]);
       }
     } else {
-      for (final (r, row) in _monthRows(template, month).indexed) {
+      const size = 7.5;
+      for (final (r, row) in weeks.indexed) {
+        // In the middle of its row.
+        final y = area.top + 36 + r * rowHeight + (rowHeight - size * 1.3) / 2;
         for (final (d, day) in row.indexed) {
           if (day == null) continue;
           labels.add(
             _label(
               '${day.day}',
               area.left + d * cell + cell / 2 - (day.day < 10 ? 2.5 : 5),
-              area.top + 38 + r * rowHeight,
-              size: 7.5,
+              y,
+              size: size,
               width: cell,
             ),
           );

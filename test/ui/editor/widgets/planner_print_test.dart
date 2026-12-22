@@ -56,6 +56,41 @@ void main() {
     }
   });
 
+  test("the year's months have a row for each of their weeks", () {
+    final year = january.other(PlannerPageKind.year, DateTime(2027, 1));
+    final print = plannerPrint(year, a4);
+    // Where [month]'s rows are, and the top of its label [day].
+    (Rect, double) place(int month, String day) {
+      final box = print.links
+          .firstWhere(
+            (link) =>
+                link.kind == PlannerPageKind.month &&
+                link.date == DateTime(2027, month),
+          )
+          .area;
+      final label = print.labels.lastWhere(
+        (label) =>
+            label.content == day && box.contains(Offset(label.x, label.y)),
+      );
+      return (
+        Rect.fromLTRB(box.left, box.top + 36, box.right, box.bottom - 4),
+        label.y,
+      );
+    }
+
+    // February 2027 has four weeks, May six; both fill their boxes.
+    for (final (month, first, last, weeks) in [
+      (2, '1', '22', 4),
+      (5, '1', '31', 6),
+    ]) {
+      final (rows, top) = place(month, first);
+      final (_, bottom) = place(month, last);
+      final row = rows.height / weeks;
+      expect(top, inInclusiveRange(rows.top, rows.top + row));
+      expect(bottom, inInclusiveRange(rows.bottom - row, rows.bottom));
+    }
+  });
+
   test('entries and study time show on their days', () {
     PlanItem item(String title, PlanKind kind, DateTime at) => PlanItem(
       id: title,
