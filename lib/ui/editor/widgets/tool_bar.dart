@@ -47,7 +47,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.redo => 'Redo',
     ToolBarShortcut.takePhoto => 'Take a photo',
     ToolBarShortcut.insertImage => 'Insert image',
-    ToolBarShortcut.pasteImage => 'Paste image',
+    ToolBarShortcut.pasteImage => 'Paste',
     ToolBarShortcut.stickers => 'Stickers',
     ToolBarShortcut.addPage => 'Add page',
     ToolBarShortcut.pages => 'All pages',

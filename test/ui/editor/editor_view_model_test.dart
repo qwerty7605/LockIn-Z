@@ -95,7 +95,7 @@ void main() {
   late MemoryImageStore stickerStore;
   late FakePictureDecoder pictureDecoder;
   late FakeDroppedImages droppedImages;
-  late FakeClipboardImages clipboardImages;
+  late FakePhoneClipboard phoneClipboard;
   late PageClipRepository clips;
   late SettingsRepository settings;
   late String notebookId;
@@ -112,14 +112,14 @@ void main() {
     imageStore = MemoryImageStore();
     pictureDecoder = FakePictureDecoder();
     droppedImages = FakeDroppedImages();
-    clipboardImages = FakeClipboardImages();
-    clips = PageClipRepository();
+    phoneClipboard = FakePhoneClipboard();
+    clips = PageClipRepository(phoneClipboard: phoneClipboard);
     images = ImageRepository(
       db,
       imageStore,
       decoder: pictureDecoder,
       droppedImages: droppedImages,
-      clipboardImages: clipboardImages,
+      phoneClipboard: phoneClipboard,
     );
     stickerStore = MemoryImageStore();
     stickers = StickerRepository(db, stickerStore, decoder: pictureDecoder);
@@ -1592,7 +1592,7 @@ void main() {
         final page = viewModel.pages.single;
         final middle = Offset(page.width / 2, page.height / 2);
 
-        viewModel.addTextBlock(page, middle, ' The Krebs cycle makes ATP. \n');
+        viewModel.addTextBlock(page, middle, 'The Krebs cycle makes ATP. \n');
 
         final text = page.texts.value.single;
         expect(
@@ -1606,18 +1606,58 @@ void main() {
         expect(page.texts.value, isEmpty);
 
         // Long text wraps, and stays on the page.
-        final long = List.filled(400, 'mitochondria').join(' ');
-        viewModel.addTextBlock(page, const Offset(10, 10), long);
+        final long = List.filled(25, 'mitochondria').join(' ');
+        expect(viewModel.addTextBlock(page, const Offset(10, 10), long), '');
         final wrapped = page.texts.value.single;
         expect(wrapped.width, closeTo(page.width * 0.8, 0.01));
         expect(wrapped.x, greaterThanOrEqualTo(0));
         expect(wrapped.y, 0);
         expect(wrapped.height, greaterThan(20 * 1.3 * 10));
 
-        viewModel.addTextBlock(page, middle, '  \n ');
+        expect(viewModel.addTextBlock(page, middle, '  \n '), '');
         expect(page.texts.value, hasLength(1));
       },
     );
+
+    test('text the page has no room for goes on pages after it', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setPaper(const PagePaper(style: PaperStyle.grid))
+        ..setTool(EditorTool.text)
+        ..setToolSize(20);
+      final page = viewModel.pages.single;
+      final lines = [for (var i = 1; i <= 100; i++) 'Line $i'];
+
+      final rest = viewModel.addTextBlock(
+        page,
+        Offset(page.width / 2, page.height / 2),
+        lines.join('\n'),
+      );
+      final start = page.texts.value.single;
+      expect(start.height, lessThanOrEqualTo(page.height * 0.9));
+      expect(rest, isNotEmpty);
+      // Another page is in view by the time the rest is wanted.
+      viewModel.addPage();
+      expect(viewModel.currentPage, 1);
+
+      expect(viewModel.addPagesOfText(page, rest), (first: 1, count: 3));
+      expect(viewModel.hasSelection, isFalse);
+
+      expect(viewModel.pages, hasLength(5));
+      expect([
+        for (final page in viewModel.pages.take(4))
+          ...page.texts.value.single.content.split('\n'),
+      ], lines);
+      expect(viewModel.pages.last.texts.value, isEmpty);
+      expect(viewModel.pages[2].paper.style, PaperStyle.grid);
+      await viewModel.saved;
+      expect(await pages.getPages(notebookId), hasLength(5));
+
+      // Each page's text is an undo step.
+      viewModel.undo();
+      expect(viewModel.pages[3].texts.value, isEmpty);
+      expect(viewModel.pages[2].texts.value, isNotEmpty);
+    });
 
     test('a drag is no tap, and nothing is no text', () async {
       final viewModel = await openEditor();
@@ -4581,11 +4621,11 @@ void main() {
         );
       });
 
-      test('knows whether the copy or a picture from another app is '
+      test('knows whether the copy or something from another app is '
           'newer', () async {
         final now = DateTime.utc(2026, 12, 23, 8);
         final viewModel = await openEditor(clock: () => now);
-        clipboardImages.copied = now.subtract(const Duration(minutes: 1));
+        phoneClipboard.copied = now.subtract(const Duration(minutes: 1));
         expect(await viewModel.pastesCopy(), isFalse);
 
         drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
@@ -4594,11 +4634,11 @@ void main() {
         await viewModel.copySelection();
         expect(await viewModel.pastesCopy(), isTrue);
 
-        clipboardImages.copied = now.add(const Duration(minutes: 1));
+        phoneClipboard.copied = now.add(const Duration(minutes: 1));
         expect(await viewModel.pastesCopy(), isFalse);
 
         // No picture there, or the phone doesn't say.
-        clipboardImages.copied = null;
+        phoneClipboard.copied = null;
         expect(await viewModel.pastesCopy(), isTrue);
 
         viewModel.forgetCopy();

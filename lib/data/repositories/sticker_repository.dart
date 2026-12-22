@@ -8,7 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/sticker.dart';
 import '../database/app_database.dart';
-import '../services/clipboard_images.dart';
+import '../services/phone_clipboard.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
 import '../services/picture_files.dart';
@@ -38,10 +38,10 @@ class StickerRepository {
     this._db,
     this._store, {
     this._decoder = const PictureDecoder(),
-    ClipboardImages? clipboardImages,
+    PhoneClipboard? phoneClipboard,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _clipboard = clipboardImages ?? ClipboardImages(),
+  }) : _clipboard = phoneClipboard ?? PhoneClipboard(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The most pixels a sticker's picture is shown from in the collection,
@@ -55,7 +55,7 @@ class StickerRepository {
   final ImageStore _store;
   final PictureDecoder _decoder;
   late final _pictures = PictureFiles(_decoder);
-  final ClipboardImages _clipboard;
+  final PhoneClipboard _clipboard;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
@@ -186,7 +186,8 @@ class StickerRepository {
 
   /// A copy of the picture on the clipboard, to add with [addPicture]; null
   /// if the clipboard holds none.
-  Future<({String path, String name})?> clipboardImage() => _clipboard.read();
+  Future<({String path, String name})?> clipboardImage() =>
+      _clipboard.readImage();
 
   /// Saves the picture in the file at [path], called [name] where it came
   /// from, as a sticker of its own, and returns it. It's [pointsPerPixel]

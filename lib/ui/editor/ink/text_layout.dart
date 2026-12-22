@@ -48,6 +48,30 @@ double unwrappedWidth(PageText text) {
   return width;
 }
 
+/// As many of [text]'s lines as fit in [height], at least one, in a frame as
+/// high as they are, and the rest: empty if they all fit.
+({PageText text, String rest}) firstLines(PageText text, double height) {
+  final painter = layOutText(text);
+  if (painter.height <= height) {
+    painter.dispose();
+    return (text: fitted(text), rest: '');
+  }
+  // The line that goes past [height] is the first that doesn't fit.
+  final line = painter.getLineBoundary(
+    painter.getPositionForOffset(Offset(0, height)),
+  );
+  painter.dispose();
+  final cut = line.start > 0 ? line.start : line.end;
+  return (
+    text: fitted(
+      text.copyWith(content: text.content.substring(0, cut).trimRight()),
+    ),
+    rest: text.content.substring(cut).replaceFirst(_blankLines, '').trimRight(),
+  );
+}
+
+final _blankLines = RegExp(r'^\s*\n');
+
 /// [text] with its frame as high as its lines, its first line staying
 /// where it is.
 PageText fitted(PageText text) {

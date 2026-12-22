@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/search_engine.dart';
 import '../web_page.dart';
 
@@ -33,10 +33,6 @@ class BrowserViewModel extends ChangeNotifier {
        _newPage = newPage ?? WebViewPage.new {
     _loadEngine();
   }
-
-  /// The most text that goes onto a page at once, in characters: about a
-  /// page of it.
-  static const maxText = 2000;
 
   /// How long after the page was asked for its selected text it's given
   /// up on.
@@ -171,7 +167,8 @@ class BrowserViewModel extends ChangeNotifier {
   }
 
   /// The text selected on the page, tidied for a note and unselected there:
-  /// empty if there's none. Cut after [maxText] characters, with [cut] true.
+  /// empty if there's none. Cut after [maxOutsideText] characters, with [cut]
+  /// true.
   Future<({String text, bool cut})> takeSelectedText() async {
     final page = _page;
     if (page == null) return (text: '', cut: false);
@@ -184,7 +181,7 @@ class BrowserViewModel extends ChangeNotifier {
         _hasSelectedText = false;
         notifyListeners();
       }
-      return shortened(text, maxText);
+      return shortened(text, maxOutsideText);
     } on TimeoutException {
       return (text: '', cut: false);
     } finally {
@@ -434,29 +431,4 @@ String shortAddress(Uri url) {
   } on FormatException {
     return text;
   }
-}
-
-/// [text] from a web page, tidied for a note: its lines as they were, without
-/// runs of blank lines or spaces, or spaces at their ends.
-String tidyText(String text) => text
-    .replaceAll('\r\n', '\n')
-    .replaceAll('\r', '\n')
-    .replaceAll(RegExp('[\u200B\u200C\u200D\uFEFF]'), '')
-    .replaceAll(RegExp('[\t\u00A0\u2007\u202F]'), ' ')
-    .split('\n')
-    .map((line) => line.replaceAll(RegExp(' {2,}'), ' ').trim())
-    .join('\n')
-    .replaceAll(RegExp('\n{3,}'), '\n\n')
-    .trim();
-
-/// [text], cut at the last space before [max] characters with … after it
-/// if it's longer, and whether it was cut.
-({String text, bool cut}) shortened(String text, int max) {
-  if (text.length <= max) return (text: text, cut: false);
-  final space = text.lastIndexOf(RegExp(r'\s'), max);
-  final end = space > max ~/ 2 ? space : max;
-  return (
-    text: '${text.substring(0, math.min(end, max)).trimRight()}…',
-    cut: true,
-  );
 }

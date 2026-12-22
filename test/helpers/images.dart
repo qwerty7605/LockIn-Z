@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:lockin_z/data/services/clipboard_images.dart';
+import 'package:lockin_z/data/services/phone_clipboard.dart';
 import 'package:lockin_z/data/services/dropped_images.dart';
 import 'package:lockin_z/data/services/image_store.dart';
 import 'package:lockin_z/data/services/picture_decoder.dart';
@@ -116,20 +116,29 @@ class MemoryImageStore implements ImageStore {
 }
 
 /// Stands in for the clipboard.
-class FakeClipboardImages implements ClipboardImages {
+class FakePhoneClipboard implements PhoneClipboard {
   /// A copy of the picture copied, if any.
   ({String path, String name})? image;
 
-  /// When it was copied, if Android says.
+  /// The text copied, if any.
+  String? text;
+
+  /// When either was copied, if Android says.
   DateTime? copied;
 
-  /// What reading it throws, if anything.
+  /// What reading either throws, if anything.
   Object? error;
 
   @override
-  Future<({String path, String name})?> read() async {
+  Future<({String path, String name})?> readImage() async {
     if (error case final error?) throw error;
     return image;
+  }
+
+  @override
+  Future<String?> readText() async {
+    if (error case final error?) throw error;
+    return text;
   }
 
   @override

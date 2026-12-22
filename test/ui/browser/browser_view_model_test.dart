@@ -8,6 +8,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/web_images.dart';
+import 'package:lockin_z/domain/models/outside_text.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/ui/browser/view_models/browser_view_model.dart';
 import 'package:lockin_z/ui/browser/web_page.dart';
@@ -275,12 +276,15 @@ void main() {
   test('cuts long selected text', () async {
     await browser.submit('cell');
     await pumpEventQueue();
-    pages.last.selectedText = List.filled(600, 'word').join(' ');
+    pages.last.selectedText = List.filled(
+      maxOutsideText ~/ 4,
+      'word',
+    ).join(' ');
 
     final taken = await browser.takeSelectedText();
 
     expect(taken.cut, isTrue);
-    expect(taken.text.length, lessThanOrEqualTo(BrowserViewModel.maxText + 1));
+    expect(taken.text.length, lessThanOrEqualTo(maxOutsideText + 1));
     expect(taken.text, endsWith('word…'));
   });
 
@@ -343,12 +347,6 @@ void main() {
         shortAddress(Uri.parse('http://example.com/x/')),
         'example.com/x/',
       );
-    });
-
-    test('shortened', () {
-      expect(shortened('one two', 10), (text: 'one two', cut: false));
-      expect(shortened('one two three', 9), (text: 'one two…', cut: true));
-      expect(shortened('abcdefghij', 4), (text: 'abcd…', cut: true));
     });
   });
 }

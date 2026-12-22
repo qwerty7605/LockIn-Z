@@ -8,7 +8,7 @@ import '../../domain/models/image_drop.dart';
 import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
 import '../database/kept_files.dart';
-import '../services/clipboard_images.dart';
+import '../services/phone_clipboard.dart';
 import '../services/dropped_images.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
@@ -28,12 +28,12 @@ class ImageRepository {
     this._store, {
     this._decoder = const PictureDecoder(),
     DroppedImages? droppedImages,
-    ClipboardImages? clipboardImages,
+    PhoneClipboard? phoneClipboard,
     WebImages? webImages,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _dropped = droppedImages ?? DroppedImages(),
-       _clipboard = clipboardImages ?? ClipboardImages(),
+       _clipboard = phoneClipboard ?? PhoneClipboard(),
        _web = webImages ?? WebImages(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
@@ -46,7 +46,7 @@ class ImageRepository {
   final PictureDecoder _decoder;
   late final _pictures = PictureFiles(_decoder);
   final DroppedImages _dropped;
-  final ClipboardImages _clipboard;
+  final PhoneClipboard _clipboard;
   final WebImages _web;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -77,11 +77,8 @@ class ImageRepository {
 
   /// A copy of the picture on the clipboard, to keep with [importImage];
   /// null if the clipboard holds none.
-  Future<({String path, String name})?> clipboardImage() => _clipboard.read();
-
-  /// When the picture on the clipboard was copied; null if there's none, or
-  /// the device doesn't say.
-  Future<DateTime?> clipboardImageCopiedAt() => _clipboard.copiedAt();
+  Future<({String path, String name})?> clipboardImage() =>
+      _clipboard.readImage();
 
   /// A copy of the picture at [source] on the web page at [page], to keep
   /// with [importImage]. [source] is a web address, or the picture itself

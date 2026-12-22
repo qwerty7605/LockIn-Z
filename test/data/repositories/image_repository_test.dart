@@ -305,14 +305,13 @@ void main() {
   );
 
   test('reads the picture on the clipboard', () async {
-    final clipboard = FakeClipboardImages();
-    final repository = ImageRepository(db, store, clipboardImages: clipboard);
+    final clipboard = FakePhoneClipboard();
+    final repository = ImageRepository(db, store, phoneClipboard: clipboard);
     expect(await repository.clipboardImage(), isNull);
 
     clipboard.image = (path: '/cache/pasted/Capture.png', name: 'Capture.png');
 
     expect(await repository.clipboardImage(), clipboard.image);
-    expect(await repository.clipboardImageCopiedAt(), clipboard.copied);
   });
 
   test('finds where image files are kept, and their formats', () async {

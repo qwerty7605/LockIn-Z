@@ -27,12 +27,12 @@ const _ink = [
   ),
 ];
 
-StickerRepository _stickers(AppDatabase db, {FakeClipboardImages? clipboard}) =>
+StickerRepository _stickers(AppDatabase db, {FakePhoneClipboard? clipboard}) =>
     StickerRepository(
       db,
       MemoryImageStore(),
       decoder: FakePictureDecoder(),
-      clipboardImages: clipboard,
+      phoneClipboard: clipboard,
     );
 
 /// Opens the sticker sheet from a button, and gives whether it closed and
@@ -161,7 +161,7 @@ void main() {
     tester,
     db,
   ) async {
-    final clipboard = FakeClipboardImages()
+    final clipboard = FakePhoneClipboard()
       ..image = (path: write('copied', fakeImage(80, 40)), name: 'Copied.png');
     await _openSheet(tester, _stickers(db, clipboard: clipboard));
 
@@ -180,7 +180,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _openSheet(tester, _stickers(db, clipboard: FakeClipboardImages()));
+    await _openSheet(tester, _stickers(db, clipboard: FakePhoneClipboard()));
 
     await tester.tap(find.byTooltip('Paste a picture'));
     await tester.pumpAndSettle();

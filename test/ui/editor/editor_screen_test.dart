@@ -1378,13 +1378,13 @@ void main() {
     addTearDown(() => temp.deleteSync(recursive: true));
     final capture = File('${temp.path}/Capture.png')
       ..writeAsBytesSync(fakeImage(200, 100));
-    final clipboard = FakeClipboardImages()
+    final clipboard = FakePhoneClipboard()
       ..image = (path: capture.path, name: 'Capture.png');
-    await pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+    await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Paste image'));
+    await tester.tap(find.text('Paste'));
     await readFiles(tester);
     await tester.pumpAndSettle();
 
@@ -1484,8 +1484,8 @@ void main() {
       addTearDown(() => temp.deleteSync(recursive: true));
       final capture = File('${temp.path}/Capture.png')
         ..writeAsBytesSync(fakeImage(200, 100));
-      final clipboard = FakeClipboardImages();
-      await pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+      final clipboard = FakePhoneClipboard();
+      await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
 
       // Nothing is selected yet.
       await press(tester, LogicalKeyboardKey.keyC);
@@ -1510,6 +1510,60 @@ void main() {
       await tester.pumpAndSettle();
       expect(await _strokeCount(db), 2);
       expect(await db.select(db.pageImages).get(), hasLength(1));
+
+      // Then a message.
+      clipboard
+        ..image = null
+        ..text = 'Quiz on Friday 😀\n'
+        ..copied = DateTime.now().add(const Duration(seconds: 2));
+      await press(tester, LogicalKeyboardKey.keyV);
+      expect(await _strokeCount(db), 2);
+      expect(await db.select(db.pageImages).get(), hasLength(1));
+      expect(
+        (await db.select(db.pageTexts).get()).single.content,
+        'Quiz on Friday 😀',
+      );
+    });
+
+    testWidgetsWithDatabase('pastes text from another app in the middle of the '
+        'page in view, selected', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final clipboard = FakePhoneClipboard()..text = 'The cell makes ATP.';
+      await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
+
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+
+      final text = await db.select(db.pageTexts).getSingle();
+      expect(text.content, 'The cell makes ATP.');
+      expect(text.x + text.width / 2, closeTo(NotebookPage.a4Width / 2, 1e-6));
+      expect(find.byTooltip('Delete'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgetsWithDatabase('puts text the page has no room for on new '
+        'pages, if wanted', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final lines = [for (var i = 1; i <= 100; i++) 'Line $i'];
+      final clipboard = FakePhoneClipboard()..text = lines.join('\n');
+      await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
+
+      await press(tester, LogicalKeyboardKey.keyV);
+      expect(
+        find.text("Page 1 is full, but there's more text."),
+        findsOneWidget,
+      );
+      expect(await db.select(db.pageTexts).get(), hasLength(1));
+
+      await tester.tap(find.text('Add pages'));
+      await tester.pumpAndSettle();
+      final added = (await db.select(db.pages).get()).length;
+      expect(added, greaterThan(2));
+      expect(find.text('The rest is on pages 2 to $added.'), findsOneWidget);
+      expect(find.text('2 / $added'), findsOneWidget);
+      expect(await db.select(db.pageTexts).get(), hasLength(added));
     });
   });
 
@@ -1827,21 +1881,21 @@ void main() {
     expect(find.byTooltip('Save as sticker'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase("says when there's no picture to paste", (
+  testWidgetsWithDatabase("says when there's nothing to paste", (
     tester,
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    final clipboard = FakeClipboardImages();
-    await pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+    final clipboard = FakePhoneClipboard();
+    await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Paste image'));
+    await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('No picture to paste. Copy one first, then paste it.'),
+      find.text('Nothing to paste. Copy text or a picture first.'),
       findsOneWidget,
     );
 
@@ -1855,7 +1909,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isA<PlatformException>());
-    expect(find.text("Couldn't paste the picture."), findsOneWidget);
+    expect(find.text("Couldn't paste."), findsOneWidget);
     expect(await db.select(db.pageImages).get(), isEmpty);
   });
 

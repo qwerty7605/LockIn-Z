@@ -809,6 +809,12 @@ class EditorViewModel extends ChangeNotifier {
   /// if the clipboard holds none.
   Future<({String path, String name})?> clipboardImage() =>
       _imageRepository.clipboardImage();
+
+  /// The text on the clipboard, to add with [addTextBlock]: empty if the
+  /// clipboard holds none. [cut] says it was too long to take whole.
+  Future<({String text, bool cut})> clipboardText() async =>
+      await _clipRepository?.phoneText() ?? (text: '', cut: false);
+
   bool get hasError => _hasError;
   List<PageInk> get pages => _pages;
   bool get drawWithFinger => _drawWithFinger;
@@ -1048,18 +1054,19 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Puts text saying [content] from elsewhere, such as a web page, on
-  /// [page], centered on [center], in page points, as far as the page
-  /// allows. It has the text tool's size, color and font, its lines wrap at
-  /// [_textBlockShare] of the page's width, and it's selected, in one undo
-  /// step.
-  void addTextBlock(PageInk page, Offset center, String content) {
-    final said = content.trim();
-    if (said.isEmpty || _disposed || !_pages.contains(page)) return;
+  /// Puts text saying [content] from elsewhere, such as a web page or
+  /// another app, on [page], centered on [center], in page points, as far as
+  /// the page allows. It has the text tool's size, color and font, its lines
+  /// wrap at [_textBlockWidth] of the page's width, and it's selected, in one
+  /// undo step. Returns what the page has no room for, for
+  /// [addPagesOfText]: empty if it all fits.
+  String addTextBlock(PageInk page, Offset center, String content) {
+    final said = content.trimRight();
+    if (said.isEmpty || _disposed || !_pages.contains(page)) return '';
     _cancelGesture();
     _deselect();
     final size = _tools.sizeOf(EditorTool.text);
-    var text = PageText(
+    final whole = PageText(
       id: _uuid.v7(),
       pageId: page.pageId,
       content: said,
@@ -1068,22 +1075,23 @@ class EditorViewModel extends ChangeNotifier {
       color: _tools.colorOf(EditorTool.text)!,
       x: 0,
       y: 0,
-      width: page.width * _textBlockShare,
+      width: page.width * _textBlockWidth,
       height: size * textLineHeight,
       addedAt: _clock(),
     );
     // As narrow as its longest line, when that's narrower.
-    text = fitted(
-      text.copyWith(width: math.min(text.width, unwrappedWidth(text) + 1)),
+    final (text: start, :rest) = firstLines(
+      whole.copyWith(width: math.min(whole.width, unwrappedWidth(whole) + 1)),
+      page.height * _textBlockHeight,
     );
-    text = text.copyWith(
-      x: (center.dx - text.width / 2).clamp(
+    final text = start.copyWith(
+      x: (center.dx - start.width / 2).clamp(
         0,
-        math.max(0, page.width - text.width),
+        math.max(0, page.width - start.width),
       ),
-      y: (center.dy - text.height / 2).clamp(
+      y: (center.dy - start.height / 2).clamp(
         0,
-        math.max(0, page.height - text.height),
+        math.max(0, page.height - start.height),
       ),
     );
     final change = PageChange(addedTexts: [text]);
@@ -1093,10 +1101,31 @@ class EditorViewModel extends ChangeNotifier {
     _selectionPage = page;
     _justDrawnShape = false;
     notifyListeners();
+    return rest;
   }
 
-  /// How much of a page's width text from elsewhere takes at most.
-  static const _textBlockShare = 0.8;
+  /// Adds pages like [after] after it, as many as [content] needs, and puts
+  /// it on them as [addTextBlock] does, but selects nothing. Returns the
+  /// index of the first and how many there are.
+  ({int first, int count}) addPagesOfText(PageInk after, String content) {
+    final index = _pages.indexOf(after);
+    if (index >= 0) _currentPage = index;
+    final first = _currentPage + 1;
+    var count = 0;
+    for (var rest = content; rest.isNotEmpty; count++) {
+      final added = addPage();
+      final page = _pages[added];
+      rest = addTextBlock(page, Offset(page.width / 2, page.height / 2), rest);
+    }
+    _deselect();
+    notifyListeners();
+    return (first: first, count: count);
+  }
+
+  /// How much of a page's width and height text from elsewhere takes at
+  /// most.
+  static const _textBlockWidth = 0.8;
+  static const _textBlockHeight = 0.9;
 
   /// Completes when every change made so far is saved.
   Future<void> get saved => _saving;
@@ -2697,14 +2726,9 @@ class EditorViewModel extends ChangeNotifier {
     maxShare: _maxImageShare,
   );
 
-  /// Whether pasting puts what was copied from a page last, rather than the
-  /// picture on the phone's clipboard: whichever was copied last.
-  Future<bool> pastesCopy() async {
-    final clip = _clipRepository?.clip;
-    if (clip == null) return false;
-    final picture = await _imageRepository.clipboardImageCopiedAt();
-    return picture == null || !picture.isAfter(clip.copiedAt);
-  }
+  /// Whether pasting puts what was copied from a page last, rather than
+  /// what's on the phone's clipboard: whichever was copied last.
+  Future<bool> pastesCopy() async => await _clipRepository?.isNewest() ?? false;
 
   /// Puts what was copied from a page last on [page], centered on [center]
   /// in page points, and selects it, in one undo step. Pasting again in the

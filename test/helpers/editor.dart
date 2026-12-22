@@ -42,7 +42,7 @@ Future<void> pumpEditor(
   FakePdfReader? pdfReader,
   FakeRecordingParts? recordingParts,
   FakeDroppedImages? droppedImages,
-  FakeClipboardImages? clipboardImages,
+  FakePhoneClipboard? phoneClipboard,
   MemoryImageStore? stickerStore,
   FontRepository? fonts,
   FakeHandwritingReader? handwriting,
@@ -69,7 +69,7 @@ Future<void> pumpEditor(
     MemoryImageStore(),
     decoder: FakePictureDecoder(),
     droppedImages: droppedImages,
-    clipboardImages: clipboardImages,
+    phoneClipboard: phoneClipboard,
     webImages: webImages,
   );
   final photos = PhotoRepository(
@@ -80,7 +80,7 @@ Future<void> pumpEditor(
   );
   // As the app does when it starts.
   await photos.notebookOfLostPhoto();
-  final copied = clips ?? PageClipRepository();
+  final copied = clips ?? PageClipRepository(phoneClipboard: phoneClipboard);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
