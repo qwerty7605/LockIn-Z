@@ -253,6 +253,19 @@ class StudyTimer {
     return timer;
   }
 
+  /// Starts the part shown, or pauses it if it runs, at [now]; a part that
+  /// ended moves on first. What the timer widget's one button does.
+  StudyTimer toggledAt(DateTime now) {
+    final current = finishedAt(now);
+    return current.isRunning ? current.paused(now) : current.started(now);
+  }
+
+  /// The part shown, as the user sees it: "Focus · round 1 of 4", or which
+  /// break.
+  String get partLabel => phase == TimerPhase.focus
+      ? 'Focus · round $round of $rounds'
+      : phase.label;
+
   /// The parts that start by themselves after the running one, each with
   /// when it ends; none unless [autoStart].
   List<StudyTimer> get comingParts {

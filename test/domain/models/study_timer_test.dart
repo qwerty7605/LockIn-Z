@@ -166,4 +166,17 @@ void main() {
     expect(damaged.calm, CalmSound.none);
     expect(damaged.calmVolume, 1);
   });
+
+  test("the widget's button starts, pauses, and moves on from a part that "
+      'ended', () {
+    var timer = const StudyTimer().toggledAt(start);
+    expect(timer.isRunning, isTrue);
+    expect(timer.partLabel, 'Focus · round 1 of 4');
+    timer = timer.toggledAt(at(10));
+    expect(timer.isPaused, isTrue);
+    timer = timer.toggledAt(at(20)).toggledAt(at(40));
+    // Focus ended at 35 minutes; the break starts.
+    expect((timer.phase, timer.isRunning), (TimerPhase.shortBreak, true));
+    expect(timer.partLabel, 'Break');
+  });
 }

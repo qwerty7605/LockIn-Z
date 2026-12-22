@@ -221,12 +221,7 @@ class _Middle extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            timer.phase == TimerPhase.focus
-                ? 'Focus · round ${timer.round} of ${timer.rounds}'
-                : timer.phase.label,
-            style: theme.textTheme.titleLarge,
-          ),
+          Text(timer.partLabel, style: theme.textTheme.titleLarge),
           Semantics(
             label: 'Time left',
             child: Text(
