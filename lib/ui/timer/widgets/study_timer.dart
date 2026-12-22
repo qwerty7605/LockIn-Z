@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/study_timer.dart';
 import '../../../routing/routes.dart';
 import '../view_models/study_timer_view_model.dart';
+import 'timer_choices.dart';
 import '../../subjects/widgets/subjects_sheet.dart';
 
 /// The study timer's button for a top bar: the time left while it runs or
@@ -39,6 +39,7 @@ Future<void> showStudyTimer(BuildContext context) => showModalBottomSheet<void>(
       settingsRepository: context.read(),
       reminderRepository: context.read(),
       subjectRepository: context.read(),
+      soundRepository: context.read(),
     ),
     child: const _TimerSheet(),
   ),
@@ -66,26 +67,7 @@ class _TimerButtonState extends State<_TimerButton> {
 
   void _tellFinished(TimerPhase phase) {
     if (!mounted) return;
-    final viewModel = context.read<StudyTimerViewModel>();
-    unawaited(HapticFeedback.vibrate());
-    final next = viewModel.timer.phase;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        persist: false,
-        content: Text(
-          phase == TimerPhase.focus
-              ? 'Focus done. Time for a '
-                    '${viewModel.timer.lengthOf(next).inMinutes}-minute '
-                    '${next.label.toLowerCase()}.'
-              : 'Break over. Ready to focus?',
-        ),
-        action: SnackBarAction(
-          label: 'Start ${next.label.toLowerCase()}',
-          onPressed: viewModel.start,
-        ),
-      ),
-    );
+    tellTimerFinished(context, context.read<StudyTimerViewModel>(), phase);
   }
 
   @override
@@ -267,7 +249,20 @@ class _TimerSheet extends StatelessWidget {
               max: StudyTimer.maxRounds,
               onChanged: (value) => viewModel.setLengths(rounds: value),
             ),
-            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Start the next part by itself'),
+              subtitle: const Text(
+                'Breaks and focus follow each other until the long break.',
+              ),
+              value: timer.autoStart,
+              onChanged: viewModel.setAutoStart,
+            ),
+            const Divider(height: 32),
+            AlarmChoice(viewModel: viewModel),
+            const SizedBox(height: 24),
+            CalmSoundChoice(viewModel: viewModel),
+            const SizedBox(height: 16),
             Text(
               'The timer keeps going while you use other notebooks or close '
               'the app.',

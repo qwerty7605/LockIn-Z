@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/study_sound_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
 import '../../../domain/models/study_timer.dart';
 import '../../../domain/models/subject.dart';
@@ -15,6 +16,7 @@ class StudyTimerViewModel extends ChangeNotifier {
     required this._settingsRepository,
     required this._reminderRepository,
     SubjectRepository? subjectRepository,
+    this._soundRepository,
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
     _subjectsSubscription = subjectRepository?.watchSubjects().listen((
@@ -33,6 +35,7 @@ class StudyTimerViewModel extends ChangeNotifier {
 
   final SettingsRepository _settingsRepository;
   final ReminderRepository _reminderRepository;
+  final StudySoundRepository? _soundRepository;
   final DateTime Function() _clock;
   late final StreamSubscription<StudyTimer> _subscription;
   StreamSubscription<List<Subject>>? _subjectsSubscription;
@@ -104,6 +107,35 @@ class StudyTimerViewModel extends ChangeNotifier {
       rounds: rounds,
     ),
   );
+
+  /// Whether the next part starts by itself when one ends.
+  Future<void> setAutoStart(bool autoStart) =>
+      _change((timer) => timer.withChoices(autoStart: autoStart));
+
+  /// Picks the sound when a part ends, and plays it once.
+  Future<void> setAlarm(TimerAlarm alarm) {
+    final sounds = _soundRepository;
+    if (sounds != null) unawaited(sounds.tryAlarm(alarm));
+    return _change((timer) => timer.withChoices(alarm: alarm));
+  }
+
+  /// Picks the calm sound to focus with. When focus isn't running, it
+  /// plays for a few seconds, to hear it.
+  Future<void> setCalm(CalmSound calm) {
+    final timer = _timer.finishedAt(_clock());
+    if (!(timer.isRunning && timer.phase == TimerPhase.focus)) {
+      _soundRepository?.tryCalm(calm, timer.calmVolume);
+    }
+    return _change((timer) => timer.withChoices(calm: calm));
+  }
+
+  /// The calm sound gets [volume] loud while the user drags its slider.
+  void changeCalmVolume(double volume) =>
+      _soundRepository?.setCalmVolume(volume);
+
+  /// Keeps [volume] as the calm sound's loudness.
+  Future<void> setCalmVolume(double volume) =>
+      _change((timer) => timer.withChoices(calmVolume: volume));
 
   Future<void> _change(StudyTimer Function(StudyTimer) change) async {
     final result = await _settingsRepository.changeStudyTimer(change);
