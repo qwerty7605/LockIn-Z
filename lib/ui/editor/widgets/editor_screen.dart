@@ -34,6 +34,7 @@ import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
+import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
@@ -1314,6 +1315,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => showPaperSheet(context, viewModel),
               _MenuItem.dayPages => _editDayPages(viewModel),
+              _MenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
               _MenuItem.autoText => showAutoTextSheet(context, viewModel),
               _MenuItem.drawingSettings => showDrawingSettings(
                 context,
@@ -1402,6 +1404,12 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: _MenuItem.dayPages,
                   enabled: canEdit,
                   child: const MenuLabel(LucideIcons.calendarCog, 'Day pages'),
+                ),
+              if (viewModel.plannerHasTabs)
+                PopupMenuItem(
+                  value: _MenuItem.ownTabs,
+                  enabled: canEdit,
+                  child: const MenuLabel(LucideIcons.panelTop, 'Your tabs'),
                 ),
               PopupMenuItem(
                 value: _MenuItem.insertImage,
@@ -1619,6 +1627,7 @@ enum _MenuItem {
   deletePage,
   paper,
   dayPages,
+  ownTabs,
   insertImage,
   pasteImage,
   stickers,
