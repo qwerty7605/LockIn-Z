@@ -28,6 +28,12 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>LockIn Z records audio while you take notes, so you can play it back with your ink.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>LockIn Z uses the camera to take a photo of your study load, to make your class schedule.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>LockIn Z opens a picture of your study load, to make your class schedule.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>LockIn Z saves your class schedule's picture to your photos.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
