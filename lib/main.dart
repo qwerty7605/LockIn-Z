@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,6 +11,8 @@ import 'data/database/app_database.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_look.dart';
 import 'data/services/android_file_picker.dart';
+import 'data/services/home_screen_widget.dart';
+import 'home_widget_button.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +23,20 @@ Future<void> main() async {
       'Noto Sans',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
+  // The timer widget's button works with the app closed.
+  unawaited(
+    const HomeScreenWidget()
+        .onButton(homeWidgetButton)
+        .catchError(
+          (Object error, StackTrace stackTrace) => FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              library: 'home screen widgets',
+            ),
+          ),
+        ),
+  );
   final database = AppDatabase();
   // Before the first frame, so a dark look doesn't start light.
   final look = await SettingsRepository(database)

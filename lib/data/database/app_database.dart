@@ -477,6 +477,7 @@ class BinnedNotebooks extends Table {
 class PlanItems extends Table {
   TextColumn get id => text()();
   TextColumn get title => text()();
+
   /// A `PlanKind.id`: the built-in kinds' names, or a kind the user made.
   TextColumn get kind => text()();
   DateTimeColumn get startsAt => dateTime()();
@@ -572,6 +573,9 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (details) async {
       // SQLite ignores foreign keys unless each connection turns them on.
       await customStatement('PRAGMA foreign_keys = ON');
+      // The timer widget's button opens the file too, while the app may
+      // be open: then one waits a moment for the other to finish writing.
+      await customStatement('PRAGMA busy_timeout = 5000');
       if (!details.wasCreated) await _addWhatsMissing();
     },
   );

@@ -209,6 +209,11 @@ class SettingsRepository {
   Future<void> setFriendsAccount(Map<String, Object?>? account) =>
       _write(_friendsAccount, account);
 
+  /// Reads the settings again wherever they're watched, as the timer
+  /// widget's button may have changed the study timer while the app was
+  /// away.
+  void reread() => _db.markTablesUpdated([_db.settings]);
+
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the app's look, the
   /// website web search uses, how new notebooks start, page designs, the

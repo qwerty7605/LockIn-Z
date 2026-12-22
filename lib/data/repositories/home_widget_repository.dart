@@ -6,11 +6,12 @@ import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
 import '../services/home_screen_widget.dart';
 import 'planner_repository.dart';
+import 'reminder_repository.dart';
 import 'settings_repository.dart';
 
-/// Keeps the home screen widget showing today's planner entries and study
-/// time. It's given the next days too, each under its date, so it's right
-/// after midnight before the app opens.
+/// Keeps the home screen widgets up to date: today's planner entries and
+/// study time, the study timer, and the exam countdown. They're given what
+/// comes next too, so they're right as time goes by before the app opens.
 class HomeWidgetRepository {
   HomeWidgetRepository(
     this._planner,
@@ -32,8 +33,31 @@ class HomeWidgetRepository {
   /// How many days ahead the widget is given.
   static const days = 3;
 
+  /// The exam countdown shows at most this many exams, in this many days.
+  static const maxExams = 4;
+  static const examDays = 200;
+
   /// How long after a change the widget is redrawn.
   static const delay = Duration(seconds: 1);
+
+  /// Where a widget opened the app, as a link like `lockinz://focus`.
+  Stream<Uri> get opened => _widget.opened;
+
+  /// Whether the phone's home screen can add a widget when asked.
+  Future<bool> canAdd() => _widget.canAdd();
+
+  /// Asks the home screen to add [kind]; the phone asks the user.
+  Future<void> add(HomeScreenWidgetKind kind) => _widget.add(kind);
+
+  /// Starts the study timer, or pauses it, as the timer widget's button
+  /// does while the app may be closed, and redraws the widgets.
+  Future<void> toggleTimer(ReminderRepository reminders) async {
+    final result = await _settings.changeStudyTimer(
+      (timer) => timer.toggledAt(_clock().toUtc()),
+    );
+    await reminders.syncTimer(result.after);
+    await _show(await _planner.items(), result.after);
+  }
 
   /// Redraws the widget whenever the planner or the study timer changes.
   void startSyncing() {
@@ -83,7 +107,63 @@ class HomeWidgetRepository {
               endsAt.isAfter(now.toUtc())
           ? endsAt.millisecondsSinceEpoch
           : 0,
+      'timer': timerText(timer, now),
+      'exams': examsText(items, now),
     };
+  }
+
+  /// The timer widget's [timer] at [now], as JSON. `parts` are the parts
+  /// running now and those starting by themselves after it, each with its
+  /// name `l` and end `e` in milliseconds since 1970. `then` is what shows
+  /// once they're over, or now if none runs: the name, the time `left` in
+  /// milliseconds, and the button's words `b`. The widget picks what to show
+  /// by the time, so it stays right while the app is closed.
+  static String timerText(StudyTimer timer, DateTime now) {
+    final current = timer.finishedAt(now.toUtc());
+    final parts = current.isRunning
+        ? [current, ...current.comingParts]
+        : const <StudyTimer>[];
+    final then = parts.isEmpty
+        ? current
+        : parts.last.skipped(parts.last.endsAt!);
+    return jsonEncode({
+      'parts': [
+        for (final part in parts)
+          {'l': part.partLabel, 'e': part.endsAt!.millisecondsSinceEpoch},
+      ],
+      'then': {
+        'l': then.partLabel,
+        'left': then.leftAt(now.toUtc()).inMilliseconds,
+        'b': then.isPaused
+            ? 'Resume'
+            : 'Start ${then.phase.label.toLowerCase()}',
+      },
+    });
+  }
+
+  /// The next exams in [items] from [now]'s day, as JSON: the exam kind's
+  /// name `k`, as the user may have renamed it, and up to [maxExams] in the
+  /// next [examDays] days, each with its date `d` and title `t`. The widget
+  /// counts the days to each itself, so it's right on later days too.
+  static String examsText(List<PlanItem> items, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final exams = [
+      for (final item in items)
+        if (item.kind.id == PlanKind.exam.id) item,
+    ];
+    final found = <Map<String, String>>[];
+    for (var i = 0; i < examDays && found.length < maxExams; i++) {
+      final day = StudyStats.addDays(today, i);
+      for (final item in exams) {
+        if (item.occursOn(day)) {
+          found.add({'d': StudyStats.dayKey(day), 't': item.title});
+        }
+      }
+    }
+    return jsonEncode({
+      'k': exams.isEmpty ? PlanKind.exam.label : exams.first.kind.label,
+      'list': found.take(maxExams).toList(),
+    });
   }
 
   /// [day]'s entries as JSON, all-day ones first and then timed ones in
