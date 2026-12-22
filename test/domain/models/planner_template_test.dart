@@ -115,4 +115,67 @@ void main() {
       PlannerTemplate(kind: PlannerPageKind.month, date: DateTime(2027, 3)),
     );
   });
+
+  test("a planner's day pages and clock are kept on every page", () {
+    const day = DayPageLayout(
+      firstHour: 7,
+      lastHour: 21,
+      parts: {DayPart.schedule, DayPart.top3, DayPart.mood},
+    );
+    final book = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      day: day,
+      clock24: true,
+    );
+
+    for (final page in book) {
+      expect((page.day, page.clock24), (day, true));
+    }
+    final made = book.first.other(PlannerPageKind.day, DateTime(2027, 1, 6));
+    expect((made.day, made.clock24), (day, true));
+    expect(PlannerTemplate.fromJson(made.toJson()), made);
+    // Planners made before keep the usual day pages.
+    expect(book.first.toJson().containsKey('day'), isTrue);
+    expect(
+      PlannerTemplate.book(start: DateTime(2027, 1)).first.toJson(),
+      isNot(contains('day')),
+    );
+
+    final changed = made.withDayPages(const DayPageLayout(), clock24: false);
+    expect(changed.day, const DayPageLayout());
+    expect(changed.clock24, isFalse);
+    expect(
+      (changed.kind, changed.date, changed.binder),
+      (made.kind, made.date, made.binder),
+    );
+  });
+
+  test("day pages' layouts are read back, and odd ones made sensible", () {
+    const layout = DayPageLayout(
+      firstHour: 0,
+      lastHour: 23,
+      parts: {DayPart.water, DayPart.sleep},
+    );
+    expect(DayPageLayout.fromJson(layout.toJson()), layout);
+    expect(DayPageLayout.fromJson(null), const DayPageLayout());
+    expect(layout.hours, hasLength(24));
+    // Too few hours, unknown parts and hours out of the day.
+    expect(
+      DayPageLayout.fromJson({
+        'firstHour': 10,
+        'lastHour': 11,
+        'parts': ['todo', 'pets'],
+      }),
+      const DayPageLayout(firstHour: 10, lastHour: 23, parts: {DayPart.todo}),
+    );
+    expect(
+      DayPageLayout.fromJson({'firstHour': 30, 'lastHour': 40}),
+      const DayPageLayout(),
+    );
+    expect(const DayPageLayout().withPart(DayPart.notes, false).parts, {
+      DayPart.schedule,
+      DayPart.todo,
+    });
+  });
 }

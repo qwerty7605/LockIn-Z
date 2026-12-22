@@ -244,7 +244,7 @@ void main() {
         for (final link in print.links)
           if (link.add == PlannerAdd.atHour) link.date.hour,
       ],
-      [for (var h = plannerFirstHour; h <= plannerLastHour; h++) h],
+      [for (var h = 6; h <= 22; h++) h],
     );
     // Tapping an hour adds something then.
     final three = print.labels.singleWhere((label) => label.content == '3 PM');
@@ -329,6 +329,157 @@ void main() {
       Rect.fromLTWH(tick.x, tick.y, tick.width, tick.height).contains(essay),
       isTrue,
     );
+  });
+
+  group('day pages of their own', () {
+    PlanItem item(
+      String title,
+      PlanKind kind,
+      DateTime at, {
+      bool allDay = false,
+    }) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: at.toUtc(),
+      allDay: allDay,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    PlannerTemplate dayWith(
+      Set<DayPart> parts, {
+      int first = 6,
+      int last = 22,
+      bool clock24 = false,
+    }) => PlannerTemplate(
+      kind: PlannerPageKind.day,
+      date: DateTime(2027, 1, 5),
+      day: DayPageLayout(firstHour: first, lastHour: last, parts: parts),
+      clock24: clock24,
+    );
+    Iterable<String> words(PlannerTemplate page) =>
+        plannerPrint(page, a4).labels.map((label) => label.content);
+
+    test('show the hours and parts picked, on a 24-hour clock', () {
+      final page = dayWith(
+        {
+          DayPart.schedule,
+          DayPart.top3,
+          DayPart.todo,
+          DayPart.water,
+          DayPart.mood,
+          DayPart.sleep,
+        },
+        first: 8,
+        last: 17,
+        clock24: true,
+      );
+
+      expect(
+        words(page),
+        containsAll([
+          '08:00',
+          '17:00',
+          'Top 3 today',
+          '1',
+          '2',
+          '3',
+          'To do',
+          'Water',
+          'Mood',
+          'Sleep',
+          '21',
+          '0',
+          '8',
+          '+ Notes page',
+        ]),
+      );
+      expect(words(page), isNot(contains('07:00')));
+      expect(words(page), isNot(contains('18:00')));
+      expect(words(page), isNot(contains('Notes')));
+      expect(
+        [
+          for (final link in plannerPrint(page, a4).links)
+            if (link.add == PlannerAdd.atHour) link.date.hour,
+        ],
+        [for (var h = 8; h <= 17; h++) h],
+      );
+      final entries = plannerEntries(page, a4, [
+        item('Choir', PlanKind.event, DateTime(2027, 1, 5, 15, 30)),
+      ], const {}).map((label) => label.content);
+      expect(entries, contains('15:30 Choir'));
+    });
+
+    test("parts don't overlap, and the to-do list makes room", () {
+      final page = dayWith({...DayPart.values});
+      final body = Rect.fromLTRB(0, 0, a4.width, a4.height);
+      final parts = dayParts(page, body);
+      final areas = [
+        parts.schedule!,
+        parts.top3!,
+        parts.todo!,
+        parts.notes!,
+        ...parts.trackers.values,
+      ];
+      for (final (i, a) in areas.indexed) {
+        expect(body.expandToInclude(a), body, reason: '$a');
+        for (final b in areas.skip(i + 1)) {
+          expect(a.overlaps(b), isFalse, reason: '$a and $b');
+        }
+      }
+      expect(parts.trackers.keys, DayPart.trackers);
+
+      // A short page has fewer to-dos, and no room for notes.
+      final short = dayParts(page, const Rect.fromLTWH(0, 0, 400, 280));
+      expect(short.todoRows, lessThan(10));
+      expect(short.todoRows, greaterThanOrEqualTo(1));
+      expect(short.notes, isNull);
+    });
+
+    test('without a schedule, what has an hour goes in the to-do list', () {
+      final page = dayWith({DayPart.todo, DayPart.notes});
+      final texts = plannerEntries(
+        page,
+        a4,
+        [item('Biology', PlanKind.lesson, DateTime(2027, 1, 5, 9))],
+        const {'2027-01-05': 3600},
+      ).map((label) => label.content);
+
+      expect(words(page), isNot(contains('Schedule')));
+      expect(texts, containsAll(['9:00 AM Biology', '1 h 0 min studied']));
+    });
+
+    test('without a to-do list, to-dos go at their hour', () {
+      final page = dayWith({DayPart.schedule});
+      final labels = plannerEntries(
+        page,
+        a4,
+        [
+          item('Essay', PlanKind.due, DateTime(2027, 1, 5, 10)),
+          item('Fair', PlanKind.event, DateTime(2027, 1, 5), allDay: true),
+        ],
+        const {'2027-01-05': 600},
+      );
+      final texts = labels.map((label) => label.content);
+
+      expect(texts, contains('10:00 AM Essay'));
+      expect(texts.any((text) => text.contains('Fair')), isFalse);
+      expect(words(page), isNot(contains('To do')));
+      // "+ Notes page" stays, at the right of the schedule's heading, so the
+      // time studied goes in the page's heading.
+      final studied = labels.singleWhere((l) => l.content == '10 min studied');
+      final notesPage = plannerPrint(
+        page,
+        a4,
+      ).labels.singleWhere((l) => l.content == '+ Notes page');
+      expect(studied.y, lessThan(notesPage.y - 10));
+      expect(
+        plannerTickAt(page, a4, [
+          item('Essay', PlanKind.due, DateTime(2027, 1, 5, 10)),
+        ], Offset(notesPage.x, notesPage.y)),
+        isNull,
+      );
+    });
   });
 
   test('every planner color prints text that reads easily', () {
