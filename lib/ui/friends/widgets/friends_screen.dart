@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/friends_api.dart';
 import '../../../domain/models/friend.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
 import '../../stats/view_models/study_stats_view_model.dart';
 import '../view_models/friends_view_model.dart';
@@ -119,10 +120,10 @@ Future<void> _leave(BuildContext context, FriendsViewModel viewModel) async {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Stop sharing?'),
-      content: const Text(
+      content: Text(
         'Your name, number and friends are deleted from the server. Your '
-        'study time on this phone stays. You can join again later with a '
-        'new number.',
+        'study time on this ${deviceName(context)} stays. You can join again '
+        'later with a new number.',
       ),
       actions: [
         TextButton(

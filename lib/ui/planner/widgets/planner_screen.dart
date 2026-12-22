@@ -119,9 +119,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
           ),
           if (viewModel.canShowPhoneCalendar)
             IconButton(
-              tooltip: "Phone's calendar",
+              tooltip: "Your ${deviceName(context)}'s calendar",
               onPressed: () => showPhoneCalendarSheet(context, viewModel),
-              icon: const Icon(LucideIcons.smartphone),
+              icon: Icon(deviceIcon(context)),
             ),
           const SizedBox(width: 8),
         ],
@@ -335,12 +335,13 @@ class _PlanTile extends StatelessWidget {
                       viewModel.setDone(item.id, done ?? false),
                 )
               else if (item.isFromPhone)
-                const Padding(
-                  padding: EdgeInsets.all(12),
+                Padding(
+                  padding: const EdgeInsets.all(12),
                   child: Icon(
-                    LucideIcons.smartphone,
+                    deviceIcon(context),
                     size: 18,
-                    semanticLabel: "From your phone's calendar",
+                    semanticLabel:
+                        "From your ${deviceName(context)}'s calendar",
                   ),
                 ),
             ],

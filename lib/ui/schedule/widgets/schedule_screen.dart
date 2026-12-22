@@ -979,6 +979,7 @@ Future<void> _savePicture(
   ClassSchedule schedule,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
+  final device = deviceName(context);
   try {
     await viewModel.savePicture(await schedulePng(schedule));
     messenger.showSnackBar(
@@ -992,8 +993,8 @@ Future<void> _savePicture(
         content: Text(switch (error.problem) {
           GalleryProblem.notAllowed =>
             "LockIn Z isn't allowed to save pictures. Allow it in your "
-                "phone's settings, then try again.",
-          GalleryProblem.full => 'Your phone is full. Free some space first.',
+                "$device's settings, then try again.",
+          GalleryProblem.full => 'Your $device is full. Free some space first.',
           GalleryProblem.other => "Couldn't save the picture.",
         }),
       ),

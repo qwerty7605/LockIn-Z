@@ -123,7 +123,7 @@ void main() {
       await _settle(tester);
       expect(find.textContaining('Nothing planned'), findsOneWidget);
 
-      await tester.tap(find.byTooltip("Phone's calendar"));
+      await tester.tap(find.byTooltip("Your tablet's calendar"));
       await _settle(tester);
       expect(find.text('Show it in the planner'), findsOneWidget);
       await tester.tap(find.text('Show it in the planner'));
@@ -142,7 +142,7 @@ void main() {
       expect(find.textContaining('4:00 PM – 5:00 PM · School'), findsOneWidget);
       expect(find.text('Room 204'), findsOneWidget);
 
-      await tester.tap(find.byTooltip("Phone's calendar"));
+      await tester.tap(find.byTooltip("Your tablet's calendar"));
       await _settle(tester);
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Holidays'));
       await _settle(tester);
@@ -158,7 +158,7 @@ void main() {
       expect(await PlannerRepository(db).items(), isEmpty);
 
       // Turned off, it goes, and the phone's settings can take back the OK.
-      await tester.tap(find.byTooltip("Phone's calendar"));
+      await tester.tap(find.byTooltip("Your tablet's calendar"));
       await _settle(tester);
       await tester.tap(find.text('Show it in the planner'));
       await _settle(tester);
@@ -186,7 +186,7 @@ void main() {
         phoneCalendar: PhoneCalendarRepository(db, service: phone),
       );
       await _settle(tester);
-      await tester.tap(find.byTooltip("Phone's calendar"));
+      await tester.tap(find.byTooltip("Your tablet's calendar"));
       await _settle(tester);
       await tester.tap(find.text('Show it in the planner'));
       await _settle(tester);

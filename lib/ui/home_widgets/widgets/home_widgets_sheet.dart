@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/layout/window_size.dart';
 import '../view_models/home_widgets_view_model.dart';
 
 /// Lists the app's home screen widgets, each with a way to add it.
@@ -53,7 +54,8 @@ class _HomeWidgetsSheet extends StatelessWidget {
             Text('Home screen widgets', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             Text(
-              "Put a part of LockIn Z on your phone's home screen.",
+              "Put a part of LockIn Z on your ${deviceName(context)}'s home "
+              'screen.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 8),

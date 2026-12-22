@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ai_text.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/ai_usage_view_model.dart';
 
 /// How much the study tools have used the AI on this phone, and about
@@ -35,7 +36,7 @@ class AiUsageScreen extends StatelessWidget {
                                   'of the app.',
                       ),
                     ),
-                    const _Heading('Used on this phone'),
+                    _Heading('Used on this ${deviceName(context)}'),
                     _Usage(viewModel: viewModel),
                   ],
                 ),
@@ -138,9 +139,9 @@ class _Usage extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Count from zero?'),
-        content: const Text(
-          'This only resets the count on this phone. It changes nothing on '
-          'the OpenAI account.',
+        content: Text(
+          'This only resets the count on this ${deviceName(context)}. It '
+          'changes nothing on the OpenAI account.',
         ),
         actions: [
           TextButton(

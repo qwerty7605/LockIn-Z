@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Material 3 window size classes, used to switch between phone and tablet
 /// layouts.
@@ -24,4 +25,11 @@ enum WindowSize {
 
 /// What to call the device in text, however it's held.
 String deviceName(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide < 600 ? 'phone' : 'tablet';
+    _isPhone(context) ? 'phone' : 'tablet';
+
+/// A picture of the device, as [deviceName] calls it.
+IconData deviceIcon(BuildContext context) =>
+    _isPhone(context) ? LucideIcons.smartphone : LucideIcons.tablet;
+
+bool _isPhone(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide < 600;

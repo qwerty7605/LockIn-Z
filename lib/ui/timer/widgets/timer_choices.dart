@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/study_timer.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/study_timer_view_model.dart';
 
 /// Tells the user a part of the study timer ended: what's next, and a way
@@ -65,11 +66,15 @@ class AlarmChoice extends StatelessWidget {
             for (final alarm in TimerAlarm.values)
               ChoiceChip(
                 avatar: Icon(switch (alarm) {
-                  TimerAlarm.phone => LucideIcons.smartphone,
+                  TimerAlarm.phone => deviceIcon(context),
                   TimerAlarm.silent => LucideIcons.bellOff,
                   _ => LucideIcons.bellRing,
                 }, size: 18),
-                label: Text(alarm.label),
+                label: Text(
+                  alarm == TimerAlarm.phone
+                      ? "The ${deviceName(context)}'s sound"
+                      : alarm.label,
+                ),
                 selected: viewModel.timer.alarm == alarm,
                 onSelected: (_) => viewModel.setAlarm(alarm),
               ),
@@ -77,7 +82,8 @@ class AlarmChoice extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Picking one plays it. While the phone is on silent, so is this.',
+          'Picking one plays it. While the ${deviceName(context)} is on '
+          'silent, so is this.',
           style: theme.textTheme.bodySmall,
         ),
       ],
