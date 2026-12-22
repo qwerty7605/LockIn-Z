@@ -14,6 +14,7 @@ import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/planner_repository.dart';
 import '../data/repositories/reminder_repository.dart';
+import '../data/repositories/phone_calendar_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/cover_repository.dart';
@@ -76,6 +77,9 @@ List<SingleChildWidget> appProviders(
     Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
     Provider<SubjectRepository>(create: (_) => SubjectRepository(database)),
     Provider<ScheduleRepository>(create: (_) => ScheduleRepository(database)),
+    Provider<PhoneCalendarRepository>(
+      create: (_) => PhoneCalendarRepository(database),
+    ),
     Provider<ReminderRepository>(
       // Made at once: each start of the app sets the reminders of repeating
       // entries further ahead, even if the planner isn't opened.
