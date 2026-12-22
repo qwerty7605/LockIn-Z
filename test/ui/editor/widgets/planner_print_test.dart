@@ -525,6 +525,51 @@ void main() {
     });
   });
 
+  test('entries read easily on the colors of the days', () {
+    for (final kind in [PlannerPageKind.month, PlannerPageKind.week]) {
+      final template = PlannerTemplate(
+        kind: kind,
+        date: DateTime(2027, 1, 4),
+        accent: PlannerTemplate.rainbowAccent,
+        rainbow: true,
+      );
+      final marks = plannerPrint(template, a4).marks;
+      for (final planKind in PlanKind.builtIn) {
+        final entries = plannerEntries(template, a4, [
+          for (var i = 0; i < 7; i++)
+            PlanItem(
+              id: '$i',
+              title: 'Entry $i',
+              kind: planKind,
+              startsAt: DateTime(2027, 1, 4 + i, 9).toUtc(),
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+        ], const {});
+        final papers = <Color>{};
+        for (final entry in entries) {
+          // The last thing drawn there that covers the words.
+          final paper = marks
+              .lastWhere(
+                (mark) =>
+                    mark.points.length == 2 &&
+                    mark.points.first.dx <= entry.x &&
+                    mark.points.last.dx >= entry.x + 10 &&
+                    (mark.points.first.dy - entry.y - 4).abs() < mark.width / 2,
+              )
+              .color;
+          papers.add(paper);
+          expect(
+            contrastOf(Color(entry.color), paper),
+            greaterThanOrEqualTo(4.5),
+            reason: '${entry.content}, $planKind on $kind',
+          );
+        }
+        expect(papers, hasLength(7), reason: 'a color for each day');
+      }
+    }
+  });
+
   test('every planner color prints text that reads easily', () {
     for (final accent in PlannerTemplate.accents) {
       for (final kind in PlannerPageKind.values) {
