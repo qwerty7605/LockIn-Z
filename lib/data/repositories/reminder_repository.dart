@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/study_timer.dart';
 import '../services/reminders.dart';
+import 'planner_repository.dart';
 
 /// Keeps the phone's reminders in step with the planner and the study
 /// timer.
@@ -30,6 +35,28 @@ class ReminderRepository {
   Future<bool> canBeExact() => _reminders.canBeExact();
 
   Future<void> askForExact() => _reminders.askForExact();
+
+  /// Sets the reminders of [planner]'s entries ahead again, in the
+  /// background, since only [ahead] of a repeating entry's are set at once.
+  void moveOn(PlannerRepository planner) => unawaited(
+    Future(() async {
+      try {
+        final items = await planner.items();
+        // Leaves the phone's notifications alone when there's nothing to set.
+        if (!items.any((item) => item.remindBefore != null)) return;
+        await syncPlanner(items);
+      } catch (error, stackTrace) {
+        // They're set again the next time the planner opens.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'reminders',
+          ),
+        );
+      }
+    }),
+  );
 
   /// Sets the reminders of [items] still to come, replacing the planner's
   /// earlier ones.

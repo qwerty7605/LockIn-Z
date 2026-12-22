@@ -216,4 +216,26 @@ void main() {
         .write(const PlanItemsCompanion(repeatsWeekly: Value(true)));
     expect((await repository.items()).single.repeat, Repeat.weekly);
   });
+
+  test('starting the app sets reminders ahead again', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final now = DateTime.now().toUtc();
+    await PlannerRepository(db).add(
+      PlanItem(
+        id: '',
+        title: 'Capstone',
+        kind: PlanKind.lesson,
+        startsAt: now.add(const Duration(hours: 3)),
+        repeat: Repeat.weekly,
+        remindBefore: const Duration(hours: 1),
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final reminders = FakeReminders();
+    ReminderRepository(reminders).moveOn(PlannerRepository(db));
+    await pumpEventQueue();
+    expect(reminders.scheduled, hasLength(8));
+  });
 }

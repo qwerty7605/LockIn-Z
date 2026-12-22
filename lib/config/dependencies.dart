@@ -73,7 +73,12 @@ List<SingleChildWidget> appProviders(
     Provider<UndoRepository>(create: (_) => UndoRepository(database)),
     Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
     Provider<ReminderRepository>(
-      create: (_) => ReminderRepository(reminders ?? Reminders()),
+      // Made at once: each start of the app sets the reminders of repeating
+      // entries further ahead, even if the planner isn't opened.
+      lazy: false,
+      create: (_) =>
+          ReminderRepository(reminders ?? Reminders())
+            ..moveOn(PlannerRepository(database)),
     ),
     Provider<VersionRepository>(
       create: (_) => VersionRepository(database, pdfs, images, recordings),
