@@ -9618,15 +9618,15 @@ class $PlanItemsTable extends PlanItems
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
   @override
-  late final GeneratedColumnWithTypeConverter<PlanKind, String> kind =
-      GeneratedColumn<String>(
-        'kind',
-        aliasedName,
-        false,
-        type: DriftSqlType.string,
-        requiredDuringInsert: true,
-      ).withConverter<PlanKind>($PlanItemsTable.$converterkind);
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _startsAtMeta = const VerificationMeta(
     'startsAt',
   );
@@ -9798,6 +9798,14 @@ class $PlanItemsTable extends PlanItems
     } else if (isInserting) {
       context.missing(_titleMeta);
     }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
     if (data.containsKey('starts_at')) {
       context.handle(
         _startsAtMeta,
@@ -9893,12 +9901,10 @@ class $PlanItemsTable extends PlanItems
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
-      kind: $PlanItemsTable.$converterkind.fromSql(
-        attachedDatabase.typeMapping.read(
-          DriftSqlType.string,
-          data['${effectivePrefix}kind'],
-        )!,
-      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
       startsAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}starts_at'],
@@ -9950,15 +9956,14 @@ class $PlanItemsTable extends PlanItems
   $PlanItemsTable createAlias(String alias) {
     return $PlanItemsTable(attachedDatabase, alias);
   }
-
-  static JsonTypeConverter2<PlanKind, String, String> $converterkind =
-      const EnumNameConverter<PlanKind>(PlanKind.values);
 }
 
 class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
   final String id;
   final String title;
-  final PlanKind kind;
+
+  /// A `PlanKind.id`: the built-in kinds' names, or a kind the user made.
+  final String kind;
   final DateTime startsAt;
   final DateTime? endsAt;
   final bool allDay;
@@ -10001,11 +10006,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['title'] = Variable<String>(title);
-    {
-      map['kind'] = Variable<String>(
-        $PlanItemsTable.$converterkind.toSql(kind),
-      );
-    }
+    map['kind'] = Variable<String>(kind);
     map['starts_at'] = Variable<DateTime>(startsAt);
     if (!nullToAbsent || endsAt != null) {
       map['ends_at'] = Variable<DateTime>(endsAt);
@@ -10063,9 +10064,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     return PlanItemRow(
       id: serializer.fromJson<String>(json['id']),
       title: serializer.fromJson<String>(json['title']),
-      kind: $PlanItemsTable.$converterkind.fromJson(
-        serializer.fromJson<String>(json['kind']),
-      ),
+      kind: serializer.fromJson<String>(json['kind']),
       startsAt: serializer.fromJson<DateTime>(json['startsAt']),
       endsAt: serializer.fromJson<DateTime?>(json['endsAt']),
       allDay: serializer.fromJson<bool>(json['allDay']),
@@ -10085,9 +10084,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'title': serializer.toJson<String>(title),
-      'kind': serializer.toJson<String>(
-        $PlanItemsTable.$converterkind.toJson(kind),
-      ),
+      'kind': serializer.toJson<String>(kind),
       'startsAt': serializer.toJson<DateTime>(startsAt),
       'endsAt': serializer.toJson<DateTime?>(endsAt),
       'allDay': serializer.toJson<bool>(allDay),
@@ -10105,7 +10102,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
   PlanItemRow copyWith({
     String? id,
     String? title,
-    PlanKind? kind,
+    String? kind,
     DateTime? startsAt,
     Value<DateTime?> endsAt = const Value.absent(),
     bool? allDay,
@@ -10221,7 +10218,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
 class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   final Value<String> id;
   final Value<String> title;
-  final Value<PlanKind> kind;
+  final Value<String> kind;
   final Value<DateTime> startsAt;
   final Value<DateTime?> endsAt;
   final Value<bool> allDay;
@@ -10254,7 +10251,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   PlanItemsCompanion.insert({
     required String id,
     required String title,
-    required PlanKind kind,
+    required String kind,
     required DateTime startsAt,
     this.endsAt = const Value.absent(),
     this.allDay = const Value.absent(),
@@ -10312,7 +10309,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   PlanItemsCompanion copyWith({
     Value<String>? id,
     Value<String>? title,
-    Value<PlanKind>? kind,
+    Value<String>? kind,
     Value<DateTime>? startsAt,
     Value<DateTime?>? endsAt,
     Value<bool>? allDay,
@@ -10355,9 +10352,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       map['title'] = Variable<String>(title.value);
     }
     if (kind.present) {
-      map['kind'] = Variable<String>(
-        $PlanItemsTable.$converterkind.toSql(kind.value),
-      );
+      map['kind'] = Variable<String>(kind.value);
     }
     if (startsAt.present) {
       map['starts_at'] = Variable<DateTime>(startsAt.value);
@@ -19603,7 +19598,7 @@ typedef $$BinnedNotebooksTableProcessedTableManager =
 typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
   required String id,
   required String title,
-  required PlanKind kind,
+  required String kind,
   required DateTime startsAt,
   Value<DateTime?> endsAt,
   Value<bool> allDay,
@@ -19620,7 +19615,7 @@ typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
 typedef $$PlanItemsTableUpdateCompanionBuilder = PlanItemsCompanion Function({
   Value<String> id,
   Value<String> title,
-  Value<PlanKind> kind,
+  Value<String> kind,
   Value<DateTime> startsAt,
   Value<DateTime?> endsAt,
   Value<bool> allDay,
@@ -19676,11 +19671,10 @@ class $$PlanItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnWithTypeConverterFilters<PlanKind, PlanKind, String> get kind =>
-      $composableBuilder(
-        column: $table.kind,
-        builder: (column) => ColumnWithTypeConverterFilters(column),
-      );
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<DateTime> get startsAt => $composableBuilder(
     column: $table.startsAt,
@@ -19869,7 +19863,7 @@ class $$PlanItemsTableAnnotationComposer
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
 
-  GeneratedColumnWithTypeConverter<PlanKind, String> get kind =>
+  GeneratedColumn<String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<DateTime> get startsAt =>
@@ -19962,7 +19956,7 @@ class $$PlanItemsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> title = const Value.absent(),
-                Value<PlanKind> kind = const Value.absent(),
+                Value<String> kind = const Value.absent(),
                 Value<DateTime> startsAt = const Value.absent(),
                 Value<DateTime?> endsAt = const Value.absent(),
                 Value<bool> allDay = const Value.absent(),
@@ -19996,7 +19990,7 @@ class $$PlanItemsTableTableManager
               ({
                 required String id,
                 required String title,
-                required PlanKind kind,
+                required String kind,
                 required DateTime startsAt,
                 Value<DateTime?> endsAt = const Value.absent(),
                 Value<bool> allDay = const Value.absent(),

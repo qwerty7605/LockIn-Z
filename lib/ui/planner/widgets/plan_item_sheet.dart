@@ -20,19 +20,28 @@ class DeletePlan extends PlanEdit {
   const DeletePlan();
 }
 
-/// Opens the form for a new entry on [day], or for [item].
+/// Opens the form for a new entry on [day], or for [item]. [kinds] are the
+/// kinds offered; [editKinds] opens the list of kinds to change them, and
+/// returns them as they are after.
 Future<PlanEdit?> showPlanItemSheet(
   BuildContext context, {
   PlanItem? item,
   required DateTime day,
   required List<Notebook> notebooks,
+  required List<PlanKind> kinds,
+  Future<List<PlanKind>> Function()? editKinds,
 }) => showModalBottomSheet<PlanEdit>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
   useSafeArea: true,
-  builder: (context) =>
-      _PlanItemForm(item: item, day: day, notebooks: notebooks),
+  builder: (context) => _PlanItemForm(
+    item: item,
+    day: day,
+    notebooks: notebooks,
+    kinds: kinds,
+    editKinds: editKinds,
+  ),
 );
 
 class _PlanItemForm extends StatefulWidget {
@@ -40,11 +49,15 @@ class _PlanItemForm extends StatefulWidget {
     required this.item,
     required this.day,
     required this.notebooks,
+    required this.kinds,
+    required this.editKinds,
   });
 
   final PlanItem? item;
   final DateTime day;
   final List<Notebook> notebooks;
+  final List<PlanKind> kinds;
+  final Future<List<PlanKind>> Function()? editKinds;
 
   @override
   State<_PlanItemForm> createState() => _PlanItemFormState();
@@ -54,6 +67,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   late final TextEditingController _title;
   late final TextEditingController _note;
   late PlanKind _kind;
+  late List<PlanKind> _kinds = widget.kinds;
   late DateTime _date;
   late bool _allDay;
   late TimeOfDay _start;
@@ -68,7 +82,11 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     final item = widget.item;
     _title = TextEditingController(text: item?.title ?? '');
     _note = TextEditingController(text: item?.note ?? '');
-    _kind = item?.kind ?? PlanKind.study;
+    _kind =
+        item?.kind ??
+        (widget.kinds.contains(PlanKind.study)
+            ? PlanKind.study
+            : widget.kinds.firstOrNull ?? PlanKind.study);
     if (item != null) {
       final start = item.startsAt.toLocal();
       _date = DateTime(start.year, start.month, start.day);
@@ -281,7 +299,11 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final kind in PlanKind.values)
+                for (final kind in [
+                  ..._kinds,
+                  // A hidden kind still shows for an entry of that kind.
+                  if (!_kinds.contains(_kind)) _kind,
+                ])
                   ChoiceChip(
                     avatar: CircleAvatar(
                       backgroundColor: Color(kind.color),
@@ -290,6 +312,26 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                     label: Text(kind.label),
                     selected: kind == _kind,
                     onSelected: (_) => setState(() => _kind = kind),
+                  ),
+                if (widget.editKinds case final editKinds?)
+                  ActionChip(
+                    avatar: const Icon(LucideIcons.pencil, size: 16),
+                    label: const Text('Edit kinds'),
+                    onPressed: () async {
+                      final kinds = await editKinds();
+                      if (!mounted) return;
+                      setState(() {
+                        _kinds = [
+                          for (final kind in kinds)
+                            if (!kind.hidden) kind,
+                        ];
+                        // The kind picked, as it is now.
+                        _kind = kinds.firstWhere(
+                          (kind) => kind == _kind,
+                          orElse: () => _kinds.firstOrNull ?? PlanKind.event,
+                        );
+                      });
+                    },
                   ),
               ],
             ),

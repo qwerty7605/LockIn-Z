@@ -37,6 +37,7 @@ class SettingsRepository {
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
   static const _planner = 'planner';
+  static const _planKinds = PlannerRepository.kindsKey;
   static const _coverPictures = 'cover_pictures';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
@@ -187,6 +188,7 @@ class SettingsRepository {
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog},
       _planner: await PlannerRepository(_db).toJson(),
+      _planKinds: await PlannerRepository(_db).kindsToJson(),
       if (covers != null)
         _coverPictures: {
           for (final look in library.covers.values)
@@ -232,6 +234,9 @@ class SettingsRepository {
             if (value is int && value > (timer.focusLog[key] ?? 0)) key: value,
         }),
       );
+    }
+    if (settings.containsKey(_planKinds)) {
+      await PlannerRepository(_db).restoreKinds(settings[_planKinds]);
     }
     if (settings.containsKey(_planner)) {
       await PlannerRepository(_db).restore(settings[_planner]);

@@ -39,6 +39,10 @@ class PlannerViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
+    _kindsSubscription = _plannerRepository.watchKinds().listen((kinds) {
+      _kinds = kinds;
+      notifyListeners();
+    }, onError: _report);
     _notebooksSubscription = _notebookRepository.watchNotebooks().listen((
       notebooks,
     ) {
@@ -56,8 +60,10 @@ class PlannerViewModel extends ChangeNotifier {
   final DateTime Function() _clock;
   late final StreamSubscription<List<PlanItem>> _itemsSubscription;
   late final StreamSubscription<List<Notebook>> _notebooksSubscription;
+  late final StreamSubscription<List<PlanKind>> _kindsSubscription;
 
   List<PlanItem> _items = const [];
+  List<PlanKind> _kinds = PlanKind.builtIn;
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
   bool _hasError = false;
@@ -81,6 +87,32 @@ class PlannerViewModel extends ChangeNotifier {
 
   /// The first day of the month shown.
   DateTime get month => _month;
+
+  /// Every kind of entry, in the user's order, hidden ones too.
+  List<PlanKind> get kinds => _kinds;
+
+  /// The kinds offered for new entries.
+  List<PlanKind> get kindChoices => [
+    for (final kind in _kinds)
+      if (!kind.hidden) kind,
+  ];
+
+  /// Saves [kind], a new one if its ID is empty.
+  Future<void> saveKind(PlanKind kind) => _plannerRepository.saveKind(kind);
+
+  /// Deletes a kind the user made; its entries become events.
+  Future<void> deleteKind(String id) => _plannerRepository.deleteKind(id);
+
+  /// Moves the kind at [oldIndex] to [to] in the order.
+  void moveKind(int oldIndex, int to) {
+    if (to == oldIndex || oldIndex < 0 || oldIndex >= _kinds.length) return;
+    // Shown at once; the stream confirms it.
+    final kinds = [..._kinds];
+    kinds.insert(to.clamp(0, kinds.length - 1), kinds.removeAt(oldIndex));
+    _kinds = kinds;
+    notifyListeners();
+    unawaited(_plannerRepository.moveKind(oldIndex, to).catchError(_report));
+  }
 
   /// Notebooks entries can be linked to, newest edits first.
   List<Notebook> get notebooks => _notebooks;
@@ -232,6 +264,7 @@ class PlannerViewModel extends ChangeNotifier {
     _isDisposed = true;
     _itemsSubscription.cancel();
     _notebooksSubscription.cancel();
+    _kindsSubscription.cancel();
     super.dispose();
   }
 }

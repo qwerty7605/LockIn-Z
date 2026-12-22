@@ -221,4 +221,39 @@ void main() {
     expect(await otherCovers.read('pic'), [1, 2, 3]);
     expect((await other.library()).coverOf(notebook.id).pictureId, 'pic');
   });
+
+  test('backups carry the kinds of entry the user made', () async {
+    final planner = PlannerRepository(db);
+    final org = await planner.saveKind(
+      const PlanKind(id: '', label: 'Org meeting', color: 0xFF00796B),
+    );
+    await planner.saveKind(PlanKind.exam.copyWith(label: 'Long test'));
+    await planner.add(
+      PlanItem(
+        id: '',
+        title: 'Officers',
+        kind: org,
+        startsAt: DateTime.utc(2026, 12, 22, 9),
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings()),
+    ) as Map<String, Object?>;
+
+    // Another phone, where Exam was renamed differently.
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final otherPlanner = PlannerRepository(otherDb);
+    await otherPlanner.saveKind(PlanKind.exam.copyWith(label: 'Quiz'));
+    await SettingsRepository(otherDb).restoreUserSettings(backup);
+
+    final kinds = await otherPlanner.kinds();
+    expect(kinds.firstWhere((kind) => kind == PlanKind.exam).label, 'Quiz');
+    expect(kinds.last.label, 'Org meeting');
+    final item = (await otherPlanner.items()).single;
+    expect(item.kind.label, 'Org meeting');
+    expect(item.kind.color, 0xFF00796B);
+  });
 }

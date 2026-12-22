@@ -238,4 +238,107 @@ void main() {
     await pumpEventQueue();
     expect(reminders.scheduled, hasLength(8));
   });
+
+  test('kinds can be renamed, added, moved and deleted', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = PlannerRepository(db);
+    final now = DateTime.utc(2026, 12, 21);
+    expect(await repository.kinds(), PlanKind.builtIn);
+
+    final org = await repository.saveKind(
+      const PlanKind(id: '', label: '  Org meeting  ', color: 0xFF00796B),
+    );
+    expect(org.id, isNotEmpty);
+    expect(org.label, 'Org meeting');
+    await repository.add(
+      PlanItem(
+        id: '',
+        title: 'Officers',
+        kind: org,
+        startsAt: now,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await repository.saveKind(org.copyWith(label: 'Org', color: 0xFFD32F2F));
+    final renamed = (await repository.items()).single.kind;
+    expect(renamed.label, 'Org');
+    expect(renamed.color, 0xFFD32F2F);
+
+    await repository.moveKind(6, 0);
+    expect((await repository.kinds()).first, org);
+
+    // Built-in kinds can only be hidden.
+    await repository.deleteKind(PlanKind.exam.id);
+    expect(await repository.kinds(), contains(PlanKind.exam));
+    await repository.deleteKind(org.id);
+    expect(await repository.kinds(), PlanKind.builtIn);
+    expect((await repository.items()).single.kind, PlanKind.event);
+  });
+
+  test('an entry whose kind is gone still shows', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = PlannerRepository(db);
+    final now = DateTime.utc(2026, 12, 21);
+    await repository.add(
+      PlanItem(
+        id: '',
+        title: 'Restored',
+        kind: const PlanKind(id: 'gone', label: 'Gone', color: 0xFF000000),
+        startsAt: now,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final kind = (await repository.items()).single.kind;
+    expect(kind.id, 'gone');
+    expect(kind.label, 'Other');
+  });
+
+  testWidgetsWithDatabase('the kinds can be changed from the planner', (
+    tester,
+    db,
+  ) async {
+    await _pumpPlanner(tester, db);
+    await tester.tap(find.byTooltip('Kinds and colors'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kinds and colors'), findsOneWidget);
+
+    // Exam becomes Long test.
+    await tester.tap(find.text('Exam'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Long test');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    // A kind of the user's own, ticked off when done.
+    await tester.tap(find.text('New kind'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Org meeting');
+    await tester.tap(find.text('Tick off when done'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    // Study isn't offered any more.
+    await tester.tap(find.byTooltip('Hide Study'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ticked off when done · Hidden'), findsOneWidget);
+    await tester.tapAt(const Offset(640, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Long test'), findsOneWidget);
+    expect(find.text('Study'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'Officers');
+    await tester.tap(find.text('Org meeting'));
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final item = (await PlannerRepository(db).items()).single;
+    expect(item.kind.label, 'Org meeting');
+    expect(item.kind.canBeDone, isTrue);
+    expect(find.bySemanticsLabel('Done: Officers'), findsOneWidget);
+  });
 }

@@ -7,6 +7,7 @@ import '../../../domain/models/plan_item.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/planner_view_model.dart';
+import 'kinds_sheet.dart';
 import 'month_calendar.dart';
 import 'plan_item_sheet.dart';
 
@@ -79,6 +80,11 @@ class PlannerScreen extends StatelessWidget {
             onPressed: viewModel.goToToday,
             child: const Text('Today'),
           ),
+          IconButton(
+            tooltip: 'Kinds and colors',
+            onPressed: () => showKindsSheet(context, viewModel),
+            icon: const Icon(LucideIcons.palette),
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -104,6 +110,11 @@ Future<void> _edit(BuildContext context, PlanItem? item) async {
     item: item,
     day: viewModel.day,
     notebooks: viewModel.notebooks,
+    kinds: viewModel.kindChoices,
+    editKinds: () async {
+      await showKindsSheet(context, viewModel);
+      return viewModel.kinds;
+    },
   );
   try {
     switch (edit) {

@@ -1,24 +1,168 @@
+import 'dart:math' as math;
+
 import 'repeat.dart';
 
-/// What a planner entry is.
-enum PlanKind {
-  lesson('Class', 0xFF1E5BD8),
-  exam('Exam', 0xFFD32F2F),
-  due('Due', 0xFFF57C00),
-  study('Study', 0xFF2E7D32),
-  event('Event', 0xFF7B1FA2),
-  todo('To-do', 0xFF546E7A);
+/// What a planner entry is. The app starts with Class, Exam, Due, Study,
+/// Event and To-do; the user can rename, recolor, hide and reorder them,
+/// and add kinds of their own. Two kinds are the same kind when their
+/// [id]s are.
+class PlanKind {
+  const PlanKind({
+    required this.id,
+    required this.label,
+    required this.color,
+    this.canBeDone = false,
+    this.isDeadline = false,
+    this.hidden = false,
+  });
 
-  const PlanKind(this.label, this.color);
+  static const lesson = PlanKind(
+    id: 'lesson',
+    label: 'Class',
+    color: 0xFF1E5BD8,
+  );
+  static const exam = PlanKind(
+    id: 'exam',
+    label: 'Exam',
+    color: 0xFFD32F2F,
+    isDeadline: true,
+  );
+  static const due = PlanKind(
+    id: 'due',
+    label: 'Due',
+    color: 0xFFF57C00,
+    canBeDone: true,
+    isDeadline: true,
+  );
+  static const study = PlanKind(
+    id: 'study',
+    label: 'Study',
+    color: 0xFF2E7D32,
+    canBeDone: true,
+  );
+  static const event = PlanKind(id: 'event', label: 'Event', color: 0xFF7B1FA2);
+  static const todo = PlanKind(
+    id: 'todo',
+    label: 'To-do',
+    color: 0xFF546E7A,
+    canBeDone: true,
+  );
 
+  /// The kinds the app starts with, in order. They can't be deleted, only
+  /// hidden.
+  static const builtIn = [lesson, exam, due, study, event, todo];
+
+  /// At most this many kinds.
+  static const maxKinds = 30;
+
+  static const maxLabelLength = 30;
+
+  /// Stays the same when the kind is renamed; [builtIn] kinds' IDs are the
+  /// names they were stored by before they could be changed.
+  final String id;
   final String label;
+
+  /// 32-bit ARGB.
   final int color;
 
   /// Whether it's something to tick off when done.
-  bool get canBeDone => this == due || this == todo || this == study;
+  final bool canBeDone;
 
-  /// Whether it's a deadline worth counting down to.
-  bool get isDeadline => this == exam || this == due;
+  /// Whether it's a deadline worth counting down to, in Coming up.
+  final bool isDeadline;
+
+  /// Not offered for new entries; entries already of this kind stay.
+  final bool hidden;
+
+  bool get isBuiltIn => builtIn.any((kind) => kind.id == id);
+
+  /// The kind for an entry whose kind is no longer here, such as one
+  /// restored without its kind.
+  static PlanKind unknown(String id) =>
+      PlanKind(id: id, label: 'Other', color: 0xFF616161);
+
+  PlanKind copyWith({
+    String? label,
+    int? color,
+    bool? canBeDone,
+    bool? isDeadline,
+    bool? hidden,
+  }) => PlanKind(
+    id: id,
+    label: label ?? this.label,
+    color: color ?? this.color,
+    canBeDone: canBeDone ?? this.canBeDone,
+    isDeadline: isDeadline ?? this.isDeadline,
+    hidden: hidden ?? this.hidden,
+  );
+
+  /// Whether [other] looks and works the same, not just has the same ID.
+  bool sameAs(PlanKind other) =>
+      other.id == id &&
+      other.label == label &&
+      other.color == color &&
+      other.canBeDone == canBeDone &&
+      other.isDeadline == isDeadline &&
+      other.hidden == hidden;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'color': color,
+    if (canBeDone) 'done': true,
+    if (isDeadline) 'deadline': true,
+    if (hidden) 'hidden': true,
+  };
+
+  /// Reads [toJson]'s output; null for anything else.
+  static PlanKind? fromJson(Object? json) {
+    if (json
+        case {
+          'id': final String id,
+          'label': final String label,
+          'color': final int color,
+        }
+        when id.isNotEmpty) {
+      final name = label.trim();
+      return PlanKind(
+        id: id,
+        label: name.isEmpty
+            ? 'Untitled'
+            : name.substring(0, math.min(name.length, maxLabelLength)),
+        color: color,
+        canBeDone: json['done'] == true,
+        isDeadline: json['deadline'] == true,
+        hidden: json['hidden'] == true,
+      );
+    }
+    return null;
+  }
+
+  /// The kinds in [json], a list of [toJson]'s outputs, with the built-in
+  /// ones that are missing added at the end; the built-in ones alone for
+  /// anything else.
+  static List<PlanKind> listFromJson(Object? json) {
+    final kinds = <PlanKind>[];
+    if (json is List<Object?>) {
+      for (final entry in json) {
+        final kind = fromJson(entry);
+        if (kind != null && !kinds.contains(kind)) kinds.add(kind);
+      }
+    }
+    for (final kind in builtIn) {
+      if (!kinds.contains(kind)) kinds.add(kind);
+    }
+    return kinds;
+  }
+
+  @override
+  bool operator ==(Object other) => other is PlanKind && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => 'PlanKind($id, $label)';
 }
 
 /// An entry in the planner: a class, exam, due date, study session, event
