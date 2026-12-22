@@ -13,6 +13,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
@@ -289,6 +291,52 @@ void main() {
       '2026-12-21': {math.id: 600},
       '2026-12-22': {math.id: 900, 'bio': 60},
     });
+  });
+
+  test('backups carry class schedules and their planner entries', () async {
+    final schedules = ScheduleRepository(db);
+    final saved = await schedules.save(
+      const ClassSchedule(
+        id: '',
+        title: 'First semester',
+        classes: [
+          ScheduleClass(
+            id: '',
+            name: 'Math',
+            meetings: [
+              ClassMeeting(weekdays: {1, 4}, start: 450, end: 540),
+            ],
+          ),
+        ],
+        look: ScheduleLook(style: ScheduleStyle.night),
+      ),
+    );
+    await schedules.addToPlanner(
+      saved,
+      firstDay: DateTime(2027, 1, 4),
+      lastDay: DateTime(2027, 5, 28),
+    );
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings()),
+    ) as Map<String, Object?>;
+
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    await SettingsRepository(otherDb).restoreUserSettings(backup);
+
+    final restored = (await ScheduleRepository(otherDb).schedules()).single;
+    expect(restored.title, 'First semester');
+    expect(restored.classes.single.name, 'Math');
+    expect(restored.look.style, ScheduleStyle.night);
+    // Taking them out of the planner there still finds its entries.
+    expect(restored.isInPlanner, isTrue);
+    final otherPlanner = PlannerRepository(otherDb);
+    expect(
+      (await otherPlanner.items()).map((item) => item.id),
+      unorderedEquals(restored.plannerItemIds),
+    );
+    await ScheduleRepository(otherDb).removeFromPlanner(restored);
+    expect(await otherPlanner.items(), isEmpty);
   });
 
   test('friends see the subject unless the user says not to', () async {

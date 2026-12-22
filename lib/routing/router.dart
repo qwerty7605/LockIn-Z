@@ -9,6 +9,8 @@ import '../ui/bin/view_models/bin_view_model.dart';
 import '../ui/bin/widgets/bin_screen.dart';
 import '../ui/planner/view_models/planner_view_model.dart';
 import '../ui/planner/widgets/planner_screen.dart';
+import '../ui/schedule/view_models/schedule_view_model.dart';
+import '../ui/schedule/widgets/schedule_screen.dart';
 import '../ui/ai/view_models/ai_usage_view_model.dart';
 import '../ui/ai/widgets/ai_usage_screen.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
@@ -159,6 +161,17 @@ GoRouter createRouter() => GoRouter(
             create: (context) =>
                 FriendsViewModel(friendsRepository: context.read()),
             child: const FriendsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.schedule,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => ScheduleViewModel(
+              scheduleRepository: context.read(),
+              plannerRepository: context.read(),
+              reminderRepository: context.read(),
+            ),
+            child: const ScheduleScreen(),
           ),
         ),
         GoRoute(

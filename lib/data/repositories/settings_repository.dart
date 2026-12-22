@@ -11,6 +11,7 @@ import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
 import 'cover_repository.dart';
 import 'planner_repository.dart';
+import 'schedule_repository.dart';
 import 'subject_repository.dart';
 
 /// Reads and writes app settings, stored as JSON values by key.
@@ -41,6 +42,7 @@ class SettingsRepository {
   static const _planner = 'planner';
   static const _planKinds = PlannerRepository.kindsKey;
   static const _subjects = SubjectRepository.key;
+  static const _schedules = ScheduleRepository.key;
   static const _coverPictures = 'cover_pictures';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
@@ -197,6 +199,7 @@ class SettingsRepository {
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
       _subjects: await SubjectRepository(_db).toJson(),
+      _schedules: await ScheduleRepository(_db).toJson(),
       _planner: await PlannerRepository(_db).toJson(),
       _planKinds: await PlannerRepository(_db).kindsToJson(),
       if (covers != null)
@@ -262,6 +265,9 @@ class SettingsRepository {
     }
     if (settings.containsKey(_subjects)) {
       await SubjectRepository(_db).restore(settings[_subjects]);
+    }
+    if (settings.containsKey(_schedules)) {
+      await ScheduleRepository(_db).restore(settings[_schedules]);
     }
     if (settings.containsKey(_planKinds)) {
       await PlannerRepository(_db).restoreKinds(settings[_planKinds]);

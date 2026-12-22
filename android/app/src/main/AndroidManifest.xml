@@ -12,8 +12,9 @@
          restart, and at the exact minute once the user allows it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- The LockIn Z folder in Documents, on Android 10 and older. Later
-         versions let apps keep files there without asking. -->
+    <!-- The LockIn Z folder in Documents, and class schedule pictures in
+         the gallery, on Android 10 and older. Later versions let apps keep
+         files there without asking. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />

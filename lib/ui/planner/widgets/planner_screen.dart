@@ -81,6 +81,11 @@ class PlannerScreen extends StatelessWidget {
             child: const Text('Today'),
           ),
           IconButton(
+            tooltip: 'Class schedule',
+            onPressed: () => context.push(Routes.schedulePath),
+            icon: const Icon(LucideIcons.calendarRange),
+          ),
+          IconButton(
             tooltip: 'Kinds and colors',
             onPressed: () => showKindsSheet(context, viewModel),
             icon: const Icon(LucideIcons.palette),
@@ -215,7 +220,11 @@ class _PlanTile extends StatelessWidget {
     final details = [
       when,
       item.kind.label,
-      if (viewModel.subjectOf(item.subjectId) case final subject?) subject.name,
+      // A class named after its subject says it once.
+      if (viewModel.subjectOf(item.subjectId) case final subject?
+          when subject.name.trim().toLowerCase() !=
+              item.title.trim().toLowerCase())
+        subject.name,
       if (item.repeat case final repeat?) repeat.describe(item.firstDate),
       if (item.remindBefore != null) 'Reminder',
     ].join(' · ');

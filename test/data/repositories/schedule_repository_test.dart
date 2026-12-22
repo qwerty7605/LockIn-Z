@@ -1,0 +1,211 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/services/text_scanner.dart';
+import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
+import 'package:lockin_z/domain/models/schedule_reading.dart';
+import 'package:lockin_z/domain/models/subject.dart';
+
+class _FakeScanner implements TextScanner {
+  _FakeScanner(this.lines);
+
+  final List<ScannedLine> lines;
+  final paths = <String>[];
+
+  @override
+  Future<List<ScannedLine>> scan(String path) async {
+    paths.add(path);
+    return lines;
+  }
+}
+
+void main() {
+  late AppDatabase db;
+  late ScheduleRepository schedules;
+  late _FakeScanner scanner;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    scanner = _FakeScanner([
+      ScannedLine.box('IT-101', 0, 100, 80, 120),
+      ScannedLine.box('Intro to Computing', 120, 100, 400, 120),
+      ScannedLine.box('7:30-9 am MTh CON101A', 700, 100, 980, 120),
+    ]);
+    schedules = ScheduleRepository(db, scanner: scanner);
+  });
+  tearDown(() => db.close());
+
+  const math = ScheduleClass(
+    id: '',
+    name: 'Math',
+    code: 'MATH 1',
+    teacher: 'Reyes',
+    color: 0xFF1E5BD8,
+    meetings: [
+      ClassMeeting(weekdays: {1, 4}, start: 450, end: 540, room: 'R1'),
+      // Not finished: no day.
+      ClassMeeting(weekdays: {}, start: 600, end: 660),
+    ],
+  );
+
+  test('schedules are saved with IDs for them and their classes', () async {
+    final saved = await schedules.save(
+      const ClassSchedule(id: '', title: '  First   term ', classes: [math]),
+    );
+    expect(saved.id, isNotEmpty);
+    expect(saved.title, 'First term');
+    expect(saved.classes.single.id, isNotEmpty);
+    expect(await schedules.schedules(), [saved]);
+    final second = await schedules.save(
+      const ClassSchedule(id: '', title: 'Next'),
+    );
+    expect((await schedules.schedules()).map((s) => s.title), [
+      'Next',
+      'First term',
+    ]);
+    await schedules.save(second.copyWith(title: 'Second term'));
+    expect((await schedules.schedules()).first.title, 'Second term');
+  });
+
+  test('reads the classes in a photo on the device', () async {
+    final classes = await schedules.readPhoto('/photos/load.jpg');
+    expect(scanner.paths, ['/photos/load.jpg']);
+    expect(classes.single.code, 'IT-101');
+    expect(classes.single.meetings.single.weekdays, {1, 4});
+  });
+
+  test('puts classes in the planner every week, and takes them out', () async {
+    final subjects = SubjectRepository(db);
+    final existing = await subjects.save(
+      const Subject(id: '', name: 'math', color: 0xFF2E7D32),
+    );
+    final schedule = await schedules.save(
+      const ClassSchedule(
+        id: '',
+        classes: [
+          math,
+          ScheduleClass(
+            id: '',
+            name: 'Biology',
+            color: 0xFFD32F2F,
+            meetings: [
+              ClassMeeting(weekdays: {3}, start: 780, end: 900),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    // From a Saturday: the first classes are the Monday and Wednesday.
+    final added = await schedules.addToPlanner(
+      schedule,
+      firstDay: DateTime(2027, 1, 2),
+      lastDay: DateTime(2027, 5, 28),
+      remindBefore: const Duration(hours: 1),
+    );
+    final items = await PlannerRepository(db).items();
+    expect(items, hasLength(2));
+    expect(
+      added.plannerItemIds,
+      unorderedEquals([for (final i in items) i.id]),
+    );
+    expect(added.firstDay, DateTime(2027, 1, 2));
+    expect(added.lastDay, DateTime(2027, 5, 28));
+    expect(added.remindBefore, const Duration(hours: 1));
+
+    final mathClass = items.firstWhere((item) => item.title == 'Math');
+    expect(mathClass.kind, PlanKind.lesson);
+    expect(mathClass.startsAt.toLocal(), DateTime(2027, 1, 4, 7, 30));
+    expect(mathClass.endsAt!.toLocal(), DateTime(2027, 1, 4, 9));
+    expect(
+      mathClass.repeat,
+      Repeat(
+        every: RepeatEvery.week,
+        weekdays: const {1, 4},
+        until: DateTime(2027, 5, 28),
+      ),
+    );
+    expect(mathClass.remindBefore, const Duration(hours: 1));
+    expect(mathClass.note, 'Room R1 · MATH 1 · Reyes');
+    // The user's own "math" subject, found by its name.
+    expect(mathClass.subjectId, existing.id);
+    final biology = items.firstWhere((item) => item.title == 'Biology');
+    expect(biology.startsAt.toLocal(), DateTime(2027, 1, 6, 13));
+    final made = (await subjects.subjects()).last;
+    expect(made.name, 'Biology');
+    expect(biology.subjectId, made.id);
+
+    // Again, after a change: the old entries go first.
+    await schedules.addToPlanner(
+      added.copyWith(classes: [added.classes.first]),
+      firstDay: DateTime(2027, 1, 2),
+      lastDay: DateTime(2027, 5, 28),
+    );
+    expect((await PlannerRepository(db).items()).map((item) => item.title), [
+      'Math',
+    ]);
+    expect(await subjects.subjects(), hasLength(2));
+
+    final taken = await schedules.removeFromPlanner(
+      (await schedules.schedules()).single,
+    );
+    expect(await PlannerRepository(db).items(), isEmpty);
+    expect(taken.isInPlanner, isFalse);
+    expect(taken.lastDay, isNull);
+  });
+
+  test('makes subjects when the user has none yet', () async {
+    await schedules.addToPlanner(
+      await schedules.save(const ClassSchedule(id: '', classes: [math])),
+      firstDay: DateTime(2027, 1, 4),
+      lastDay: DateTime(2027, 5, 28),
+    );
+    expect((await SubjectRepository(db).subjects()).single.name, 'Math');
+  });
+
+  test('deleting a schedule takes its classes out of the planner', () async {
+    final other = await PlannerRepository(db).add(
+      PlanItem(
+        id: '',
+        title: 'Exam',
+        kind: PlanKind.exam,
+        startsAt: DateTime.utc(2027, 2, 1),
+        createdAt: DateTime.utc(2027),
+        updatedAt: DateTime.utc(2027),
+      ),
+    );
+    final schedule = await schedules.addToPlanner(
+      await schedules.save(const ClassSchedule(id: '', classes: [math])),
+      firstDay: DateTime(2027, 1, 4),
+      lastDay: DateTime(2027, 5, 28),
+      makeSubjects: false,
+    );
+    expect(await PlannerRepository(db).items(), hasLength(2));
+    expect(await SubjectRepository(db).subjects(), isEmpty);
+
+    await schedules.delete(schedule.id);
+    expect(await schedules.schedules(), isEmpty);
+    expect((await PlannerRepository(db).items()).single.id, other.id);
+  });
+
+  test('backups add the schedules that are missing', () async {
+    final kept = await schedules.save(
+      const ClassSchedule(id: '', title: 'Here', classes: [math]),
+    );
+    final backup = [
+      kept.copyWith(title: 'Older').toJson(),
+      const ClassSchedule(id: 'b', title: 'From the backup').toJson(),
+      'damaged',
+    ];
+    await schedules.restore(backup);
+    expect((await schedules.schedules()).map((s) => s.title), [
+      'Here',
+      'From the backup',
+    ]);
+  });
+}
