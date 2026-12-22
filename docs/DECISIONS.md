@@ -123,6 +123,9 @@ The owner picked a name plus a 4-digit number, with requests that must be accept
 ## A day's page is made when it's opened (2026-12-22)
 The owner asked for a tap on a day to open a part of its own, with its to-do list and notes. Making every day's page at the start puts about 365 mostly empty pages in the book, so a day gets its page the first time it's opened, in date order after its week, and the old switch stays for those who want them all. Extra notes for a day are a kind of their own (`dayNotes`) rather than plain pages, so they stay with their day and know its date: the month tab lights up and the calendar button plans on that day. Kinds are stored by name and only added at the end; an older copy of the app shows a `dayNotes` page as a plain page.
 
+## Quick touches are read from the touches themselves (2026-12-22)
+Flutter's gesture recognizers can't tell a two-finger tap from the start of a pinch, so the page scroller watches the fingers itself: fingers that land together and lift within 0.35 seconds, moving less than 24 points, tap; three that move 80 points the same way swipe. A tap waits for a second one only when "tap twice with two fingers" does something, so undo stays instant otherwise. Touches up to 0.6 seconds after the pen are taken for a palm. What they do is kept with the tool settings, so backups have it.
+
 ## Favorite pens are kept with the tools, their buttons with the toolbar (2026-12-22)
 A favorite pen is part of how the user writes, like each tool's color and size, so it's kept with the tool settings and goes into backups. Its button is part of the toolbar, which is kept on each device; a favorite with no button there is still in its tool's options. Colors and sizes on the toolbar start on only where the bar has room, along the top or bottom of a tablet.
 
