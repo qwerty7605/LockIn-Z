@@ -72,4 +72,9 @@ abstract final class Routes {
   static const look = 'look';
 
   static const lookPath = '/look';
+
+  /// The study timer over the whole screen, nested under [notebooks].
+  static const focus = 'focus';
+
+  static const focusPath = '/focus';
 }

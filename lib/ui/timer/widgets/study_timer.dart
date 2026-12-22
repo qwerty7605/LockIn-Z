@@ -191,6 +191,15 @@ class _TimerSheet extends StatelessWidget {
                     icon: const Icon(LucideIcons.square),
                     label: const Text('Stop'),
                   ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.of(context);
+                    Navigator.pop(context);
+                    unawaited(router.push(Routes.focusPath));
+                  },
+                  icon: const Icon(LucideIcons.maximize),
+                  label: const Text('Focus view'),
+                ),
               ],
             ),
             const SizedBox(height: 16),

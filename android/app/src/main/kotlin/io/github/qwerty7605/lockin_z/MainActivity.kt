@@ -17,6 +17,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.DragEvent
 import android.view.View
+import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -113,6 +114,17 @@ class MainActivity : FlutterActivity() {
                 "freeBytes" -> result.success(
                     StatFs(Environment.getExternalStorageDirectory().path).availableBytes,
                 )
+                else -> result.notImplemented()
+            }
+        }
+        // For screen_awake.dart.
+        MethodChannel(messenger, "lockin_z/screen").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "keepOn" -> {
+                    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

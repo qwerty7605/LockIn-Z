@@ -27,6 +27,8 @@ import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
 import '../ui/study/view_models/study_view_model.dart';
 import '../ui/study/widgets/study_screen.dart';
+import '../ui/timer/view_models/study_timer_view_model.dart';
+import '../ui/timer/widgets/focus_screen.dart';
 import '../ui/versions/view_models/version_history_view_model.dart';
 import '../ui/versions/widgets/version_history_screen.dart';
 import 'routes.dart';
@@ -194,6 +196,18 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.look,
           builder: (context, state) => const LookScreen(),
+        ),
+        GoRoute(
+          path: Routes.focus,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => StudyTimerViewModel(
+              settingsRepository: context.read(),
+              reminderRepository: context.read(),
+              subjectRepository: context.read(),
+              soundRepository: context.read(),
+            ),
+            child: const FocusScreen(),
+          ),
         ),
         GoRoute(
           path: Routes.ai,
