@@ -1,5 +1,6 @@
 import '../../helpers/images.dart';
 
+import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_start.dart';
@@ -106,6 +107,8 @@ void main() {
       size: PageSize.b5,
     );
     await settings.setNotebookStart(start);
+    const look = AppLook(color: 0xFF0E8577, dark: DarkLook.always);
+    await settings.setAppLook(look);
     final design = (await PageDesignRepository(db).save(
       name: 'Lab report',
       paper: const PagePaper(style: PaperStyle.grid),
@@ -125,6 +128,7 @@ void main() {
     expect((await other.colorPreferences()).favorites, [0xFF445566]);
     expect(await other.searchEngine(), SearchEngine.wikipedia);
     expect(await other.notebookStart(), start);
+    expect(await other.appLook(), look);
     expect(await PageDesignRepository(otherDb).designs(), [design]);
     expect(await other.drawWithFinger(), isTrue);
   });
