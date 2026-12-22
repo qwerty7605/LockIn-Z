@@ -59,6 +59,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
         selected: viewModel.day,
         today: viewModel.today,
         colorsOn: viewModel.colorsOn,
+        dayOffColor: viewModel.dayOffColor,
         onSelected: viewModel.selectDay,
         onMoveMonth: viewModel.moveMonth,
       );
@@ -201,6 +202,45 @@ Future<void> _edit(BuildContext context, PlanItem? item) async {
   }
 }
 
+/// Says there's no class on [day], with a message that can take it back.
+Future<void> _addDayOff(
+  BuildContext context,
+  PlannerViewModel viewModel,
+  DateTime day,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final date = MaterialLocalizations.of(context).formatMediumDate(day);
+  try {
+    final added = await viewModel.addDayOff(day);
+    if (added == null) return;
+    messenger
+      // At once, so Undo is never for a day marked earlier.
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('No class on $date. Class reminders stay quiet.'),
+          // Goes away by itself, Undo button and all.
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => unawaited(viewModel.delete(added.id)),
+          ),
+        ),
+      );
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'planner',
+      ),
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text("Couldn't save the change.")),
+    );
+  }
+}
+
 class _DayPlan extends StatelessWidget {
   const _DayPlan({required this.viewModel});
 
@@ -216,11 +256,23 @@ class _DayPlan extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: Text(
-            day == viewModel.today
-                ? 'Today'
-                : MaterialLocalizations.of(context).formatFullDate(day),
-            style: theme.textTheme.titleMedium,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  day == viewModel.today
+                      ? 'Today'
+                      : MaterialLocalizations.of(context).formatFullDate(day),
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              if (viewModel.canAddDayOff(day))
+                TextButton.icon(
+                  onPressed: () => _addDayOff(context, viewModel, day),
+                  icon: const Icon(LucideIcons.calendarOff, size: 18),
+                  label: const Text('No class'),
+                ),
+            ],
           ),
         ),
         if (items.isEmpty)
@@ -267,16 +319,23 @@ class _PlanTile extends StatelessWidget {
         : '${time(item.startOn(day))} – ${time(end)}';
     final notebook = viewModel.notebookTitle(item.notebookId);
     final canTick = item.kind.canBeDone && !item.repeats;
+    final isOff = viewModel.isOff(item, day);
     final details = [
+      if (isOff) 'No class',
       when,
-      item.kind.label,
-      // A class named after its subject says it once.
+      // A day off named after its kind says it once, and so does a class
+      // named after its subject.
+      if (item.kind.label != item.title) item.kind.label,
       if (viewModel.subjectOf(item.subjectId) case final subject?
           when subject.name.trim().toLowerCase() !=
               item.title.trim().toLowerCase())
-        subject.name,
-      if (item.repeat case final repeat?) repeat.describe(item.firstDate),
-      if (item.remindBefore != null) 'Reminder',
+        item.kind.isDayOff ? 'Only ${subject.name}' : subject.name,
+      if ((item.kind.isDayOff, item.lastDate) case (true, final last?))
+        '${localizations.formatShortMonthDay(item.firstDate)} – '
+            '${localizations.formatShortMonthDay(last)}'
+      else if (item.repeat case final repeat?)
+        repeat.describe(item.firstDate),
+      if (item.remindBefore != null && !isOff) 'Reminder',
     ].join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -289,7 +348,11 @@ class _PlanTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(width: 6, color: Color(item.kind.color)),
+              Container(
+                width: 6,
+                color: Color(item.kind.color)
+                    .withValues(alpha: isOff ? 0.3 : 1),
+              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
@@ -299,7 +362,10 @@ class _PlanTile extends StatelessWidget {
                       Text(
                         item.title,
                         style: theme.textTheme.titleSmall?.copyWith(
-                          decoration: item.done
+                          color: isOff
+                              ? theme.colorScheme.onSurfaceVariant
+                              : null,
+                          decoration: item.done || isOff
                               ? TextDecoration.lineThrough
                               : null,
                         ),

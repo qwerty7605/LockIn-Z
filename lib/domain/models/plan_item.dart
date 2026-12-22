@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'repeat.dart';
 
 /// What a planner entry is. The app starts with Class, Exam, Due, Study,
-/// Event and To-do; the user can rename, recolor, hide and reorder them,
-/// and add kinds of their own. Two kinds are the same kind when their
+/// Event, To-do and No class; the user can rename, recolor, hide and reorder
+/// them, and add kinds of their own. Two kinds are the same kind when their
 /// [id]s are.
 class PlanKind {
   const PlanKind({
@@ -13,6 +13,8 @@ class PlanKind {
     required this.color,
     this.canBeDone = false,
     this.isDeadline = false,
+    this.isDayOff = false,
+    this.stopsOnDaysOff = false,
     this.hidden = false,
   });
 
@@ -20,6 +22,7 @@ class PlanKind {
     id: 'lesson',
     label: 'Class',
     color: 0xFF1E5BD8,
+    stopsOnDaysOff: true,
   );
   static const exam = PlanKind(
     id: 'exam',
@@ -47,10 +50,16 @@ class PlanKind {
     color: 0xFF546E7A,
     canBeDone: true,
   );
+  static const dayOff = PlanKind(
+    id: 'dayOff',
+    label: 'No class',
+    color: 0xFF00838F,
+    isDayOff: true,
+  );
 
   /// The kinds the app starts with, in order. They can't be deleted, only
   /// hidden.
-  static const builtIn = [lesson, exam, due, study, event, todo];
+  static const builtIn = [lesson, exam, due, study, event, todo, dayOff];
 
   /// How the IDs of kinds made for the phone's calendars start: one for
   /// each calendar, named and colored like it.
@@ -78,6 +87,14 @@ class PlanKind {
   /// Whether it's a deadline worth counting down to, in Coming up.
   final bool isDeadline;
 
+  /// Whether there's no class while it's on, as on a holiday: what
+  /// [stopsOnDaysOff] is off then. See `DaysOff`.
+  final bool isDayOff;
+
+  /// Whether it's off, and its reminders stay quiet, on days off, as
+  /// classes are.
+  final bool stopsOnDaysOff;
+
   /// Not offered for new entries; entries already of this kind stay.
   final bool hidden;
 
@@ -93,6 +110,8 @@ class PlanKind {
     int? color,
     bool? canBeDone,
     bool? isDeadline,
+    bool? isDayOff,
+    bool? stopsOnDaysOff,
     bool? hidden,
   }) => PlanKind(
     id: id,
@@ -100,6 +119,8 @@ class PlanKind {
     color: color ?? this.color,
     canBeDone: canBeDone ?? this.canBeDone,
     isDeadline: isDeadline ?? this.isDeadline,
+    isDayOff: isDayOff ?? this.isDayOff,
+    stopsOnDaysOff: stopsOnDaysOff ?? this.stopsOnDaysOff,
     hidden: hidden ?? this.hidden,
   );
 
@@ -110,6 +131,8 @@ class PlanKind {
       other.color == color &&
       other.canBeDone == canBeDone &&
       other.isDeadline == isDeadline &&
+      other.isDayOff == isDayOff &&
+      other.stopsOnDaysOff == stopsOnDaysOff &&
       other.hidden == hidden;
 
   Map<String, Object?> toJson() => {
@@ -118,6 +141,9 @@ class PlanKind {
     'color': color,
     if (canBeDone) 'done': true,
     if (isDeadline) 'deadline': true,
+    // Both ways, as a kind saved before there were days off has neither.
+    'dayOff': isDayOff,
+    'stops': stopsOnDaysOff,
     if (hidden) 'hidden': true,
   };
 
@@ -131,6 +157,7 @@ class PlanKind {
         }
         when id.isNotEmpty) {
       final name = label.trim();
+      final first = builtIn.where((kind) => kind.id == id).firstOrNull;
       return PlanKind(
         id: id,
         label: name.isEmpty
@@ -139,6 +166,14 @@ class PlanKind {
         color: color,
         canBeDone: json['done'] == true,
         isDeadline: json['deadline'] == true,
+        isDayOff: switch (json['dayOff']) {
+          final bool isDayOff => isDayOff,
+          _ => first?.isDayOff ?? false,
+        },
+        stopsOnDaysOff: switch (json['stops']) {
+          final bool stops => stops,
+          _ => first?.stopsOnDaysOff ?? false,
+        },
         hidden: json['hidden'] == true,
       );
     }
@@ -172,8 +207,8 @@ class PlanKind {
   String toString() => 'PlanKind($id, $label)';
 }
 
-/// An entry in the planner: a class, exam, due date, study session, event
-/// or to-do, on a day, at a time or all day, maybe again and again.
+/// An entry in the planner: a class, exam, due date, study session, event,
+/// to-do or day off, on a day, at a time or all day, maybe again and again.
 class PlanItem {
   const PlanItem({
     required this.id,
@@ -239,7 +274,8 @@ class PlanItem {
   /// How long before it starts to remind; null for no reminder.
   final Duration? remindBefore;
 
-  /// The subject it's for, a `Subject.id`; null if none.
+  /// The subject it's for, a `Subject.id`; null if none. A day off for a
+  /// subject is only for that subject's classes.
   final String? subjectId;
 
   final DateTime createdAt;
@@ -247,6 +283,19 @@ class PlanItem {
 
   /// The local date it first happens.
   DateTime get firstDate => _date(startsAt.toLocal());
+
+  /// The last of the days in a row it's on, such as a break's last day,
+  /// when it's on every day from [firstDate] to then; null for one day, and
+  /// for other ways to repeat.
+  DateTime? get lastDate => switch (repeat) {
+    Repeat(every: RepeatEvery.day, interval: 1, :final until?) => until,
+    _ => null,
+  };
+
+  /// Its kind and its title with [between] them, such as "Class · Biology",
+  /// or the title alone when that's what the kind is called.
+  String titleWithKind(String between) =>
+      title == kind.label ? title : '${kind.label}$between$title';
 
   /// Whether it happens on the local date of [day].
   bool occursOn(DateTime day) {

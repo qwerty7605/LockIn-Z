@@ -170,6 +170,9 @@ The words in pictures are read by ML Kit, as study loads are, once for each pict
 ## What's copied with the lasso stays inside the app (2026-12-23)
 Ink isn't something other apps can take, so a copy made with the lasso isn't put on the phone's clipboard, and what the user copied there stays. It's kept in memory, with the files of its pictures, so cutting it or deleting its notebook doesn't break it, and it goes when the app closes. Pasting it in the notebook it's from uses the same picture file again; in another notebook the file is kept once, as stickers' are. For Ctrl+V, Android is asked when the picture on its clipboard was copied, which reads nothing and shows no notice, and whichever was copied last is pasted.
 
+## A day with no class is a planner entry (2026-12-23)
+Holidays and suspended days could have been a list of their own, or a "skip this day" on each class. They're entries of a kind that means there's no class instead: entries can already last days, come back every year and have a time and a subject, they're in backups, and they show on planner pages and the widget. Nothing in the database changed. What an entry stops is worked out each time (`DaysOff`) rather than written into the classes, so deleting it, or changing its days, brings the classes and their reminders back. Reminders are set eight weeks ahead, so they're set again when an entry or a kind changes. The phone's own calendar isn't read for holidays: its lists have days with class in them too, and reminders are also set when nobody is looking at the planner.
+
 ## The study tools stay open to everyone, for now (2026-12-22)
 A code lock for the AI study tools was built and put live on 2026-12-22 (merge 4f0bd3b), then undone the same day at the owner's word: for now they want everyone to use them. Spending is capped only by the monthly budget on OpenAI's website. To bring the lock back, revert commit 51c4b6c.
 

@@ -93,6 +93,9 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   late List<PlanKind> _kinds = widget.kinds;
   late DateTime _date;
   late bool _allDay;
+
+  /// Whether the user switched [_allDay] themselves.
+  bool _allDayPicked = false;
   late TimeOfDay _start;
   TimeOfDay? _end;
   Repeat? _repeat;
@@ -104,7 +107,15 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   void initState() {
     super.initState();
     final item = widget.item;
-    _title = TextEditingController(text: item?.title ?? '');
+    _title = TextEditingController(
+      text: switch (item) {
+        // No reason was given, so there's none to erase to give one.
+        PlanItem(:final kind, :final title)
+            when kind.isDayOff && title == kind.label =>
+          '',
+        _ => item?.title ?? '',
+      },
+    );
     _note = TextEditingController(text: item?.note ?? '');
     _kind =
         item?.kind ??
@@ -128,7 +139,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           TimeOfDay(hour: isToday ? (now.hour + 1) % 24 : 9, minute: 0);
       _end = TimeOfDay(hour: (_start.hour + 1) % 24, minute: _start.minute);
     }
-    _allDay = item?.allDay ?? widget.allDay;
+    _allDay = item?.allDay ?? (widget.allDay || _kind.isDayOff);
     _repeat = item?.repeat;
     _notebookId = item?.notebookId;
     _subjectId = item?.subjectId;
@@ -151,6 +162,23 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     _note.dispose();
     super.dispose();
   }
+
+  void _pickKind(PlanKind kind) => setState(() {
+    _kind = kind;
+    // A day off is for the whole day, unless the user says otherwise.
+    if (widget.item == null && !_allDayPicked) {
+      _allDay = widget.allDay || kind.isDayOff;
+    }
+  });
+
+  /// The last day of a day off that lasts more days; null when it's one day,
+  /// or repeats in another way.
+  DateTime? get _lastDay => switch (_repeat) {
+    Repeat(every: RepeatEvery.day, interval: 1, :final until?)
+        when _kind.isDayOff && _allDay =>
+      until,
+    _ => null,
+  };
 
   void _save() {
     // A week that skips the date picked starts on the next day it has.
@@ -193,18 +221,21 @@ class _PlanItemFormState extends State<_PlanItemForm> {
       context,
       SavePlan(
         base.copyWith(
-          title: _title.text,
+          // A day off needs no reason.
+          title: _kind.isDayOff && _title.text.trim().isEmpty
+              ? _kind.label
+              : _title.text,
           kind: _kind,
           startsAt: startsAt,
           endsAt: endsAt,
           allDay: _allDay,
           repeat: _repeat,
-          notebookId: _notebookId,
+          notebookId: _kind.isDayOff ? null : _notebookId,
           subjectId: _subjectId,
           // Repeating entries aren't ticked off.
           done: _repeat != null ? false : null,
           note: _note.text,
-          remindBefore: _remindBefore == null
+          remindBefore: _remindBefore == null || _kind.isDayOff
               ? null
               : Duration(minutes: _remindBefore!),
         ),
@@ -227,8 +258,35 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               repeat.weekdays.single == _date.weekday) {
         _repeat = repeat.copyWith(weekdays: {picked.weekday});
       }
+      // Days off in a row stay as many.
+      if (_lastDay case final last?) {
+        final days = DateTime.utc(
+          last.year,
+          last.month,
+          last.day,
+        ).difference(DateTime.utc(_date.year, _date.month, _date.day)).inDays;
+        _repeat = _repeat?.copyWith(
+          until: DateTime(picked.year, picked.month, picked.day + days),
+        );
+      }
       _date = picked;
     });
+  }
+
+  Future<void> _pickLastDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _lastDay ?? _date,
+      firstDate: _date,
+      lastDate: DateTime(2100),
+      helpText: 'Last day off',
+    );
+    if (picked == null) return;
+    setState(
+      () => _repeat = picked.isAfter(_date)
+          ? Repeat(every: RepeatEvery.day, until: picked)
+          : null,
+    );
   }
 
   Future<void> _pickUntil() async {
@@ -307,6 +365,8 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     final localizations = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final isNew = widget.item == null;
+    final isDayOff = _kind.isDayOff;
+    final lastDay = _lastDay;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
@@ -324,9 +384,11 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               controller: _title,
               autofocus: isNew,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'What',
-                hintText: 'Biology class, chapter 3 quiz…',
+              decoration: InputDecoration(
+                labelText: isDayOff ? 'Reason (optional)' : 'What',
+                hintText: isDayOff
+                    ? 'Christmas break, typhoon…'
+                    : 'Biology class, chapter 3 quiz…',
               ),
             ),
             const SizedBox(height: 16),
@@ -346,7 +408,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                     ),
                     label: Text(kind.label),
                     selected: kind == _kind,
-                    onSelected: (_) => setState(() => _kind = kind),
+                    onSelected: (_) => _pickKind(kind),
                   ),
                 if (widget.editKinds case final editKinds?)
                   ActionChip(
@@ -370,6 +432,15 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                   ),
               ],
             ),
+            if (isDayOff) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Classes are off then, and their reminders stay quiet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -377,11 +448,36 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               title: Text(localizations.formatFullDate(_date)),
               onTap: _pickDate,
             ),
+            // A break is many days off in a row.
+            if (isDayOff && _allDay && (_repeat == null || lastDay != null))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(LucideIcons.calendarRange),
+                title: Text(
+                  lastDay == null
+                      ? 'For this day only'
+                      : 'Until ${localizations.formatFullDate(lastDay)}',
+                ),
+                subtitle: lastDay == null
+                    ? const Text('For more days, pick the last one')
+                    : null,
+                trailing: lastDay == null
+                    ? null
+                    : IconButton(
+                        tooltip: 'This day only',
+                        onPressed: () => setState(() => _repeat = null),
+                        icon: const Icon(LucideIcons.x),
+                      ),
+                onTap: _pickLastDay,
+              ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('All day'),
               value: _allDay,
-              onChanged: (value) => setState(() => _allDay = value),
+              onChanged: (value) => setState(() {
+                _allDay = value;
+                _allDayPicked = true;
+              }),
             ),
             if (!_allDay)
               Row(
@@ -403,45 +499,52 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                   ),
                 ],
               ),
-            _RepeatChoice(
-              repeat: _repeat,
-              date: _date,
-              onEvery: _setEvery,
-              onInterval: (interval) => setState(
-                () => _repeat = _repeat?.copyWith(interval: interval),
+            // With a last day picked, that's how it repeats.
+            if (lastDay == null)
+              _RepeatChoice(
+                repeat: _repeat,
+                date: _date,
+                onEvery: _setEvery,
+                onInterval: (interval) => setState(
+                  () => _repeat = _repeat?.copyWith(interval: interval),
+                ),
+                onWeekday: _toggleWeekday,
+                onPickUntil: _pickUntil,
+                onClearUntil: () =>
+                    setState(() => _repeat = _repeat?.copyWith(until: null)),
               ),
-              onWeekday: _toggleWeekday,
-              onPickUntil: _pickUntil,
-              onClearUntil: () =>
-                  setState(() => _repeat = _repeat?.copyWith(until: null)),
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<int?>(
-              initialValue: _remindBefore,
-              decoration: const InputDecoration(
-                labelText: 'Reminder',
-                prefixIcon: Icon(LucideIcons.bell),
+            if (!isDayOff) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int?>(
+                initialValue: _remindBefore,
+                decoration: const InputDecoration(
+                  labelText: 'Reminder',
+                  prefixIcon: Icon(LucideIcons.bell),
+                ),
+                items: [
+                  for (final minutes in [null, ...PlanItem.reminderChoices])
+                    DropdownMenuItem(
+                      value: minutes,
+                      child: Text(_reminderLabel(minutes)),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _remindBefore = value),
               ),
-              items: [
-                for (final minutes in [null, ...PlanItem.reminderChoices])
-                  DropdownMenuItem(
-                    value: minutes,
-                    child: Text(_reminderLabel(minutes)),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _remindBefore = value),
-            ),
+            ],
             if (widget.subjects.isNotEmpty) ...[
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(
                 initialValue: _subjectId,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Subject',
-                  prefixIcon: Icon(LucideIcons.bookOpen),
+                decoration: InputDecoration(
+                  labelText: isDayOff ? 'Which classes' : 'Subject',
+                  prefixIcon: const Icon(LucideIcons.bookOpen),
                 ),
                 items: [
-                  const DropdownMenuItem(value: null, child: Text('None')),
+                  DropdownMenuItem(
+                    value: null,
+                    child: Text(isDayOff ? 'All of them' : 'None'),
+                  ),
                   for (final subject in widget.subjects)
                     DropdownMenuItem(
                       value: subject.id,
@@ -465,36 +568,40 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                 onChanged: (value) => setState(() => _subjectId = value),
               ),
             ],
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String?>(
-              initialValue: _notebookId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Notebook',
-                prefixIcon: Icon(LucideIcons.notebook),
-              ),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('None')),
-                for (final notebook in widget.notebooks)
-                  DropdownMenuItem(
-                    value: notebook.id,
-                    child: Text(
-                      notebook.title,
-                      overflow: TextOverflow.ellipsis,
+            if (!isDayOff) ...[
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String?>(
+                initialValue: _notebookId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Notebook',
+                  prefixIcon: Icon(LucideIcons.notebook),
+                ),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('None')),
+                  for (final notebook in widget.notebooks)
+                    DropdownMenuItem(
+                      value: notebook.id,
+                      child: Text(
+                        notebook.title,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _notebookId = value),
-            ),
+                ],
+                onChanged: (value) => setState(() => _notebookId = value),
+              ),
+            ],
             const SizedBox(height: 16),
             TextField(
               controller: _note,
               minLines: 1,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Notes',
-                hintText: 'Room, pages to read, what to bring…',
+                hintText: isDayOff
+                    ? 'Work to do at home, when it resumes…'
+                    : 'Room, pages to read, what to bring…',
               ),
             ),
             const SizedBox(height: 24),

@@ -366,6 +366,276 @@ void main() {
     expect(reminders.scheduled, isEmpty);
   });
 
+  test('classes on days off get no reminders', () async {
+    final now = DateTime(2026, 12, 20, 8);
+    final reminders = FakeReminders();
+    final repository = ReminderRepository(reminders, clock: () => now.toUtc());
+    PlanItem item(
+      String title,
+      PlanKind kind,
+      DateTime start, {
+      bool allDay = false,
+      Repeat? repeat,
+    }) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: start.toUtc(),
+      allDay: allDay,
+      repeat: repeat,
+      remindBefore: allDay ? null : const Duration(hours: 1),
+      createdAt: now.toUtc(),
+      updatedAt: now.toUtc(),
+    );
+    final biology = item(
+      'Biology',
+      PlanKind.lesson,
+      DateTime(2026, 12, 21, 9),
+      repeat: Repeat.weekly,
+    );
+    final exam = item('Midterm', PlanKind.exam, DateTime(2026, 12, 28, 13));
+    final christmas = item(
+      'Christmas break',
+      PlanKind.dayOff,
+      DateTime(2026, 12, 19),
+      allDay: true,
+      repeat: Repeat(every: RepeatEvery.day, until: DateTime(2027, 1, 3)),
+    );
+
+    await repository.syncPlanner([biology, exam, christmas]);
+    final first = reminders.scheduled.values.toList()
+      ..sort((a, b) => a.at.compareTo(b.at));
+    // The exam stays, and the class rings again once the break is over.
+    expect(first.first.title, 'Exam: Midterm');
+    expect(first[1].title, 'Class: Biology');
+    expect(first[1].at, DateTime(2027, 1, 4, 8).toUtc());
+
+    // Taken back, the class rings again.
+    await repository.syncPlanner([biology, exam]);
+    expect(
+      reminders.scheduled.values.map((reminder) => reminder.at),
+      contains(DateTime(2026, 12, 21, 8).toUtc()),
+    );
+  });
+
+  group('days off', () {
+    // A Monday.
+    final day = DateTime(2027, 1, 11);
+    Future<void> addClass(AppDatabase db, {String? subjectId}) =>
+        PlannerRepository(db).add(
+          PlanItem(
+            id: '',
+            title: 'Cell biology',
+            kind: PlanKind.lesson,
+            startsAt: DateTime(2027, 1, 4, 9).toUtc(),
+            repeat: Repeat.weekly,
+            subjectId: subjectId,
+            createdAt: day,
+            updatedAt: day,
+          ),
+        );
+
+    /// Whether the entry called [title] is crossed out.
+    bool isCrossed(WidgetTester tester, [String title = 'Cell biology']) =>
+        tester.widget<Text>(find.text(title)).style?.decoration ==
+        TextDecoration.lineThrough;
+
+    testWidgetsWithDatabase('one tap says there is no class on a day', (
+      tester,
+      db,
+    ) async {
+      await addClass(db);
+      await _pumpPlanner(tester, db, day: day);
+      expect(isCrossed(tester), isFalse);
+
+      await tester.tap(find.widgetWithText(TextButton, 'No class'));
+      await _settle(tester);
+      expect(
+        find.text('No class on Mon, Jan 11. Class reminders stay quiet.'),
+        findsOneWidget,
+      );
+      final off = (await PlannerRepository(
+        db,
+      ).items()).singleWhere((item) => item.kind.isDayOff);
+      expect(off.occursOn(day), isTrue);
+      expect(off.allDay, isTrue);
+      expect(isCrossed(tester), isTrue);
+      expect(find.textContaining('No class · 9:00 AM'), findsOneWidget);
+      // It says so once, and isn't offered again.
+      expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('January 11, 2027, no class')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Undo'));
+      await _settle(tester);
+      expect(await PlannerRepository(db).items(), hasLength(1));
+      expect(isCrossed(tester), isFalse);
+      expect(find.widgetWithText(TextButton, 'No class'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('Undo is for the day marked last', (
+      tester,
+      db,
+    ) async {
+      await addClass(db);
+      await _pumpPlanner(tester, db, day: day);
+      await tester.tap(find.widgetWithText(TextButton, 'No class'));
+      await _settle(tester);
+      await tester.tap(find.text('18'));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(TextButton, 'No class'));
+      await _settle(tester);
+      expect(find.textContaining('No class on Mon, Jan 11.'), findsNothing);
+      expect(find.textContaining('No class on Mon, Jan 18.'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await _settle(tester);
+      final off = (await PlannerRepository(
+        db,
+      ).items()).singleWhere((item) => item.kind.isDayOff);
+      expect(off.occursOn(day), isTrue);
+    });
+
+    testWidgetsWithDatabase('a break has a last day, and needs no reason', (
+      tester,
+      db,
+    ) async {
+      await addClass(db);
+      await _pumpPlanner(tester, db, day: day);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'No class'));
+      await tester.pumpAndSettle();
+      // All day, with nothing to remind of.
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, 'All day'),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.text('Reminder'), findsNothing);
+      expect(find.text('Reason (optional)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('For this day only'));
+      await tester.tap(find.text('For this day only'));
+      await tester.pumpAndSettle();
+      // The date picker's, over the planner's own month.
+      await tester.tap(find.text('20').last);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Until Wednesday, January 20, 2027'), findsOneWidget);
+      // That's how it repeats, so that isn't asked as well.
+      expect(find.text('Repeats'), findsNothing);
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      final off = (await PlannerRepository(
+        db,
+      ).items()).singleWhere((item) => item.kind.isDayOff);
+      expect(off.title, 'No class');
+      expect(off.lastDate, DateTime(2027, 1, 20));
+      expect(find.text('All day · Jan 11 – Jan 20'), findsOneWidget);
+      expect(isCrossed(tester), isTrue);
+
+      // A reason can be given later, with nothing to erase first.
+      await tester.tap(find.text('All day · Jan 11 – Jan 20'));
+      await tester.pumpAndSettle();
+      final reason = find.byType(TextField).first;
+      expect(tester.widget<TextField>(reason).controller!.text, isEmpty);
+      await tester.enterText(reason, 'Semestral break');
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      expect(find.text('Semestral break'), findsOneWidget);
+      expect(find.text('All day · No class · Jan 11 – Jan 20'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('a day off can be for one subject', (
+      tester,
+      db,
+    ) async {
+      final subject = await SubjectRepository(db)
+          .save(const Subject(id: '', name: 'Biology', color: 0xFF2E7D32));
+      await addClass(db, subjectId: subject.id);
+      await PlannerRepository(db).add(
+        PlanItem(
+          id: '',
+          title: 'Chemistry',
+          kind: PlanKind.lesson,
+          startsAt: DateTime(2027, 1, 11, 13).toUtc(),
+          createdAt: day,
+          updatedAt: day,
+        ),
+      );
+      await _pumpPlanner(tester, db, day: day);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Teacher is away');
+      await tester.tap(find.widgetWithText(ChoiceChip, 'No class'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('All of them'));
+      await tester.tap(find.text('All of them'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Biology').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      expect(find.text('Teacher is away'), findsOneWidget);
+      expect(find.text('All day · No class · Only Biology'), findsOneWidget);
+      expect(isCrossed(tester), isTrue);
+      expect(isCrossed(tester, 'Chemistry'), isFalse);
+      // The other class can still be marked.
+      expect(find.widgetWithText(TextButton, 'No class'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('the user picks which kinds are off', (
+      tester,
+      db,
+    ) async {
+      final repository = PlannerRepository(db);
+      await repository.add(
+        PlanItem(
+          id: '',
+          title: 'Midterm',
+          kind: PlanKind.exam,
+          startsAt: DateTime(2027, 1, 11, 9).toUtc(),
+          remindBefore: const Duration(hours: 1),
+          createdAt: day,
+          updatedAt: day,
+        ),
+      );
+      await _pumpPlanner(tester, db, day: day);
+      // Nothing that day would be off.
+      expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
+
+      await tester.tap(find.byTooltip('Kinds and colors'));
+      await tester.pumpAndSettle();
+      expect(find.text("Off when there's no class"), findsOneWidget);
+      await tester.tap(find.text('Exam'));
+      await tester.pumpAndSettle();
+      final choice = find.widgetWithText(
+        SwitchListTile,
+        "Off when there's no class",
+      );
+      await tester.ensureVisible(choice);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect((await repository.items()).single.kind.stopsOnDaysOff, isTrue);
+      await tester.tapAt(const Offset(640, 20));
+      await _settle(tester);
+      expect(find.widgetWithText(TextButton, 'No class'), findsOneWidget);
+    });
+  });
+
   testWidgetsWithDatabase('a class repeats on two weekdays until a date', (
     tester,
     db,
@@ -483,7 +753,7 @@ void main() {
     expect(renamed.label, 'Org');
     expect(renamed.color, 0xFFD32F2F);
 
-    await repository.moveKind(6, 0);
+    await repository.moveKind(PlanKind.builtIn.length, 0);
     expect((await repository.kinds()).first, org);
 
     // Built-in kinds can only be hidden.

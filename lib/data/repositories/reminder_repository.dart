@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../domain/models/days_off.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/study_timer.dart';
 import '../services/reminders.dart';
@@ -67,9 +68,10 @@ class ReminderRepository {
   );
 
   /// Sets the reminders of [items] still to come, replacing the planner's
-  /// earlier ones.
+  /// earlier ones. Classes on days off get none.
   Future<void> syncPlanner(List<PlanItem> items) async {
     final now = _clock();
+    final daysOff = DaysOff(items);
     final wanted = <({DateTime at, PlanItem item, DateTime start})>[];
     for (final item in items) {
       final before = item.remindBefore;
@@ -78,6 +80,7 @@ class ReminderRepository {
         now.add(before),
         now.add(ahead).add(before),
       )) {
+        if (daysOff.cancels(item, start.toLocal())) continue;
         wanted.add((at: start.subtract(before), item: item, start: start));
       }
     }
@@ -88,7 +91,7 @@ class ReminderRepository {
     for (final (index, reminder) in wanted.take(maxPlanner).indexed) {
       await _reminders.schedule(
         id: _firstPlannerId + index,
-        title: '${reminder.item.kind.label}: ${reminder.item.title}',
+        title: reminder.item.titleWithKind(': '),
         body: _when(reminder.item, reminder.start, reminder.at),
         at: reminder.at,
         channel: ReminderChannel.planner,

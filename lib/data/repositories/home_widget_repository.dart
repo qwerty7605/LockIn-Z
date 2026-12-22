@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../domain/models/days_off.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
@@ -147,6 +148,7 @@ class HomeWidgetRepository {
   /// counts the days to each itself, so it's right on later days too.
   static String examsText(List<PlanItem> items, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
+    final daysOff = DaysOff(items);
     final exams = [
       for (final item in items)
         if (item.kind.id == PlanKind.exam.id) item,
@@ -155,7 +157,7 @@ class HomeWidgetRepository {
     for (var i = 0; i < examDays && found.length < maxExams; i++) {
       final day = StudyStats.addDays(today, i);
       for (final item in exams) {
-        if (item.occursOn(day)) {
+        if (item.occursOn(day) && !daysOff.cancels(item, day)) {
           found.add({'d': StudyStats.dayKey(day), 't': item.title});
         }
       }
@@ -169,22 +171,20 @@ class HomeWidgetRepository {
   /// [day]'s entries as JSON, all-day ones first and then timed ones in
   /// order, like `{"m": 540, "t": "Class · Cell biology"}` for 9:00. "m" is
   /// minutes after midnight, -1 for all day; the widget writes the time in
-  /// the phone's own clock style. Done to-dos are left out.
+  /// the phone's own clock style. Done to-dos are left out, and classes when
+  /// there's no class.
   static String planText(List<PlanItem> items, DateTime day) {
-    final today = [
-      for (final item in items)
-        if (item.occursOn(day) && !(item.kind.canBeDone && item.done)) item,
-    ];
+    final daysOff = DaysOff(items);
     int minutes(PlanItem item) {
       if (item.allDay) return -1;
       final start = item.startOn(day).toLocal();
       return start.hour * 60 + start.minute;
     }
 
-    today.sort((a, b) => minutes(a).compareTo(minutes(b)));
     return jsonEncode([
-      for (final item in today)
-        {'m': minutes(item), 't': '${item.kind.label} · ${item.title}'},
+      for (final item in DaysOff.inOrder(items, day))
+        if (!(item.kind.canBeDone && item.done) && !daysOff.cancels(item, day))
+          {'m': minutes(item), 't': item.titleWithKind(' · ')},
     ]);
   }
 

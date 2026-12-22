@@ -10,6 +10,7 @@ class MonthCalendar extends StatelessWidget {
     required this.selected,
     required this.today,
     required this.colorsOn,
+    this.dayOffColor,
     required this.onSelected,
     required this.onMoveMonth,
   });
@@ -19,6 +20,9 @@ class MonthCalendar extends StatelessWidget {
   final DateTime selected;
   final DateTime today;
   final List<int> Function(DateTime day) colorsOn;
+
+  /// The color to mark a day with when there's no class; null when there is.
+  final int? Function(DateTime day)? dayOffColor;
   final ValueChanged<DateTime> onSelected;
   final ValueChanged<int> onMoveMonth;
 
@@ -95,11 +99,13 @@ class MonthCalendar extends StatelessWidget {
     final isSelected = day == selected;
     final isToday = day == today;
     final dots = colorsOn(day);
+    final dayOff = dayOffColor?.call(day);
     return Semantics(
       button: true,
       selected: isSelected,
       label:
           '${MaterialLocalizations.of(context).formatFullDate(day)}'
+          '${dayOff == null ? '' : ', no class'}'
           '${dots.isEmpty ? '' : ', has plans'}',
       excludeSemantics: true,
       child: InkResponse(
@@ -116,7 +122,11 @@ class MonthCalendar extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isSelected ? colors.primary : null,
+                  color: isSelected
+                      ? colors.primary
+                      : dayOff == null
+                      ? null
+                      : Color(dayOff).withValues(alpha: 0.22),
                   border: isToday && !isSelected
                       ? Border.all(color: colors.primary, width: 1.5)
                       : null,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../../../domain/models/days_off.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/plan_item.dart';
@@ -160,9 +161,12 @@ String _fit(String text, double width, double size) {
 
 /// The planner's color, deep enough for headings to read on its light
 /// tint and on white.
-int _headingInk(int accent) =>
+int _headingInk(int accent) => _inkOn(_mix(accent, 0.82), accent);
+
+/// [color], as deep as it takes to read on [paper].
+int _inkOn(Color paper, int color) =>
     // A little over 4.5:1, so rounding can't take it under.
-    readableShade(Color(accent), _mix(accent, 0.82), ratio: 4.7).toARGB32();
+    readableShade(Color(color), paper, ratio: 4.7).toARGB32();
 
 Color _mix(int accent, double white) =>
     Color.lerp(Color(accent), const Color(0xFFFFFFFF), white)!;
@@ -618,6 +622,18 @@ List<List<DateTime?>> _monthRows(PlannerTemplate template, DateTime first) {
 Color _dayTint(PlannerTemplate template, int d) =>
     Color(PlannerTemplate.rainbowDays[_weekdayOrder(template)[d] - 1]);
 
+/// What's behind the entries of the day [d] places into the week, on
+/// [template]'s month or week page: white, or the day's color in a rainbow
+/// planner, lighter on week pages, which have more to write on.
+Color _dayPaper(PlannerTemplate template, int d) {
+  const white = Color(0xFFFFFFFF);
+  if (!template.rainbow) return white;
+  final tint = _dayTint(template, d);
+  return template.kind == PlannerPageKind.week
+      ? Color.lerp(tint, white, 0.5)!
+      : tint;
+}
+
 /// A heading's fill: a day's or month's color in a rainbow planner, a
 /// tint of the planner's color otherwise.
 Color _headingFill(PlannerTemplate template, Color? rainbow) =>
@@ -1039,7 +1055,7 @@ void _week(
       marks.add(
         _box(
           Rect.fromLTRB(box.left, heading.bottom, box.right, box.bottom),
-          Color.lerp(tint, const Color(0xFFFFFFFF), 0.5)!,
+          _dayPaper(template, i),
         ),
       );
     }
@@ -1641,19 +1657,16 @@ String _clock(DateTime time, {required bool clock24}) {
   return '$hour:$minute ${time.hour < 12 ? 'AM' : 'PM'}';
 }
 
-/// [day]'s entries in order: all-day ones first.
-List<PlanItem> _entriesOn(List<PlanItem> items, DateTime day) {
-  int minutes(PlanItem item) {
-    if (item.allDay) return -1;
-    final start = item.startOn(day).toLocal();
-    return start.hour * 60 + start.minute;
-  }
-
-  return [
-    for (final item in items)
-      if (item.occursOn(day)) item,
-  ]..sort((a, b) => minutes(a).compareTo(minutes(b)));
-}
+/// [day]'s entries in order: all-day ones first. Classes are left out when
+/// there's no class, as [daysOff] says.
+List<PlanItem> _entriesOn(
+  List<PlanItem> items,
+  DateTime day,
+  DaysOff daysOff,
+) => [
+  for (final item in DaysOff.inOrder(items, day))
+    if (!daysOff.cancels(item, day)) item,
+];
 
 String _entryText(
   PlanItem item,
@@ -1665,7 +1678,11 @@ String _entryText(
   final when = item.allDay || !time
       ? ''
       : '${_clock(item.startOn(day).toLocal(), clock24: clock24)} ';
-  return '${item.done && tick ? '✓ ' : ''}$when${item.title}';
+  // "No class: Christmas break", where there's room for it.
+  final what = item.kind.isDayOff && time
+      ? item.titleWithKind(': ')
+      : item.title;
+  return '${item.done && tick ? '✓ ' : ''}$when$what';
 }
 
 /// Whether [item] can be ticked off on a page: a kind that gets done, once.
@@ -1687,7 +1704,7 @@ _dayEntries(
   final rows = <PlanItem>[];
   final used = <int, int>{};
   final layout = template.day;
-  for (final item in _entriesOn(items, day)) {
+  for (final item in _entriesOn(items, day, DaysOff(items))) {
     final start = item.startOn(day).toLocal();
     final atHour =
         parts.schedule != null &&
@@ -1725,9 +1742,10 @@ PlanItem? plannerTickAt(
   return null;
 }
 
-int _entryColor(PlanItem item) => item.done
-    ? _faint
-    : readableShade(Color(item.kind.color), const Color(0xFFFFFFFF)).toARGB32();
+/// The color of [item]'s words on [paper]: its kind's, as deep as it takes to
+/// read there.
+int _entryColor(PlanItem item, [Color paper = const Color(0xFFFFFFFF)]) =>
+    item.done ? _faint : _inkOn(paper, item.kind.color);
 
 /// The planner's entries and study time printed on [template]'s page, which
 /// change as the planner does. [focusLog] is seconds studied by day, and
@@ -1744,6 +1762,7 @@ List<PageText> plannerEntries(
   if (template.undated || !template.kind.isDated) return const [];
   final body = _bodyOf(template, page);
   final labels = <PageText>[];
+  final daysOff = DaysOff(items);
   final stats = StudyStats(focusLog, subjectLog: subjectLog);
   String? studied(DateTime day) {
     final seconds = stats.secondsOn(day);
@@ -1777,7 +1796,7 @@ List<PageText> plannerEntries(
           final cell = column.width;
           final x = column.left + 3;
           var y = top + r * rowHeight + 16;
-          final entries = _entriesOn(items, day);
+          final entries = _entriesOn(items, day, daysOff);
           for (final (i, item) in entries.indexed) {
             if (i == most - 1 && entries.length > most) {
               labels.add(
@@ -1802,7 +1821,7 @@ List<PageText> plannerEntries(
                 x,
                 y,
                 size: 6.5,
-                color: _entryColor(item),
+                color: _entryColor(item, _dayPaper(template, d)),
                 width: cell - 6,
               ),
             );
@@ -1847,7 +1866,7 @@ List<PageText> plannerEntries(
           );
         }
         var y = box.top + 26;
-        for (final item in _entriesOn(items, day)) {
+        for (final item in _entriesOn(items, day, daysOff)) {
           if (y + 9 > box.bottom) break;
           labels.add(
             _label(
@@ -1859,7 +1878,7 @@ List<PageText> plannerEntries(
               box.left + 4,
               y,
               size: 8,
-              color: _entryColor(item),
+              color: _entryColor(item, _dayPaper(template, i)),
               width: box.width - 8,
             ),
           );

@@ -235,6 +235,49 @@ void main() {
     );
   });
 
+  test('pages say when there is no class, and leave the classes out', () {
+    PlanItem item(
+      String title,
+      PlanKind kind,
+      DateTime at, {
+      bool allDay = false,
+    }) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: at.toUtc(),
+      allDay: allDay,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    final items = [
+      item('Biology', PlanKind.lesson, DateTime(2027, 1, 5, 9)),
+      item('Study group', PlanKind.study, DateTime(2027, 1, 5, 15)),
+      item('Typhoon', PlanKind.dayOff, DateTime(2027, 1, 5), allDay: true),
+      item('Chemistry', PlanKind.lesson, DateTime(2027, 1, 6, 9)),
+    ];
+    Iterable<String> words(PlannerPageKind kind, DateTime date) =>
+        plannerEntries(
+          january.other(kind, date),
+          a4,
+          items,
+          const {},
+        ).map((label) => label.content);
+
+    final day = words(PlannerPageKind.day, DateTime(2027, 1, 5));
+    expect(day, containsAll(['No class: Typhoon', '3:00 PM Study group']));
+    expect(day, isNot(contains('9:00 AM Biology')));
+
+    final week = words(PlannerPageKind.week, DateTime(2027, 1, 4));
+    expect(week, containsAll(['No class: Typhoon', '9:00 AM Chemistry']));
+    expect(week, isNot(contains('9:00 AM Biology')));
+
+    // A month's days have little room, so just why.
+    final month = words(PlannerPageKind.month, DateTime(2027));
+    expect(month, containsAll(['Typhoon', 'Study group', 'Chemistry']));
+    expect(month, isNot(contains('Biology')));
+  });
+
   test('a day page adds entries at its hours, and to-dos', () {
     final day = january.other(PlannerPageKind.day, DateTime(2027, 1, 5));
     final print = plannerPrint(day, a4);
@@ -480,6 +523,51 @@ void main() {
         isNull,
       );
     });
+  });
+
+  test('entries read easily on the colors of the days', () {
+    for (final kind in [PlannerPageKind.month, PlannerPageKind.week]) {
+      final template = PlannerTemplate(
+        kind: kind,
+        date: DateTime(2027, 1, 4),
+        accent: PlannerTemplate.rainbowAccent,
+        rainbow: true,
+      );
+      final marks = plannerPrint(template, a4).marks;
+      for (final planKind in PlanKind.builtIn) {
+        final entries = plannerEntries(template, a4, [
+          for (var i = 0; i < 7; i++)
+            PlanItem(
+              id: '$i',
+              title: 'Entry $i',
+              kind: planKind,
+              startsAt: DateTime(2027, 1, 4 + i, 9).toUtc(),
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+        ], const {});
+        final papers = <Color>{};
+        for (final entry in entries) {
+          // The last thing drawn there that covers the words.
+          final paper = marks
+              .lastWhere(
+                (mark) =>
+                    mark.points.length == 2 &&
+                    mark.points.first.dx <= entry.x &&
+                    mark.points.last.dx >= entry.x + 10 &&
+                    (mark.points.first.dy - entry.y - 4).abs() < mark.width / 2,
+              )
+              .color;
+          papers.add(paper);
+          expect(
+            contrastOf(Color(entry.color), paper),
+            greaterThanOrEqualTo(4.5),
+            reason: '${entry.content}, $planKind on $kind',
+          );
+        }
+        expect(papers, hasLength(7), reason: 'a color for each day');
+      }
+    }
   });
 
   test('every planner color prints text that reads easily', () {

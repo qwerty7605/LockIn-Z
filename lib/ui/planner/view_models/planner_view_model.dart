@@ -8,6 +8,7 @@ import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
 import '../../../data/services/phone_calendar_service.dart';
+import '../../../domain/models/days_off.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/phone_calendar.dart';
 import '../../../domain/models/plan_item.dart';
@@ -35,6 +36,7 @@ class PlannerViewModel extends ChangeNotifier {
       (items) {
         final first = _isLoading;
         _items = items;
+        _daysOff = DaysOff(items);
         _isLoading = false;
         notifyListeners();
         // Weekly reminders go further ahead each time the planner opens.
@@ -102,6 +104,7 @@ class PlannerViewModel extends ChangeNotifier {
   int _phoneReads = 0;
 
   List<PlanItem> _items = const [];
+  DaysOff _daysOff = DaysOff(const []);
   List<PlanKind> _kinds = PlanKind.builtIn;
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
@@ -148,10 +151,17 @@ class PlannerViewModel extends ChangeNotifier {
   ];
 
   /// Saves [kind], a new one if its ID is empty.
-  Future<void> saveKind(PlanKind kind) => _plannerRepository.saveKind(kind);
+  Future<void> saveKind(PlanKind kind) async {
+    await _plannerRepository.saveKind(kind);
+    // Reminders say what it's called, and stay quiet on days off by it.
+    await _syncReminders();
+  }
 
   /// Deletes a kind the user made; its entries become events.
-  Future<void> deleteKind(String id) => _plannerRepository.deleteKind(id);
+  Future<void> deleteKind(String id) async {
+    await _plannerRepository.deleteKind(id);
+    await _syncReminders();
+  }
 
   /// Moves the kind at [oldIndex] to [to] in the order.
   void moveKind(int oldIndex, int to) {
@@ -173,21 +183,53 @@ class PlannerViewModel extends ChangeNotifier {
 
   /// [day]'s entries, with the phone's events if it shows them: all-day
   /// ones first, then by time.
-  List<PlanItem> itemsOn(DateTime day) {
-    final items = [
-      for (final item in [..._items, ..._phoneItems])
-        if (item.occursOn(day)) item,
-    ];
-    items.sort((a, b) {
-      if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
-      return a.startOn(day).compareTo(b.startOn(day));
-    });
-    return items;
-  }
+  List<PlanItem> itemsOn(DateTime day) =>
+      DaysOff.inOrder([..._items, ..._phoneItems], day);
 
   /// The colors of the kinds of entry on [day], for dots on the calendar.
-  List<int> colorsOn(DateTime day) =>
-      {for (final item in itemsOn(day)) item.kind.color}.take(3).toList();
+  /// Classes have none when there's no class.
+  List<int> colorsOn(DateTime day) => {
+    for (final item in itemsOn(day))
+      if (!isOff(item, day)) item.kind.color,
+  }.take(3).toList();
+
+  /// Whether [item], which is on [day], is off then, as there's no class.
+  bool isOff(PlanItem item, DateTime day) => _daysOff.cancels(item, day);
+
+  /// The color to mark [day] with when there's no class all day; null when
+  /// there is.
+  int? dayOffColor(DateTime day) => _daysOff.wholeDay(day)?.kind.color;
+
+  /// The kind [addDayOff] adds: the first one offered that means there's no
+  /// class; null when they're all hidden.
+  PlanKind? get _dayOffKind =>
+      kindChoices.where((kind) => kind.isDayOff).firstOrNull;
+
+  /// Whether [day] has classes that are still on, for [addDayOff] to stop.
+  bool canAddDayOff(DateTime day) =>
+      _dayOffKind != null &&
+      _items.any(
+        (item) =>
+            item.kind.stopsOnDaysOff && item.occursOn(day) && !isOff(item, day),
+      );
+
+  /// Says there's no class on [day]. Returns the entry that says so.
+  Future<PlanItem?> addDayOff(DateTime day) async {
+    final kind = _dayOffKind;
+    if (kind == null) return null;
+    final now = _clock().toUtc();
+    return add(
+      PlanItem(
+        id: '',
+        title: kind.label,
+        kind: kind,
+        startsAt: DateTime(day.year, day.month, day.day).toUtc(),
+        allDay: true,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+  }
 
   /// Exams and due dates from today on, for [comingUpDays], that aren't
   /// done, soonest first.
@@ -202,7 +244,7 @@ class PlannerViewModel extends ChangeNotifier {
       for (final item in _items)
         if (item.kind.isDeadline && !item.done)
           for (final start in item.startsBetween(from, to))
-            (item: item, start: start),
+            if (!isOff(item, start.toLocal())) (item: item, start: start),
     ];
     soon.sort((a, b) => a.start.compareTo(b.start));
     return soon;
