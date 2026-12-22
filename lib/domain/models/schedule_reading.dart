@@ -160,7 +160,7 @@ List<ScheduleClass> readScheduleRows(List<ScheduleRow> rows) {
           ScheduleCell(_fixMisreads(cell.text).trim(), cell.left, cell.right),
       ],
   ];
-  return _readTimetable(cleaned) ?? _readTable(cleaned);
+  return _readTimetable(cleaned) ?? _readTable(_numbersApart(cleaned));
 }
 
 // Times -----------------------------------------------------------------
@@ -369,7 +369,9 @@ bool _usesH(String text) =>
     RegExp(r'\b[MTWHFS]*[MWFS]H[MTWHFS]*\b|(?<![A-Za-z])H(?![A-Za-z])')
         .hasMatch(text);
 
-final _token = RegExp(r"[A-Za-z]+|[,/&|;+]|-|\s+|.");
+// Words with digits are one token, so that the letters of a room such as
+// MSR103A aren't read as days.
+final _token = RegExp(r"[A-Za-z0-9]+|[,/&|;+]|-|\s+|.");
 
 /// Words that sit beside a class's time but aren't days or rooms.
 const _markers = {'lec', 'lab', 'lecture', 'laboratory', 'rle', 'and'};
@@ -461,9 +463,14 @@ final _room = RegExp(
 // Names -----------------------------------------------------------------
 
 final _code = RegExp(
-  r'^([A-Z]{2,6}(?:[ -]?\d{1,4}(?:\.\d{1,2})?[A-Z]{0,2}|-[A-Z]{2,5}\d{0,3}))'
+  r'^([A-Z]{2,6}(?:[ -]?\d{1,4}(?:\.\d{1,2})?[A-Z]{0,2}|-[A-Z]{2,5}\d{0,3})'
+  // With a letter lost in reading, as T-133 for IT-133.
+  r'|[A-Z]-\d{1,4}[A-Z]{0,2})'
   r'(?=[\s,;:|]|$)',
 );
+
+/// A row's or a class's number before its code or name: 12, 20451, A190.
+final _classNumber = RegExp(r'^(?:\d{1,6}|[A-Z]\d{2,6}[A-Z]?)(?=\s|$)');
 final _number = RegExp(r'^\(?\d+(?:\.\d+)?\)?[.)]?$');
 
 /// A class's code and name from the cells before its time: a number or
@@ -472,8 +479,26 @@ final _number = RegExp(r'^\(?\d+(?:\.\d+)?\)?[.)]?$');
 /// units.
 ({String code, String name}) _nameOf(List<String> cells) {
   final rest = [...cells];
-  while (rest.isNotEmpty && _number.hasMatch(rest.first)) {
-    rest.removeAt(0);
+  while (rest.isNotEmpty) {
+    if (_number.hasMatch(rest.first)) {
+      rest.removeAt(0);
+      continue;
+    }
+    final number = _classNumber.firstMatch(rest.first);
+    if (number == null) break;
+    final after = rest.first.substring(number.end).trim();
+    // One like A190 only before a code, as a code can look like it.
+    if (!RegExp(r'^\d').hasMatch(number[0]!) &&
+        !_code.hasMatch(
+          after.isEmpty ? rest.elementAtOrNull(1) ?? '' : after,
+        )) {
+      break;
+    }
+    if (after.isEmpty) {
+      rest.removeAt(0);
+    } else {
+      rest[0] = after;
+    }
   }
   if (rest.isEmpty) return (code: '', name: '');
   var code = '';
@@ -515,6 +540,8 @@ const _smallWords = {
 /// IT, PE or NSTP (two letters, or no vowels) and II stay as they are.
 String _tidy(String text, {bool everyWord = false}) {
   final clean = text
+      // "Elective V- System" to "Elective V - System".
+      .replaceAllMapped(RegExp(r'(?<=\S)-(?=\s)|(?<=\s)-(?=\S)'), (_) => ' - ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .replaceAll(RegExp(r'^[\s,;:|.-]+|[\s,;:|-]+$'), '');
   if (clean.toUpperCase() != clean || !RegExp('[A-Z]').hasMatch(clean)) {
@@ -561,15 +588,61 @@ String _teacherOf(List<String> cells) {
   return '';
 }
 
-/// Common misreads in times: 7:3O, l:00, 9 arn.
+/// Common misreads in times: 7:3O, l:00, 9 arn, 7 prm, 12 pn.
 String _fixMisreads(String text) => text
     .replaceAllMapped(RegExp(r'(?<=\d[:.;]\d?)[Oo]'), (_) => '0')
     .replaceAllMapped(RegExp(r'(?<=[:.;])[Oo](?=\d)'), (_) => '0')
     .replaceAllMapped(RegExp(r'(?<![A-Za-z])[lI](?=[:.;]\d\d)'), (_) => '1')
     .replaceAllMapped(
-      RegExp(r'(?<=\d\s?)([ap])rn\b', caseSensitive: false),
+      RegExp(r'(?<=\d\s?)([ap])(?:rn|rm|n)(?![a-z])', caseSensitive: false),
       (match) => '${match[1]}m',
     );
+
+/// [rows] with a number that ran into the cell before it, such as the
+/// units in "Data Structures 3", in a cell of its own when it's where a
+/// column of numbers is, before the row's first time. Then a name such as
+/// "Capstone Project 2" keeps its number.
+List<ScheduleRow> _numbersApart(List<ScheduleRow> rows) {
+  final columns = [
+    for (final row in rows)
+      for (final cell in row)
+        if (_number.hasMatch(cell.text)) ?cell.middle,
+  ];
+  if (columns.isEmpty) return rows;
+  return [
+    for (final row in rows)
+      if (row.indexWhere((cell) => _timesIn(cell.text).isNotEmpty)
+          case final timeAt when timeAt > 0)
+        [
+          for (final (i, cell) in row.indexed)
+            if (i < timeAt) ..._numberApart(cell, columns) else cell,
+        ]
+      else
+        row,
+  ];
+}
+
+List<ScheduleCell> _numberApart(ScheduleCell cell, List<double> columns) {
+  final match = RegExp(r'^(.*\S)\s+(\d{1,2}(?:\.\d{1,2})?)$')
+      .firstMatch(cell.text);
+  if ((match, cell.left, cell.right) case (
+    final match?,
+    final left?,
+    final right?,
+  )) {
+    // Where the number is, going by the width of a letter.
+    final letter = (right - left) / cell.text.length;
+    final number = match[2]!;
+    final middle = right - letter * number.length / 2;
+    if (columns.any((column) => (column - middle).abs() <= letter * 1.5)) {
+      return [
+        ScheduleCell(match[1]!, left, right - letter * (number.length + 1)),
+        ScheduleCell(number, right - letter * number.length, right),
+      ];
+    }
+  }
+  return [cell];
+}
 
 // Tables ----------------------------------------------------------------
 

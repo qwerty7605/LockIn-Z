@@ -45,6 +45,9 @@ void main() {
     test('fix common misreads', () {
       expect(timeRangesIn('7:3O-9 arn'), [(at(7, 30), at(9))]);
       expect(timeRangesIn('l:00-2:30 pm'), [(at(13), at(14, 30))]);
+      expect(timeRangesIn('5:30-7 prm'), [(at(17, 30), at(19))]);
+      expect(timeRangesIn('9 am-12 pn'), [(at(9), at(12))]);
+      expect(timeRangesIn('8-10 an'), [(at(8), at(10))]);
     });
 
     test('leave out dates, years, numbers and phone numbers', () {
@@ -277,6 +280,156 @@ void main() {
       cell('7:30-9 am MTh CON101A', 700, 100, 280),
     ]);
     expect(classes.single.name, 'Intro to Computing');
+  });
+
+  test('reads a photo of a study load as it really comes out', () {
+    // What was read from a photo of a real study load, with its people,
+    // rooms and class numbers changed. A class number and code share a
+    // cell, units ran into two names, "pm" came out as "prm" and "pn", a
+    // letter of two codes was lost, and a room starts with letters that
+    // look like days.
+    ScannedLine line(
+      String text,
+      double x,
+      double y,
+      double width,
+      double height, [
+      double angle = 0,
+    ]) => ScannedLine(
+      text,
+      x: x,
+      y: y,
+      width: width,
+      height: height,
+      angle: angle,
+    );
+    final classes = readScannedClasses([
+      line('SECTION INSTRUCTOR', 1108, 287, 224, 18, -1.28),
+      line('CODE SUBJECT', 127, 292, 148, 17, -1.55),
+      line('DESCRIPTION', 325, 293, 129, 18, 0.89),
+      line('UNITS LAB', 604, 294, 99, 17),
+      line('SCHEDULE AND ROOM', 783, 294, 217, 17),
+      line('L. Santos', 1137, 323, 83, 16),
+      line('Bl52', 1014, 326, 38, 17),
+      line('B310 IT-133L', 118, 326, 130, 17, -1.32),
+      line('1', 581, 328, 5, 15),
+      line('1', 633, 328, 6, 15),
+      line('7:30-9 am MTh CON204B', 784, 329, 224, 17),
+      line('Capstone Project 2 (Laboratory)', 396, 331, 273, 23),
+      line('L. Santos', 1137, 353, 83, 17),
+      line('BL52', 1014, 355, 38, 17),
+      line('B311 T-133', 112, 356, 120, 17, -0.95),
+      line('2', 581, 358, 9, 16),
+      line('9-10 am MTh CON204B', 776, 358, 209, 18),
+      line('Capstone Project 2', 340, 359, 163, 21, 0.7),
+      line('J. Reyes', 1130, 383, 71, 17),
+      line('Bl52', 1013, 385, 38, 17),
+      line('B317 GE-129', 118, 385, 131, 18, -0.87),
+      line('3', 582, 386, 9, 16),
+      line('10:30 am-12 pm MTh MSR203B', 812, 388, 278, 20),
+      line('Filipino sa Antas Tersyarya sa', 387, 389, 256, 21, 0.67),
+      line('J. Garcia', 1147, 410, 108, 18, -1.59),
+      line('Bl52', 1013, 414, 38, 18),
+      line('B315 IT-123L', 118, 415, 132, 17, -0.87),
+      line('1', 632, 415, 6, 13),
+      line('1', 581, 417, 3, 15),
+      line('5:30-7 prm MTh COMLAB2B', 792, 417, 242, 18),
+      line('IT ElectiveV- System Integration', 403, 419, 287, 25),
+      line('R. Cruz', 1152, 443, 116, 18),
+      line('BI52', 1014, 444, 39, 17),
+      line('B312 IT-132L', 119, 445, 133, 15),
+      line('1', 632, 445, 6, 13),
+      line('9-10:30 am TF CON205B', 781, 446, 221, 17),
+      line('Information Assurance and Security 1', 421, 448, 322, 20),
+      line('R. Lim', 1143, 472, 86, 22),
+      line('BL52', 1013, 473, 37, 17),
+      line('B314 T-131', 111, 473, 119, 17, -0.96),
+      line('3', 582, 475, 7, 16),
+      line('Seminars and Fieldtrip', 356, 478, 193, 21),
+      line('9 am-12 pn W ACAD303B', 786, 478, 231, 19),
+      line('R. Cruz', 1155, 502, 109, 22),
+      line('Bl52', 1013, 503, 37, 17),
+      line('B313 IT-132', 113, 504, 123, 17),
+      line('1-3 pm W CON202B', 761, 506, 177, 19),
+      line('Infomation Assurance and Security 2', 422, 507, 324, 19),
+      line('J. Garcia', 1147, 531, 110, 17),
+      line('Bl52', 1012, 532, 38, 17),
+      line('B316 IT-123', 113, 533, 122, 16),
+      line('2', 580, 533, 9, 14),
+      line('5-7 pm W COMLAB2B', 768, 535, 196, 20),
+      line('IT Elective V- System Integration', 403, 537, 285, 21),
+      line('15', 581, 563, 19, 15),
+      line('3', 632, 563, 10, 15),
+      line('Total Units:', 450, 565, 97, 17),
+    ]);
+
+    expect(
+      [for (final each in classes) (each.code, each.name)],
+      [
+        ('IT-133L', 'Capstone Project 2 (Laboratory)'),
+        ('T-133', 'Capstone Project 2'),
+        ('GE-129', 'Filipino sa Antas Tersyarya sa'),
+        ('IT-123L', 'IT ElectiveV - System Integration'),
+        ('IT-132L', 'Information Assurance and Security'),
+        ('T-131', 'Seminars and Fieldtrip'),
+        ('IT-132', 'Infomation Assurance and Security'),
+        ('IT-123', 'IT Elective V - System Integration'),
+      ],
+    );
+    expect(
+      [for (final each in classes) each.meetings.single],
+      [
+        ClassMeeting(
+          weekdays: {1, 4},
+          start: at(7, 30),
+          end: at(9),
+          room: 'CON204B',
+        ),
+        ClassMeeting(
+          weekdays: {1, 4},
+          start: at(9),
+          end: at(10),
+          room: 'CON204B',
+        ),
+        ClassMeeting(
+          weekdays: {1, 4},
+          start: at(10, 30),
+          end: at(12),
+          room: 'MSR203B',
+        ),
+        ClassMeeting(
+          weekdays: {1, 4},
+          start: at(17, 30),
+          end: at(19),
+          room: 'COMLAB2B',
+        ),
+        ClassMeeting(
+          weekdays: {2, 5},
+          start: at(9),
+          end: at(10, 30),
+          room: 'CON205B',
+        ),
+        ClassMeeting(
+          weekdays: {3},
+          start: at(9),
+          end: at(12),
+          room: 'ACAD303B',
+        ),
+        ClassMeeting(
+          weekdays: {3},
+          start: at(13),
+          end: at(15),
+          room: 'CON202B',
+        ),
+        ClassMeeting(
+          weekdays: {3},
+          start: at(17),
+          end: at(19),
+          room: 'COMLAB2B',
+        ),
+      ],
+    );
+    expect(classes.first.teacher, 'L. Santos');
   });
 
   test('schedules are kept as JSON, and damaged parts are left out', () {
