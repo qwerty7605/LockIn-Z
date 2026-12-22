@@ -1,6 +1,8 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../domain/models/planner_template.dart';
+import '../../../domain/models/notebook_page.dart';
+import '../../editor/widgets/day_pages_sheet.dart';
 
 /// What the user picked for a new planner.
 typedef PlannerSetup = ({String title, List<PlannerTemplate> pages});
@@ -60,7 +62,43 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
   bool _rainbow = true;
   late bool _spreads = widget.spreads;
   bool _undated = false;
+  DayPageLayout _dayPages = const DayPageLayout();
+  bool _clock24 = false;
   late final _title = TextEditingController();
+
+  /// What the day pages have, in a few words.
+  String _dayPagesSummary() {
+    String hour(int h) => _clock24
+        ? '${h.toString().padLeft(2, '0')}:00'
+        : switch (h) {
+            0 => '12 AM',
+            12 => '12 PM',
+            < 12 => '$h AM',
+            _ => '${h - 12} PM',
+          };
+    final parts = [
+      for (final part in DayPart.values)
+        if (_dayPages.has(part)) part.label,
+    ];
+    return [
+      if (_dayPages.has(DayPart.schedule))
+        '${hour(_dayPages.firstHour)} to ${hour(_dayPages.lastHour)}',
+      parts.isEmpty ? 'Nothing printed' : parts.join(', '),
+    ].join(' · ');
+  }
+
+  Future<void> _pickDayPages() async {
+    final choice = await showDayPagesSheet(
+      context,
+      sample: _pages.first.other(PlannerPageKind.day, _start),
+      pageSize: const Size(NotebookPage.a4Width, NotebookPage.a4Height),
+    );
+    if (choice == null) return;
+    setState(() {
+      _dayPages = choice.day;
+      _clock24 = choice.clock24;
+    });
+  }
 
   String _defaultTitle() {
     if (_undated) return 'Undated planner';
@@ -86,6 +124,8 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
     rainbow: _binder && _rainbow,
     spreads: _binder && _spreads,
     undated: _undated,
+    day: _dayPages,
+    clock24: _clock24,
   );
 
   @override
@@ -214,6 +254,14 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
                 ),
                 value: _days,
                 onChanged: (value) => setState(() => _days = value),
+              ),
+            if (!_undated)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Day pages'),
+                subtitle: Text(_dayPagesSummary()),
+                trailing: const Icon(LucideIcons.chevronRight),
+                onTap: _pickDayPages,
               ),
             const SizedBox(height: 8),
             Text('Color', style: theme.textTheme.titleSmall),
