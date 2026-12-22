@@ -199,11 +199,11 @@ class _PlanTile extends StatelessWidget {
         ? time(item.startOn(day))
         : '${time(item.startOn(day))} – ${time(end)}';
     final notebook = viewModel.notebookTitle(item.notebookId);
-    final canTick = item.kind.canBeDone && !item.repeatsWeekly;
+    final canTick = item.kind.canBeDone && !item.repeats;
     final details = [
       when,
       item.kind.label,
-      if (item.repeatsWeekly) 'Every week',
+      if (item.repeat case final repeat?) repeat.describe(item.firstDate),
       if (item.remindBefore != null) 'Reminder',
     ].join(' · ');
     return Card(

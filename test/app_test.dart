@@ -13,6 +13,7 @@ import 'helpers/drive.dart';
 import 'helpers/images.dart';
 import 'helpers/pdf.dart';
 import 'helpers/recording.dart';
+import 'helpers/reminders.dart';
 
 Future<void> _pumpApp(
   WidgetTester tester,
@@ -32,6 +33,7 @@ Future<void> _pumpApp(
         fontStore: MemoryFontStore(),
         pictureDecoder: FakePictureDecoder(),
         googleAccount: googleAccount,
+        reminders: FakeReminders(),
       ),
       child: const LockInZApp(),
     ),

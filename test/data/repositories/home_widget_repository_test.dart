@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/home_widget_repository.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 
 void main() {
@@ -20,7 +21,7 @@ void main() {
     kind: kind,
     startsAt: startsAt.toUtc(),
     allDay: allDay,
-    repeatsWeekly: weekly,
+    repeat: weekly ? Repeat.weekly : null,
     done: done,
     createdAt: DateTime.utc(2026),
     updatedAt: DateTime.utc(2026),

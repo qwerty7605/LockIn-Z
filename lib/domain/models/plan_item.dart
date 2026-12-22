@@ -1,3 +1,5 @@
+import 'repeat.dart';
+
 /// What a planner entry is.
 enum PlanKind {
   lesson('Class', 0xFF1E5BD8),
@@ -20,7 +22,7 @@ enum PlanKind {
 }
 
 /// An entry in the planner: a class, exam, due date, study session, event
-/// or to-do, on a day, at a time or all day, maybe every week.
+/// or to-do, on a day, at a time or all day, maybe again and again.
 class PlanItem {
   const PlanItem({
     required this.id,
@@ -29,7 +31,7 @@ class PlanItem {
     required this.startsAt,
     this.endsAt,
     this.allDay = false,
-    this.repeatsWeekly = false,
+    this.repeat,
     this.notebookId,
     this.done = false,
     this.note = '',
@@ -53,8 +55,11 @@ class PlanItem {
   final DateTime? endsAt;
   final bool allDay;
 
-  /// Whether it happens again every week on the same weekday, like a class.
-  final bool repeatsWeekly;
+  /// When it happens again, like a class every week; null if it doesn't.
+  final Repeat? repeat;
+
+  /// Whether it happens more than once.
+  bool get repeats => repeat != null;
 
   /// The notebook it's for, if any.
   final String? notebookId;
@@ -69,14 +74,15 @@ class PlanItem {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// The local date it first happens.
+  DateTime get firstDate => _date(startsAt.toLocal());
+
   /// Whether it happens on the local date of [day].
   bool occursOn(DateTime day) {
     final date = _date(day);
-    final first = _date(startsAt.toLocal());
+    final first = firstDate;
     if (date == first) return true;
-    return repeatsWeekly &&
-        date.isAfter(first) &&
-        date.weekday == first.weekday;
+    return repeat?.hits(first, date) ?? false;
   }
 
   /// When it starts on the local date of [day], which it occurs on.
@@ -100,19 +106,19 @@ class PlanItem {
 
   /// The times it starts from [from] up to [to].
   Iterable<DateTime> startsBetween(DateTime from, DateTime to) sync* {
-    if (!repeatsWeekly) {
+    final rule = repeat;
+    if (rule == null) {
       if (!startsAt.isBefore(from) && startsAt.isBefore(to)) yield startsAt;
       return;
     }
-    var day = _date(startsAt.toLocal());
-    final first = _date(from.toLocal());
-    if (day.isBefore(first)) {
-      final weeks = (first.difference(day).inDays / 7).floor();
-      day = DateTime(day.year, day.month, day.day + weeks * 7);
-    }
+    final first = firstDate;
+    final last = rule.until;
+    var day = _date(from.toLocal());
+    if (day.isBefore(first)) day = first;
     for (var start = startOn(day); start.isBefore(to);) {
-      if (!start.isBefore(from)) yield start;
-      day = DateTime(day.year, day.month, day.day + 7);
+      if (last != null && day.isAfter(last)) return;
+      if (!start.isBefore(from) && occursOn(day)) yield start;
+      day = DateTime(day.year, day.month, day.day + 1);
       start = startOn(day);
     }
   }
@@ -123,7 +129,7 @@ class PlanItem {
     DateTime? startsAt,
     Object? endsAt = _keep,
     bool? allDay,
-    bool? repeatsWeekly,
+    Object? repeat = _keep,
     Object? notebookId = _keep,
     bool? done,
     String? note,
@@ -136,7 +142,7 @@ class PlanItem {
     startsAt: startsAt ?? this.startsAt,
     endsAt: endsAt == _keep ? this.endsAt : endsAt as DateTime?,
     allDay: allDay ?? this.allDay,
-    repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+    repeat: repeat == _keep ? this.repeat : repeat as Repeat?,
     notebookId: notebookId == _keep ? this.notebookId : notebookId as String?,
     done: done ?? this.done,
     note: note ?? this.note,
