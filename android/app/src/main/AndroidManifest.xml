@@ -12,6 +12,11 @@
          restart, and at the exact minute once the user allows it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- The phone's calendar in the planner, once the user turns it on.
+         The app only reads it; the calendar plugin asks for both at once,
+         which the phone shows as one question. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- The LockIn Z folder in Documents, and class schedule pictures in
          the gallery, on Android 10 and older. Later versions let apps keep
          files there without asking. -->
