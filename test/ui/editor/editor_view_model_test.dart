@@ -16,6 +16,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/repositories/undo_repository.dart';
@@ -47,6 +48,7 @@ import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/phone_calendar.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 import '../../helpers/writing_sound.dart';
 
 InkPointer _finger(double x, double y, {int pointer = 1, int ms = 0}) =>
@@ -126,6 +128,7 @@ void main() {
     WritingSoundRepository? writingSound,
     PlannerRepository? plannerRepository,
     PhoneCalendarRepository? phoneCalendarRepository,
+    ReminderRepository? reminderRepository,
   }) => EditorViewModel(
     notebookRepository: NotebookRepository(db),
     pageRepository: pages,
@@ -144,6 +147,7 @@ void main() {
     writingSound: writingSound,
     plannerRepository: plannerRepository,
     phoneCalendarRepository: phoneCalendarRepository,
+    reminderRepository: reminderRepository,
     notebookId: notebook ?? notebookId,
     clock: clock,
   );
@@ -155,6 +159,7 @@ void main() {
     DateTime Function()? clock,
     PlannerRepository? plannerRepository,
     PhoneCalendarRepository? phoneCalendarRepository,
+    ReminderRepository? reminderRepository,
   }) async {
     final viewModel = newEditor(
       notebook: notebook,
@@ -163,6 +168,7 @@ void main() {
       clock: clock,
       plannerRepository: plannerRepository,
       phoneCalendarRepository: phoneCalendarRepository,
+      reminderRepository: reminderRepository,
     );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
@@ -3019,6 +3025,108 @@ void main() {
       // Notes are about their day.
       viewModel.setCurrentPage(day + 2);
       expect(viewModel.plannerDay, DateTime(2027, 1, 6));
+    });
+
+    test('its to-dos tick off on it, and its hours and "+ To-do" add '
+        'entries', () async {
+      final reminders = FakeReminders();
+      final entries = PlannerRepository(db);
+      final now = DateTime.utc(2027);
+      PlanItem todo(String title, {bool done = false}) => PlanItem(
+        id: '',
+        title: title,
+        kind: PlanKind.todo,
+        startsAt: DateTime(2027, 1, 6).toUtc(),
+        allDay: true,
+        done: done,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await entries.add(todo('Read'));
+      await entries.add(todo('Essay', done: true));
+      final viewModel = await openEditor(
+        notebook: planner,
+        plannerRepository: entries,
+        reminderRepository: ReminderRepository(reminders, clock: () => now),
+      );
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+      final page = viewModel.pages[day];
+      Offset boxOf(String title) {
+        final label = plannerEntries(
+          page.paper.template!,
+          Size(page.width, page.height),
+          viewModel.plannerFill.value.items,
+          const {},
+        ).singleWhere((label) => label.content == title);
+        return Offset(label.x - 11, label.y + 5);
+      }
+
+      Future<void> tapAt(Offset at) {
+        viewModel
+          ..pointerDown(page, _pen(at.dx, at.dy))
+          ..pointerUp(_pen(at.dx, at.dy, ms: 50));
+        return pumpEventQueue();
+      }
+
+      Future<Map<String, bool>> done() async => {
+        for (final item in await entries.items()) item.title: item.done,
+      };
+
+      await tapAt(boxOf('Read'));
+      expect(await done(), {'Read': true, 'Essay': true});
+      await tapAt(boxOf('Essay'));
+      expect(await done(), {'Read': true, 'Essay': false});
+      // Taps, not dots.
+      expect(page.strokes.value, isEmpty);
+
+      final adds = <PlanAdd>[];
+      viewModel.entriesToAdd.listen(adds.add);
+      await tap(
+        viewModel,
+        day,
+        linkOn(
+          viewModel,
+          day,
+          (link) => link.add == PlannerAdd.atHour && link.date.hour == 15,
+        ),
+      );
+      await tap(
+        viewModel,
+        day,
+        linkOn(viewModel, day, (link) => link.add == PlannerAdd.todo),
+      );
+      expect(adds, [
+        (day: DateTime(2027, 1, 6), hour: 15, todo: false),
+        (day: DateTime(2027, 1, 6), hour: null, todo: true),
+      ]);
+      expect(page.strokes.value, isEmpty);
+
+      // What the form makes is added, with its reminder.
+      await viewModel.addPlanEntry(
+        PlanItem(
+          id: '',
+          title: 'Study group',
+          kind: PlanKind.event,
+          startsAt: DateTime(2027, 1, 6, 15).toUtc(),
+          remindBefore: const Duration(minutes: 10),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await pumpEventQueue();
+      expect([
+        for (final item in viewModel.plannerFill.value.items) item.title,
+      ], contains('Study group'));
+      expect(reminders.askedToNotify, 1);
+      expect(
+        [
+          for (final reminder in reminders.scheduled.values)
+            reminder.at.toUtc(),
+        ],
+        [DateTime(2027, 1, 6, 14, 50).toUtc()],
+      );
     });
 
     test('in spreads, a day and its notes make a spread', () async {

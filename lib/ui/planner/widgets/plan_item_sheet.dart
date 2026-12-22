@@ -21,13 +21,19 @@ class DeletePlan extends PlanEdit {
   const DeletePlan();
 }
 
-/// Opens the form for a new entry on [day], or for [item]. [kinds] are the
-/// kinds offered; [editKinds] opens the list of kinds to change them, and
-/// returns them as they are after.
+/// Opens the form for a new entry on [day], or for [item]. A new entry
+/// starts at [at] and is of [kind], if given, all day if [allDay], with a
+/// reminder [remindBefore] it starts. [kinds] are the kinds offered;
+/// [editKinds] opens the list of kinds to change them, and returns them as
+/// they are after.
 Future<PlanEdit?> showPlanItemSheet(
   BuildContext context, {
   PlanItem? item,
   required DateTime day,
+  TimeOfDay? at,
+  PlanKind? kind,
+  bool allDay = false,
+  Duration? remindBefore,
   required List<Notebook> notebooks,
   required List<PlanKind> kinds,
   Future<List<PlanKind>> Function()? editKinds,
@@ -40,6 +46,10 @@ Future<PlanEdit?> showPlanItemSheet(
   builder: (context) => _PlanItemForm(
     item: item,
     day: day,
+    at: at,
+    kind: kind,
+    allDay: allDay,
+    remindBefore: remindBefore,
     notebooks: notebooks,
     kinds: kinds,
     editKinds: editKinds,
@@ -51,6 +61,10 @@ class _PlanItemForm extends StatefulWidget {
   const _PlanItemForm({
     required this.item,
     required this.day,
+    this.at,
+    this.kind,
+    this.allDay = false,
+    this.remindBefore,
     required this.notebooks,
     required this.kinds,
     required this.editKinds,
@@ -58,6 +72,10 @@ class _PlanItemForm extends StatefulWidget {
   });
 
   final PlanItem? item;
+  final TimeOfDay? at;
+  final PlanKind? kind;
+  final bool allDay;
+  final Duration? remindBefore;
   final DateTime day;
   final List<Notebook> notebooks;
   final List<PlanKind> kinds;
@@ -90,6 +108,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     _note = TextEditingController(text: item?.note ?? '');
     _kind =
         item?.kind ??
+        (widget.kinds.contains(widget.kind) ? widget.kind : null) ??
         (widget.kinds.contains(PlanKind.study)
             ? PlanKind.study
             : widget.kinds.firstOrNull ?? PlanKind.study);
@@ -104,10 +123,12 @@ class _PlanItemFormState extends State<_PlanItemForm> {
       _date = widget.day;
       final now = DateTime.now();
       final isToday = widget.day == DateTime(now.year, now.month, now.day);
-      _start = TimeOfDay(hour: isToday ? (now.hour + 1) % 24 : 9, minute: 0);
-      _end = TimeOfDay(hour: (_start.hour + 1) % 24, minute: 0);
+      _start =
+          widget.at ??
+          TimeOfDay(hour: isToday ? (now.hour + 1) % 24 : 9, minute: 0);
+      _end = TimeOfDay(hour: (_start.hour + 1) % 24, minute: _start.minute);
     }
-    _allDay = item?.allDay ?? false;
+    _allDay = item?.allDay ?? widget.allDay;
     _repeat = item?.repeat;
     _notebookId = item?.notebookId;
     _subjectId = item?.subjectId;
@@ -115,7 +136,9 @@ class _PlanItemFormState extends State<_PlanItemForm> {
         !widget.subjects.any((subject) => subject.id == _subjectId)) {
       _subjectId = null;
     }
-    _remindBefore = item?.remindBefore?.inMinutes;
+    _remindBefore = item == null
+        ? widget.remindBefore?.inMinutes
+        : item.remindBefore?.inMinutes;
     if (_notebookId != null &&
         !widget.notebooks.any((notebook) => notebook.id == _notebookId)) {
       _notebookId = null;

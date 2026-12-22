@@ -15,6 +15,7 @@ import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/phone_calendar_repository.dart';
+import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_timer.dart';
@@ -89,10 +90,12 @@ class EditorViewModel extends ChangeNotifier {
     this._plannerRepository,
     this._subjectRepository,
     this._phoneCalendarRepository,
+    this._reminderRepository,
     this._writingSound,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _settings = settingsRepository,
+  }) : _notebookRepository = notebookRepository,
+       _settings = settingsRepository,
        _clock = clock ?? (() => DateTime.now().toUtc()) {
     pictures = PagePictures(_imageRepository.load, onError: _report);
     _imagesOverSubscription = _imageRepository.imagesDraggedOver.listen((over) {
@@ -273,6 +276,68 @@ class EditorViewModel extends ChangeNotifier {
   StreamSubscription<List<Subject>>? _subjectsSubscription;
   final plannerFill = ValueNotifier(const PlannerFill());
   StreamSubscription<List<PlanItem>>? _planSubscription;
+
+  final NotebookRepository _notebookRepository;
+
+  /// Sets reminders again when a planner page adds or ticks off an entry.
+  final ReminderRepository? _reminderRepository;
+  final _entriesToAdd = StreamController<PlanAdd>.broadcast();
+
+  /// Planner entries a planner page asked to add, for the screen to open
+  /// the entry form for.
+  Stream<PlanAdd> get entriesToAdd => _entriesToAdd.stream;
+
+  /// The kinds offered for a new planner entry.
+  Future<List<PlanKind>> planKindChoices() async => [
+    for (final kind in await _plannerRepository?.kinds() ?? PlanKind.builtIn)
+      if (!kind.hidden) kind,
+  ];
+
+  /// The subjects a planner entry can be for.
+  List<Subject> get planSubjects => plannerFill.value.subjects;
+
+  /// The notebooks a planner entry can be linked to.
+  Future<List<Notebook>> notebooksToLink() =>
+      _notebookRepository.watchNotebooks().first;
+
+  /// Adds [item] to the planner, from a planner page, with its reminder.
+  Future<void> addPlanEntry(PlanItem item) async {
+    final planner = _plannerRepository;
+    if (planner == null) return;
+    if (item.remindBefore != null) {
+      try {
+        await _reminderRepository?.askToNotify();
+      } catch (error, stackTrace) {
+        _report(error, stackTrace);
+      }
+    }
+    await planner.add(item);
+    await _syncPlanReminders();
+  }
+
+  /// Ticks off [item], tapped in its box on a planner page, or unticks it.
+  Future<void> _tickPlanEntry(PlanItem item) async {
+    final planner = _plannerRepository;
+    if (planner == null) return;
+    try {
+      await planner.setDone(item.id, !item.done);
+      await _syncPlanReminders();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  Future<void> _syncPlanReminders() async {
+    final planner = _plannerRepository;
+    final reminders = _reminderRepository;
+    if (planner == null || reminders == null) return;
+    try {
+      await reminders.syncPlanner(await planner.items());
+    } catch (error, stackTrace) {
+      // The entry is saved; its reminder is set the next time.
+      _report(error, stackTrace);
+    }
+  }
 
   /// The phone's calendar events, for a dated planner when the user shows
   /// them in the planner.
@@ -2169,23 +2234,30 @@ class EditorViewModel extends ChangeNotifier {
     final at = Offset(pointer.x, pointer.y);
     if (page.selection.value?.covers(at) ?? false) return;
     final tape = page.tapeAt(at);
-    final link = tape == null
-        ? switch (page.paper.template) {
-            final template? => plannerLinkAt(
-              template,
-              Size(page.width, page.height),
-              at,
-            ),
-            null => null,
-          }
+    final template = page.paper.template;
+    final size = Size(page.width, page.height);
+    final link = switch (tape == null && template != null
+        ? plannerLinkAt(template, size, at)
+        : null) {
+      // Adding needs the planner.
+      final link? when link.add != null && _plannerRepository == null => null,
+      final link => link,
+    };
+    final tick = tape == null && link == null && template != null
+        ? plannerTickAt(template, size, plannerFill.value.items, at)
         : null;
     _readLinks(page);
-    final pdfLink = tape == null && link == null ? _pdfLinkAt(page, at) : null;
-    if (tape == null && link == null && pdfLink == null) return;
+    final pdfLink = tape == null && link == null && tick == null
+        ? _pdfLinkAt(page, at)
+        : null;
+    if (tape == null && link == null && tick == null && pdfLink == null) {
+      return;
+    }
     _tapeTap = _TapeTap(
       page: page,
       tapeId: tape?.id,
       link: link,
+      tick: tick,
       pdfLink: pdfLink,
       pointer: pointer.pointer,
       at: at,
@@ -2333,6 +2405,19 @@ class EditorViewModel extends ChangeNotifier {
       if (pointer.timeStamp - tap.time <= _tapTime) {
         // Not a dot.
         _cancelGesture();
+        if (tap.link case final link? when link.add != null) {
+          final date = link.date;
+          _entriesToAdd.add((
+            day: DateTime(date.year, date.month, date.day),
+            hour: link.add == PlannerAdd.atHour ? date.hour : null,
+            todo: link.add == PlannerAdd.todo,
+          ));
+          return;
+        }
+        if (tap.tick case final item?) {
+          unawaited(_tickPlanEntry(item));
+          return;
+        }
         if (tap.link case final link?) {
           final from = _pages.indexOf(tap.page);
           if (link.paper case final style?) {
@@ -3591,6 +3676,7 @@ class EditorViewModel extends ChangeNotifier {
     unawaited(_studySubscription?.cancel());
     unawaited(_subjectsSubscription?.cancel());
     unawaited(_pagesToShow.close());
+    unawaited(_entriesToAdd.close());
     unawaited(_webLinks.close());
     plannerFill.dispose();
     _versionTimer?.cancel();
@@ -3634,6 +3720,7 @@ class _TapeTap {
     required this.page,
     this.tapeId,
     this.link,
+    this.tick,
     this.pdfLink,
     required this.pointer,
     required this.at,
@@ -3645,6 +3732,9 @@ class _TapeTap {
   /// The tape tapped, or where on a planner page the tap goes.
   final String? tapeId;
   final PlannerLink? link;
+
+  /// The to-do whose box on a planner page was tapped, to tick off.
+  final PlanItem? tick;
 
   /// The PDF's link tapped.
   final PdfPageLink? pdfLink;
@@ -3851,6 +3941,10 @@ class _Erase extends _Gesture {
     }
   }
 }
+
+/// A planner entry to add from a planner page: on [day], at [hour] if
+/// given, and a to-do if [todo].
+typedef PlanAdd = ({DateTime day, int? hour, bool todo});
 
 /// What a planner notebook prints on its pages that changes: the planner's
 /// entries and the seconds studied each day, also by subject.

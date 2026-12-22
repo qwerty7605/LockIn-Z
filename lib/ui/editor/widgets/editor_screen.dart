@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../data/repositories/image_repository.dart'
     show WebImageException;
 import '../../../domain/models/image_drop.dart';
+import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../routing/routes.dart';
@@ -20,6 +21,7 @@ import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
+import '../../planner/widgets/plan_item_sheet.dart';
 import '../../browser/view_models/browser_view_model.dart';
 import '../../browser/widgets/browser_screen.dart';
 import '../../browser/widgets/browser_view.dart';
@@ -124,10 +126,69 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
     _webLinks = viewModel.webLinks.listen(_offerWebLink);
+    _planEntries = viewModel.entriesToAdd.listen(
+      (add) => unawaited(_addPlanEntry(viewModel, add)),
+    );
   }
 
   /// Web addresses that PDF links tapped go to.
   late final StreamSubscription<Uri> _webLinks;
+
+  /// Planner entries a planner page asked to add.
+  late final StreamSubscription<PlanAdd> _planEntries;
+
+  /// Whether the entry form is open, so a second tap doesn't open another.
+  bool _addingPlanEntry = false;
+
+  /// Opens the entry form for [add], and adds what the user made to the
+  /// planner.
+  Future<void> _addPlanEntry(EditorViewModel viewModel, PlanAdd add) async {
+    if (_addingPlanEntry) return;
+    _addingPlanEntry = true;
+    try {
+      await _openPlanEntry(viewModel, add);
+    } finally {
+      _addingPlanEntry = false;
+    }
+  }
+
+  Future<void> _openPlanEntry(EditorViewModel viewModel, PlanAdd add) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final kinds = await viewModel.planKindChoices();
+    final notebooks = await viewModel.notebooksToLink();
+    if (!mounted) return;
+    PlanKind? kindWithId(String id) =>
+        kinds.where((kind) => kind.id == id).firstOrNull;
+    final hour = add.hour;
+    final edit = await showPlanItemSheet(
+      context,
+      day: add.day,
+      at: hour == null ? null : TimeOfDay(hour: hour, minute: 0),
+      // To-dos go in the page's list, and what's planned at an hour at that
+      // hour, which an event does.
+      kind: add.todo
+          ? kindWithId(PlanKind.todo.id) ??
+                kinds.where((kind) => kind.canBeDone).firstOrNull
+          : kindWithId(PlanKind.event.id) ??
+                kinds.where((kind) => !kind.canBeDone).firstOrNull,
+      allDay: add.todo,
+      remindBefore: hour == null ? null : const Duration(minutes: 10),
+      notebooks: notebooks,
+      kinds: kinds,
+      subjects: viewModel.planSubjects,
+    );
+    if (edit is! SavePlan) return;
+    try {
+      await viewModel.addPlanEntry(edit.item);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Added to your planner.')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't add it to the planner.")),
+      );
+    }
+  }
 
   /// Says where a PDF's link to a website goes, and offers to open it in
   /// web search or copy it, rather than leaving the notes unasked.
@@ -174,6 +235,7 @@ class _EditorScreenState extends State<EditorScreen> {
     unawaited(_finderPages?.cancel());
     unawaited(_plannerPages.cancel());
     unawaited(_webLinks.cancel());
+    unawaited(_planEntries.cancel());
     _finder?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
