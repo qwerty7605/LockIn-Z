@@ -146,27 +146,49 @@ class PageScrollerState extends State<PageScroller>
 
   double get zoom => _zoom;
 
+  /// A page to show once [pageCount] pages are laid out, as when it was
+  /// just added: [showPage] waits for it.
+  ({int index, int? inPlaceOf, int pageCount})? _waiting;
+
   /// Scrolls the top of the page at [index] to the top of the view, and makes
   /// it the page being viewed. With [inPlaceOf], shows it where that page is
   /// instead, at the same zoom, so the view stays as it is and only the page
   /// changes, as when turning a paper planner's pages.
-  void showPage(int index, {int? inPlaceOf}) {
-    if (index < 0 || index >= _tops.length) return;
+  ///
+  /// With [pageCount], waits until that many pages are laid out, as they
+  /// are a frame after pages are added; [inPlaceOf] is then the page's
+  /// index before they were.
+  void showPage(int index, {int? inPlaceOf, int? pageCount}) {
     _fling.stop();
-    final from = inPlaceOf;
-    setState(() {
-      _offset = _clamp(
-        from == null || from < 0 || from >= _tops.length
-            ? Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom)
-            : _offset +
-                  Offset(
-                        _lefts[index] - _lefts[from],
-                        _pageTop(index) - _pageTop(from),
-                      ) *
-                      _zoom,
-      );
-    });
+    if (pageCount != null && pageCount != _tops.length) {
+      _waiting = (index: index, inPlaceOf: inPlaceOf, pageCount: pageCount);
+      return;
+    }
+    if (index < 0 || index >= _tops.length) return;
+    setState(() => _offset = _showing(index, inPlaceOf, _tops, _lefts));
     _setCurrentPage(index);
+  }
+
+  /// Where the view goes to show the page at [index]: its top at the top of
+  /// the view, or where the page at [inPlaceOf] is, as laid out at
+  /// [tops] and [lefts].
+  Offset _showing(
+    int index,
+    int? inPlaceOf,
+    List<double> tops,
+    List<double> lefts,
+  ) {
+    final from = inPlaceOf;
+    return _clamp(
+      from == null || from < 0 || from >= tops.length
+          ? Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom)
+          : _offset +
+                Offset(
+                      _lefts[index] - lefts[from],
+                      _pageTop(index) - tops[from],
+                    ) *
+                    _zoom,
+    );
   }
 
   /// The middle of the part of the page at [index] in view, or of the whole
@@ -362,12 +384,26 @@ class PageScrollerState extends State<PageScroller>
       }
       top += rowHeight + gap;
     }
+    final (oldTops, oldLefts) = (_tops, _lefts);
     _tops = tops;
     _lefts = lefts;
     _columnHeight = tops.isEmpty ? 0 : top - gap + widget.margin;
     // The column scales with the view's width, so keep the same spot in it.
     if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
     _offset = _clamp(_offset);
+    // A page just added that's waiting to be shown, in this same frame so
+    // the view doesn't jump first. Any other change of pages drops it.
+    final waiting = _waiting;
+    _waiting = null;
+    if (waiting != null && waiting.pageCount == tops.length) {
+      final index = waiting.index;
+      if (index >= 0 && index < tops.length) {
+        _offset = _showing(index, waiting.inPlaceOf, oldTops, oldLefts);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _setCurrentPage(index);
+        });
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _updateCurrentPage();
     });

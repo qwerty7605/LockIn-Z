@@ -119,6 +119,8 @@ class _EditorScreenState extends State<EditorScreen> {
       (jump) => _scroller.currentState?.showPage(
         jump.index,
         inPlaceOf: jump.inPlaceOf,
+        // A page just added is laid out in the next frame.
+        pageCount: viewModel.pages.length,
       ),
     );
     _webLinks = viewModel.webLinks.listen(_offerWebLink);
