@@ -31,7 +31,9 @@ class TodayWidget : HomeWidgetProvider() {
         val title = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(now)
         val plan = planText(context, widgetData.getString("plan_$day", null))
         val minutes = widgetData.getInt("study_$day", 0)
-        val endsAt = widgetData.getLong("focus_ends", 0L)
+        // Flutter stores small numbers as an Int, such as the 0 for no session,
+        // and getLong stops the app on one.
+        val endsAt = (widgetData.all["focus_ends"] as? Number)?.toLong() ?: 0L
 
         val study = when {
             endsAt > now.time ->
