@@ -20,6 +20,7 @@ import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_calendar_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/photo_repository.dart';
+import '../data/repositories/picture_words_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/cover_repository.dart';
 import '../data/repositories/friends_repository.dart';
@@ -47,14 +48,16 @@ import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
 import '../data/services/reminders.dart';
 import '../data/services/study_sound_player.dart';
+import '../data/services/text_scanner.dart';
 import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
 /// [stickerStore], [fontStore] and [notebookArchive] that keep no files, a
-/// [pictureDecoder] that needs no real images, and a [googleAccount] that
-/// signs in to no one, an [openAi] that sends nothing, and a
-/// [studySoundPlayer] that plays nothing.
+/// [pictureDecoder] that needs no real images, a [photoPicker] that opens
+/// no camera, a [textScanner] that reads no real pictures, a
+/// [googleAccount] that signs in to no one, an [openAi] that sends nothing,
+/// and a [studySoundPlayer] that plays nothing.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -72,6 +75,7 @@ List<SingleChildWidget> appProviders(
   StudySoundPlayer? studySoundPlayer,
   FriendsApi? friendsApi,
   HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
+  TextScanner textScanner = const MlKitTextScanner(),
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -196,6 +200,12 @@ List<SingleChildWidget> appProviders(
         notebookRepository: NotebookRepository(database),
         pageRepository: PageRepository(database),
         notebookTextRepository: context.read(),
+        pictureWordsRepository: PictureWordsRepository(
+          database,
+          imageRepository: context.read(),
+          pageRepository: PageRepository(database),
+          scanner: textScanner,
+        ),
       ),
     ),
     Provider<AiRepository>(

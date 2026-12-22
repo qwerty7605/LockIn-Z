@@ -5,21 +5,27 @@ import '../database/app_database.dart';
 import 'notebook_repository.dart';
 import 'notebook_text_repository.dart';
 import 'page_repository.dart';
+import 'picture_words_repository.dart';
 
-/// Searches the words in notebooks: PDF text, typed text and handwriting.
-/// Each page's words are read once and kept until the page changes.
+/// Searches the words in notebooks: PDF text, typed text, handwriting and
+/// the words in pictures. Each page's words are read once and kept until
+/// the page changes.
 class SearchRepository {
   SearchRepository(
     this._db, {
     required this._notebookRepository,
     required this._pageRepository,
     required this._notebookTextRepository,
+    this._pictureWordsRepository,
   });
 
   final AppDatabase _db;
   final NotebookRepository _notebookRepository;
   final PageRepository _pageRepository;
   final NotebookTextRepository _notebookTextRepository;
+
+  /// Reads the words in pictures; none in some tests.
+  final PictureWordsRepository? _pictureWordsRepository;
 
   /// The most pages a search returns.
   static const maxMatches = 100;
@@ -30,11 +36,11 @@ class SearchRepository {
   Future<void>? _reading;
 
   /// Reads the words of pages that changed since they were last read, or
-  /// whose handwriting can be read now. [onProgress] gets how many pages
-  /// are done out of how many need reading. Returns whether some
-  /// handwriting couldn't be read, because its language isn't on the phone.
-  /// Calls made while it's reading wait for that reading instead.
-  /// Only [notebookId]'s pages are read, if given.
+  /// whose handwriting or pictures can be read now. Only [notebookId]'s
+  /// pages are read, if given. [onProgress] gets how many pages are done out
+  /// of how many need reading. Returns whether some handwriting couldn't be
+  /// read, because its language isn't on the phone. Calls made while it's
+  /// reading wait for that reading instead.
   Future<bool> readChangedPages({
     void Function(int done, int total)? onProgress,
     String? notebookId,
@@ -59,6 +65,9 @@ class SearchRepository {
     void Function(int done, int total)? onProgress,
     String? onlyNotebookId,
   ) async {
+    final pictures = _pictureWordsRepository;
+    await pictures?.deleteUnused();
+    final unreadPictures = await pictures?.unreadPages() ?? const <String>{};
     final reader = await _notebookTextRepository.handwritingLanguage();
     final kept = {
       for (final row in await _db.select(_db.pageWords).get()) row.pageId: row,
@@ -78,6 +87,7 @@ class SearchRepository {
         for (final page in await _pageRepository.getPages(notebook.id))
           if (kept[page.id] case final row
               when row == null ||
+                  unreadPictures.contains(page.id) ||
                   !row.pageUpdatedAt.isAtSameMomentAs(changedAt[page.id]!) ||
                   (!row.handwritingRead && reader.canRead))
             page,
@@ -98,13 +108,17 @@ class SearchRepository {
         pdfTexts: pdfTexts,
       );
       unread |= words.handwritingUnread;
+      final inPictures = await pictures?.wordsOn(page.id) ?? '';
       await _db
           .into(_db.pageWords)
           .insertOnConflictUpdate(
             PageWordsRow(
               pageId: page.id,
               notebookId: page.notebookId,
-              words: words.text,
+              words: [
+                if (words.text.isNotEmpty) words.text,
+                if (inPictures.isNotEmpty) inPictures,
+              ].join('\n'),
               pageUpdatedAt: changedAt[page.id]!,
               handwritingRead: !words.handwritingUnread,
             ),
