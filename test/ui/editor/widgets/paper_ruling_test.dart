@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,72 @@ void main() {
         expect(group.points.every(onPage), isTrue, reason: style.name);
         if (!group.areDots) expect(group.points.length.isEven, isTrue);
       }
+    }
+  });
+
+  List<(Offset, Offset)> segments(List<Offset> points) => [
+    for (var i = 0; i + 1 < points.length; i += 2) (points[i], points[i + 1]),
+  ];
+
+  test('a bold grid makes every fifth line bolder', () {
+    final [thin, bold] = marks(PaperStyle.boldGrid);
+    expect(bold.width, greaterThan(thin.width));
+    final spacing = const PagePaper(style: PaperStyle.boldGrid).spacingPoints;
+    final boldXs = {
+      for (final (from, to) in segments(bold.points))
+        if (from.dx == to.dx) from.dx,
+    };
+    expect(boldXs.first, closeTo(spacing * 5, 0.001));
+    expect(
+      segments(thin.points).length,
+      greaterThan(segments(bold.points).length * 3),
+    );
+  });
+
+  test('hexagons tile the page with sides of the same length', () {
+    final side = const PagePaper(style: PaperStyle.hexagons).spacingPoints;
+    final lines = segments(marks(PaperStyle.hexagons).single.points);
+    final whole = [
+      for (final (from, to) in lines)
+        if (from.dx > 0 && to.dx > 0 && from.dx < a4.width && to.dx < a4.width)
+          if (from.dy > 0 &&
+              to.dy > 0 &&
+              from.dy < a4.height &&
+              to.dy < a4.height)
+            (to - from).distance,
+    ];
+    expect(whole, isNotEmpty);
+    expect(whole.every((length) => (length - side).abs() < 0.001), isTrue);
+  });
+
+  test('handwriting lines have a dashed line halfway between solid ones', () {
+    final [solid, dashed, margin] = marks(PaperStyle.handwriting);
+    final spacing = const PagePaper(style: PaperStyle.handwriting)
+        .spacingPoints;
+    final solidYs = {for (final point in solid.points) point.dy}.toList()
+      ..sort();
+    final dashedYs = {for (final point in dashed.points) point.dy}.toList()
+      ..sort();
+    expect(solidYs[1] - solidYs[0], closeTo(spacing, 0.001));
+    expect(dashedYs.first, closeTo(solidYs[0] + spacing / 2, 0.001));
+    expect(dashed.points.length, greaterThan(solid.points.length * 10));
+    expect(margin.points.first.dx, paperMarginLine);
+  });
+
+  test('two columns split the page down the middle', () {
+    final [rows, middle] = marks(PaperStyle.twoColumns);
+    expect(rows.points.first.dy, paperTopSpace);
+    expect(middle.points.map((point) => point.dx).toSet(), {a4.width / 2});
+  });
+
+  test('calligraphy lines slant like italic letters', () {
+    final [_, slants] = marks(PaperStyle.calligraphy);
+    final lines = segments(slants.points);
+    expect(lines.length, greaterThan(10));
+    for (final (from, to) in lines) {
+      final angle =
+          math.atan2(from.dy - to.dy, to.dx - from.dx) * 180 / math.pi;
+      expect(angle, closeTo(55, 0.01));
     }
   });
 

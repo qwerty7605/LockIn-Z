@@ -61,6 +61,13 @@ const _staffSpacings = [
   (name: 'Large', mm: 3.5),
 ];
 
+/// Usual heights of writing on handwriting paper.
+const _handwritingSpacings = [
+  (name: 'Small', mm: 7.0),
+  (name: 'Medium', mm: 10.0),
+  (name: 'Large', mm: 14.0),
+];
+
 /// Usual sizes of squares, and spaces between dots.
 const _gridSpacings = [
   (name: 'Small', mm: 4.0),
@@ -190,11 +197,17 @@ class PaperChoices extends StatelessWidget {
     final style = paper.style;
     final ruled = style != PaperStyle.blank;
     final lined = switch (style) {
-      PaperStyle.lined || PaperStyle.cornell || PaperStyle.checklist => true,
+      PaperStyle.lined ||
+      PaperStyle.cornell ||
+      PaperStyle.checklist ||
+      PaperStyle.handwriting ||
+      PaperStyle.twoColumns ||
+      PaperStyle.calligraphy => true,
       _ => false,
     };
     final presets = switch (style) {
       PaperStyle.music => _staffSpacings,
+      PaperStyle.handwriting => _handwritingSpacings,
       _ when lined => _linedSpacings,
       _ => _gridSpacings,
     };
@@ -219,9 +232,11 @@ class PaperChoices extends StatelessWidget {
         if (ruled) ...[
           _Heading(
             '${switch (style) {
-              PaperStyle.grid => 'Size of squares',
+              PaperStyle.grid || PaperStyle.boldGrid => 'Size of squares',
               PaperStyle.dotted || PaperStyle.isometric => 'Space between dots',
+              PaperStyle.hexagons => 'Size of hexagons',
               PaperStyle.music => 'Space between staff lines',
+              PaperStyle.handwriting => 'Height of the writing',
               _ => 'Space between lines',
             }}: ${_mm(paper.spacingMm)}',
           ),
@@ -411,5 +426,10 @@ extension PaperStyleLabels on PaperStyle {
     PaperStyle.checklist => 'Checklist',
     PaperStyle.music => 'Music',
     PaperStyle.isometric => 'Triangle dots',
+    PaperStyle.boldGrid => 'Bold grid',
+    PaperStyle.hexagons => 'Hexagons',
+    PaperStyle.handwriting => 'Handwriting',
+    PaperStyle.twoColumns => 'Two columns',
+    PaperStyle.calligraphy => 'Calligraphy',
   };
 }

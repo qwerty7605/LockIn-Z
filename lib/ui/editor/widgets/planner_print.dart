@@ -1545,6 +1545,11 @@ String _paperName(PaperStyle style) => switch (style) {
   PaperStyle.checklist => 'Checklist',
   PaperStyle.music => 'Music',
   PaperStyle.isometric => 'Isometric',
+  PaperStyle.boldGrid => 'Bold grid',
+  PaperStyle.hexagons => 'Hexagons',
+  PaperStyle.handwriting => 'Handwriting',
+  PaperStyle.twoColumns => 'Two columns',
+  PaperStyle.calligraphy => 'Calligraphy',
 };
 
 /// The notes section's first page: a small picture of each paper, which

@@ -23,7 +23,24 @@ enum PaperStyle {
   music(2),
 
   /// Dots in triangles, for drawing in 3D.
-  isometric(5);
+  isometric(5),
+
+  /// Squares with every fifth line bolder, like engineering paper.
+  boldGrid(5),
+
+  /// Hexagons, for chemistry and maps; the spacing is a side's length.
+  hexagons(5),
+
+  /// Lines for learning to write: a dashed line halfway between two solid
+  /// ones, with room under them for tails. The spacing is from the top line
+  /// to the bottom one.
+  handwriting(10),
+
+  /// Lined, in two columns, such as for words and their meanings.
+  twoColumns(22 / _pointsPerMm),
+
+  /// Lined, with lines slanting like italic letters, for calligraphy.
+  calligraphy(10);
 
   const PaperStyle([this.defaultSpacing = 0]);
 
