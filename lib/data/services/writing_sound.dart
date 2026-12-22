@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
+import 'sound_engine.dart';
 import 'writing_sounds.dart';
 
 export 'writing_sounds.dart' show WritingSoundKind;
@@ -31,12 +32,13 @@ abstract interface class WritingSound {
 /// [WritingSound] with SoLoud, a sound engine for games, which starts and
 /// changes sounds within a few milliseconds.
 class SoloudWritingSound implements WritingSound {
-  SoloudWritingSound({SoLoud? soloud}) : _given = soloud;
+  SoloudWritingSound({SoundEngine? engine})
+    : _engine = engine ?? SoundEngine.shared;
 
-  final SoLoud? _given;
+  final SoundEngine _engine;
 
   /// Not touched until the sound opens.
-  late final SoLoud _soloud = _given ?? SoLoud.instance;
+  SoLoud get _soloud => _engine.soloud;
 
   /// How many editors have it open: it closes when the last one does.
   int _users = 0;
@@ -72,10 +74,7 @@ class SoloudWritingSound implements WritingSound {
 
   Future<void> _open() async {
     try {
-      if (!_soloud.isInitialized) {
-        // A small buffer, so the sound keeps up with the pen.
-        await _soloud.init(bufferSize: 1024, channels: Channels.mono);
-      }
+      await _engine.open();
       for (final kind in WritingSoundKind.values) {
         _sources[kind] = await _soloud.loadMem(
           'writing-${kind.name}.wav',
@@ -177,13 +176,17 @@ class SoloudWritingSound implements WritingSound {
     _opening = null;
     if (opening == null) return;
     await opening;
-    _sources.clear();
     try {
-      // Also lets go of the sounds.
-      if (_soloud.isInitialized) _soloud.deinit();
+      if (_soloud.isInitialized) {
+        for (final source in _sources.values) {
+          await _soloud.disposeSource(source);
+        }
+      }
     } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
+    _sources.clear();
+    await _engine.close();
   }
 
   static void _report(Object error, StackTrace stackTrace) {
