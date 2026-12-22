@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
-import 'package:lockin_z/data/services/photo_picker.dart';
 import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
@@ -17,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/photos.dart';
 import '../../helpers/reminders.dart';
 
 /// Waits for the database, which needs real time.
@@ -27,19 +27,6 @@ Future<void> _settle(WidgetTester tester) async {
     );
     await tester.pumpAndSettle();
   }
-}
-
-class _FakePhotoPicker implements PhotoPicker {
-  final forgotten = <String>[];
-
-  @override
-  Future<String?> takePhoto() async => 'photo.jpg';
-
-  @override
-  Future<String?> choosePhoto() async => 'photo.jpg';
-
-  @override
-  Future<void> forget(String path) async => forgotten.add(path);
 }
 
 /// Reads a photo when the test says so.
@@ -59,7 +46,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final scanner = _SlowScanner();
-      final photos = _FakePhotoPicker();
+      final photos = FakePhotoPicker();
       await tester.pumpWidget(
         MaterialApp(
           home: ChangeNotifierProvider(

@@ -40,6 +40,7 @@ class SettingsRepository {
   static const _twoPages = 'two_pages';
   static const _shareSubject = 'share_subject';
   static const _look = 'app_look';
+  static const _photoNotebook = 'photo_notebook';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -55,6 +56,13 @@ class SettingsRepository {
       (await _read(_drawWithFinger)) as bool? ?? true;
 
   Future<void> setDrawWithFinger(bool value) => _write(_drawWithFinger, value);
+
+  /// The notebook a photo is being taken for, while the camera is open.
+  Future<String?> photoNotebook() async =>
+      (await _read(_photoNotebook)) as String?;
+
+  Future<void> setPhotoNotebook(String? notebookId) =>
+      _write(_photoNotebook, notebookId);
 
   /// Whether friends see which subject the user is studying.
   Future<bool> shareSubject() async =>

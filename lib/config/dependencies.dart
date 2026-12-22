@@ -19,6 +19,7 @@ import '../data/repositories/planner_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_calendar_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
+import '../data/repositories/photo_repository.dart';
 import '../data/repositories/recording_repository.dart';
 import '../data/repositories/cover_repository.dart';
 import '../data/repositories/friends_repository.dart';
@@ -41,6 +42,7 @@ import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
 import '../data/services/open_ai.dart';
 import '../data/services/pdf_store.dart';
+import '../data/services/photo_picker.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
 import '../data/services/reminders.dart';
@@ -62,6 +64,7 @@ List<SingleChildWidget> appProviders(
   ImageStore? coverStore,
   FontStore? fontStore,
   PictureDecoder pictureDecoder = const PictureDecoder(),
+  PhotoPicker? photoPicker,
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
   OpenAi? openAi,
@@ -106,6 +109,13 @@ List<SingleChildWidget> appProviders(
     ),
     Provider<ImageRepository>(
       create: (_) => ImageRepository(database, images, decoder: pictureDecoder),
+    ),
+    Provider<PhotoRepository>(
+      create: (_) => PhotoRepository(
+        SettingsRepository(database),
+        picker: photoPicker,
+        decoder: pictureDecoder,
+      ),
     ),
     Provider<StickerRepository>(
       create: (_) =>

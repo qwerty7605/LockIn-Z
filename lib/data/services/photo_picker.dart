@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -31,6 +32,14 @@ class PhotoPicker {
     maxWidth: _largest,
     maxHeight: _largest,
   ))?.path;
+
+  /// The path of the photo taken last, if Android closed the app to give
+  /// the camera its memory, so [takePhoto] couldn't return it; null if that
+  /// didn't happen. It's given once.
+  Future<String?> lostPhoto() async =>
+      defaultTargetPlatform == TargetPlatform.android
+      ? (await _picker.retrieveLostData()).file?.path
+      : null;
 
   /// Deletes the app's copy of the photo at [path], which [takePhoto] or
   /// [choosePhoto] gave, with the other copies the picker left of it and
