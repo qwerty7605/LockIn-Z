@@ -965,9 +965,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
+          // A binder planner's tabs run along the top of its pages, so the
+          // page number keeps out of their way at the bottom.
           Positioned(
-            top: 8,
-            right: 12,
+            top: viewModel.plannerHasTabs ? null : 8,
+            right: viewModel.plannerHasTabs ? null : 12,
+            bottom: viewModel.plannerHasTabs ? 8 : null,
+            left: viewModel.plannerHasTabs ? 12 : null,
             child: IgnorePointer(
               child: _PageNumber(
                 current: viewModel.currentPage + 1,
