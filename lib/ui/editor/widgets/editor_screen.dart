@@ -41,6 +41,7 @@ import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
 import 'page_canvas.dart';
+import 'paste_bar.dart';
 import 'find_bar.dart';
 import 'page_designs_sheet.dart';
 import 'page_overview.dart';
@@ -447,6 +448,37 @@ class _EditorScreenState extends State<EditorScreen> {
     await _addImages(viewModel, [
       for (final file in files) (path: file.path, name: file.name),
     ]);
+  }
+
+  /// Pastes what was copied last: from a page, or a picture in another app.
+  Future<void> _paste(EditorViewModel viewModel) async {
+    bool pastesCopy;
+    try {
+      pastesCopy = await viewModel.pastesCopy();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      pastesCopy = true;
+    }
+    if (!mounted) return;
+    await (pastesCopy ? _pasteCopy(viewModel) : _pasteImage(viewModel));
+  }
+
+  /// Puts what was copied from a page in the middle of the page in view,
+  /// selected.
+  Future<void> _pasteCopy(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    try {
+      await viewModel.paste(
+        page,
+        center: point.offset * (page.width / point.pageSize.width),
+      );
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't paste.")));
+    }
   }
 
   /// Puts the picture on the clipboard in the middle of the page in view.
@@ -1211,6 +1243,18 @@ class _EditorScreenState extends State<EditorScreen> {
               right: 12,
               bottom: 16,
               child: Center(child: SelectionBar(viewModel: viewModel)),
+            )
+          else if (viewModel.offersPaste && canEdit)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 16,
+              child: Center(
+                child: PasteBar(
+                  onPaste: () => _pasteCopy(viewModel),
+                  onClose: viewModel.forgetCopy,
+                ),
+              ),
             ),
         ],
       );
@@ -1289,14 +1333,21 @@ class _EditorScreenState extends State<EditorScreen> {
     }
 
     // Keyboard shortcuts for tablets with keyboards: Ctrl+Z, Ctrl+Y and
-    // Ctrl+Shift+Z, and Ctrl+V to paste, or Cmd on Apple devices, and
-    // Delete or Backspace for what's selected.
+    // Ctrl+Shift+Z, and Ctrl+X, Ctrl+C and Ctrl+V to cut, copy and paste, or
+    // Cmd on Apple devices, and Delete or Backspace for what's selected.
     void paste() {
-      if (canEdit) _pasteImage(viewModel);
+      if (canEdit) unawaited(_paste(viewModel));
     }
+
+    void copy() => unawaited(copySelection(context, viewModel));
+    void cut() => unawaited(copySelection(context, viewModel, cut: true));
 
     return _EditorKeys(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyX, control: true): cut,
+        const SingleActivator(LogicalKeyboardKey.keyX, meta: true): cut,
+        const SingleActivator(LogicalKeyboardKey.keyC, control: true): copy,
+        const SingleActivator(LogicalKeyboardKey.keyC, meta: true): copy,
         const SingleActivator(LogicalKeyboardKey.keyV, control: true): paste,
         const SingleActivator(LogicalKeyboardKey.keyV, meta: true): paste,
         const SingleActivator(LogicalKeyboardKey.escape): () =>

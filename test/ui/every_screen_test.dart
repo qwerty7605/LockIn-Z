@@ -35,6 +35,7 @@ import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -624,6 +625,25 @@ class _Walk {
       await tap(find.text('Done'));
       await see('a photo on a page');
     }
+    await go(Routes.notebooks);
+    await go(Routes.notebook(_notes));
+    await tap(find.byTooltip('Lasso'));
+    final page = tester.getRect(find.byType(PageCanvas).first);
+    final lasso = await tester.startGesture(page.topLeft + const Offset(8, 8));
+    for (final corner in [
+      page.topRight + const Offset(-8, 8),
+      page.topRight + Offset(-8, page.width * 0.6),
+      page.topLeft + Offset(8, page.width * 0.6),
+      page.topLeft + const Offset(8, 9),
+    ]) {
+      await lasso.moveTo(corner);
+    }
+    await lasso.up();
+    await see('selected ink and text');
+    await tap(find.byTooltip('Copy'));
+    await see('paste');
+    await tap(find.byTooltip("Don't paste"));
+    await tap(find.byTooltip('Pen'));
   }
 
   Future<void> _plannerNotebook() async {

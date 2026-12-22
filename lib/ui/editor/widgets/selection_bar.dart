@@ -7,6 +7,7 @@ import '../../../domain/models/color_palettes.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/photo_corners.dart';
 import '../../core/color_labels.dart';
+import '../../core/side_scroll.dart';
 import '../../crop/widgets/crop_screen.dart';
 import '../../fonts/widgets/font_sheet.dart';
 import '../../straighten/widgets/straighten_screen.dart';
@@ -15,11 +16,35 @@ import 'color_picker.dart';
 import 'convert_sheet.dart';
 import 'text_editor_dialog.dart';
 
-/// Actions for what's selected, floating over the page: turning handwriting
-/// into text, or changing text selected alone, a few colors to change ink
-/// and text to and the color picker for any other, when either is selected,
-/// cropping and straightening when one image is, then saving as a sticker,
-/// delete and deselect.
+/// Copies what's selected in [viewModel], or cuts it if [cut], and says so
+/// if it can't. The bar for pasting then takes the selection bar's place.
+Future<void> copySelection(
+  BuildContext context,
+  EditorViewModel viewModel, {
+  bool cut = false,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await (cut ? viewModel.cutSelection() : viewModel.copySelection());
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'editor',
+      ),
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text("Couldn't copy the picture.")),
+    );
+  }
+}
+
+/// Actions for what's selected, floating over the page: cut and copy, turning
+/// handwriting into text, or changing text selected alone, a few colors to
+/// change ink and text to and the color picker for any other, when either is
+/// selected, cropping and straightening when one image is, then saving as a
+/// sticker, delete and deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
 
@@ -142,105 +167,127 @@ class SelectionBar extends StatelessWidget {
       color: colors.surfaceContainer,
       borderRadius: BorderRadius.circular(28),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (viewModel.canConvert)
-              IconButton(
-                tooltip: 'Convert to text',
-                icon: const Icon(LucideIcons.scanText),
-                onPressed: () => showConvertSheet(context, viewModel),
-              ),
-            if (viewModel.selectedText != null) ...[
-              IconButton(
-                tooltip: 'Edit text',
-                icon: const Icon(LucideIcons.squarePen),
-                onPressed: () => _editText(context),
-              ),
-              IconButton(
-                tooltip: 'Font',
-                icon: const Icon(LucideIcons.type),
-                onPressed: () => _pickFont(context),
-              ),
-              IconButton(
-                tooltip: 'Smaller text',
-                icon: const Icon(LucideIcons.aArrowDown),
-                onPressed: () => viewModel.resizeText(-2),
-              ),
-              IconButton(
-                tooltip: 'Larger text',
-                icon: const Icon(LucideIcons.aArrowUp),
-                onPressed: () => viewModel.resizeText(2),
-              ),
-            ],
-            if (viewModel.selectionHasColor) ...[
-              for (final color in _quickColors)
-                IconButton(
-                  tooltip: colorName(color),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => viewModel.recolorSelection(color),
-                  icon: Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: Color(color),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: colors.outlineVariant),
-                    ),
+            // Where there's no room for all, such as on a phone, these
+            // scroll. Delete and deselect always show.
+            Flexible(
+              child: SideScroll(
+                padding: const EdgeInsets.only(left: 8),
+                children: [
+                  IconButton(
+                    tooltip: 'Cut',
+                    icon: const Icon(LucideIcons.scissors),
+                    onPressed: () =>
+                        copySelection(context, viewModel, cut: true),
                   ),
-                ),
-              IconButton(
-                tooltip: 'More colors',
-                icon: const Icon(LucideIcons.palette),
-                onPressed: () => _pickColor(context),
-              ),
-              const SizedBox(height: 24, child: VerticalDivider(width: 16)),
-            ],
-            if (viewModel.selectionRoundEnds case final round?)
-              PopupMenuButton<double>(
-                tooltip: 'Tape ends',
-                icon: const Icon(LucideIcons.rectangleHorizontal),
-                initialValue: round,
-                onSelected: viewModel.setSelectionRoundEnds,
-                itemBuilder: (context) => [
-                  for (final (value, name) in const [
-                    (0.0, 'Square ends'),
-                    (0.5, 'Rounded corners'),
-                    (1.0, 'Round ends'),
-                  ])
-                    CheckedPopupMenuItem(
-                      value: value,
-                      checked: (round - value).abs() < 0.01,
-                      child: Text(name),
+                  IconButton(
+                    tooltip: 'Copy',
+                    icon: const Icon(LucideIcons.copy),
+                    onPressed: () => copySelection(context, viewModel),
+                  ),
+                  if (viewModel.canConvert)
+                    IconButton(
+                      tooltip: 'Convert to text',
+                      icon: const Icon(LucideIcons.scanText),
+                      onPressed: () => showConvertSheet(context, viewModel),
+                    ),
+                  if (viewModel.selectedText != null) ...[
+                    IconButton(
+                      tooltip: 'Edit text',
+                      icon: const Icon(LucideIcons.squarePen),
+                      onPressed: () => _editText(context),
+                    ),
+                    IconButton(
+                      tooltip: 'Font',
+                      icon: const Icon(LucideIcons.type),
+                      onPressed: () => _pickFont(context),
+                    ),
+                    IconButton(
+                      tooltip: 'Smaller text',
+                      icon: const Icon(LucideIcons.aArrowDown),
+                      onPressed: () => viewModel.resizeText(-2),
+                    ),
+                    IconButton(
+                      tooltip: 'Larger text',
+                      icon: const Icon(LucideIcons.aArrowUp),
+                      onPressed: () => viewModel.resizeText(2),
+                    ),
+                  ],
+                  if (viewModel.selectionHasColor) ...[
+                    for (final color in _quickColors)
+                      IconButton(
+                        tooltip: colorName(color),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => viewModel.recolorSelection(color),
+                        icon: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Color(color),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'More colors',
+                      icon: const Icon(LucideIcons.palette),
+                      onPressed: () => _pickColor(context),
+                    ),
+                    const SizedBox(
+                      height: 24,
+                      child: VerticalDivider(width: 16),
+                    ),
+                  ],
+                  if (viewModel.selectionRoundEnds case final round?)
+                    PopupMenuButton<double>(
+                      tooltip: 'Tape ends',
+                      icon: const Icon(LucideIcons.rectangleHorizontal),
+                      initialValue: round,
+                      onSelected: viewModel.setSelectionRoundEnds,
+                      itemBuilder: (context) => [
+                        for (final (value, name) in const [
+                          (0.0, 'Square ends'),
+                          (0.5, 'Rounded corners'),
+                          (1.0, 'Round ends'),
+                        ])
+                          CheckedPopupMenuItem(
+                            value: value,
+                            checked: (round - value).abs() < 0.01,
+                            child: Text(name),
+                          ),
+                      ],
+                    ),
+                  IconButton(
+                    tooltip: 'Turn right',
+                    icon: const Icon(LucideIcons.rotateCwSquare),
+                    onPressed: viewModel.turnSelection,
+                  ),
+                  if (viewModel.selectedImage != null)
+                    IconButton(
+                      tooltip: 'Crop',
+                      icon: const Icon(LucideIcons.crop),
+                      onPressed: () => _crop(context),
+                    ),
+                  if (viewModel.selectedImage != null)
+                    IconButton(
+                      tooltip: 'Straighten',
+                      icon: const Icon(LucideIcons.scan),
+                      onPressed: () => _straighten(context),
+                    ),
+                  if (viewModel.canSaveSticker)
+                    IconButton(
+                      tooltip: 'Save as sticker',
+                      icon: const Icon(LucideIcons.sticker),
+                      onPressed: () => _saveSticker(context),
                     ),
                 ],
               ),
-            IconButton(
-              tooltip: 'Turn right',
-              icon: const Icon(LucideIcons.rotateCwSquare),
-              onPressed: viewModel.turnSelection,
             ),
-            if (viewModel.selectedImage != null)
-              IconButton(
-                tooltip: 'Crop',
-                icon: const Icon(LucideIcons.crop),
-                onPressed: () => _crop(context),
-              ),
-            if (viewModel.selectedImage != null)
-              IconButton(
-                tooltip: 'Straighten',
-                icon: const Icon(LucideIcons.scan),
-                onPressed: () => _straighten(context),
-              ),
-            if (viewModel.canSaveSticker)
-              IconButton(
-                tooltip: 'Save as sticker',
-                icon: const Icon(LucideIcons.sticker),
-                onPressed: () => _saveSticker(context),
-              ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(LucideIcons.trash2),
@@ -251,6 +298,7 @@ class SelectionBar extends StatelessWidget {
               icon: const Icon(LucideIcons.x),
               onPressed: viewModel.clearSelection,
             ),
+            const SizedBox(width: 8),
           ],
         ),
       ),

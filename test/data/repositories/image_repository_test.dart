@@ -217,6 +217,29 @@ void main() {
     expect(await store.fileIds(), {first.id, elsewhere.id, another.id});
   });
 
+  test("doesn't keep a notebook's own picture again", () async {
+    final own = await import(notebook.id, 'a.png');
+    final bytes = (await images.readFile(own.id)).bytes;
+    final other = await notebooks.createNotebook('Chemistry');
+
+    final again = await images.importBytes(
+      notebook.id,
+      bytes,
+      name: own.name,
+      sourceId: own.id,
+    );
+    final elsewhere = await images.importBytes(
+      other.id,
+      bytes,
+      name: own.name,
+      sourceId: own.id,
+    );
+
+    expect((again.id, again.name), (own.id, own.name));
+    expect(elsewhere.id, isNot(own.id));
+    expect(await store.fileIds(), {own.id, elsewhere.id});
+  });
+
   test('draws images from their kept files', () async {
     final file = await import(notebook.id, 'a.png');
 
@@ -289,6 +312,7 @@ void main() {
     clipboard.image = (path: '/cache/pasted/Capture.png', name: 'Capture.png');
 
     expect(await repository.clipboardImage(), clipboard.image);
+    expect(await repository.clipboardImageCopiedAt(), clipboard.copied);
   });
 
   test('finds where image files are kept, and their formats', () async {

@@ -54,8 +54,25 @@ class MainActivity : FlutterActivity() {
             copying.execute { File(cacheDir, "picked").deleteRecursively() }
         }
         super.onCreate(savedInstanceState)
+        val flutterView = findViewById<View>(FLUTTER_VIEW_ID) ?: return
         // Flutter has no drag and drop of its own on Android.
-        findViewById<View>(FLUTTER_VIEW_ID)?.setOnDragListener { _, event -> onDrag(event) }
+        flutterView.setOnDragListener { _, event -> onDrag(event) }
+        // Android frames what a keyboard types in, here the whole app.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            flutterView.defaultFocusHighlightEnabled = false
+        }
+    }
+
+    /**
+     * Has Flutter get a keyboard's keys from the start. In an app opened by
+     * touch, Android drops them until something is typed, so shortcuts such
+     * as Ctrl+Z did nothing.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && currentFocus == null) {
+            findViewById<View>(FLUTTER_VIEW_ID)?.requestFocus()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -163,6 +180,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "lockin_z/clipboard_images").setMethodCallHandler { call, result ->
             when (call.method) {
                 "read" -> readClipboardImage(result)
+                "copiedAt" -> result.success(clipboardImageCopiedAt())
                 else -> result.notImplemented()
             }
         }
@@ -352,6 +370,25 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
+     * Whether what's on the clipboard may be a picture. Reading it shows the
+     * user a notice; asking only this doesn't.
+     */
+    private fun mayHoldImage(description: ClipDescription) =
+        description.hasMimeType("image/*") ||
+            description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
+
+    /**
+     * When the picture on the clipboard was copied, in milliseconds since
+     * 1970; null if there's none, or before Android 8.
+     */
+    private fun clipboardImageCopiedAt(): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val description =
+            getSystemService(ClipboardManager::class.java)?.primaryClipDescription ?: return null
+        return if (mayHoldImage(description)) description.timestamp else null
+    }
+
+    /**
      * Copies the picture on the clipboard, such as one copied with Smart
      * Select, into the app's cache, where Flutter can read it, and answers
      * its path and name; null if the clipboard holds no picture.
@@ -360,11 +397,7 @@ class MainActivity : FlutterActivity() {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return result.success(null)
         // Reading what's on the clipboard shows a notice, so text isn't read.
         val description = clipboard.primaryClipDescription ?: return result.success(null)
-        if (!description.hasMimeType("image/*") &&
-            !description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
-        ) {
-            return result.success(null)
-        }
+        if (!mayHoldImage(description)) return result.success(null)
         val clip = clipboard.primaryClip ?: return result.success(null)
         val uri =
             (0 until clip.itemCount)

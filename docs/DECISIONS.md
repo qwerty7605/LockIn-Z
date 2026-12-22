@@ -167,6 +167,9 @@ The owner picked photos of boards and handouts inside notes. Ready-made scanners
 
 The words in pictures are read by ML Kit, as study loads are, once for each picture, when search first needs them. They're kept in the settings table with where they are, so a crop hides them from search too, and are left out of backups, since they can be read again. The study tools don't get them: that would send more to OpenAI than people expect, and cost more.
 
+## What's copied with the lasso stays inside the app (2026-12-23)
+Ink isn't something other apps can take, so a copy made with the lasso isn't put on the phone's clipboard, and what the user copied there stays. It's kept in memory, with the files of its pictures, so cutting it or deleting its notebook doesn't break it, and it goes when the app closes. Pasting it in the notebook it's from uses the same picture file again; in another notebook the file is kept once, as stickers' are. For Ctrl+V, Android is asked when the picture on its clipboard was copied, which reads nothing and shows no notice, and whichever was copied last is pasted.
+
 ## The study tools stay open to everyone, for now (2026-12-22)
 A code lock for the AI study tools was built and put live on 2026-12-22 (merge 4f0bd3b), then undone the same day at the owner's word: for now they want everyone to use them. Spending is capped only by the monthly budget on OpenAI's website. To bring the lock back, revert commit 51c4b6c.
 
