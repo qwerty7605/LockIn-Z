@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -122,65 +123,157 @@ void main() {
     );
   });
 
-  test("a notebook's content comes back by page, as page by page", () async {
-    final planner = await notebooks.createNotebook(
-      'Planner',
-      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+  test("a very full page's strokes all come back, in order", () async {
+    const count = PageRepository.strokesAtOnce * 2 + 7;
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [
+          // Many started at the same moment, as in a shape or a paste.
+          for (var i = count - 1; i >= 0; i--)
+            stroke(
+              '$i'.padLeft(4, '0'),
+              startedAt: now.add(Duration(seconds: i ~/ 50)),
+            ),
+        ],
+      ),
     );
-    final plannerPages = await pages.getPages(planner.id);
-    final first = plannerPages[3].id;
-    final second = plannerPages[40].id;
-    Stroke on(String page, String id, int second) => Stroke(
-      id: id,
+
+    expect(
+      [for (final stroke in await pages.getStrokes(pageId)) stroke.id],
+      [for (var i = 0; i < count; i++) '$i'.padLeft(4, '0')],
+    );
+
+    // Just as many as are read at a time.
+    await pages.applyChange(
+      PageChange(
+        removedStrokes: [
+          for (var i = PageRepository.strokesAtOnce; i < count; i++)
+            stroke('$i'.padLeft(4, '0'), startedAt: now),
+        ],
+      ),
+    );
+    expect(
+      await pages.getStrokes(pageId),
+      hasLength(PageRepository.strokesAtOnce),
+    );
+  });
+
+  test('a whole notebook is read in order, also when it is long', () async {
+    for (var position = 1; position < 40; position++) {
+      await pages.insertPage(
+        NotebookPage(
+          id: 'page $position',
+          notebookId: notebook.id,
+          position: position,
+        ),
+      );
+    }
+    Stroke on(String page) => Stroke(
+      id: 'ink on $page',
       pageId: page,
       tool: StrokeTool.pen,
       color: 0xFF000000,
       width: 2,
       points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
-      startedAt: now.add(Duration(seconds: second)),
+      startedAt: now,
     );
-    List<String> ids(Iterable<Object> items) => [
-      for (final item in items)
-        switch (item) {
-          Stroke(:final id) || PageText(:final id) => id,
-          _ => '?',
-        },
-    ];
+    await pages.applyChange(
+      PageChange(addedStrokes: [on('page 1'), on('page 39')]),
+    );
+
+    final read = await pages.readNotebook(notebook.id).toList();
+
+    expect(
+      [for (final (page, _) in read) page.id],
+      [
+        pageId,
+        for (var position = 1; position < 40; position++) 'page $position',
+      ],
+    );
+    expect(
+      [
+        for (final (page, content) in read)
+          if (content.strokes.isNotEmpty) (page.id, content.strokes.single.id),
+      ],
+      [('page 1', 'ink on page 1'), ('page 39', 'ink on page 39')],
+    );
+  });
+
+  test('finds tape without reading every stroke', () async {
+    final other = await notebooks.createNotebook('Chemistry');
+    final elsewhere = (await pages.getPages(other.id)).single.id;
+    Stroke tape(
+      String id,
+      String pageId, {
+      StrokeTool tool = StrokeTool.tape,
+    }) => Stroke(
+      id: id,
+      pageId: pageId,
+      tool: tool,
+      color: 0xFFFFE0A0,
+      width: 20,
+      points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 90, y: 2)],
+      startedAt: now,
+    );
     await pages.applyChange(
       PageChange(
         addedStrokes: [
-          on(first, 'b', 2),
-          on(first, 'a', 1),
-          on(second, 'c', 0),
-          // Another notebook's ink stays out.
-          on(pageId, 'd', 0),
-        ],
-        addedTexts: [
-          PageText(
-            id: 't',
-            pageId: second,
-            content: 'Exam',
-            fontSize: 12,
-            color: 0xFF000000,
-            x: 10,
-            y: 10,
-            width: 100,
-            height: 16,
-            addedAt: now,
-          ),
+          tape('a', pageId),
+          tape('b', pageId),
+          tape('pen', pageId, tool: StrokeTool.pen),
+          tape('c', elsewhere),
         ],
       ),
     );
 
-    final content = await pages.getNotebookContent(planner.id);
+    expect(await pages.getTape(notebook.id), {
+      pageId: {'a', 'b'},
+    });
 
-    expect(content.keys, unorderedEquals([first, second]));
-    for (final page in [first, second]) {
-      expect(ids(content[page]!.strokes), ids(await pages.getStrokes(page)));
-      expect(ids(content[page]!.texts), ids(await pages.getTexts(page)));
-      expect(content[page]!.images, isEmpty);
-    }
-    expect(content[first]!.strokes.map((s) => s.id), ['a', 'b']);
+    // Through its index, as a big notebook has far too many strokes to look
+    // at each.
+    final plan = await db
+        .customSelect(
+          'EXPLAIN QUERY PLAN SELECT page_id, id FROM strokes '
+          'WHERE ${AppDatabase.isTapeSql} AND page_id IN '
+          '(SELECT id FROM pages WHERE notebook_id = ?)',
+          variables: [Variable.withString(notebook.id)],
+        )
+        .get();
+    expect(
+      plan.map((row) => row.read<String>('detail')).join('\n'),
+      contains('strokes_tape'),
+    );
+  });
+
+  test("finds the fonts of a notebook's text", () async {
+    PageText text(String id, {String? font}) => PageText(
+      id: id,
+      pageId: pageId,
+      content: 'Exam',
+      font: font,
+      fontSize: 12,
+      color: 0xFF000000,
+      x: 10,
+      y: 10,
+      width: 100,
+      height: 16,
+      addedAt: now,
+    );
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          text('a', font: 'patrick-hand'),
+          text('b', font: 'patrick-hand'),
+          text('c', font: 'caveat'),
+          text('d'),
+        ],
+      ),
+    );
+
+    expect(await pages.getFonts(notebook.id), {'patrick-hand', 'caveat'});
+    final other = await notebooks.createNotebook('Chemistry');
+    expect(await pages.getFonts(other.id), isEmpty);
   });
 
   test('applying the inverse undoes a change', () async {

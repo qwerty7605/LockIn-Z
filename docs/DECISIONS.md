@@ -167,6 +167,13 @@ The owner picked photos of boards and handouts inside notes. Ready-made scanners
 
 The words in pictures are read by ML Kit, as study loads are, once for each picture, when search first needs them. They're kept in the settings table with where they are, so a crop hides them from search too, and are left out of backups, since they can be read again. The study tools don't get them: that would send more to OpenAI than people expect, and cost more.
 
+## Only the pages near the one in view are in memory (2026-12-23)
+A notebook used to be read whole when it opened. That was simple, but it made a 300-page notebook full of writing take 8 seconds and over 600 MB, and it grew with every page. Now a page holds nothing until it's needed: on screen, in "All pages", or within three pages of the one in view. The last 24 needed stay, for scrolling back.
+
+The database has the truth, so a change to a page that isn't read, such as an undo, only goes there. A page is read in the same line as changes are saved, so it has everything made before; what's made while it's read is noted and put on top. What needs the whole notebook asks for just that: which strokes are tape comes from a small index of only the tape, fonts from a query, and exports read page by page. Shapes for drawing are built a little at a time ahead of showing a page, and dropped if it's scrolled past.
+
+Not chosen: packing the strokes tighter, which only moves the limit; and showing saved pictures of pages far away, which take storage and are blurry when zoomed.
+
 ## What's copied with the lasso stays inside the app (2026-12-23)
 Ink isn't something other apps can take, so a copy made with the lasso isn't put on the phone's clipboard, and what the user copied there stays. It's kept in memory, with the files of its pictures, so cutting it or deleting its notebook doesn't break it, and it goes when the app closes. Pasting it in the notebook it's from uses the same picture file again; in another notebook the file is kept once, as stickers' are. For Ctrl+V, Android is asked when the picture on its clipboard was copied, which reads nothing and shows no notice, and whichever was copied last is pasted.
 

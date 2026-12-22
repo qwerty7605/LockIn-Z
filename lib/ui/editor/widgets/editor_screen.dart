@@ -52,6 +52,7 @@ import 'paper_sheet.dart';
 import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
+import 'shown_page.dart';
 import 'text_editor_dialog.dart';
 import '../../../domain/models/page_text.dart';
 import 'text_choices.dart';
@@ -1432,22 +1433,26 @@ class _EditorScreenState extends State<EditorScreen> {
   static const _minBrowserWidth = 320.0;
   static const _minPagesWidth = 280.0;
 
-  Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => PageCanvas(
-    ink: page,
-    pictures: viewModel.pictures,
-    plannerFill: viewModel.plannerFill,
-    onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
-    onPointerMove: (pointer, at) {
-      final (onPage, carried) = _follow(viewModel, page, pointer, at);
-      if (carried case (final next, final onNext)) {
-        viewModel.pointerCrossed(onPage, next, onNext);
-      } else {
-        viewModel.pointerMove(onPage);
-      }
-    },
-    onPointerUp: (pointer, at) =>
-        viewModel.pointerUp(_follow(viewModel, page, pointer, at).$1),
-    onPointerCancel: viewModel.pointerCancel,
+  Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => ShownPage(
+    viewModel: viewModel,
+    page: page,
+    child: PageCanvas(
+      ink: page,
+      pictures: viewModel.pictures,
+      plannerFill: viewModel.plannerFill,
+      onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
+      onPointerMove: (pointer, at) {
+        final (onPage, carried) = _follow(viewModel, page, pointer, at);
+        if (carried case (final next, final onNext)) {
+          viewModel.pointerCrossed(onPage, next, onNext);
+        } else {
+          viewModel.pointerMove(onPage);
+        }
+      },
+      onPointerUp: (pointer, at) =>
+          viewModel.pointerUp(_follow(viewModel, page, pointer, at).$1),
+      onPointerCancel: viewModel.pointerCancel,
+    ),
   );
 
   /// [pointer], which touched [touched], as it is on the page its gesture

@@ -34,19 +34,18 @@ class NotebookTextRepository {
   /// Handwriting is read in the language picked for it, if that's on the
   /// phone.
   Future<NotebookText> read(String notebookId) async {
-    final pages = await _pageRepository.getPages(notebookId);
     final reader = await handwritingLanguage();
     var handwritingUnread = false;
     final pdfTexts = <String, List<String>>{};
     final parts = <String>[];
     final pagesRead = <NotesPage>[];
-    final content = await _pageRepository.getNotebookContent(notebookId);
-    for (final page in pages) {
+    final pages = _pageRepository.readNotebook(notebookId);
+    await for (final (page, content) in pages) {
       final words = await pageWords(
         page,
         reader: reader,
         pdfTexts: pdfTexts,
-        content: content[page.id] ?? (strokes: [], images: [], texts: []),
+        content: content,
       );
       handwritingUnread |= words.handwritingUnread;
       if (words.text.isNotEmpty) {

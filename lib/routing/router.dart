@@ -33,6 +33,11 @@ import '../ui/versions/view_models/version_history_view_model.dart';
 import '../ui/versions/widgets/version_history_screen.dart';
 import 'routes.dart';
 
+/// The index of the page a link to a notebook opens it at; null for its
+/// first.
+int? _pageIn(GoRouterState state) =>
+    int.tryParse(state.uri.queryParameters['page'] ?? '');
+
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
 GoRouter createRouter() => GoRouter(
   initialLocation: Routes.notebooks,
@@ -82,6 +87,7 @@ GoRouter createRouter() => GoRouter(
                   writingSound: context.read(),
                   designRepository: context.read(),
                   notebookId: state.pathParameters['id']!,
+                  openAt: _pageIn(state),
                 ),
               ),
               // Made when web search first opens; its website stays until
@@ -93,11 +99,7 @@ GoRouter createRouter() => GoRouter(
                 ),
               ),
             ],
-            child: EditorScreen(
-              initialPage: int.tryParse(
-                state.uri.queryParameters['page'] ?? '',
-              ),
-            ),
+            child: EditorScreen(initialPage: _pageIn(state)),
           ),
           routes: [
             GoRoute(

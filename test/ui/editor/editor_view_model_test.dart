@@ -2241,56 +2241,6 @@ void main() {
       expect((saved.width, saved.height), (720, 540));
     });
 
-    test('pages far from view let go of their strokes\' shapes', () async {
-      final ids = [(await pages.getPages(notebookId)).single.id];
-      for (var position = 1; position <= 12; position++) {
-        ids.add('page $position');
-        await pages.insertPage(
-          NotebookPage(
-            id: ids.last,
-            notebookId: notebookId,
-            position: position,
-          ),
-        );
-      }
-      for (final id in ids) {
-        await pages.applyChange(
-          PageChange(
-            addedStrokes: [
-              Stroke(
-                id: 'ink on $id',
-                pageId: id,
-                tool: StrokeTool.pen,
-                color: 0xFF000000,
-                width: 2,
-                points: const [
-                  StrokePoint(x: 1, y: 1),
-                  StrokePoint(x: 9, y: 9),
-                ],
-                startedAt: DateTime.utc(2026),
-              ),
-            ],
-          ),
-        );
-      }
-      final viewModel = await openEditor();
-      // As drawn on the screen.
-      final shapes = [
-        for (final page in viewModel.pages) page.strokes.value.single.path,
-      ];
-
-      viewModel.setCurrentPage(12);
-
-      bool keeps(int page) => identical(
-        viewModel.pages[page].strokes.value.single.path,
-        shapes[page],
-      );
-      expect(keeps(0), isFalse);
-      expect(keeps(1), isFalse);
-      expect(keeps(2), isTrue);
-      expect(keeps(12), isTrue);
-    });
-
     test('changes the paper of the page being viewed', () async {
       final viewModel = await openEditor();
       viewModel
