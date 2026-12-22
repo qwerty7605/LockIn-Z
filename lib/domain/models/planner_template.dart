@@ -1,6 +1,7 @@
 import 'page_paper.dart';
 
 export 'day_page_layout.dart';
+export 'planner_tab.dart';
 
 /// The kinds of page a planner notebook has. Stored by name, so values can
 /// be added but never renamed. The first four are about dates, biggest
@@ -42,6 +43,8 @@ class PlannerTemplate {
     this.undated = false,
     this.day = const DayPageLayout(),
     this.clock24 = false,
+    this.tabs = const [],
+    this.section,
     DateTime? start,
   }) : start = start ?? date;
 
@@ -132,6 +135,14 @@ class PlannerTemplate {
   /// Whether times print on a 24-hour clock, as 15:00, rather than 3 PM.
   final bool clock24;
 
+  /// A binder planner's tabs of the user's own, after its own.
+  final List<PlannerTab> tabs;
+
+  /// For a page of one of [tabs]' sections, its ID: the section's first
+  /// page is of kind [PlannerPageKind.notes], and the pages added to it of
+  /// [PlannerPageKind.paper]. Null for the planner's own notes section.
+  final String? section;
+
   /// The planner's twelve months, for its tabs.
   List<DateTime> get months => [
     for (var m = 0; m < 12; m++) DateTime(start.year, start.month + m),
@@ -143,11 +154,12 @@ class PlannerTemplate {
     return DateTime(day.year, day.month, day.day - back);
   }
 
-  /// Another page of the same planner.
+  /// Another page of the same planner, in [section] if given.
   PlannerTemplate other(
     PlannerPageKind kind,
     DateTime date, {
     PlannerSide side = PlannerSide.single,
+    String? section,
   }) => PlannerTemplate(
     kind: kind,
     date: date,
@@ -160,26 +172,49 @@ class PlannerTemplate {
     undated: undated,
     day: day,
     clock24: clock24,
+    tabs: tabs,
+    section: section,
+    start: start,
+  );
+
+  /// The same page, with what's the same on all of the planner's pages
+  /// changed where given.
+  PlannerTemplate _with({
+    DayPageLayout? day,
+    bool? clock24,
+    List<PlannerTab>? tabs,
+  }) => PlannerTemplate(
+    kind: kind,
+    date: date,
+    weekStartsMonday: weekStartsMonday,
+    accent: accent,
+    hasDays: hasDays,
+    binder: binder,
+    rainbow: rainbow,
+    side: side,
+    undated: undated,
+    day: day ?? this.day,
+    clock24: clock24 ?? this.clock24,
+    tabs: tabs ?? this.tabs,
+    section: section,
     start: start,
   );
 
   /// The same page, with day pages that have [day] and times on a 24-hour
   /// clock if [clock24].
   PlannerTemplate withDayPages(DayPageLayout day, {required bool clock24}) =>
-      PlannerTemplate(
-        kind: kind,
-        date: date,
-        weekStartsMonday: weekStartsMonday,
-        accent: accent,
-        hasDays: hasDays,
-        binder: binder,
-        rainbow: rainbow,
-        side: side,
-        undated: undated,
-        day: day,
-        clock24: clock24,
-        start: start,
-      );
+      _with(day: day, clock24: clock24);
+
+  /// The same page, in a planner with [tabs] of the user's own.
+  PlannerTemplate withTabs(List<PlannerTab> tabs) => _with(tabs: tabs);
+
+  /// The tab of the user's own the page's section is, if it's one.
+  PlannerTab? get tab {
+    for (final tab in tabs) {
+      if (tab.id == section) return tab;
+    }
+    return null;
+  }
 
   /// The last day the page covers.
   DateTime get lastDay => switch (kind) {
@@ -210,6 +245,8 @@ class PlannerTemplate {
     if (start != date) 'start': _dayKey(start),
     if (day != const DayPageLayout()) 'day': day.toJson(),
     if (clock24) 'clock24': true,
+    if (tabs.isNotEmpty) 'tabs': [for (final tab in tabs) tab.toJson()],
+    'section': ?section,
   };
 
   /// Reads a saved template; null if it's missing or from a newer app.
@@ -231,6 +268,13 @@ class PlannerTemplate {
       undated: json['undated'] == true,
       day: DayPageLayout.fromJson(json['day']),
       clock24: json['clock24'] == true,
+      tabs: switch (json['tabs']) {
+        final List<Object?> tabs => [
+          for (final tab in tabs) ?PlannerTab.fromJson(tab),
+        ],
+        _ => const [],
+      },
+      section: json['section'] is String ? json['section']! as String : null,
       start: start == null ? null : DateTime(start.year, start.month),
     );
   }
@@ -347,6 +391,7 @@ class PlannerTemplate {
       PlannerSide.left => PlannerSide.right,
       PlannerSide.right => PlannerSide.left,
     },
+    section: before.section,
   );
 
   /// The paper styles the notes section offers.
@@ -373,7 +418,17 @@ class PlannerTemplate {
       other.undated == undated &&
       other.start == start &&
       other.day == day &&
-      other.clock24 == clock24;
+      other.clock24 == clock24 &&
+      other.section == section &&
+      _sameTabs(other.tabs, tabs);
+
+  static bool _sameTabs(List<PlannerTab> a, List<PlannerTab> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   @override
   int get hashCode => Object.hash(
@@ -389,6 +444,8 @@ class PlannerTemplate {
     start,
     day,
     clock24,
+    section,
+    Object.hashAll(tabs),
   );
 }
 

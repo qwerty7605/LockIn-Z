@@ -178,4 +178,56 @@ void main() {
       DayPart.todo,
     });
   });
+
+  test("a planner's own tabs are kept on its pages, and its sections' pages "
+      'know theirs', () {
+    const thesis = PlannerTab(id: 't', name: 'Thesis', color: 0xFF5B8DBE);
+    const org = PlannerTab(id: 'o', name: 'Org', color: 0xFFE0A458);
+    final notes = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      spreads: true,
+    ).last.withTabs(const [thesis, org]);
+    expect(notes.tabs, [thesis, org]);
+    expect((notes.section, notes.tab), (null, null));
+
+    final first = notes.other(
+      PlannerPageKind.notes,
+      notes.start,
+      section: thesis.id,
+    );
+    expect(first.tabs, [thesis, org]);
+    expect(first.tab, thesis);
+    // Its added pages are in the section too, on the other side.
+    final added = first.notesPage(first);
+    expect((added.kind, added.section), (PlannerPageKind.paper, thesis.id));
+    expect(PlannerTemplate.fromJson(added.toJson()), added);
+    expect(added, isNot(added.withTabs(const [thesis])));
+    expect(first, isNot(notes.other(PlannerPageKind.notes, notes.start)));
+    // Planners without them don't save them.
+    expect(
+      notes.withTabs(const []).toJson(),
+      isNot(anyOf(contains('tabs'), contains('section'))),
+    );
+  });
+
+  test("tabs that can't be read are left out", () {
+    final json =
+        PlannerTemplate.book(
+            start: DateTime(2027, 1),
+            binder: true,
+          ).first.toJson()
+          ..['tabs'] = [
+            {'id': 't', 'name': 'Thesis', 'color': 0xFF5B8DBE},
+            {'id': '', 'name': 'No ID', 'color': 0xFF5B8DBE},
+            {'id': 'x', 'name': 'No color'},
+            'Org',
+          ]
+          ..['section'] = 7;
+    final template = PlannerTemplate.fromJson(json)!;
+    expect(template.tabs, const [
+      PlannerTab(id: 't', name: 'Thesis', color: 0xFF5B8DBE),
+    ]);
+    expect(template.section, isNull);
+  });
 }

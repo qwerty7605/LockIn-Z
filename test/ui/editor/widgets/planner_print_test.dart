@@ -594,6 +594,119 @@ void main() {
       expect(texts(book[3]), contains('Sunday exam'));
     });
 
+    group('tabs of your own', () {
+      const tabs = [
+        PlannerTab(id: 't', name: 'Thesis', color: 0xFF5B8DBE),
+        PlannerTab(id: 'o', name: 'Organization', color: 0xFFE0A458),
+      ];
+      final page = PlannerTemplate.book(
+        start: DateTime(2027, 1),
+        binder: true,
+      ).first.withTabs(tabs);
+      final spread = book[2].withTabs(tabs);
+
+      test('go after the planner\'s own and to their sections', () {
+        for (final template in [page, spread]) {
+          const kinds = {
+            PlannerPageKind.year,
+            PlannerPageKind.todo,
+            PlannerPageKind.stickers,
+            PlannerPageKind.notes,
+          };
+          // The tabs come first; a month's title goes to the year too.
+          final sections = plannerPrint(template, a4).links
+              .where((link) => kinds.contains(link.kind) && link.paper == null)
+              .take(6)
+              .toList();
+          expect(
+            [for (final link in sections) (link.kind, link.section)],
+            [
+              (PlannerPageKind.year, null),
+              (PlannerPageKind.todo, null),
+              (PlannerPageKind.stickers, null),
+              (PlannerPageKind.notes, null),
+              (PlannerPageKind.notes, 't'),
+              (PlannerPageKind.notes, 'o'),
+            ],
+            reason: template.side.name,
+          );
+          final areas = [for (final link in sections) link.area];
+          for (final (i, area) in areas.indexed) {
+            expect((Offset.zero & a4).intersect(area), area, reason: '$area');
+            for (final other in areas.skip(i + 1)) {
+              expect(area.overlaps(other), isFalse);
+            }
+          }
+        }
+        // Six fit on a page.
+        final many = page.withTabs([
+          for (var i = 0; i < PlannerTab.most; i++)
+            PlannerTab(id: '$i', name: 'Tab $i', color: 0xFF5B8DBE),
+        ]);
+        final first = plannerPrint(
+          many,
+          a4,
+        ).links.firstWhere((link) => link.kind == PlannerPageKind.year);
+        expect(first.area.left, greaterThan(0));
+      });
+
+      test('show their names, cut short to fit', () {
+        List<String> labels(PlannerTemplate template) => [
+          for (final label in plannerPrint(template, a4).labels) label.content,
+        ];
+        expect(
+          labels(page),
+          containsAll(['Stickers', 'Thesis', 'Organization']),
+        );
+        // A spread's tabs are narrower.
+        expect(labels(spread), containsAll(['Stickers', 'Thesis', 'Organi…']));
+      });
+
+      test("a tab's section is named after it, and adds pages to it", () {
+        final section = spread.other(
+          PlannerPageKind.notes,
+          spread.start,
+          section: 't',
+        );
+        expect(plannerTitle(section), 'Thesis');
+        final print = plannerPrint(section, a4);
+        expect(print.labels.map((label) => label.content), contains('THESIS'));
+        final papers = print.links.where((link) => link.paper != null);
+        expect(papers, hasLength(PlannerTemplate.notesPapers.length));
+        expect(papers.every((link) => link.section == 't'), isTrue);
+      });
+
+      test('names read easily on every color, marked or not', () {
+        for (final color in PlannerTemplate.accents) {
+          final tab = PlannerTab(id: 't', name: 'Thesis', color: color);
+          final mine = page.withTabs([tab]);
+          for (final template in [
+            mine,
+            mine.other(PlannerPageKind.notes, mine.start, section: 't'),
+          ]) {
+            final print = plannerPrint(template, a4);
+            final area = print.links
+                .firstWhere((link) => link.section == 't')
+                .area;
+            final fill = print.marks.firstWhere(
+              (mark) =>
+                  mark.points.length == 2 &&
+                  mark.points.first == Offset(area.left, area.center.dy) &&
+                  mark.points.last == Offset(area.right, area.center.dy),
+            );
+            final name = print.labels.firstWhere(
+              (label) => label.content == 'Thesis',
+            );
+            expect(
+              contrastOf(Color(name.color), fill.color),
+              greaterThanOrEqualTo(4.5),
+              reason: color.toRadixString(16),
+            );
+          }
+        }
+      });
+    });
+
     test('the notes section adds pages of the paper tapped', () {
       final papers = plannerPrint(book.last, a4).links
           .where((link) => link.paper != null)
