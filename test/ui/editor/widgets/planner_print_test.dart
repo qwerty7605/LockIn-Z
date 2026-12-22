@@ -235,6 +235,49 @@ void main() {
     );
   });
 
+  test('pages say when there is no class, and leave the classes out', () {
+    PlanItem item(
+      String title,
+      PlanKind kind,
+      DateTime at, {
+      bool allDay = false,
+    }) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: at.toUtc(),
+      allDay: allDay,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    final items = [
+      item('Biology', PlanKind.lesson, DateTime(2027, 1, 5, 9)),
+      item('Study group', PlanKind.study, DateTime(2027, 1, 5, 15)),
+      item('Typhoon', PlanKind.dayOff, DateTime(2027, 1, 5), allDay: true),
+      item('Chemistry', PlanKind.lesson, DateTime(2027, 1, 6, 9)),
+    ];
+    Iterable<String> words(PlannerPageKind kind, DateTime date) =>
+        plannerEntries(
+          january.other(kind, date),
+          a4,
+          items,
+          const {},
+        ).map((label) => label.content);
+
+    final day = words(PlannerPageKind.day, DateTime(2027, 1, 5));
+    expect(day, containsAll(['No class: Typhoon', '3:00 PM Study group']));
+    expect(day, isNot(contains('9:00 AM Biology')));
+
+    final week = words(PlannerPageKind.week, DateTime(2027, 1, 4));
+    expect(week, containsAll(['No class: Typhoon', '9:00 AM Chemistry']));
+    expect(week, isNot(contains('9:00 AM Biology')));
+
+    // A month's days have little room, so just why.
+    final month = words(PlannerPageKind.month, DateTime(2027));
+    expect(month, containsAll(['Typhoon', 'Study group', 'Chemistry']));
+    expect(month, isNot(contains('Biology')));
+  });
+
   test('a day page adds entries at its hours, and to-dos', () {
     final day = january.other(PlannerPageKind.day, DateTime(2027, 1, 5));
     final print = plannerPrint(day, a4);

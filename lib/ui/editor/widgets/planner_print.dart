@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../../../domain/models/days_off.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/plan_item.dart';
@@ -1641,19 +1642,16 @@ String _clock(DateTime time, {required bool clock24}) {
   return '$hour:$minute ${time.hour < 12 ? 'AM' : 'PM'}';
 }
 
-/// [day]'s entries in order: all-day ones first.
-List<PlanItem> _entriesOn(List<PlanItem> items, DateTime day) {
-  int minutes(PlanItem item) {
-    if (item.allDay) return -1;
-    final start = item.startOn(day).toLocal();
-    return start.hour * 60 + start.minute;
-  }
-
-  return [
-    for (final item in items)
-      if (item.occursOn(day)) item,
-  ]..sort((a, b) => minutes(a).compareTo(minutes(b)));
-}
+/// [day]'s entries in order: all-day ones first. Classes are left out when
+/// there's no class, as [daysOff] says.
+List<PlanItem> _entriesOn(
+  List<PlanItem> items,
+  DateTime day,
+  DaysOff daysOff,
+) => [
+  for (final item in DaysOff.inOrder(items, day))
+    if (!daysOff.cancels(item, day)) item,
+];
 
 String _entryText(
   PlanItem item,
@@ -1665,7 +1663,11 @@ String _entryText(
   final when = item.allDay || !time
       ? ''
       : '${_clock(item.startOn(day).toLocal(), clock24: clock24)} ';
-  return '${item.done && tick ? '✓ ' : ''}$when${item.title}';
+  // "No class: Christmas break", where there's room for it.
+  final what = item.kind.isDayOff && time
+      ? item.titleWithKind(': ')
+      : item.title;
+  return '${item.done && tick ? '✓ ' : ''}$when$what';
 }
 
 /// Whether [item] can be ticked off on a page: a kind that gets done, once.
@@ -1687,7 +1689,7 @@ _dayEntries(
   final rows = <PlanItem>[];
   final used = <int, int>{};
   final layout = template.day;
-  for (final item in _entriesOn(items, day)) {
+  for (final item in _entriesOn(items, day, DaysOff(items))) {
     final start = item.startOn(day).toLocal();
     final atHour =
         parts.schedule != null &&
@@ -1744,6 +1746,7 @@ List<PageText> plannerEntries(
   if (template.undated || !template.kind.isDated) return const [];
   final body = _bodyOf(template, page);
   final labels = <PageText>[];
+  final daysOff = DaysOff(items);
   final stats = StudyStats(focusLog, subjectLog: subjectLog);
   String? studied(DateTime day) {
     final seconds = stats.secondsOn(day);
@@ -1777,7 +1780,7 @@ List<PageText> plannerEntries(
           final cell = column.width;
           final x = column.left + 3;
           var y = top + r * rowHeight + 16;
-          final entries = _entriesOn(items, day);
+          final entries = _entriesOn(items, day, daysOff);
           for (final (i, item) in entries.indexed) {
             if (i == most - 1 && entries.length > most) {
               labels.add(
@@ -1847,7 +1850,7 @@ List<PageText> plannerEntries(
           );
         }
         var y = box.top + 26;
-        for (final item in _entriesOn(items, day)) {
+        for (final item in _entriesOn(items, day, daysOff)) {
           if (y + 9 > box.bottom) break;
           labels.add(
             _label(

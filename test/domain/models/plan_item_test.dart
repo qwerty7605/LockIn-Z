@@ -101,6 +101,7 @@ void main() {
       'study',
       'event',
       'todo',
+      'dayOff',
     ]);
     expect(kinds[1].label, 'Long test');
     expect(kinds[1].isDeadline, isTrue);
@@ -108,5 +109,28 @@ void main() {
     // The same kind, renamed, is still that kind.
     expect(kinds[1], PlanKind.exam);
     expect(kinds[1].sameAs(PlanKind.exam), isFalse);
+  });
+
+  test("kinds kept before there were days off stop as the app's own do", () {
+    PlanKind kept(String id) =>
+        PlanKind.fromJson({'id': id, 'label': 'Kept', 'color': 1})!;
+    expect(kept('lesson').stopsOnDaysOff, isTrue);
+    expect(kept('exam').stopsOnDaysOff, isFalse);
+    expect(kept('lab').stopsOnDaysOff, isFalse);
+    expect(kept('lab').isDayOff, isFalse);
+    // What the user picks is kept, either way.
+    for (final kind in [
+      PlanKind.lesson.copyWith(stopsOnDaysOff: false),
+      PlanKind.exam.copyWith(stopsOnDaysOff: true),
+      PlanKind.dayOff.copyWith(isDayOff: false),
+      PlanKind.event.copyWith(isDayOff: true),
+    ]) {
+      expect(PlanKind.fromJson(kind.toJson())!.sameAs(kind), isTrue);
+    }
+  });
+
+  test('a kind is said once when the entry is called the same', () {
+    expect(item().titleWithKind(' · '), 'Class · Biology');
+    expect(item().copyWith(title: 'Class').titleWithKind(': '), 'Class');
   });
 }

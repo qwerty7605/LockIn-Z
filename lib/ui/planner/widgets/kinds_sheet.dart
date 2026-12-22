@@ -93,6 +93,8 @@ class _KindsList extends StatelessWidget {
                 final what = [
                   if (kind.canBeDone) 'Ticked off when done',
                   if (kind.isDeadline) 'Counted down to',
+                  if (kind.isDayOff) "No class while it's on",
+                  if (kind.stopsOnDaysOff) "Off when there's no class",
                   if (kind.hidden) 'Hidden',
                 ];
                 return ListTile(
@@ -181,6 +183,8 @@ class _KindDialogState extends State<_KindDialog> {
   late int _color = widget.kind?.color ?? choiceColors[5];
   late bool _canBeDone = widget.kind?.canBeDone ?? false;
   late bool _isDeadline = widget.kind?.isDeadline ?? false;
+  late bool _isDayOff = widget.kind?.isDayOff ?? false;
+  late bool _stopsOnDaysOff = widget.kind?.stopsOnDaysOff ?? false;
 
   @override
   void dispose() {
@@ -200,6 +204,8 @@ class _KindDialogState extends State<_KindDialog> {
           color: _color,
           canBeDone: _canBeDone,
           isDeadline: _isDeadline,
+          isDayOff: _isDayOff,
+          stopsOnDaysOff: _stopsOnDaysOff && !_isDayOff,
         ),
       ),
     );
@@ -257,6 +263,21 @@ class _KindDialogState extends State<_KindDialog> {
               value: _isDeadline,
               onChanged: (value) => setState(() => _isDeadline = value),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text("No class while it's on"),
+              subtitle: const Text('For holidays and suspended days'),
+              value: _isDayOff,
+              onChanged: (value) => setState(() => _isDayOff = value),
+            ),
+            if (!_isDayOff)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text("Off when there's no class"),
+                subtitle: const Text('Its reminders stay quiet then'),
+                value: _stopsOnDaysOff,
+                onChanged: (value) => setState(() => _stopsOnDaysOff = value),
+              ),
           ],
         ),
       ),

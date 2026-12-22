@@ -69,6 +69,43 @@ void main() {
     );
   });
 
+  test(
+    'the widget says when there is no class, and leaves the classes out',
+    () {
+      final items = [
+        item(
+          'Cell biology',
+          PlanKind.lesson,
+          DateTime(2026, 12, 14, 9),
+          weekly: true,
+        ),
+        item('Study group', PlanKind.study, DateTime(2026, 12, 21, 15)),
+        item('No class', PlanKind.dayOff, DateTime(2026, 12, 21), allDay: true),
+        item('Typhoon', PlanKind.dayOff, DateTime(2026, 12, 22), allDay: true),
+      ];
+      expect(jsonDecode(HomeWidgetRepository.planText(items, now)), [
+        {'m': -1, 't': 'No class'},
+        {'m': 900, 't': 'Study · Study group'},
+      ]);
+      expect(
+        jsonDecode(
+          HomeWidgetRepository.planText(items, DateTime(2026, 12, 22)),
+        ),
+        [
+          {'m': -1, 't': 'No class · Typhoon'},
+        ],
+      );
+      expect(
+        jsonDecode(
+          HomeWidgetRepository.planText(items, DateTime(2026, 12, 28)),
+        ),
+        [
+          {'m': 540, 't': 'Class · Cell biology'},
+        ],
+      );
+    },
+  );
+
   group('the timer widget', () {
     Map<String, Object?> shown(StudyTimer timer) =>
         jsonDecode(HomeWidgetRepository.timerText(timer, now))

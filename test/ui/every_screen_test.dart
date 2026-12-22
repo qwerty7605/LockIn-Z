@@ -519,7 +519,14 @@ class _Walk {
     await see('new entry');
     await toEnd();
     await see('new entry, end');
+    await tap(find.widgetWithText(ChoiceChip, 'No class'));
+    await see('new day off');
+    await toEnd();
+    await see('new day off, end');
     await back();
+    await tap(find.widgetWithText(TextButton, 'No class'));
+    await see('planner, no class today');
+    await tap(find.text('Undo'));
   }
 
   Future<void> _otherScreens() async {
@@ -819,7 +826,7 @@ class _Walk {
       repeat: repeat,
       done: done,
       note: note,
-      subjectId: subjects.first.id,
+      subjectId: kind.isDayOff ? null : subjects.first.id,
       createdAt: now,
       updatedAt: now,
     );
@@ -843,6 +850,16 @@ class _Walk {
         'Biology midterm exam',
         PlanKind.exam,
         const Duration(days: 5, hours: 8),
+      ),
+      item(
+        'Semestral break',
+        PlanKind.dayOff,
+        const Duration(days: 2),
+        allDay: true,
+        repeat: Repeat(
+          every: RepeatEvery.day,
+          until: today.add(const Duration(days: 6)),
+        ),
       ),
     ]) {
       await planner.add(entry);
