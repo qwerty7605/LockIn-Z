@@ -29,24 +29,6 @@ void main() {
     expect(corner.bounds, const Rect.fromLTRB(8, 8, 102, 102));
   });
 
-  test('builds its shape again after letting go of it', () {
-    final rendered = RenderedStroke(
-      _stroke(StrokeTool.pen, const [
-        StrokePoint(x: 10, y: 10),
-        StrokePoint(x: 100, y: 40),
-      ]),
-    );
-    final path = rendered.path;
-    final bounds = rendered.bounds;
-
-    expect(rendered.path, same(path));
-    rendered.forgetShapes();
-
-    expect(rendered.path, isNot(same(path)));
-    expect(rendered.path.getBounds(), path.getBounds());
-    expect(rendered.bounds, bounds);
-  });
-
   test('a line of one point still shows a dot', () {
     final dot = RenderedStroke(
       _stroke(StrokeTool.line, const [StrokePoint(x: 10, y: 10)]),

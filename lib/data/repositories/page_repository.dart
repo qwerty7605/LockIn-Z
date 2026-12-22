@@ -198,7 +198,9 @@ class PageRepository {
     });
   }
 
-  /// The page's strokes, in the order they were drawn.
+  /// The page's strokes, in the order they were drawn. They're read some at
+  /// a time, so the screen keeps moving meanwhile: a full page has over a
+  /// thousand.
   Future<List<Stroke>> getStrokes(String pageId) async {
     final query = _db.select(_db.strokes)
       ..where((s) => s.pageId.equals(pageId))
@@ -206,8 +208,17 @@ class PageRepository {
         (s) => OrderingTerm.asc(s.startedAt),
         (s) => OrderingTerm.asc(s.id),
       ]);
-    return [for (final row in await query.get()) _toStroke(row)];
+    final strokes = <Stroke>[];
+    while (true) {
+      final rows = await (query..limit(strokesAtOnce, offset: strokes.length))
+          .get();
+      strokes.addAll(rows.map(_toStroke));
+      if (rows.length < strokesAtOnce) return strokes;
+    }
   }
+
+  /// How many strokes are read at a time.
+  static const strokesAtOnce = 200;
 
   /// The page's images, bottom first.
   Future<List<PageImage>> getImages(String pageId) async {
@@ -231,54 +242,54 @@ class PageRepository {
     return [for (final row in await query.get()) _toText(row)];
   }
 
-  /// The strokes, images and text of every page in the notebook, by page
-  /// ID, each bottom first as in getStrokes, getImages and getTexts. Three
-  /// queries in all, however many pages there are.
-  Future<Map<String, PageContent>> getNotebookContent(String notebookId) async {
-    Expression<bool> inNotebook(GeneratedColumn<String> pageId) =>
-        pageId.isInQuery(
-          _db.selectOnly(_db.pages)
-            ..addColumns([_db.pages.id])
-            ..where(_db.pages.notebookId.equals(notebookId)),
-        );
-    final strokes =
-        await (_db.select(_db.strokes)
-              ..where((s) => inNotebook(s.pageId))
-              ..orderBy([
-                (s) => OrderingTerm.asc(s.startedAt),
-                (s) => OrderingTerm.asc(s.id),
-              ]))
-            .get();
-    final images =
-        await (_db.select(_db.pageImages)
-              ..where((i) => inNotebook(i.pageId))
-              ..orderBy([
-                (i) => OrderingTerm.asc(i.addedAt),
-                (i) => OrderingTerm.asc(i.id),
-              ]))
-            .get();
-    final texts =
-        await (_db.select(_db.pageTexts)
-              ..where((t) => inNotebook(t.pageId))
-              ..orderBy([
-                (t) => OrderingTerm.asc(t.addedAt),
-                (t) => OrderingTerm.asc(t.id),
-              ]))
-            .get();
-    final content = <String, PageContent>{};
-    PageContent of(String pageId) =>
-        content[pageId] ??= (strokes: [], images: [], texts: []);
-    for (final row in strokes) {
-      of(row.pageId).strokes.add(_toStroke(row));
+  /// All that's on the page.
+  Future<PageContent> getContent(String pageId) async => (
+    strokes: await getStrokes(pageId),
+    images: await getImages(pageId),
+    texts: await getTexts(pageId),
+  );
+
+  /// The notebook's pages, in order, each with what's on it. They're read
+  /// one by one, as all of a big notebook's at once would fill the memory.
+  Stream<(NotebookPage, PageContent)> readNotebook(String notebookId) async* {
+    for (final page in await getPages(notebookId)) {
+      yield (page, await getContent(page.id));
     }
-    for (final row in images) {
-      of(row.pageId).images.add(_toImage(row));
-    }
-    for (final row in texts) {
-      of(row.pageId).texts.add(_toText(row));
-    }
-    return content;
   }
+
+  /// The IDs of the tape on the notebook's pages, by page ID, without
+  /// reading the rest of what's on them.
+  Future<Map<String, Set<String>>> getTape(String notebookId) async {
+    final query = _db.selectOnly(_db.strokes)
+      ..addColumns([_db.strokes.pageId, _db.strokes.id])
+      ..where(
+        // Written out rather than passed in, so the index of tape is used.
+        const CustomExpression<bool>(AppDatabase.isTapeSql) &
+            _db.strokes.pageId.isInQuery(_pageIdsOf(notebookId)),
+      );
+    final tape = <String, Set<String>>{};
+    for (final row in await query.get()) {
+      final pageId = row.read(_db.strokes.pageId)!;
+      (tape[pageId] ??= {}).add(row.read(_db.strokes.id)!);
+    }
+    return tape;
+  }
+
+  /// The keys of the fonts the text on the notebook's pages is in, apart
+  /// from the app's own.
+  Future<Set<String>> getFonts(String notebookId) async {
+    final query = _db.selectOnly(_db.pageTexts, distinct: true)
+      ..addColumns([_db.pageTexts.font])
+      ..where(
+        _db.pageTexts.font.isNotNull() &
+            _db.pageTexts.pageId.isInQuery(_pageIdsOf(notebookId)),
+      );
+    return {for (final row in await query.get()) row.read(_db.pageTexts.font)!};
+  }
+
+  BaseSelectStatement _pageIdsOf(String notebookId) => _db.selectOnly(_db.pages)
+    ..addColumns([_db.pages.id])
+    ..where(_db.pages.notebookId.equals(notebookId));
 
   /// Saves [change] in one transaction, and marks the pages and notebooks it
   /// touches as edited. The files of the images it adds must be kept

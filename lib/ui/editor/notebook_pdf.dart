@@ -6,9 +6,7 @@ import '../../data/repositories/image_repository.dart';
 import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/pdf_repository.dart';
 import '../../domain/models/page_export.dart';
-import '../../domain/models/page_image.dart';
 import '../../domain/models/page_text.dart';
-import '../../domain/models/stroke.dart';
 import 'ink/pdf_shapes.dart';
 import 'ink/text_export.dart';
 import 'widgets/paper_ruling.dart';
@@ -30,15 +28,11 @@ class NotebookPdf {
   Future<String> write(String notebookId, {required String title}) async {
     final exports = <PageExport>[];
     final fonts = <String?, Uint8List>{};
-    final content = await _pages.getNotebookContent(notebookId);
-    final files = await _images.filesOf({
-      for (final page in content.values)
-        for (final image in page.images) image.fileId,
-    });
-    for (final page in await _pages.getPages(notebookId)) {
+    await for (final (page, content) in _pages.readNotebook(notebookId)) {
       final onDark = page.pdf == null && isDarkPaper(page.paper.color);
-      final onPage = content[page.id];
-      final images = onPage?.images ?? const <PageImage>[];
+      final files = await _images.filesOf({
+        for (final image in content.images) image.fileId,
+      });
       final texts = <TextExport>[];
       final drawnTexts = <ImageExport>[];
       final printed = switch (page.paper.template) {
@@ -48,7 +42,7 @@ class NotebookPdf {
         ).labels,
         null => const <PageText>[],
       };
-      for (final text in [...printed, ...?onPage?.texts]) {
+      for (final text in [...printed, ...content.texts]) {
         final font = fonts[text.font] ??= await _fonts.bytesOf(text.font);
         if (textExport(text, font) case final export?) {
           texts.add(export);
@@ -67,7 +61,7 @@ class NotebookPdf {
             filled: page.pdf == null,
           ),
           images: [
-            for (final image in images)
+            for (final image in content.images)
               if (files[image.fileId] case final file?)
                 ImageExport(
                   path: file.path,
@@ -83,7 +77,7 @@ class NotebookPdf {
           ],
           texts: texts,
           ink: [
-            for (final stroke in onPage?.strokes ?? const <Stroke>[])
+            for (final stroke in content.strokes)
               ...strokeShapes(stroke, onDark: onDark),
           ],
         ),

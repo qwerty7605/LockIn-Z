@@ -13,6 +13,7 @@ import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
 import 'paper_ruling.dart';
 import 'pdf_page_layer.dart';
+import 'shown_page.dart';
 
 /// Shows every page of the notebook small. Returns the index of the page
 /// tapped, to show it, or null.
@@ -114,7 +115,7 @@ class _PageOverviewState extends State<PageOverview> {
                 key: ValueKey(pages[index].pageId),
                 index: index,
                 page: pages[index],
-                pictures: viewModel.pictures,
+                viewModel: viewModel,
                 isViewed: index == viewModel.currentPage,
                 canMove: canEdit && picked == null && pages.length > 1,
                 picked: picked?.contains(pages[index].pageId),
@@ -177,7 +178,7 @@ class _PageTile extends StatelessWidget {
     super.key,
     required this.index,
     required this.page,
-    required this.pictures,
+    required this.viewModel,
     required this.isViewed,
     required this.canMove,
     required this.picked,
@@ -187,7 +188,7 @@ class _PageTile extends StatelessWidget {
 
   final int index;
   final PageInk page;
-  final PagePictures pictures;
+  final EditorViewModel viewModel;
   final bool isViewed;
   final bool canMove;
 
@@ -201,7 +202,11 @@ class _PageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final thumbnail = PageThumbnail(page: page, pictures: pictures);
+    final thumbnail = ShownPage(
+      viewModel: viewModel,
+      page: page,
+      child: PageThumbnail(page: page, pictures: viewModel.pictures),
+    );
     final picked = this.picked;
     Widget tile(bool dropHere) => Column(
       children: [

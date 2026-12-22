@@ -93,6 +93,10 @@ class Pages extends Table {
 /// A stroke of ink on a page. Deleting the page deletes its strokes.
 @DataClassName('StrokeRow')
 @TableIndex(name: 'strokes_by_page', columns: {#pageId, #startedAt})
+@TableIndex.sql(
+  'CREATE INDEX strokes_tape ON strokes (page_id) '
+  'WHERE ${AppDatabase.isTapeSql}',
+)
 class Strokes extends Table {
   TextColumn get id => text()();
   TextColumn get pageId =>
@@ -564,6 +568,10 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'lockin_z'));
 
+  /// What's true of tape among the strokes. The index of tape holds only
+  /// these, and is used by queries that say exactly this.
+  static const isTapeSql = "tool = 'tape'";
+
   // Stays at 1 until the first release; see AGENTS.md.
   @override
   int get schemaVersion => 1;
@@ -645,6 +653,10 @@ class AppDatabase extends _$AppDatabase {
       pages.bookmark,
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS strokes_tape ON strokes (page_id) '
+      'WHERE $isTapeSql',
+    );
     await addColumns(planItems, [planItems.repeatRule, planItems.subjectId]);
     await addColumns(stickerStrokes, [
       stickerStrokes.pattern,

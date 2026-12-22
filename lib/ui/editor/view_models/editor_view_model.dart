@@ -92,6 +92,7 @@ class EditorViewModel extends ChangeNotifier {
     required this._handwritingRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
+    this._openAt,
     this._versionRepository,
     this._undoRepository,
     this._plannerRepository,
@@ -139,6 +140,9 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   final String notebookId;
+
+  /// The index of the page the notebook opens at; null for its first.
+  final int? _openAt;
   final PageRepository _pageRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
@@ -1493,19 +1497,191 @@ class EditorViewModel extends ChangeNotifier {
     if (index == _currentPage || index < 0 || index >= _pages.length) return;
     _currentPage = index;
     _readLinksNear(index);
-    _forgetShapesFarFrom(index);
+    unawaited(_loadPagesNeeded());
     notifyListeners();
   }
 
-  /// How many pages on each side of the one in view keep their strokes'
-  /// shapes once drawn, so scrolling back to them stays smooth. The others
-  /// let go of theirs, so a long notebook doesn't fill the memory.
-  static const shapesKeptAround = 10;
+  /// How many pages on each side of the one in view are read before they're
+  /// scrolled to.
+  static const pagesReadAhead = 3;
 
-  void _forgetShapesFarFrom(int index) {
-    for (final (i, page) in _pages.indexed) {
-      if ((i - index).abs() > shapesKeptAround) page.forgetShapes();
+  /// How many pages keep what's on them once they're read, the last ones
+  /// needed, so scrolling back to them stays smooth. The others let go of
+  /// it, so a long notebook doesn't fill the memory.
+  static const pagesKept = 24;
+
+  /// How many places show each page now, such as the notebook's view and
+  /// "All pages".
+  final _showing = <PageInk, int>{};
+
+  /// The pages read that aren't let go of yet, the last needed last.
+  final _kept = <PageInk>{};
+
+  /// The pages that couldn't be read when they were last tried.
+  final _failed = <PageInk>{};
+
+  /// The changes saved since the page being read was asked for, which it's
+  /// read without; null when none is being read.
+  List<PageChange>? _changedWhileRead;
+  bool _loadingPages = false;
+
+  /// Says that [page] is on screen somewhere, so what's on it is read, and
+  /// kept until as many calls of [stopShowing].
+  void startShowing(PageInk page) {
+    _showing[page] = (_showing[page] ?? 0) + 1;
+    if (page.isLoaded) {
+      _keep(page);
+    } else {
+      // Tried again each time it comes into view.
+      _failed.remove(page);
+      unawaited(_loadPagesNeeded());
     }
+  }
+
+  /// Says that a place that showed [page] no longer does.
+  void stopShowing(PageInk page) {
+    final places = _showing.remove(page) ?? 0;
+    if (places > 1) _showing[page] = places - 1;
+  }
+
+  /// Reads the pages needed one at a time, the most needed first: while one
+  /// is read, scrolling may make others more needed.
+  Future<void> _loadPagesNeeded() async {
+    if (_loadingPages || !_pagesLoaded) return;
+    _loadingPages = true;
+    try {
+      for (
+        var page = _mostNeeded();
+        page != null && !_disposed;
+        page = _mostNeeded()
+      ) {
+        await _load(page);
+      }
+    } finally {
+      _loadingPages = false;
+    }
+  }
+
+  /// The page to read next: one on screen, or else around the one in view,
+  /// the nearest first; null when they're all read.
+  PageInk? _mostNeeded() {
+    PageInk? most;
+    var leastAway = double.infinity;
+    for (final (i, page) in _pages.indexed) {
+      if (page.isLoaded || _failed.contains(page) || !_isNeeded(page, i)) {
+        continue;
+      }
+      final around = (i - _currentPage).abs();
+      final away = _showing.containsKey(page) ? around : _pages.length + around;
+      if (away < leastAway) {
+        most = page;
+        leastAway = away.toDouble();
+      }
+    }
+    return most;
+  }
+
+  /// Whether [page], at [index], is on screen, or may be soon, as those read
+  /// while the notebook opens will be.
+  bool _isNeeded(PageInk page, int index) =>
+      !_pagesLoaded ||
+      _showing.containsKey(page) ||
+      (index - _currentPage).abs() <= pagesReadAhead;
+
+  /// Reads what's on [page].
+  Future<void> _load(PageInk page) async {
+    // Read in line with the changes being saved, so it has all those made
+    // before now, and [_save] notes the ones after.
+    final since = _changedWhileRead = [];
+    PageContent? content;
+    await _enqueue(
+      () async => content = await _pageRepository.getContent(page.pageId),
+    );
+    final ink = [
+      for (final stroke in content?.strokes ?? const <Stroke>[])
+        RenderedStroke(stroke),
+    ];
+    final built = await _buildShapes(ink, page);
+    _changedWhileRead = null;
+    // The page may have been deleted, or the editor closed, meanwhile.
+    if (!built || _disposed || !_pages.contains(page)) return;
+    if (content case final content?) {
+      page.load(
+        ink: ink,
+        images: content.images,
+        texts: content.texts,
+        since: since,
+      );
+      // The eraser may be on it already.
+      if (_gesture case _Erase(:final change)) page.apply(change);
+      _keep(page);
+    } else {
+      _failed.add(page);
+      page.unreadable.value = true;
+    }
+  }
+
+  /// Builds the shapes of [ink], on [page], a little at a time, so scrolling
+  /// goes on smoothly meanwhile: a full page's take as long as a few frames.
+  /// Gives up, and returns false, if the page is scrolled past before.
+  Future<bool> _buildShapes(List<RenderedStroke> ink, PageInk page) async {
+    var points = 0;
+    for (final stroke in ink) {
+      stroke.buildShapes();
+      points += stroke.stroke.points.length;
+      if (points < _pointsAtOnce) continue;
+      points = 0;
+      await Future<void>.delayed(Duration.zero);
+      if (_disposed || !_isNeeded(page, _pages.indexOf(page))) return false;
+    }
+    return true;
+  }
+
+  /// How many points of ink are made into shapes at a time: a few
+  /// milliseconds' work.
+  static const _pointsAtOnce = 1500;
+
+  /// Notes that [page] was just needed, and lets go of what's on those last
+  /// needed longest ago.
+  void _keep(PageInk page) {
+    _kept
+      ..remove(page)
+      ..add(page);
+    if (_kept.length <= pagesKept) return;
+    final near = {
+      for (
+        var i = math.max(0, _currentPage - pagesReadAhead);
+        i <= _currentPage + pagesReadAhead && i < _pages.length;
+        i++
+      )
+        _pages[i],
+    };
+    for (final page in [..._kept]) {
+      if (_kept.length <= pagesKept) return;
+      if (_showing.containsKey(page) ||
+          near.contains(page) ||
+          page == _selectionPage ||
+          page == _gesture?.page ||
+          _unreadOn(page).isNotEmpty) {
+        continue;
+      }
+      _kept.remove(page);
+      page.unload();
+    }
+  }
+
+  /// All that's on [page] as it is now, read for this if it isn't loaded.
+  Future<PageContent> _contentOf(PageInk page) async {
+    if (!page.isLoaded) {
+      // With the changes still being saved.
+      await _saving;
+      return _pageRepository.getContent(page.pageId);
+    }
+    return (
+      strokes: [for (final rendered in page.allStrokes) rendered.stroke],
+      images: page.images.value,
+      texts: page.texts.value,
+    );
   }
 
   /// Each PDF page's links, by page ID, read as the page comes into view.
@@ -1581,9 +1757,9 @@ class EditorViewModel extends ChangeNotifier {
     final repository = _designRepository;
     if (repository == null || !canSaveDesign) return null;
     final page = _pages[_currentPage];
-    final images = page.images.value;
+    final content = await _contentOf(page);
     final files = <String, DesignFile>{};
-    for (final image in images) {
+    for (final image in content.images) {
       if (files.containsKey(image.fileId)) continue;
       final file = await _imageRepository.readFile(image.fileId);
       files[image.fileId] = (bytes: file.bytes, name: file.name);
@@ -1593,9 +1769,9 @@ class EditorViewModel extends ChangeNotifier {
       paper: page.paper,
       width: page.width,
       height: page.height,
-      strokes: [for (final rendered in page.strokes.value) rendered.stroke],
-      texts: page.texts.value,
-      images: images,
+      strokes: content.strokes,
+      texts: content.texts,
+      images: content.images,
       files: files,
     );
   }
@@ -1728,6 +1904,8 @@ class EditorViewModel extends ChangeNotifier {
     _history.forgetPage(page.pageId);
     _saveUndoSoon();
     _pages = [..._pages]..removeAt(index);
+    _kept.remove(page);
+    _tape.remove(page.pageId);
     if (index < _currentPage || _currentPage == _pages.length) {
       _currentPage--;
     }
@@ -2800,22 +2978,23 @@ class EditorViewModel extends ChangeNotifier {
     );
   }
 
+  /// The IDs of the tape on the pages, by page ID, also on those that
+  /// aren't loaded.
+  final _tape = <String, Set<String>>{};
+
   /// Whether any tape in the notebook shows what's under it.
-  bool get anyTapeShownThrough => _pages.any(
-    (page) =>
-        page.tape.any((tape) => page.shownThrough.value.contains(tape.id)),
-  );
+  bool get anyTapeShownThrough => _pages.any((page) {
+    final tape = _tape[page.pageId];
+    return tape != null && page.shownThrough.value.any(tape.contains);
+  });
 
   /// Whether the notebook has tape.
-  bool get hasTape => _pages.any((page) => page.tape.isNotEmpty);
+  bool get hasTape => _tape.values.any((tape) => tape.isNotEmpty);
 
   /// Shows what's under all the notebook's tape, or covers it again.
   void showThroughAllTape(bool show) {
     for (final page in _pages) {
-      page.shownThrough.value = {
-        if (show)
-          for (final tape in page.tape) tape.id,
-      };
+      page.shownThrough.value = {if (show) ...?_tape[page.pageId]};
     }
     notifyListeners();
   }
@@ -3160,8 +3339,17 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  void _save(PageChange change) =>
-      _enqueue(() => _pageRepository.applyChange(change));
+  void _save(PageChange change) {
+    for (final stroke in change.removedStrokes) {
+      _tape[stroke.pageId]?.remove(stroke.id);
+    }
+    for (final stroke in change.addedStrokes) {
+      if (stroke.tool != StrokeTool.tape) continue;
+      (_tape[stroke.pageId] ??= {}).add(stroke.id);
+    }
+    _changedWhileRead?.add(change);
+    _enqueue(() => _pageRepository.applyChange(change));
+  }
 
   /// Runs writes one after another, in the order they were made, so a quick
   /// undo can never be saved before the stroke it undoes.
@@ -3669,9 +3857,12 @@ class EditorViewModel extends ChangeNotifier {
     erase.track(removed: removed, added: added);
   }
 
+  /// Opens the notebook: all its pages, and what's on those around the one
+  /// it opens at. The others are read as they're needed.
   Future<void> _loadPages() async {
     final pages = <PageInk>[];
     final pdfs = <String, OpenPdf?>{};
+    var fonts = const <String>{};
     try {
       // Images deleted in an earlier session can't come back now.
       await _imageRepository.deleteUnused(notebookId);
@@ -3688,24 +3879,13 @@ class EditorViewModel extends ChangeNotifier {
       _toolBar = await _settings.toolBarPreferences();
       _colors = await _settings.colorPreferences();
       _text = await _settings.textPreferences();
-      final content = await _pageRepository.getNotebookContent(notebookId);
       for (final page in await _pageRepository.getPages(notebookId)) {
-        final onPage = content[page.id];
         pages.add(
-          PageInk(
-            page.id,
-            onPage?.strokes ?? const [],
-            images: onPage?.images ?? const [],
-            texts: onPage?.texts ?? const [],
-            paper: page.paper,
-            width: page.width,
-            height: page.height,
-            pdf: page.pdf,
-            pdfPage: await _pdfPage(page.pdf, pdfs),
-            bookmark: page.bookmark,
-          ),
+          PageInk.unloaded(page, pdfPage: await _pdfPage(page.pdf, pdfs)),
         );
       }
+      _tape.addAll(await _pageRepository.getTape(notebookId));
+      fonts = await _pageRepository.getFonts(notebookId);
     } catch (error, stackTrace) {
       _report(error, stackTrace);
       _hasError = true;
@@ -3719,17 +3899,18 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     _pages = pages;
+    for (final page in pages.skip(math.max(0, (_openAt ?? 0) - 1)).take(3)) {
+      await _load(page);
+      if (_disposed) return;
+    }
     _readLinksNear(_currentPage);
     _fillPlanner();
     await _loadUndo();
-    _readyFonts([
-      ?_text.font,
-      for (final page in pages)
-        for (final text in page.texts.value) ?text.font,
-    ]);
+    _readyFonts([?_text.font, ...fonts]);
     _pagesLoaded = true;
     if (!_hasError && pages.isNotEmpty) _acceptDrops(true);
     notifyListeners();
+    unawaited(_loadPagesNeeded());
   }
 
   /// Lets images from other apps be dropped on the pages while [accept].
@@ -4025,16 +4206,16 @@ class EditorViewModel extends ChangeNotifier {
     PageInk page,
     Map<String?, Uint8List> fonts,
   ) async {
-    final images = page.images.value;
+    final content = await _contentOf(page);
     final onDark = page.pdf == null && isDarkPaper(page.paper.color);
     final ink = [
-      for (final rendered in page.allStrokes)
+      for (final stroke in content.strokes)
         // Tape that shows what's under it would hide it.
-        if (!page.shownThrough.value.contains(rendered.stroke.id))
-          ...strokeShapes(rendered.stroke, onDark: onDark),
+        if (!page.shownThrough.value.contains(stroke.id))
+          ...strokeShapes(stroke, onDark: onDark),
     ];
     final files = await _imageRepository.filesOf({
-      for (final image in images) image.fileId,
+      for (final image in content.images) image.fileId,
     });
     final texts = <TextExport>[];
     // Text the PDF can't show goes in as pictures.
@@ -4055,7 +4236,7 @@ class EditorViewModel extends ChangeNotifier {
       null => const <PageText>[],
     };
     // A planner's printing lies under what's typed on it.
-    for (final text in [...planner, ...page.texts.value]) {
+    for (final text in [...planner, ...content.texts]) {
       final font = fonts[text.font] ??= await _fontRepository.bytesOf(
         text.font,
       );
@@ -4076,7 +4257,7 @@ class EditorViewModel extends ChangeNotifier {
         filled: page.pdf == null,
       ),
       images: [
-        for (final image in images)
+        for (final image in content.images)
           if (files[image.fileId] case final file?)
             ImageExport(
               path: file.path,

@@ -10895,6 +10895,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'strokes_by_page',
     'CREATE INDEX strokes_by_page ON strokes (page_id, started_at)',
   );
+  late final Index strokesTape = Index(
+    'strokes_tape',
+    'CREATE INDEX strokes_tape ON strokes (page_id) WHERE tool = \'tape\'',
+  );
   late final Index imageFilesByNotebook = Index(
     'image_files_by_notebook',
     'CREATE INDEX image_files_by_notebook ON image_files (notebook_id)',
@@ -10964,6 +10968,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     pdfFilesByNotebook,
     pagesByNotebook,
     strokesByPage,
+    strokesTape,
     imageFilesByNotebook,
     pageImagesByPage,
     pageTextsByPage,
