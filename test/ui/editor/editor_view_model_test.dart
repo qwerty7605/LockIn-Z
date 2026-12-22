@@ -34,6 +34,7 @@ import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
@@ -703,6 +704,31 @@ void main() {
     expect(reopened.tool, EditorTool.brush);
     expect(reopened.toolSize, 10);
   });
+
+  test(
+    "the tool bar's buttons keep a tool, and the picked one is on it",
+    () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.brush);
+      const eraser = ToolBarButton.tool(EditorTool.eraser);
+      const pen = ToolBarButton.tool(EditorTool.pen);
+      const undo = ToolBarButton.shortcut(ToolBarShortcut.undo);
+
+      // The brush is taken off while picked, so the first tool left is.
+      viewModel.setToolBarButtons([undo, eraser, pen, undo]);
+      expect(viewModel.toolBar.buttons, [undo, eraser, pen]);
+      expect(viewModel.tool, EditorTool.eraser);
+
+      // Without a tool, nothing changes.
+      viewModel.setToolBarButtons([undo]);
+      expect(viewModel.toolBar.buttons, [undo, eraser, pen]);
+
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.toolBar.buttons, [undo, eraser, pen]);
+      expect(reopened.tool, EditorTool.eraser);
+    },
+  );
 
   group('eraser', () {
     /// Draws a line along y = [y] from x = 10 to x = 210 in small moves.

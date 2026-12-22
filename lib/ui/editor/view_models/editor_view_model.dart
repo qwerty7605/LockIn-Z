@@ -1286,6 +1286,21 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _settings.setToolBarPreferences(value));
   }
 
+  /// Puts [buttons] on the tool bar, in their order, if one of them is a
+  /// tool. A tool taken off the bar while picked gives way to the first
+  /// one on it.
+  void setToolBarButtons(List<ToolBarButton> buttons) {
+    final shown = [...buttons.toSet()];
+    final tools = [for (final button in shown) ?button.tool];
+    if (tools.isEmpty) return;
+    if (!tools.contains(_tools.tool)) {
+      _deselect();
+      _tools = _tools.withTool(tools.first);
+      _saveTools();
+    }
+    setToolBar(_toolBar.copyWith(buttons: shown));
+  }
+
   void setShape(ShapeKind shape) {
     _tools = _tools.withShape(shape);
     notifyListeners();
