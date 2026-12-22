@@ -768,6 +768,39 @@ void main() {
     },
   );
 
+  test('quick touches switch to a tool and back, and are kept', () async {
+    final viewModel = await openEditor();
+    viewModel.setTool(EditorTool.highlighter);
+
+    viewModel.switchTool(EditorTool.eraser);
+    expect(viewModel.tool, EditorTool.eraser);
+    viewModel.switchTool(EditorTool.eraser);
+    expect(viewModel.tool, EditorTool.highlighter);
+    viewModel.switchTool(EditorTool.lasso);
+    viewModel.switchToToolBefore();
+    expect(viewModel.tool, EditorTool.highlighter);
+    viewModel.switchToToolBefore();
+    expect(viewModel.tool, EditorTool.lasso);
+
+    expect(
+      viewModel.quickTouches[QuickTouch.twoFingerTap],
+      QuickTouchAction.undo,
+    );
+    viewModel
+      ..setQuickTouch(QuickTouch.twoFingerTap, QuickTouchAction.nothing)
+      ..setQuickTouch(QuickTouch.fingerHold, QuickTouchAction.eraser);
+    await viewModel.saved;
+    final reopened = await openEditor();
+    expect(reopened.quickTouches.used, {
+      QuickTouch.threeFingerTap,
+      QuickTouch.fingerHold,
+    });
+    expect(
+      reopened.quickTouches[QuickTouch.fingerHold],
+      QuickTouchAction.eraser,
+    );
+  });
+
   test(
     "the tool bar's buttons keep a tool, and the picked one is on it",
     () async {

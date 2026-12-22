@@ -1116,6 +1116,7 @@ class EditorViewModel extends ChangeNotifier {
   void setTool(EditorTool tool) {
     if (handPicked) setDrawWithFinger(true);
     if (tool == _tools.tool) return;
+    _toolBefore = _tools.tool;
     _deselect();
     _pickingColor = false;
     _tools = _tools.withTool(tool);
@@ -1287,6 +1288,29 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _settings.setToolBarPreferences(value));
   }
 
+  /// The tool picked before the one picked now, for switching back.
+  EditorTool? _toolBefore;
+
+  /// Picks [tool], or the tool picked before it if it's picked already, as
+  /// for a quick touch that switches to the eraser and back.
+  void switchTool(EditorTool tool) => setTool(
+    _tools.tool == tool && !handPicked ? _toolBefore ?? EditorTool.pen : tool,
+  );
+
+  /// Picks the tool picked before the one picked now.
+  void switchToToolBefore() {
+    if (_toolBefore case final tool?) setTool(tool);
+  }
+
+  /// What touches with several fingers, or a held finger, do.
+  QuickTouches get quickTouches => _tools.quickTouches;
+
+  void setQuickTouch(QuickTouch touch, QuickTouchAction action) {
+    _tools = _tools.withQuickTouch(touch, action);
+    notifyListeners();
+    _saveTools();
+  }
+
   /// The pens the user saved as favorites.
   List<FavoritePen> get favoritePens => _tools.favorites;
 
@@ -1312,6 +1336,7 @@ class EditorViewModel extends ChangeNotifier {
   /// Picks [pen]'s tool, set just as [pen] is.
   void useFavoritePen(FavoritePen pen) {
     if (handPicked) setDrawWithFinger(true);
+    if (pen.tool != _tools.tool) _toolBefore = _tools.tool;
     _deselect();
     _pickingColor = false;
     _tools = _tools.withFavoriteUsed(pen);
