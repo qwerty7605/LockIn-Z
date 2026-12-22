@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/plan_item.dart';
+import '../../domain/models/repeat.dart';
 import '../database/app_database.dart';
 
 /// Reads and writes planner entries.
@@ -37,7 +40,7 @@ class PlannerRepository {
       startsAt: item.startsAt,
       endsAt: item.endsAt,
       allDay: item.allDay,
-      repeatsWeekly: item.repeatsWeekly,
+      repeat: item.repeat,
       notebookId: item.notebookId,
       done: item.done,
       note: item.note.trim(),
@@ -111,6 +114,17 @@ class PlannerRepository {
     });
   }
 
+  static Repeat? _repeatOf(PlanItemRow row) {
+    if (!row.repeatsWeekly) return null;
+    final rule = row.repeatRule;
+    if (rule == null) return Repeat.weekly;
+    try {
+      return Repeat.fromJson(jsonDecode(rule)) ?? Repeat.weekly;
+    } on FormatException {
+      return Repeat.weekly;
+    }
+  }
+
   static String _cleanTitle(String title) {
     final trimmed = title.trim();
     return trimmed.isEmpty ? 'Untitled' : trimmed;
@@ -123,7 +137,11 @@ class PlannerRepository {
     startsAt: item.startsAt,
     endsAt: item.endsAt,
     allDay: item.allDay,
-    repeatsWeekly: item.repeatsWeekly,
+    repeatsWeekly: item.repeat != null,
+    repeatRule: switch (item.repeat) {
+      final repeat? => jsonEncode(repeat.toJson()),
+      null => null,
+    },
     notebookId: item.notebookId,
     done: item.done,
     note: item.note,
@@ -139,7 +157,7 @@ class PlannerRepository {
     startsAt: row.startsAt.toUtc(),
     endsAt: row.endsAt?.toUtc(),
     allDay: row.allDay,
-    repeatsWeekly: row.repeatsWeekly,
+    repeat: _repeatOf(row),
     notebookId: row.notebookId,
     done: row.done,
     note: row.note,

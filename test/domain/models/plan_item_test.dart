@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
 
 void main() {
   // A Monday class, 9 to 10:30 in local time.
@@ -10,7 +11,7 @@ void main() {
     kind: PlanKind.lesson,
     startsAt: monday.toUtc(),
     endsAt: monday.add(const Duration(minutes: 90)).toUtc(),
-    repeatsWeekly: weekly,
+    repeat: weekly ? Repeat.weekly : null,
     createdAt: monday.toUtc(),
     updatedAt: monday.toUtc(),
   );
@@ -44,6 +45,33 @@ void main() {
         DateTime(2027, 1, 4, 9).toUtc(),
         DateTime(2027, 1, 11, 9).toUtc(),
         DateTime(2027, 1, 18, 9).toUtc(),
+      ],
+    );
+  });
+
+  test('a class on two weekdays until the end of term', () {
+    final twice = item().copyWith(
+      repeat: Repeat(
+        every: RepeatEvery.week,
+        weekdays: const {DateTime.monday, DateTime.thursday},
+        until: DateTime(2027, 1, 7),
+      ),
+    );
+    expect(twice.occursOn(DateTime(2026, 12, 24)), isTrue);
+    expect(twice.occursOn(DateTime(2026, 12, 25)), isFalse);
+    expect(twice.occursOn(DateTime(2027, 1, 7)), isTrue);
+    expect(twice.occursOn(DateTime(2027, 1, 11)), isFalse);
+    expect(
+      twice.startsBetween(
+        DateTime(2026, 12, 21, 12).toUtc(),
+        DateTime(2027, 2, 1).toUtc(),
+      ),
+      [
+        DateTime(2026, 12, 24, 9).toUtc(),
+        DateTime(2026, 12, 28, 9).toUtc(),
+        DateTime(2026, 12, 31, 9).toUtc(),
+        DateTime(2027, 1, 4, 9).toUtc(),
+        DateTime(2027, 1, 7, 9).toUtc(),
       ],
     );
   });

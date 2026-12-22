@@ -9675,6 +9675,17 @@ class $PlanItemsTable extends PlanItems
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _repeatRuleMeta = const VerificationMeta(
+    'repeatRule',
+  );
+  @override
+  late final GeneratedColumn<String> repeatRule = GeneratedColumn<String>(
+    'repeat_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _notebookIdMeta = const VerificationMeta(
     'notebookId',
   );
@@ -9754,6 +9765,7 @@ class $PlanItemsTable extends PlanItems
     endsAt,
     allDay,
     repeatsWeekly,
+    repeatRule,
     notebookId,
     done,
     note,
@@ -9813,6 +9825,12 @@ class $PlanItemsTable extends PlanItems
           data['repeats_weekly']!,
           _repeatsWeeklyMeta,
         ),
+      );
+    }
+    if (data.containsKey('repeat_rule')) {
+      context.handle(
+        _repeatRuleMeta,
+        repeatRule.isAcceptableOrUnknown(data['repeat_rule']!, _repeatRuleMeta),
       );
     }
     if (data.containsKey('notebook_id')) {
@@ -9897,6 +9915,10 @@ class $PlanItemsTable extends PlanItems
         DriftSqlType.bool,
         data['${effectivePrefix}repeats_weekly'],
       )!,
+      repeatRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repeat_rule'],
+      ),
       notebookId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notebook_id'],
@@ -9940,7 +9962,14 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
   final DateTime startsAt;
   final DateTime? endsAt;
   final bool allDay;
+
+  /// Whether it repeats at all. Kept for copies of the app from before
+  /// [repeatRule], which read it as every week.
   final bool repeatsWeekly;
+
+  /// When it repeats, as `Repeat.toJson` JSON; null for every week when
+  /// [repeatsWeekly] is set, as before there were other choices.
+  final String? repeatRule;
 
   /// Left empty when the notebook is deleted.
   final String? notebookId;
@@ -9959,6 +9988,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     this.endsAt,
     required this.allDay,
     required this.repeatsWeekly,
+    this.repeatRule,
     this.notebookId,
     required this.done,
     required this.note,
@@ -9982,6 +10012,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     }
     map['all_day'] = Variable<bool>(allDay);
     map['repeats_weekly'] = Variable<bool>(repeatsWeekly);
+    if (!nullToAbsent || repeatRule != null) {
+      map['repeat_rule'] = Variable<String>(repeatRule);
+    }
     if (!nullToAbsent || notebookId != null) {
       map['notebook_id'] = Variable<String>(notebookId);
     }
@@ -10006,6 +10039,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           : Value(endsAt),
       allDay: Value(allDay),
       repeatsWeekly: Value(repeatsWeekly),
+      repeatRule: repeatRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(repeatRule),
       notebookId: notebookId == null && nullToAbsent
           ? const Value.absent()
           : Value(notebookId),
@@ -10034,6 +10070,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       endsAt: serializer.fromJson<DateTime?>(json['endsAt']),
       allDay: serializer.fromJson<bool>(json['allDay']),
       repeatsWeekly: serializer.fromJson<bool>(json['repeatsWeekly']),
+      repeatRule: serializer.fromJson<String?>(json['repeatRule']),
       notebookId: serializer.fromJson<String?>(json['notebookId']),
       done: serializer.fromJson<bool>(json['done']),
       note: serializer.fromJson<String>(json['note']),
@@ -10055,6 +10092,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       'endsAt': serializer.toJson<DateTime?>(endsAt),
       'allDay': serializer.toJson<bool>(allDay),
       'repeatsWeekly': serializer.toJson<bool>(repeatsWeekly),
+      'repeatRule': serializer.toJson<String?>(repeatRule),
       'notebookId': serializer.toJson<String?>(notebookId),
       'done': serializer.toJson<bool>(done),
       'note': serializer.toJson<String>(note),
@@ -10072,6 +10110,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     Value<DateTime?> endsAt = const Value.absent(),
     bool? allDay,
     bool? repeatsWeekly,
+    Value<String?> repeatRule = const Value.absent(),
     Value<String?> notebookId = const Value.absent(),
     bool? done,
     String? note,
@@ -10086,6 +10125,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     endsAt: endsAt.present ? endsAt.value : this.endsAt,
     allDay: allDay ?? this.allDay,
     repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+    repeatRule: repeatRule.present ? repeatRule.value : this.repeatRule,
     notebookId: notebookId.present ? notebookId.value : this.notebookId,
     done: done ?? this.done,
     note: note ?? this.note,
@@ -10104,6 +10144,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       repeatsWeekly: data.repeatsWeekly.present
           ? data.repeatsWeekly.value
           : this.repeatsWeekly,
+      repeatRule: data.repeatRule.present
+          ? data.repeatRule.value
+          : this.repeatRule,
       notebookId: data.notebookId.present
           ? data.notebookId.value
           : this.notebookId,
@@ -10127,6 +10170,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           ..write('endsAt: $endsAt, ')
           ..write('allDay: $allDay, ')
           ..write('repeatsWeekly: $repeatsWeekly, ')
+          ..write('repeatRule: $repeatRule, ')
           ..write('notebookId: $notebookId, ')
           ..write('done: $done, ')
           ..write('note: $note, ')
@@ -10146,6 +10190,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     endsAt,
     allDay,
     repeatsWeekly,
+    repeatRule,
     notebookId,
     done,
     note,
@@ -10164,6 +10209,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           other.endsAt == this.endsAt &&
           other.allDay == this.allDay &&
           other.repeatsWeekly == this.repeatsWeekly &&
+          other.repeatRule == this.repeatRule &&
           other.notebookId == this.notebookId &&
           other.done == this.done &&
           other.note == this.note &&
@@ -10180,6 +10226,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   final Value<DateTime?> endsAt;
   final Value<bool> allDay;
   final Value<bool> repeatsWeekly;
+  final Value<String?> repeatRule;
   final Value<String?> notebookId;
   final Value<bool> done;
   final Value<String> note;
@@ -10195,6 +10242,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     this.endsAt = const Value.absent(),
     this.allDay = const Value.absent(),
     this.repeatsWeekly = const Value.absent(),
+    this.repeatRule = const Value.absent(),
     this.notebookId = const Value.absent(),
     this.done = const Value.absent(),
     this.note = const Value.absent(),
@@ -10211,6 +10259,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     this.endsAt = const Value.absent(),
     this.allDay = const Value.absent(),
     this.repeatsWeekly = const Value.absent(),
+    this.repeatRule = const Value.absent(),
     this.notebookId = const Value.absent(),
     this.done = const Value.absent(),
     this.note = const Value.absent(),
@@ -10232,6 +10281,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     Expression<DateTime>? endsAt,
     Expression<bool>? allDay,
     Expression<bool>? repeatsWeekly,
+    Expression<String>? repeatRule,
     Expression<String>? notebookId,
     Expression<bool>? done,
     Expression<String>? note,
@@ -10248,6 +10298,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       if (endsAt != null) 'ends_at': endsAt,
       if (allDay != null) 'all_day': allDay,
       if (repeatsWeekly != null) 'repeats_weekly': repeatsWeekly,
+      if (repeatRule != null) 'repeat_rule': repeatRule,
       if (notebookId != null) 'notebook_id': notebookId,
       if (done != null) 'done': done,
       if (note != null) 'note': note,
@@ -10266,6 +10317,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     Value<DateTime?>? endsAt,
     Value<bool>? allDay,
     Value<bool>? repeatsWeekly,
+    Value<String?>? repeatRule,
     Value<String?>? notebookId,
     Value<bool>? done,
     Value<String>? note,
@@ -10282,6 +10334,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       endsAt: endsAt ?? this.endsAt,
       allDay: allDay ?? this.allDay,
       repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+      repeatRule: repeatRule ?? this.repeatRule,
       notebookId: notebookId ?? this.notebookId,
       done: done ?? this.done,
       note: note ?? this.note,
@@ -10318,6 +10371,9 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     if (repeatsWeekly.present) {
       map['repeats_weekly'] = Variable<bool>(repeatsWeekly.value);
     }
+    if (repeatRule.present) {
+      map['repeat_rule'] = Variable<String>(repeatRule.value);
+    }
     if (notebookId.present) {
       map['notebook_id'] = Variable<String>(notebookId.value);
     }
@@ -10352,6 +10408,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
           ..write('endsAt: $endsAt, ')
           ..write('allDay: $allDay, ')
           ..write('repeatsWeekly: $repeatsWeekly, ')
+          ..write('repeatRule: $repeatRule, ')
           ..write('notebookId: $notebookId, ')
           ..write('done: $done, ')
           ..write('note: $note, ')
@@ -19551,6 +19608,7 @@ typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
   Value<DateTime?> endsAt,
   Value<bool> allDay,
   Value<bool> repeatsWeekly,
+  Value<String?> repeatRule,
   Value<String?> notebookId,
   Value<bool> done,
   Value<String> note,
@@ -19567,6 +19625,7 @@ typedef $$PlanItemsTableUpdateCompanionBuilder = PlanItemsCompanion Function({
   Value<DateTime?> endsAt,
   Value<bool> allDay,
   Value<bool> repeatsWeekly,
+  Value<String?> repeatRule,
   Value<String?> notebookId,
   Value<bool> done,
   Value<String> note,
@@ -19640,6 +19699,11 @@ class $$PlanItemsTableFilterComposer
 
   ColumnFilters<bool> get repeatsWeekly => $composableBuilder(
     column: $table.repeatsWeekly,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19736,6 +19800,11 @@ class $$PlanItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get done => $composableBuilder(
     column: $table.done,
     builder: (column) => ColumnOrderings(column),
@@ -19817,6 +19886,11 @@ class $$PlanItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get done =>
       $composableBuilder(column: $table.done, builder: (column) => column);
 
@@ -19893,6 +19967,7 @@ class $$PlanItemsTableTableManager
                 Value<DateTime?> endsAt = const Value.absent(),
                 Value<bool> allDay = const Value.absent(),
                 Value<bool> repeatsWeekly = const Value.absent(),
+                Value<String?> repeatRule = const Value.absent(),
                 Value<String?> notebookId = const Value.absent(),
                 Value<bool> done = const Value.absent(),
                 Value<String> note = const Value.absent(),
@@ -19908,6 +19983,7 @@ class $$PlanItemsTableTableManager
                 endsAt: endsAt,
                 allDay: allDay,
                 repeatsWeekly: repeatsWeekly,
+                repeatRule: repeatRule,
                 notebookId: notebookId,
                 done: done,
                 note: note,
@@ -19925,6 +20001,7 @@ class $$PlanItemsTableTableManager
                 Value<DateTime?> endsAt = const Value.absent(),
                 Value<bool> allDay = const Value.absent(),
                 Value<bool> repeatsWeekly = const Value.absent(),
+                Value<String?> repeatRule = const Value.absent(),
                 Value<String?> notebookId = const Value.absent(),
                 Value<bool> done = const Value.absent(),
                 Value<String> note = const Value.absent(),
@@ -19940,6 +20017,7 @@ class $$PlanItemsTableTableManager
                 endsAt: endsAt,
                 allDay: allDay,
                 repeatsWeekly: repeatsWeekly,
+                repeatRule: repeatRule,
                 notebookId: notebookId,
                 done: done,
                 note: note,

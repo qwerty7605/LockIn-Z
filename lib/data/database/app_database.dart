@@ -482,8 +482,15 @@ class PlanItems extends Table {
   DateTimeColumn get startsAt => dateTime()();
   DateTimeColumn get endsAt => dateTime().nullable()();
   BoolColumn get allDay => boolean().withDefault(const Constant(false))();
+
+  /// Whether it repeats at all. Kept for copies of the app from before
+  /// [repeatRule], which read it as every week.
   BoolColumn get repeatsWeekly =>
       boolean().withDefault(const Constant(false))();
+
+  /// When it repeats, as `Repeat.toJson` JSON; null for every week when
+  /// [repeatsWeekly] is set, as before there were other choices.
+  TextColumn get repeatRule => text().nullable()();
 
   /// Left empty when the notebook is deleted.
   TextColumn get notebookId => text().nullable().references(
@@ -631,6 +638,7 @@ class AppDatabase extends _$AppDatabase {
       pages.bookmark,
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
+    await addColumns(planItems, [planItems.repeatRule]);
     await addColumns(stickerStrokes, [
       stickerStrokes.pattern,
       stickerStrokes.roundEnds,

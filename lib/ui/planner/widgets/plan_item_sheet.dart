@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/plan_item.dart';
+import '../../../domain/models/repeat.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -57,7 +58,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   late bool _allDay;
   late TimeOfDay _start;
   TimeOfDay? _end;
-  late bool _repeatsWeekly;
+  Repeat? _repeat;
   String? _notebookId;
   int? _remindBefore;
 
@@ -83,7 +84,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
       _end = TimeOfDay(hour: (_start.hour + 1) % 24, minute: 0);
     }
     _allDay = item?.allDay ?? false;
-    _repeatsWeekly = item?.repeatsWeekly ?? false;
+    _repeat = item?.repeat;
     _notebookId = item?.notebookId;
     _remindBefore = item?.remindBefore?.inMinutes;
     if (_notebookId != null &&
@@ -100,6 +101,13 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   }
 
   void _save() {
+    // A week that skips the date picked starts on the next day it has.
+    if (_repeat case Repeat(every: RepeatEvery.week, :final weekdays)
+        when weekdays.isNotEmpty) {
+      while (!weekdays.contains(_date.weekday)) {
+        _date = DateTime(_date.year, _date.month, _date.day + 1);
+      }
+    }
     final startsAt = DateTime(
       _date.year,
       _date.month,
@@ -138,10 +146,10 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           startsAt: startsAt,
           endsAt: endsAt,
           allDay: _allDay,
-          repeatsWeekly: _repeatsWeekly,
+          repeat: _repeat,
           notebookId: _notebookId,
           // Repeating entries aren't ticked off.
-          done: _repeatsWeekly ? false : null,
+          done: _repeat != null ? false : null,
           note: _note.text,
           remindBefore: _remindBefore == null
               ? null
@@ -158,8 +166,55 @@ class _PlanItemFormState extends State<_PlanItemForm> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked == null) return;
+    setState(() {
+      // A week on the old date's weekday alone moves to the new one's.
+      if (_repeat case final repeat?
+          when repeat.weekdays.length == 1 &&
+              repeat.weekdays.single == _date.weekday) {
+        _repeat = repeat.copyWith(weekdays: {picked.weekday});
+      }
+      _date = picked;
+    });
   }
+
+  Future<void> _pickUntil() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate:
+          _repeat?.until ?? DateTime(_date.year, _date.month + 4, _date.day),
+      firstDate: _date,
+      lastDate: DateTime(2100),
+      helpText: 'Repeat until',
+    );
+    if (picked == null) return;
+    setState(() => _repeat = _repeat?.copyWith(until: picked));
+  }
+
+  void _setEvery(RepeatEvery? every) => setState(() {
+    if (every == null) {
+      _repeat = null;
+    } else if (_repeat case final repeat?) {
+      _repeat = repeat.copyWith(
+        every: every,
+        weekdays: every == RepeatEvery.week ? {_date.weekday} : const {},
+      );
+    } else {
+      _repeat = Repeat(
+        every: every,
+        weekdays: every == RepeatEvery.week ? {_date.weekday} : const {},
+      );
+    }
+  });
+
+  void _toggleWeekday(int day) => setState(() {
+    final repeat = _repeat;
+    if (repeat == null) return;
+    final days = {...repeat.daysOfWeek(_date)};
+    if (!days.remove(day)) days.add(day);
+    // At least one day stays.
+    if (days.isNotEmpty) _repeat = repeat.copyWith(weekdays: days);
+  });
 
   Future<void> _pickTime({required bool end}) async {
     final picked = await showTimePicker(
@@ -271,14 +326,17 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                   ),
                 ],
               ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Every week'),
-              subtitle: Text(
-                'On ${localizations.formatFullDate(_date).split(',').first}s',
+            _RepeatChoice(
+              repeat: _repeat,
+              date: _date,
+              onEvery: _setEvery,
+              onInterval: (interval) => setState(
+                () => _repeat = _repeat?.copyWith(interval: interval),
               ),
-              value: _repeatsWeekly,
-              onChanged: (value) => setState(() => _repeatsWeekly = value),
+              onWeekday: _toggleWeekday,
+              onPickUntil: _pickUntil,
+              onClearUntil: () =>
+                  setState(() => _repeat = _repeat?.copyWith(until: null)),
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<int?>(
@@ -349,6 +407,143 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How often an entry repeats: never, or every so many days, weeks, months
+/// or years, on chosen weekdays, until a date.
+class _RepeatChoice extends StatelessWidget {
+  const _RepeatChoice({
+    required this.repeat,
+    required this.date,
+    required this.onEvery,
+    required this.onInterval,
+    required this.onWeekday,
+    required this.onPickUntil,
+    required this.onClearUntil,
+  });
+
+  final Repeat? repeat;
+  final DateTime date;
+  final ValueChanged<RepeatEvery?> onEvery;
+  final ValueChanged<int> onInterval;
+  final ValueChanged<int> onWeekday;
+  final VoidCallback onPickUntil;
+  final VoidCallback onClearUntil;
+
+  @override
+  Widget build(BuildContext context) {
+    final repeat = this.repeat;
+    final localizations = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(LucideIcons.repeat),
+            const SizedBox(width: 16),
+            Expanded(
+              child: DropdownButtonFormField<RepeatEvery?>(
+                key: const ValueKey('repeat'),
+                initialValue: repeat?.every,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Repeats'),
+                items: [
+                  const DropdownMenuItem(
+                    value: null,
+                    child: Text("Doesn't repeat"),
+                  ),
+                  for (final every in RepeatEvery.values)
+                    DropdownMenuItem(
+                      value: every,
+                      child: Text('Every ${every.one}'),
+                    ),
+                ],
+                onChanged: onEvery,
+              ),
+            ),
+          ],
+        ),
+        if (repeat != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 40, top: 4),
+            child: Row(
+              children: [
+                const Text('Every'),
+                IconButton(
+                  tooltip: 'Fewer',
+                  onPressed: repeat.interval > 1
+                      ? () => onInterval(repeat.interval - 1)
+                      : null,
+                  icon: const Icon(LucideIcons.minus),
+                ),
+                Text('${repeat.interval}', style: theme.textTheme.titleMedium),
+                IconButton(
+                  tooltip: 'More',
+                  onPressed: repeat.interval < Repeat.maxInterval
+                      ? () => onInterval(repeat.interval + 1)
+                      : null,
+                  icon: const Icon(LucideIcons.plus),
+                ),
+                Text(
+                  repeat.interval == 1 ? repeat.every.one : repeat.every.many,
+                ),
+              ],
+            ),
+          ),
+          if (repeat.every == RepeatEvery.week)
+            Padding(
+              padding: const EdgeInsets.only(left: 40),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var day = DateTime.monday; day <= DateTime.sunday; day++)
+                    FilterChip(
+                      label: Text(Repeat.weekdayNames[day - 1].substring(0, 3)),
+                      tooltip: Repeat.weekdayNames[day - 1],
+                      showCheckmark: false,
+                      selected: repeat.daysOfWeek(date).contains(day),
+                      onSelected: (_) => onWeekday(day),
+                    ),
+                ],
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(left: 40),
+            child: Row(
+              children: [
+                const Text('Until'),
+                TextButton(
+                  onPressed: onPickUntil,
+                  child: Text(
+                    repeat.until == null
+                        ? 'No end'
+                        : localizations.formatMediumDate(repeat.until!),
+                  ),
+                ),
+                if (repeat.until != null)
+                  IconButton(
+                    tooltip: 'No end',
+                    onPressed: onClearUntil,
+                    icon: const Icon(LucideIcons.x),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 40, bottom: 4),
+            child: Text(
+              repeat.describe(date),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
