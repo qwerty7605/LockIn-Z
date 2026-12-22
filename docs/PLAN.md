@@ -20,7 +20,7 @@ Also: the owner's colors on an always-light, mostly white look, and the app icon
 Every part above is built. What's left, in order:
 1. Everything above is in `main` since 2026-12-21, merged from `develop` at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
 2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
-3. Before the app goes to more people, none of it decided yet: usage limits on `server/ai` (until then, the study tools are closed to anyone without a code, section 19), a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing (the privacy policy is on the website, branch `gh-pages`), and a test on Android 10 or earlier.
+3. Before the app goes to more people, none of it decided yet: usage limits on `server/ai`, a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing (the privacy policy is on the website, branch `gh-pages`), and a test on Android 10 or earlier.
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
 ## 1. Canvas, drawing tools, colors
@@ -138,11 +138,6 @@ The owner tried the app on their phone and asked for these.
 2. The connection closes when the app goes to the background or the screen closes, and opens again on return. If it drops, the app opens it again after 1 s, then waits longer after each failed try, up to a minute. If the server can't keep one (one from before this change, or a network that blocks WebSockets), the app asks for friends once a minute instead.
 3. Tested: unit tests on both sides; the server run on the laptop with Cloudflare's own engine, with two pretend people (a change reached the other in under a tenth of a second); and a release build on the emulator against the server as deployed before this change, which can't keep a connection: a friend's request and study showed on their own within a minute, and at once on coming back to the app. Branch `feature/friends-live-connection`. Done (2026-12-22)
 4. The server change went live on 2026-12-22 at the owner's word. On the real server, a pretend friend's change reached another in about 0.2 s, and in a release build on the emulator a friend starting and stopping their timer showed in under a second.
-
-## 19. Study tools closed to the public, 2026-12-22
-1. Summaries, quizzes and flashcards made by AI cost the owner money each time, so the owner closed them to anyone without a code. The server (`server/ai`) answers only requests with a code from its secret `STUDY_CODES`, and nobody's without it. The app shows "closed for now" in the study tabs with an Enter code button, and keeps the code on the device, out of backups. Flashcards written by hand, reviews, and everything else stay free.
-2. The owner's code is kept privately on their laptop, not in the repo. Codes can be added or taken back on the server without an app update.
-3. Not decided: selling codes to others, paid outside Google Play (asked about the same day), or Google Play's own subscriptions.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
