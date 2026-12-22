@@ -19,6 +19,7 @@ import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
 import 'folder_widgets.dart';
+import 'new_notebook_sheet.dart';
 import 'notebook_card.dart';
 import 'planner_setup.dart';
 import 'label_widgets.dart';
@@ -799,15 +800,13 @@ class _Message extends StatelessWidget {
 
 Future<void> _createNotebook(BuildContext context) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final name = await showNotebookNameDialog(
-    context,
-    title: 'New notebook',
-    confirmLabel: 'Create',
-  );
-  if (name == null || !context.mounted) return;
+  final start = await viewModel.notebookStart();
+  if (!context.mounted) return;
+  final created = await showNewNotebookSheet(context, start: start);
+  if (created == null || !context.mounted) return;
   final notebook = await _tryOrTell(
     context,
-    () => viewModel.createNotebook(name),
+    () => viewModel.createNotebook(created.name, start: created.start),
     "Couldn't create the notebook.",
   );
   if (notebook != null && context.mounted) {
