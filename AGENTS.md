@@ -22,6 +22,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | PDF export | Our own code on PDFium via `pdfium_dart` (`pdfium_flutter` on iOS) |
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
 | Reading study loads | `google_mlkit_text_recognition`, on-device; `image_picker` takes the photo, `gal` saves pictures |
+| Phone's calendar | `device_calendar_plus`, read only, shown in the planner when the user turns it on |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |
 | Study tools | OpenAI Chat Completions (gpt-6-luna, `low` reasoning effort) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |

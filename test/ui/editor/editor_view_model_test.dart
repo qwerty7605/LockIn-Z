@@ -14,16 +14,21 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/repositories/undo_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/data/repositories/writing_sound_repository.dart';
+import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/phone_calendar.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -40,6 +45,7 @@ import '../../helpers/geometry.dart';
 import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_calendar.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/writing_sound.dart';
 
@@ -118,6 +124,8 @@ void main() {
     FakePdfWriter? pdfWriter,
     DateTime Function()? clock,
     WritingSoundRepository? writingSound,
+    PlannerRepository? plannerRepository,
+    PhoneCalendarRepository? phoneCalendarRepository,
   }) => EditorViewModel(
     notebookRepository: NotebookRepository(db),
     pageRepository: pages,
@@ -134,6 +142,8 @@ void main() {
     handwritingRepository: HandwritingRepository(reader: handwriting),
     settingsRepository: settings,
     writingSound: writingSound,
+    plannerRepository: plannerRepository,
+    phoneCalendarRepository: phoneCalendarRepository,
     notebookId: notebook ?? notebookId,
     clock: clock,
   );
@@ -143,12 +153,16 @@ void main() {
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
     DateTime Function()? clock,
+    PlannerRepository? plannerRepository,
+    PhoneCalendarRepository? phoneCalendarRepository,
   }) async {
     final viewModel = newEditor(
       notebook: notebook,
       pdfReader: pdfReader,
       pdfWriter: pdfWriter,
       clock: clock,
+      plannerRepository: plannerRepository,
+      phoneCalendarRepository: phoneCalendarRepository,
     );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
@@ -2679,6 +2693,57 @@ void main() {
         Size(page.width, page.height),
       ).links.firstWhere(which);
     }
+
+    test("its pages show the phone's calendar for its year", () async {
+      final phone = FakePhoneCalendar(
+        calendars: [
+          const PhoneCalendar(id: '1', name: 'School', color: 0xFF3F51B5),
+        ],
+        events: [
+          PhoneEvent(
+            id: 'a',
+            calendarId: '1',
+            title: 'Org meeting',
+            start: DateTime(2027, 3, 4, 16),
+            end: DateTime(2027, 3, 4, 17),
+          ),
+        ],
+      );
+      final calendar = PhoneCalendarRepository(db, service: phone);
+      final entries = PlannerRepository(db);
+      final now = DateTime.now().toUtc();
+      await entries.add(
+        PlanItem(
+          id: '',
+          title: 'Quiz',
+          kind: PlanKind.exam,
+          startsAt: DateTime(2027, 3, 5, 8).toUtc(),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final viewModel = await openEditor(
+        notebook: planner,
+        plannerRepository: entries,
+        phoneCalendarRepository: calendar,
+      );
+      await pumpEventQueue();
+      List<String> titles() => [
+        for (final item in viewModel.plannerFill.value.items) item.title,
+      ];
+      expect(titles(), ['Quiz']);
+
+      phone.allowed = CalendarAccess.allowed;
+      await calendar.saveSettings(const PhoneCalendarSettings(on: true));
+      await pumpEventQueue();
+      expect(titles(), ['Quiz', 'Org meeting']);
+      // The planner's year, from January 2027, and the weeks around it.
+      expect(phone.reads.last, (DateTime(2026, 12, 25), DateTime(2028, 1, 8)));
+
+      await calendar.saveSettings(const PhoneCalendarSettings());
+      await pumpEventQueue();
+      expect(titles(), ['Quiz']);
+    });
 
     test('its tabs go to the months and the sections', () async {
       final viewModel = await openEditor(notebook: planner);

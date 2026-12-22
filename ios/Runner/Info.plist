@@ -34,6 +34,10 @@
 	<string>LockIn Z opens a picture of your study load, to make your class schedule.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>LockIn Z saves your class schedule's picture to your photos.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>LockIn Z shows your calendar's events in its planner, if you turn that on. It only reads them, and they stay on your device.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>LockIn Z shows your calendar's events in its planner, if you turn that on. It only reads them, and they stay on your device.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

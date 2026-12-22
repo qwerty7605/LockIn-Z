@@ -14,6 +14,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/phone_calendar_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_timer.dart';
@@ -87,6 +88,7 @@ class EditorViewModel extends ChangeNotifier {
     this._undoRepository,
     this._plannerRepository,
     this._subjectRepository,
+    this._phoneCalendarRepository,
     this._writingSound,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -271,6 +273,14 @@ class EditorViewModel extends ChangeNotifier {
   StreamSubscription<List<Subject>>? _subjectsSubscription;
   final plannerFill = ValueNotifier(const PlannerFill());
   StreamSubscription<List<PlanItem>>? _planSubscription;
+
+  /// The phone's calendar events, for a dated planner when the user shows
+  /// them in the planner.
+  final PhoneCalendarRepository? _phoneCalendarRepository;
+  StreamSubscription<Object?>? _phoneSettingsSubscription;
+  List<PlanItem> _ownPlanItems = const [];
+  List<PlanItem> _phonePlanItems = const [];
+  int _phoneReads = 0;
   StreamSubscription<StudyTimer>? _studySubscription;
   final _pagesToShow = StreamController<PageJump>.broadcast();
 
@@ -471,10 +481,15 @@ class EditorViewModel extends ChangeNotifier {
   void _fillPlanner() {
     final planner = _plannerRepository;
     if (planner == null || !isPlanner || _planSubscription != null) return;
-    _planSubscription = planner.watchItems().listen(
-      (items) => plannerFill.value = plannerFill.value.copyWith(items: items),
-      onError: _report,
-    );
+    _planSubscription = planner.watchItems().listen((items) {
+      _ownPlanItems = items;
+      _showPlanItems();
+    }, onError: _report);
+    if (plannerIsDated) {
+      _phoneSettingsSubscription = _phoneCalendarRepository
+          ?.watchSettings()
+          .listen((_) => unawaited(refreshPhoneCalendar()), onError: _report);
+    }
     _studySubscription = _settings.watchStudyTimer().listen(
       (timer) => plannerFill.value = plannerFill.value.copyWith(
         focusLog: timer.focusLog,
@@ -487,6 +502,37 @@ class EditorViewModel extends ChangeNotifier {
           plannerFill.value = plannerFill.value.copyWith(subjects: subjects),
       onError: _report,
     );
+  }
+
+  void _showPlanItems() => plannerFill.value = plannerFill.value.copyWith(
+    items: [..._ownPlanItems, ..._phonePlanItems],
+  );
+
+  /// Reads the phone's calendar again for a dated planner's year, with the
+  /// weeks around it, as it may have changed, such as when the app comes
+  /// back.
+  Future<void> refreshPhoneCalendar() async {
+    final repository = _phoneCalendarRepository;
+    if (repository == null || _phoneSettingsSubscription == null) return;
+    final start = _pages
+        .map((page) => page.paper.template)
+        .nonNulls
+        .where((template) => !template.undated)
+        .map((template) => template.start)
+        .firstOrNull;
+    if (start == null) return;
+    final read = ++_phoneReads;
+    try {
+      final items = await repository.items(
+        DateTime(start.year, start.month, start.day - 7),
+        DateTime(start.year, start.month + 12, 8),
+      );
+      if (_disposed || read != _phoneReads) return;
+      _phonePlanItems = items;
+      _showPlanItems();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
   }
 
   /// Runs while the pointer drawing a stroke holds still.
@@ -3480,7 +3526,10 @@ class EditorViewModel extends ChangeNotifier {
     saveNow();
   }
 
-  void appResumed() => _openWritingSound(_tools.writingSound);
+  void appResumed() {
+    _openWritingSound(_tools.writingSound);
+    unawaited(refreshPhoneCalendar());
+  }
 
   /// Saves the undo steps now, and a version if it changed and the last is
   /// old enough.
@@ -3538,6 +3587,7 @@ class EditorViewModel extends ChangeNotifier {
     _disposed = true;
     _openWritingSound(false);
     unawaited(_planSubscription?.cancel());
+    unawaited(_phoneSettingsSubscription?.cancel());
     unawaited(_studySubscription?.cancel());
     unawaited(_subjectsSubscription?.cancel());
     unawaited(_pagesToShow.close());

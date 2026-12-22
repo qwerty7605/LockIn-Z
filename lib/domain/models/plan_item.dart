@@ -52,6 +52,13 @@ class PlanKind {
   /// hidden.
   static const builtIn = [lesson, exam, due, study, event, todo];
 
+  /// How the IDs of kinds made for the phone's calendars start: one for
+  /// each calendar, named and colored like it.
+  static const phonePrefix = 'phone:';
+
+  /// Whether this kind is one of the phone's calendars.
+  bool get isFromPhone => id.startsWith(phonePrefix);
+
   /// At most this many kinds.
   static const maxKinds = 30;
 
@@ -187,6 +194,22 @@ class PlanItem {
 
   /// Reminder choices, in minutes before the start.
   static const reminderChoices = [0, 10, 30, 60, 24 * 60];
+
+  /// How the IDs of entries showing the phone's calendar events start.
+  /// They're never saved; the phone keeps the events.
+  static const phonePrefix = 'phone:';
+
+  /// Whether this shows an event from the phone's calendar.
+  bool get isFromPhone => id.startsWith(phonePrefix);
+
+  /// The phone's ID for the event this shows, if it shows one.
+  String? get phoneEventId {
+    if (!isFromPhone) return null;
+    final end = id.lastIndexOf(':');
+    return end > phonePrefix.length
+        ? id.substring(phonePrefix.length, end)
+        : null;
+  }
 
   final String id;
   final String title;
