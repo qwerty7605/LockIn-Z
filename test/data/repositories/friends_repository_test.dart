@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/friends_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/services/friends_api.dart';
 import 'package:lockin_z/domain/models/friend.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
+import 'package:lockin_z/domain/models/subject.dart';
 
 import '../../helpers/friends.dart';
 
@@ -63,6 +65,46 @@ void main() {
       (await settings.userSettings()).toString(),
       isNot(contains('secret')),
     );
+  });
+
+  test("sends the subject's name while studying, unless the user says "
+      'not to', () async {
+    final subjects = SubjectRepository(db);
+    final math = await subjects.save(
+      const Subject(id: '', name: 'Math', color: 0xFF1E5BD8),
+    );
+    friends.dispose();
+    friends = FriendsRepository(
+      settings,
+      server.api(),
+      subjects: subjects,
+      clock: () => now,
+    );
+    final studying = StudyTimer(
+      endsAt: now.toUtc().add(const Duration(minutes: 20)),
+      subjectId: math.id,
+    );
+    await settings.changeStudyTimer((_) => studying);
+    await friends.join('Mia');
+
+    await friends.sendNow();
+    expect(server.statuses.last['subject'], 'Math');
+
+    // Not on a break.
+    await friends.sendStatus(
+      StudyTimer(
+        phase: TimerPhase.shortBreak,
+        endsAt: now.toUtc().add(const Duration(minutes: 5)),
+        subjectId: math.id,
+      ),
+    );
+    expect(server.statuses.last.containsKey('subject'), isFalse);
+
+    await friends.setSharesSubject(false);
+    expect(await friends.sharesSubject(), isFalse);
+    await friends.sendStatus(studying);
+    expect(server.statuses.last.containsKey('subject'), isFalse);
+    expect(server.statuses.last['studyingUntil'], isNotNull);
   });
 
   test('forgets the name when the server has', () async {

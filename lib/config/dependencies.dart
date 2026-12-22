@@ -141,6 +141,7 @@ List<SingleChildWidget> appProviders(
       create: (_) => FriendsRepository(
         SettingsRepository(database),
         friendsApi ?? FriendsApi(),
+        subjects: SubjectRepository(database),
       )..startSyncing(),
       dispose: (_, friends) => friends.dispose(),
     ),

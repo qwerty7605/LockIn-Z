@@ -30,6 +30,7 @@ void main() {
           'studyingUntil': now
               .add(const Duration(minutes: 10))
               .millisecondsSinceEpoch,
+          'subject': 'Biology',
           'today': 3600,
           'week': 7200,
           'month': 7200,
@@ -61,8 +62,15 @@ void main() {
 
     expect(find.text('You are Mia#4821'), findsOneWidget);
     expect(find.text('Leo#1234'), findsOneWidget);
-    expect(find.text('Studying now'), findsOneWidget);
+    expect(find.text('Studying Biology now'), findsOneWidget);
     expect(find.text('2 h'), findsOneWidget); // Leo, this week
+
+    // The user can keep what they study to themselves.
+    await tester.tap(find.byTooltip('More options'));
+    await settle();
+    await tester.tap(find.text('Show what I study'));
+    await settle();
+    expect(await SettingsRepository(db).shareSubject(), isFalse);
 
     await tester.tap(find.text('Today'));
     await tester.pump();

@@ -32,6 +32,7 @@ class FriendStudy {
   const FriendStudy({
     required this.who,
     this.studyingUntil,
+    this.subject,
     this.today = 0,
     this.week = 0,
     this.month = 0,
@@ -44,6 +45,9 @@ class FriendStudy {
 
   /// When the focus they're in ends, while they're studying.
   final DateTime? studyingUntil;
+
+  /// The subject they're studying, if they share it.
+  final String? subject;
 
   /// Seconds of focus.
   final int today;
@@ -71,6 +75,10 @@ class FriendStudy {
     return FriendStudy(
       who: who,
       studyingUntil: time('studyingUntil'),
+      subject: switch (json['subject']) {
+        final String name when name.trim().isNotEmpty => name.trim(),
+        _ => null,
+      },
       today: seconds('today'),
       week: seconds('week'),
       month: seconds('month'),
