@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/ui/editor/widgets/floating_tool_bar.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/database.dart';
@@ -13,12 +16,16 @@ import '../../helpers/editor.dart';
 const _phone = Size(375, 800);
 const _tablet = Size(1280, 800);
 
+/// Picks [place] in the Toolbar sheet, then closes it.
 Future<void> _pick(WidgetTester tester, String place) async {
   await tester.tap(find.byTooltip('More options'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Toolbar position'));
+  await tester.tap(find.text('Toolbar'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(place));
+  final chip = find.widgetWithText(ChoiceChip, place);
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
+  Navigator.of(tester.element(chip)).pop();
   await tester.pumpAndSettle();
 }
 
@@ -160,5 +167,83 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Text').hitTestable(), findsOne);
+  });
+
+  for (final (name, size) in const [('phones', _phone), ('tablets', _tablet)]) {
+    testWidgetsWithDatabase('the toolbar has the buttons picked on $name', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await pumpEditor(tester, db, notebook.id, size: size);
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Toolbar'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Take Pencil off'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(ActionChip, 'Add page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ActionChip, 'Add page'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Buttons'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Pencil'), findsNothing);
+      // At the end.
+      final addPage = tester.getRect(find.byTooltip('Add page'));
+      expect(
+        addPage.left,
+        greaterThan(tester.getRect(find.byTooltip('Text')).left),
+      );
+      await tester.tap(find.byTooltip('Add page'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      expect(await PageRepository(db).getPages(notebook.id), hasLength(2));
+      // Kept for next time.
+      final saved = await SettingsRepository(db).toolBarPreferences();
+      expect(saved.hiddenTools, [EditorTool.pencil]);
+      expect(
+        saved.buttons.last,
+        const ToolBarButton.shortcut(ToolBarShortcut.addPage),
+      );
+    });
+  }
+
+  testWidgetsWithDatabase('buttons move by their handles, and the usual ones '
+      'come back', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: _tablet);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toolbar'));
+    await tester.pumpAndSettle();
+    final handle = find.descendant(
+      of: find.widgetWithText(ListTile, 'Eraser'),
+      matching: find.byIcon(LucideIcons.gripVertical),
+    );
+    final row = tester.getRect(find.widgetWithText(ListTile, 'Eraser')).height;
+
+    // Up above the pen, the first.
+    final drag = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(Offset(0, -row * 4.6 / 10));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    double left(String tool) => tester.getRect(find.byTooltip(tool)).left;
+    expect(left('Eraser'), lessThan(left('Pen')));
+
+    await tester.ensureVisible(find.text('Back to the usual buttons'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back to the usual buttons'));
+    await tester.pumpAndSettle();
+    expect(left('Eraser'), greaterThan(left('Pen')));
   });
 }
