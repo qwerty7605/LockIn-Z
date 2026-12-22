@@ -346,7 +346,7 @@ class _EditorScreenState extends State<EditorScreen> {
     ),
     _MenuItem.takePhoto => _takePhoto(viewModel),
     _MenuItem.insertImage => _insertImages(viewModel),
-    _MenuItem.pasteImage => _pasteImage(viewModel),
+    _MenuItem.paste => _paste(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
     _MenuItem.recordings => _showRecordings(viewModel),
     _MenuItem.exportPdf => _exportPdf(viewModel),
@@ -361,7 +361,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.redo => viewModel.redo(),
         ToolBarShortcut.takePhoto => _takePhoto(viewModel),
         ToolBarShortcut.insertImage => _insertImages(viewModel),
-        ToolBarShortcut.pasteImage => _pasteImage(viewModel),
+        ToolBarShortcut.pasteImage => _paste(viewModel),
         ToolBarShortcut.stickers => _addSticker(viewModel),
         ToolBarShortcut.addPage => _addPage(viewModel),
         ToolBarShortcut.pages => _openPageOverview(),
@@ -453,17 +453,36 @@ class _EditorScreenState extends State<EditorScreen> {
     ]);
   }
 
-  /// Pastes what was copied last: from a page, or a picture in another app.
+  /// Pastes what was copied last: from a page, or a picture or text in
+  /// another app.
   Future<void> _paste(EditorViewModel viewModel) async {
-    bool pastesCopy;
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      pastesCopy = await viewModel.pastesCopy();
+      if (await viewModel.pastesCopy()) {
+        if (mounted) await _pasteCopy(viewModel);
+        return;
+      }
+      final picture = await viewModel.clipboardImage();
+      if (!mounted) return;
+      if (picture != null) {
+        await _addImages(viewModel, [picture]);
+        return;
+      }
+      final (:text, :cut) = await viewModel.clipboardText();
+      if (!mounted) return;
+      if (text.isNotEmpty) {
+        _addText(text, cut: cut);
+        return;
+      }
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Nothing to paste. Copy text or a picture first.'),
+        ),
+      );
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
-      pastesCopy = true;
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't paste.")));
     }
-    if (!mounted) return;
-    await (pastesCopy ? _pasteCopy(viewModel) : _pasteImage(viewModel));
   }
 
   /// Puts what was copied from a page in the middle of the page in view,
@@ -482,31 +501,6 @@ class _EditorScreenState extends State<EditorScreen> {
       _reportError(error, stackTrace);
       messenger.showSnackBar(const SnackBar(content: Text("Couldn't paste.")));
     }
-  }
-
-  /// Puts the picture on the clipboard in the middle of the page in view.
-  Future<void> _pasteImage(EditorViewModel viewModel) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final ({String path, String name})? file;
-    try {
-      file = await viewModel.clipboardImage();
-    } catch (error, stackTrace) {
-      _reportError(error, stackTrace);
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't paste the picture.")),
-      );
-      return;
-    }
-    if (!mounted) return;
-    if (file == null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('No picture to paste. Copy one first, then paste it.'),
-        ),
-      );
-      return;
-    }
-    await _addImages(viewModel, [file]);
   }
 
   /// Opens the sticker collection, and puts the sticker picked in the
@@ -628,7 +622,7 @@ class _EditorScreenState extends State<EditorScreen> {
         child: BrowserScreen(
           onPicture: (picture) => _addWebPicture(picture, tell: true),
           onText: (text, {required cut}) =>
-              _addWebText(text, cut: cut, tell: true),
+              _addText(text, cut: cut, tell: true),
         ),
       ),
     );
@@ -676,28 +670,67 @@ class _EditorScreenState extends State<EditorScreen> {
     await _addImages(viewModel, [downloaded], at: point);
   }
 
-  /// Puts [text] from web search in the middle of the page in view. [cut]
-  /// says it was too long to take whole. With [tell], as on phones where
-  /// web search covers the pages, says where it went.
-  void _addWebText(String text, {required bool cut, required bool tell}) {
+  /// Puts [text] from web search or another app in the middle of the page in
+  /// view, and offers more pages if it has no room for all of it. [cut] says
+  /// the text was too long to take whole. With [tell], as on phones where web
+  /// search covers the pages, says where it went.
+  void _addText(String text, {required bool cut, bool tell = false}) {
     final viewModel = context.read<EditorViewModel>();
     final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
     if (point == null || point.index >= viewModel.pages.length) return;
     final page = viewModel.pages[point.index];
     // Page points to a logical pixel.
     final scale = page.width / point.pageSize.width;
-    viewModel.addTextBlock(page, point.offset * scale, text);
-    const long = 'It was long, so only the start was added.';
+    final rest = viewModel.addTextBlock(page, point.offset * scale, text);
+    if (rest.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              "Page ${point.index + 1} is full, but there's more text.",
+            ),
+            persist: false,
+            duration: const Duration(seconds: 10),
+            action: SnackBarAction(
+              label: 'Add pages',
+              onPressed: () =>
+                  _addPagesOfText(page, rest, cut: cut, tell: tell),
+            ),
+          ),
+        );
+    } else if (tell) {
+      _tellAdded('Text added to page ${point.index + 1}.');
+    }
+  }
+
+  /// Puts [text], which [after] had no room for, on new pages after it.
+  void _addPagesOfText(
+    PageInk after,
+    String text, {
+    required bool cut,
+    required bool tell,
+  }) {
+    // The message stays a while after the notebook is closed.
+    if (!mounted) return;
+    final viewModel = context.read<EditorViewModel>();
+    final (:first, :count) = viewModel.addPagesOfText(after, text);
+    // Scroll once the new pages are laid out.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scroller.currentState?.showPage(first),
+    );
+    final where = count == 1
+        ? 'page ${first + 1}'
+        : 'pages ${first + 1} to ${first + count}';
+    final message = cut
+        ? 'More is on $where. The text was too long to add all of it.'
+        : 'The rest is on $where.';
     if (tell) {
-      _tellAdded(
-        'Text added to page ${point.index + 1}.${cut ? ' $long' : ''}',
-      );
-    } else if (cut) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The text was long, so only the start was added.'),
-        ),
-      );
+      _tellAdded(message);
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1333,7 +1366,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           onPicture: (picture) =>
                               _addWebPicture(picture, tell: false),
                           onText: (text, {required cut}) =>
-                              _addWebText(text, cut: cut, tell: false),
+                              _addText(text, cut: cut),
                           onDrop: _dropWebPicture,
                           onClose: () => setState(() => _browserOpen = false),
                         ),
@@ -1682,12 +1715,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
               ),
               PopupMenuItem(
-                value: _MenuItem.pasteImage,
+                value: _MenuItem.paste,
                 enabled: canEdit,
-                child: const MenuLabel(
-                  LucideIcons.clipboardPaste,
-                  'Paste image',
-                ),
+                child: const MenuLabel(LucideIcons.clipboardPaste, 'Paste'),
               ),
               PopupMenuItem(
                 value: _MenuItem.stickers,
@@ -1903,7 +1933,7 @@ enum _MenuItem {
   ownTabs,
   takePhoto,
   insertImage,
-  pasteImage,
+  paste,
   stickers,
   recordings,
   exportPdf,

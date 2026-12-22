@@ -13,6 +13,8 @@ enum ToolBarShortcut {
   redo,
   takePhoto,
   insertImage,
+
+  /// Pastes whatever was copied last, not only images as at first.
   pasteImage,
   stickers,
   addPage,

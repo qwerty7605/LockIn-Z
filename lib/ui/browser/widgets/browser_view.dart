@@ -23,7 +23,7 @@ typedef WebPicture = ({String path, String name});
 /// puts it on a page. With [onDrop], a held picture can also be dragged out
 /// of the browser: [onDrop] gets it, still downloading, and where it was
 /// dropped on the screen. Text selected on the website goes to [onText]
-/// with a button, cut short if [BrowserViewModel.maxText] is reached.
+/// with a button, cut short if it's very long.
 class BrowserView extends StatefulWidget {
   const BrowserView({
     super.key,

@@ -176,11 +176,11 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        // For clipboard_images.dart.
-        MethodChannel(messenger, "lockin_z/clipboard_images").setMethodCallHandler { call, result ->
+        // For phone_clipboard.dart.
+        MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {
-                "read" -> readClipboardImage(result)
-                "copiedAt" -> result.success(clipboardImageCopiedAt())
+                "readImage" -> readClipboardImage(result)
+                "copiedAt" -> result.success(clipboardCopiedAt())
                 else -> result.notImplemented()
             }
         }
@@ -378,14 +378,15 @@ class MainActivity : FlutterActivity() {
             description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
 
     /**
-     * When the picture on the clipboard was copied, in milliseconds since
-     * 1970; null if there's none, or before Android 8.
+     * When the picture or text on the clipboard was copied, in milliseconds
+     * since 1970; null if there's neither, or before Android 8.
      */
-    private fun clipboardImageCopiedAt(): Long? {
+    private fun clipboardCopiedAt(): Long? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         val description =
             getSystemService(ClipboardManager::class.java)?.primaryClipDescription ?: return null
-        return if (mayHoldImage(description)) description.timestamp else null
+        val canPaste = mayHoldImage(description) || description.hasMimeType("text/*")
+        return if (canPaste) description.timestamp else null
     }
 
     /**
