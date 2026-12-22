@@ -17,6 +17,7 @@ import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
@@ -105,6 +106,12 @@ void main() {
       size: PageSize.b5,
     );
     await settings.setNotebookStart(start);
+    final design = (await PageDesignRepository(db).save(
+      name: 'Lab report',
+      paper: const PagePaper(style: PaperStyle.grid),
+      width: 612,
+      height: 792,
+    ))!;
     final backup = jsonDecode(
       jsonEncode(await settings.userSettings()),
     ) as Map<String, Object?>;
@@ -118,6 +125,7 @@ void main() {
     expect((await other.colorPreferences()).favorites, [0xFF445566]);
     expect(await other.searchEngine(), SearchEngine.wikipedia);
     expect(await other.notebookStart(), start);
+    expect(await PageDesignRepository(otherDb).designs(), [design]);
     expect(await other.drawWithFinger(), isTrue);
   });
 

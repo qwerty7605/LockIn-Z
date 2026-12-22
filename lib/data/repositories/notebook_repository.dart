@@ -5,6 +5,7 @@ import '../../domain/models/binned_notebook.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_start.dart';
+import '../../domain/models/page_design.dart';
 import 'page_repository.dart';
 import '../database/app_database.dart';
 
@@ -42,14 +43,23 @@ class NotebookRepository {
     );
   }
 
-  /// Makes a notebook called [title] with one page as [start] says, or for
-  /// a planner, a blank A4 page for each of [planner].
+  /// Makes a notebook called [title] with one page as [start] says, or
+  /// with [design]'s paper and size, or for a planner, a blank A4 page for
+  /// each of [planner]. What's on the design is put there apart.
   Future<Notebook> createNotebook(
     String title, {
     List<PlannerTemplate> planner = const [],
     NotebookStart start = const NotebookStart(),
+    PageDesign? design,
   }) {
-    final paper = planner.isEmpty ? start.paper : const PagePaper();
+    final paper = planner.isNotEmpty
+        ? const PagePaper()
+        : design?.paper ?? start.paper;
+    final (width, height) = planner.isNotEmpty
+        ? (NotebookPage.a4Width, NotebookPage.a4Height)
+        : design != null
+        ? (design.width, design.height)
+        : (start.width, start.height);
     final now = _clock();
     final notebook = NotebookRow(
       id: _uuid.v7(),
@@ -72,8 +82,8 @@ class NotebookRepository {
               paperColor: paper.color == PagePaper.white ? null : paper.color,
               paperLineColor: paper.lineColor,
               paperTemplate: PageRepository.templateToSql(template),
-              width: planner.isEmpty ? start.width : NotebookPage.a4Width,
-              height: planner.isEmpty ? start.height : NotebookPage.a4Height,
+              width: width,
+              height: height,
               createdAt: now,
               updatedAt: now,
             ),

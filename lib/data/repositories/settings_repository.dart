@@ -12,6 +12,7 @@ import '../../domain/models/tool_preferences.dart';
 import '../database/app_database.dart';
 import 'cover_repository.dart';
 import 'planner_repository.dart';
+import 'page_design_repository.dart';
 import 'schedule_repository.dart';
 import 'subject_repository.dart';
 
@@ -195,8 +196,8 @@ class SettingsRepository {
 
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the website web search
-  /// uses, how new notebooks start, the folders, labels and covers, the
-  /// planner, and the focus time logged. Cover pictures come along when [covers] is given. Finger
+  /// uses, how new notebooks start, page designs, the folders, labels and
+  /// covers, the planner, and the focus time logged. Cover pictures come along when [covers] is given. Finger
   /// drawing and where the tool bar is depend on the device.
   Future<Map<String, Object?>> userSettings({CoverRepository? covers}) async {
     final library = await this.library();
@@ -211,6 +212,7 @@ class SettingsRepository {
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
       _subjects: await SubjectRepository(_db).toJson(),
       _schedules: await ScheduleRepository(_db).toJson(),
+      PageDesignRepository.listKey: await PageDesignRepository(_db).toJson(),
       _planner: await PlannerRepository(_db).toJson(),
       _planKinds: await PlannerRepository(_db).kindsToJson(),
       if (covers != null)
@@ -240,6 +242,10 @@ class SettingsRepository {
     }
     if (settings.containsKey(_searchEngine)) {
       await setSearchEngine(SearchEngine.named(settings[_searchEngine]));
+    }
+    if (settings.containsKey(PageDesignRepository.listKey)) {
+      await PageDesignRepository(_db)
+          .restore(settings[PageDesignRepository.listKey]);
     }
     if (settings.containsKey(_notebookStart)) {
       await setNotebookStart(NotebookStart.fromJson(settings[_notebookStart]));

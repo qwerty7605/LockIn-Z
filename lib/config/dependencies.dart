@@ -10,6 +10,7 @@ import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
 import '../data/repositories/notebook_text_repository.dart';
+import '../data/repositories/page_design_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/planner_repository.dart';
@@ -76,6 +77,9 @@ List<SingleChildWidget> appProviders(
     Provider<UndoRepository>(create: (_) => UndoRepository(database)),
     Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
     Provider<SubjectRepository>(create: (_) => SubjectRepository(database)),
+    Provider<PageDesignRepository>(
+      create: (_) => PageDesignRepository(database),
+    ),
     Provider<ScheduleRepository>(create: (_) => ScheduleRepository(database)),
     Provider<PhoneCalendarRepository>(
       create: (_) => PhoneCalendarRepository(database),
