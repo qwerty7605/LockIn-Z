@@ -69,4 +69,16 @@ void main() {
     });
     expect(noTools.buttons, ToolBarPreferences.standardButtons);
   });
+
+  test('favorite pens and the colors and sizes on the bar are kept', () {
+    const favorite = ToolBarButton.favorite('a1');
+    const bar = ToolBarPreferences(buttons: [pen, favorite], quickPicks: false);
+    final read = ToolBarPreferences.fromJson(bar.toJson());
+
+    expect(read.buttons.take(2), [pen, favorite]);
+    expect(favorite.id, 'favorite.a1');
+    expect(read.quickPicks, isFalse);
+    expect(const ToolBarPreferences().quickPicks, isNull);
+    expect(ToolBarButton.fromId('favorite.'), isNull);
+  });
 }

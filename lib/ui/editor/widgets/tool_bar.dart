@@ -76,6 +76,11 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
 /// What a tool bar's shortcut buttons do, from the screen that has it.
 typedef ShortcutAction = void Function(ToolBarShortcut shortcut);
 
+/// What [pen] is, in words, such as "Pen, Blue, size 2".
+String favoritePenName(FavoritePen pen) =>
+    '${pen.tool.label}, ${colorName(pen.color)}, size '
+    '${ToolSizeSlider.formatSize(pen.size)}';
+
 /// The tool bar's buttons after the hand, as the user put them.
 List<Widget> _buttons(
   EditorViewModel viewModel,
@@ -90,8 +95,164 @@ List<Widget> _buttons(
         viewModel: viewModel,
         shortcut: shortcut,
         onPressed: onShortcut,
-      ),
+      )
+    else if (_favorite(viewModel, button.favorite) case final pen?)
+      FavoritePenButton(viewModel: viewModel, pen: pen),
 ];
+
+/// The picked tool's quick colors and saved sizes, to change them with one
+/// tap from the bar, as in FreeNotes; empty if it has neither.
+List<Widget> _quickPicks(EditorViewModel viewModel) {
+  final tool = viewModel.tool;
+  final color = viewModel.colorOf(tool);
+  final size = viewModel.sizeOf(tool);
+  return [
+    if (color != null)
+      for (final option in ToolColors.quickColors(viewModel, tool).take(5))
+        _QuickColor(
+          color: option,
+          picked: option == color,
+          onTap: () => viewModel.setColorOf(tool, option),
+        ),
+    if (tool.hasSize)
+      for (final option in viewModel.pinnedSizesOf(tool).take(4))
+        _QuickSize(
+          tool: tool,
+          size: option,
+          largest: viewModel.pinnedSizesOf(tool).take(4).last,
+          color: color,
+          picked: option == size,
+          onTap: () => viewModel.setSizeOf(tool, option),
+        ),
+  ];
+}
+
+/// A color on the bar.
+class _QuickColor extends StatelessWidget {
+  const _QuickColor({
+    required this.color,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final int color;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: colorName(color),
+      child: Semantics(
+        button: true,
+        selected: picked,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: Color(color),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: picked ? colors.primary : colors.outlineVariant,
+                    width: picked ? 3 : 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A saved size on the bar, as a dot that big.
+class _QuickSize extends StatelessWidget {
+  const _QuickSize({
+    required this.tool,
+    required this.size,
+    required this.largest,
+    required this.color,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final EditorTool tool;
+  final double size;
+
+  /// The biggest size shown, whose dot fills the circle.
+  final double largest;
+  final int? color;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = Color(color ?? 0x99000000);
+    final dot = (size / largest * 18).clamp(3.0, 18.0);
+    return Tooltip(
+      message: 'Size ${ToolSizeSlider.formatSize(size)}',
+      child: Semantics(
+        button: true,
+        selected: picked,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(
+              child: Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: picked ? colors.primary : colors.outlineVariant,
+                    width: picked ? 2.5 : 1,
+                  ),
+                ),
+                child: Container(
+                  width: dot,
+                  height: dot,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color == null
+                        ? null
+                        : tool == EditorTool.highlighter
+                        ? ink.withValues(alpha: ink.a * 0.4)
+                        : ink,
+                    border: color == null
+                        ? Border.all(color: ink, width: 1.5)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+FavoritePen? _favorite(EditorViewModel viewModel, String? id) {
+  for (final pen in viewModel.favoritePens) {
+    if (pen.id == id) return pen;
+  }
+  return null;
+}
 
 /// Where a tool's options open, beside its button.
 enum ToolOptionsSide {
@@ -130,6 +291,12 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
               HandButton(viewModel: viewModel),
               const SizedBox(height: 24, child: VerticalDivider(width: 17)),
               ..._buttons(viewModel, ToolOptionsSide.below, onShortcut),
+              if (viewModel.toolBar.quickPicks ?? true)
+                if (_quickPicks(viewModel) case final picks
+                    when picks.isNotEmpty) ...[
+                  const SizedBox(height: 24, child: VerticalDivider(width: 17)),
+                  ...picks,
+                ],
             ],
           ),
         ),
@@ -178,7 +345,10 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final vertical = axis == Axis.vertical;
-    final buttons = _buttons(viewModel, optionsSide, onShortcut);
+    final buttons = [
+      ..._buttons(viewModel, optionsSide, onShortcut),
+      if (viewModel.toolBar.quickPicks ?? false) ..._quickPicks(viewModel),
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final room =
@@ -391,7 +561,24 @@ class ToolOptionsPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tool.label, style: theme.textTheme.titleMedium),
+            if (FavoritePen.canBeFavorite(tool)) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(tool.label, style: theme.textTheme.titleMedium),
+                  ),
+                  SaveFavoriteButton(viewModel: viewModel, tool: tool),
+                ],
+              ),
+              if (viewModel.favoritePens.isNotEmpty)
+                Wrap(
+                  children: [
+                    for (final pen in viewModel.favoritePens)
+                      FavoritePenButton(viewModel: viewModel, pen: pen),
+                  ],
+                ),
+            ] else
+              Text(tool.label, style: theme.textTheme.titleMedium),
             if (tool.kinds.isNotEmpty) ...[
               const SizedBox(height: 8),
               InkKinds(viewModel: viewModel, tool: tool),
@@ -466,17 +653,22 @@ class ToolColors extends StatelessWidget {
     0xFFFFE135,
   ];
 
+  /// Favorites and recent colors first; a few to start with fill the row.
+  static Iterable<int> quickColors(
+    EditorViewModel viewModel,
+    EditorTool tool,
+  ) => <int>{
+    ...viewModel.favoriteColors,
+    ...viewModel.recentColors,
+    ?tool.defaultColor,
+    ..._starters,
+  };
+
   @override
   Widget build(BuildContext context) {
     final color = viewModel.colorOf(tool);
     if (color == null) return const SizedBox.shrink();
-    // Favorites and recent colors first; a few to start with fill the row.
-    final quick = <int>{
-      ...viewModel.favoriteColors,
-      ...viewModel.recentColors,
-      ?tool.defaultColor,
-      ..._starters,
-    }.take(_quick);
+    final quick = quickColors(viewModel, tool).take(_quick);
     return Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -599,6 +791,61 @@ class ShortcutButton extends StatelessWidget {
   }
 }
 
+/// Picks [pen]'s tool, set just as [pen] is.
+class FavoritePenButton extends StatelessWidget {
+  const FavoritePenButton({
+    super.key,
+    required this.viewModel,
+    required this.pen,
+  });
+
+  final EditorViewModel viewModel;
+  final FavoritePen pen;
+
+  @override
+  Widget build(BuildContext context) => _ToolBarButton(
+    label: 'Favorite: ${favoritePenName(pen)}',
+    icon: pen.tool.icon,
+    picked: viewModel.isUsingFavorite(pen),
+    color: pen.color,
+    favorite: true,
+    onPressed: () => viewModel.useFavoritePen(pen),
+  );
+}
+
+/// Saves [tool] as it is now as a favorite pen.
+class SaveFavoriteButton extends StatelessWidget {
+  const SaveFavoriteButton({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+  });
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final pens = viewModel.favoritePens;
+    final saved = pens.any(
+      (pen) => pen.tool == tool && viewModel.isUsingFavorite(pen),
+    );
+    final full = pens.length >= FavoritePen.most;
+    return IconButton(
+      visualDensity: VisualDensity.compact,
+      tooltip: saved
+          ? 'Saved as a favorite pen'
+          : full
+          ? 'No room for more favorite pens'
+          : 'Save as a favorite pen',
+      onPressed: saved || full || tool != viewModel.tool
+          ? null
+          : viewModel.saveFavoritePen,
+      icon: const Icon(LucideIcons.star),
+    );
+  }
+}
+
 /// A button with a filled background while it's picked.
 class _ToolBarButton extends StatelessWidget {
   const _ToolBarButton({
@@ -608,6 +855,7 @@ class _ToolBarButton extends StatelessWidget {
     required this.onPressed,
     this.makesText = false,
     this.color,
+    this.favorite = false,
   });
 
   final String label;
@@ -620,6 +868,9 @@ class _ToolBarButton extends StatelessWidget {
   /// Whether it's marked as turning writing into text.
   final bool makesText;
 
+  /// Whether it's marked as a favorite pen.
+  final bool favorite;
+
   /// Null when it can't be pressed now.
   final VoidCallback? onPressed;
 
@@ -630,10 +881,14 @@ class _ToolBarButton extends StatelessWidget {
       tooltip: label,
       isSelected: picked,
       icon: Badge(
-        isLabelVisible: makesText,
+        isLabelVisible: makesText || favorite,
         backgroundColor: colors.primary,
         textColor: colors.onPrimary,
-        label: const ExcludeSemantics(child: Text('T')),
+        label: ExcludeSemantics(
+          child: favorite
+              ? Icon(LucideIcons.star, size: 8, color: colors.onPrimary)
+              : const Text('T'),
+        ),
         child: color == null
             ? Icon(icon)
             : Stack(

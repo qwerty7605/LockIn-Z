@@ -309,8 +309,9 @@ class _EditorScreenState extends State<EditorScreen> {
   void _onMenuItem(
     _MenuItem item,
     EditorViewModel viewModel,
-    ToolBarPlace place,
-  ) => switch (item) {
+    ToolBarPlace place, {
+    required bool isPhone,
+  }) => switch (item) {
     _MenuItem.study => context.go(Routes.studyPath(viewModel.notebookId)),
     _MenuItem.studyTimer => showStudyTimer(context),
     _MenuItem.versions => _openVersions(viewModel),
@@ -327,7 +328,12 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
     _MenuItem.autoText => showAutoTextSheet(context, viewModel),
     _MenuItem.drawingSettings => showDrawingSettings(context, viewModel),
-    _MenuItem.toolBar => showToolBarSheet(context, viewModel, place: place),
+    _MenuItem.toolBar => showToolBarSheet(
+      context,
+      viewModel,
+      place: place,
+      wideBar: !isPhone,
+    ),
     _MenuItem.insertImage => _insertImages(viewModel),
     _MenuItem.pasteImage => _pasteImage(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
@@ -1355,7 +1361,8 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           PopupMenuButton<_MenuItem>(
             tooltip: 'More options',
-            onSelected: (item) => _onMenuItem(item, viewModel, place),
+            onSelected: (item) =>
+                _onMenuItem(item, viewModel, place, isPhone: isPhone),
             itemBuilder: (context) => [
               const PopupMenuItem(
                 value: _MenuItem.study,
