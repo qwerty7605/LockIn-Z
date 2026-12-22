@@ -3829,6 +3829,41 @@ void main() {
       expect(restored.crop, ImageCrop.whole);
     });
 
+    test('puts another picture in the place of a turned one', () async {
+      final viewModel = await selectImage();
+      viewModel.turnSelection();
+      final before = await savedImage(viewModel);
+
+      await viewModel.replacePicture('a', fakeImage(600, 800, format: 'jpeg'));
+
+      final after = await savedImage(viewModel);
+      expect(after.fileId, isNot(before.fileId));
+      expect(after.rotation, before.rotation);
+      expect(after.crop, ImageCrop.whole);
+      expect((after.width, after.height), (112.5, 150));
+      expect(after.frame.center, before.frame.center);
+      expect(viewModel.selectedImage?.fileId, after.fileId);
+
+      viewModel.undo();
+      expect((await savedImage(viewModel)).fileId, before.fileId);
+    });
+
+    test(
+      "doesn't put a picture in the place of one no longer selected",
+      () async {
+        final viewModel = await selectImage();
+        final before = await savedImage(viewModel);
+
+        final replacing = viewModel.replacePicture('a', fakeImage(600, 800));
+        viewModel.clearSelection();
+        await replacing;
+        await viewModel.replacePicture('other', fakeImage(600, 800));
+
+        expect((await savedImage(viewModel)).fileId, before.fileId);
+        expect(viewModel.canUndo, isFalse);
+      },
+    );
+
     test('crops only an image selected alone', () async {
       final viewModel = await selectImage();
       viewModel.cropImage('other', const ImageCrop(0.5, 0, 1, 0.5));

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'data/repositories/home_widget_repository.dart';
+import 'data/repositories/photo_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_look.dart';
 import 'routing/router.dart';
@@ -49,6 +50,28 @@ class _LockInZAppState extends State<LockInZApp> {
             ),
           ),
     );
+    unawaited(_openLostPhoto());
+  }
+
+  /// Goes back to the notebook a photo was taken for, if Android closed the
+  /// app to give the camera its memory. The notebook then shows the photo.
+  Future<void> _openLostPhoto() async {
+    try {
+      final notebookId = await context
+          .read<PhotoRepository>()
+          .notebookOfLostPhoto();
+      if (notebookId != null && mounted) {
+        _router.go(Routes.notebook(notebookId));
+      }
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'photos',
+        ),
+      );
+    }
   }
 
   /// Goes where a home screen widget was tapped: the timer's opens the

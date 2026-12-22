@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
@@ -15,6 +16,7 @@ import 'helpers/database.dart';
 import 'helpers/drive.dart';
 import 'helpers/images.dart';
 import 'helpers/pdf.dart';
+import 'helpers/photos.dart';
 import 'helpers/recording.dart';
 import 'helpers/reminders.dart';
 import 'helpers/study_sounds.dart';
@@ -24,6 +26,7 @@ Future<void> _pumpApp(
   AppDatabase db, {
   FakeGoogleAccount? googleAccount,
   FakeStudySoundPlayer? studySoundPlayer,
+  FakePhotoPicker? photoPicker,
   bool isFirstTime = false,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
@@ -40,6 +43,7 @@ Future<void> _pumpApp(
         googleAccount: googleAccount,
         reminders: FakeReminders(),
         studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
+        photoPicker: photoPicker ?? FakePhotoPicker(),
       ),
       child: const LockInZApp(),
     ),
@@ -53,6 +57,24 @@ void main() {
 
     expect(find.text('LockIn Z'), findsOneWidget);
     expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('goes back to the notebook a photo was taken for, if '
+      'Android closed the app meanwhile', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await SettingsRepository(db).setPhotoNotebook(notebook.id);
+    final camera = FakePhotoPicker(lost: 'lost.jpg')..looksUntilLost = 3;
+
+    await _pumpApp(tester, db, photoPicker: camera);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Straighten'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Biology'), findsOneWidget);
+    expect(find.byType(PageCanvas), findsOneWidget);
+    expect(camera.forgotten, ['lost.jpg']);
   });
 
   testWidgetsWithDatabase('stays light when the phone is in dark mode', (

@@ -14,6 +14,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/photo_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/phone_calendar_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
@@ -96,6 +97,7 @@ class EditorViewModel extends ChangeNotifier {
     this._reminderRepository,
     this._writingSound,
     this._designRepository,
+    this._photoRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _notebookRepository = notebookRepository,
@@ -137,6 +139,9 @@ class EditorViewModel extends ChangeNotifier {
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
   final StickerRepository _stickerRepository;
+
+  /// Takes photos for the notebook's pages; none in some tests.
+  final PhotoRepository? _photoRepository;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
@@ -2205,8 +2210,6 @@ class EditorViewModel extends ChangeNotifier {
   /// Image file [fileId], decoded to show whole, such as to crop it.
   Future<ui.Image> loadPicture(String fileId) => _imageRepository.load(fileId);
 
-  /// Makes the selected image [imageId] show [crop] of its picture, with
-  /// what it still shows where it was on the page.
   /// Turns the selection a quarter turn clockwise about its middle, in one
   /// undo step.
   void turnSelection() {
@@ -2220,6 +2223,8 @@ class EditorViewModel extends ChangeNotifier {
     );
   }
 
+  /// Makes the selected image [imageId] show [crop] of its picture, with
+  /// what it still shows where it was on the page.
   void cropImage(String imageId, ImageCrop crop) {
     _cancelGesture();
     final page = _selectionPage;
@@ -2228,6 +2233,56 @@ class EditorViewModel extends ChangeNotifier {
     final after = before.croppedTo(crop);
     page.replaceSelection(const [], updatedImages: [after]);
     _commit(PageChange(addedImages: [after], removedImages: [before]));
+  }
+
+  /// Makes the selected image [imageId] show the picture in [jpeg] instead,
+  /// such as its own straightened, where it was on the page.
+  Future<void> replacePicture(String imageId, Uint8List jpeg) async {
+    final before = selectedImage;
+    if (before == null || before.id != imageId) return;
+    final file = await _imageRepository.importBytes(
+      notebookId,
+      jpeg,
+      name: 'Photo',
+    );
+    // It may have been changed, or the editor closed, meanwhile.
+    final page = _selectionPage;
+    if (_disposed || page == null || selectedImage != before) return;
+    _cancelGesture();
+    final after = before.showing(file);
+    page.replaceSelection(const [], updatedImages: [after]);
+    _commit(PageChange(addedImages: [after], removedImages: [before]));
+  }
+
+  /// The path of a photo taken now with the camera; null if the user didn't
+  /// take one.
+  Future<String?> takePhoto() async => _photoRepository?.takePhoto(notebookId);
+
+  /// The path of a photo taken for this notebook just before Android closed
+  /// the app; null if there's none.
+  Future<String?> lostPhoto() async => _photoRepository?.lostPhoto(notebookId);
+
+  /// The photo at [path], to straighten.
+  Future<ui.Image> loadPhoto(String path) => _photoRepository!.load(path);
+
+  /// Deletes the app's copy of the photo at [path], once it's on a page or
+  /// isn't wanted.
+  Future<void> forgetPhoto(String path) async => _photoRepository?.forget(path);
+
+  /// Puts the photo in [jpeg] on [page], centered on [center], in page
+  /// points, and selects it, as [addImages] does.
+  Future<void> addPhoto(
+    PageInk page,
+    Uint8List jpeg, {
+    required Offset center,
+    required double pointsPerPixel,
+  }) async {
+    final file = await _imageRepository.importBytes(
+      notebookId,
+      jpeg,
+      name: 'Photo',
+    );
+    _placeImages(page, [file], center: center, pointsPerPixel: pointsPerPixel);
   }
 
   /// Puts the images in [files] on [page], centered on [center], in page
@@ -2260,9 +2315,20 @@ class EditorViewModel extends ChangeNotifier {
         failed++;
       }
     }
+    _placeImages(page, added, center: center, pointsPerPixel: pointsPerPixel);
+    return failed;
+  }
+
+  /// Puts [added] on [page] and selects them, as [addImages] says.
+  void _placeImages(
+    PageInk page,
+    List<ImageFile> added, {
+    required Offset center,
+    required double pointsPerPixel,
+  }) {
     // The page may have been deleted, or the editor closed, meanwhile. The
     // kept files go when the notebook is next opened.
-    if (added.isEmpty || _disposed || !_pages.contains(page)) return failed;
+    if (added.isEmpty || _disposed || !_pages.contains(page)) return;
 
     _cancelGesture();
     _deselect();
@@ -2301,7 +2367,6 @@ class EditorViewModel extends ChangeNotifier {
     _selectionPage = page;
     _justDrawnShape = false;
     notifyListeners();
-    return failed;
   }
 
   /// Saves the selected ink, images and text to the sticker collection, to

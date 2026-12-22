@@ -1,10 +1,15 @@
+import 'dart:math' show Point;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
+import '../../../domain/models/page_image.dart';
+import '../../../domain/models/photo_corners.dart';
 import '../../core/color_labels.dart';
 import '../../crop/widgets/crop_screen.dart';
 import '../../fonts/widgets/font_sheet.dart';
+import '../../straighten/widgets/straighten_screen.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 import 'convert_sheet.dart';
@@ -12,7 +17,8 @@ import 'text_editor_dialog.dart';
 
 /// Actions for what's selected, floating over the page: turning handwriting
 /// into text, or changing text selected alone, a few colors to change ink
-/// and text to and the color picker for any other, when either is selected, cropping when one image is, then saving as a sticker,
+/// and text to and the color picker for any other, when either is selected,
+/// cropping and straightening when one image is, then saving as a sticker,
 /// delete and deselect.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.viewModel});
@@ -47,6 +53,42 @@ class SelectionBar extends StatelessWidget {
     );
     if (crop != null) viewModel.cropImage(image.id, crop);
   }
+
+  /// Straightens the page or board in the selected picture, starting from
+  /// the part it shows if it's cropped.
+  Future<void> _straighten(BuildContext context) async {
+    final image = viewModel.selectedImage;
+    if (image == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final straight = await showStraightenScreen(
+      context,
+      loadPhoto: () => viewModel.loadPicture(image.fileId),
+      corners: image.crop.isWhole ? null : _cornersOf(image.crop),
+      wholeToo: false,
+    );
+    if (straight == null) return;
+    try {
+      await viewModel.replacePicture(image.id, straight);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'editor',
+        ),
+      );
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't straighten the picture.")),
+      );
+    }
+  }
+
+  static PhotoCorners _cornersOf(ImageCrop crop) => PhotoCorners(
+    topLeft: Point(crop.left, crop.top),
+    topRight: Point(crop.right, crop.top),
+    bottomRight: Point(crop.right, crop.bottom),
+    bottomLeft: Point(crop.left, crop.bottom),
+  );
 
   Future<void> _editText(BuildContext context) async {
     final text = viewModel.selectedText;
@@ -186,6 +228,12 @@ class SelectionBar extends StatelessWidget {
                 tooltip: 'Crop',
                 icon: const Icon(LucideIcons.crop),
                 onPressed: () => _crop(context),
+              ),
+            if (viewModel.selectedImage != null)
+              IconButton(
+                tooltip: 'Straighten',
+                icon: const Icon(LucideIcons.scan),
+                onPressed: () => _straighten(context),
               ),
             if (viewModel.canSaveSticker)
               IconButton(

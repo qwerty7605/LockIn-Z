@@ -87,6 +87,27 @@ extension PageImageFrame on PageImage {
   }
 }
 
+/// Puts another picture in an image's place.
+extension PageImageSwap on PageImage {
+  /// This image showing all of [file] instead, as big as fits where it was,
+  /// turned as before.
+  PageImage showing(ImageFile file) {
+    final fit = math.min(width / file.width, height / file.height);
+    final size = Size(file.width * fit, file.height * fit);
+    return PageImage(
+      id: id,
+      pageId: pageId,
+      fileId: file.id,
+      x: x + (width - size.width) / 2,
+      y: y + (height - size.height) / 2,
+      width: size.width,
+      height: size.height,
+      rotation: rotation,
+      addedAt: addedAt,
+    );
+  }
+}
+
 /// [angle] as images keep it: from 0 up to a full turn, with quarter turns
 /// exact.
 double normalizedTurn(double angle) {
