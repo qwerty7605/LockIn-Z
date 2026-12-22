@@ -8591,6 +8591,15 @@ class $NotebookVersionsTable extends NotebookVersions
     type: DriftSqlType.blob,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _pagesMeta = const VerificationMeta('pages');
+  @override
+  late final GeneratedColumn<String> pages = GeneratedColumn<String>(
+    'pages',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _filesMeta = const VerificationMeta('files');
   @override
   late final GeneratedColumn<String> files = GeneratedColumn<String>(
@@ -8619,6 +8628,7 @@ class $NotebookVersionsTable extends NotebookVersions
     pageCount,
     notebookUpdatedAt,
     data,
+    pages,
     files,
     createdAt,
   ];
@@ -8682,6 +8692,12 @@ class $NotebookVersionsTable extends NotebookVersions
     } else if (isInserting) {
       context.missing(_dataMeta);
     }
+    if (data.containsKey('pages')) {
+      context.handle(
+        _pagesMeta,
+        pages.isAcceptableOrUnknown(data['pages']!, _pagesMeta),
+      );
+    }
     if (data.containsKey('files')) {
       context.handle(
         _filesMeta,
@@ -8731,6 +8747,10 @@ class $NotebookVersionsTable extends NotebookVersions
         DriftSqlType.blob,
         data['${effectivePrefix}data'],
       )!,
+      pages: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pages'],
+      ),
       files: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}files'],
@@ -8758,8 +8778,13 @@ class NotebookVersionRow extends DataClass
   /// When the notebook was last changed before this copy was made.
   final DateTime notebookUpdatedAt;
 
-  /// The notebook as notebook files hold it (see NotebookData), gzipped.
+  /// The notebook as notebook files hold it (see NotebookData), gzipped,
+  /// without its pages if [pages] says where they are.
   final Uint8List data;
+
+  /// The IDs of its pages' copies in [VersionPages], in order, as a JSON
+  /// list; null for a version from before those, with its pages in [data].
+  final String? pages;
 
   /// The IDs of the PDFs, images and recordings it shows, as a JSON list,
   /// so they're kept while it is.
@@ -8772,6 +8797,7 @@ class NotebookVersionRow extends DataClass
     required this.pageCount,
     required this.notebookUpdatedAt,
     required this.data,
+    this.pages,
     required this.files,
     required this.createdAt,
   });
@@ -8784,6 +8810,9 @@ class NotebookVersionRow extends DataClass
     map['page_count'] = Variable<int>(pageCount);
     map['notebook_updated_at'] = Variable<DateTime>(notebookUpdatedAt);
     map['data'] = Variable<Uint8List>(data);
+    if (!nullToAbsent || pages != null) {
+      map['pages'] = Variable<String>(pages);
+    }
     map['files'] = Variable<String>(files);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -8797,6 +8826,9 @@ class NotebookVersionRow extends DataClass
       pageCount: Value(pageCount),
       notebookUpdatedAt: Value(notebookUpdatedAt),
       data: Value(data),
+      pages: pages == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pages),
       files: Value(files),
       createdAt: Value(createdAt),
     );
@@ -8816,6 +8848,7 @@ class NotebookVersionRow extends DataClass
         json['notebookUpdatedAt'],
       ),
       data: serializer.fromJson<Uint8List>(json['data']),
+      pages: serializer.fromJson<String?>(json['pages']),
       files: serializer.fromJson<String>(json['files']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -8830,6 +8863,7 @@ class NotebookVersionRow extends DataClass
       'pageCount': serializer.toJson<int>(pageCount),
       'notebookUpdatedAt': serializer.toJson<DateTime>(notebookUpdatedAt),
       'data': serializer.toJson<Uint8List>(data),
+      'pages': serializer.toJson<String?>(pages),
       'files': serializer.toJson<String>(files),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -8842,6 +8876,7 @@ class NotebookVersionRow extends DataClass
     int? pageCount,
     DateTime? notebookUpdatedAt,
     Uint8List? data,
+    Value<String?> pages = const Value.absent(),
     String? files,
     DateTime? createdAt,
   }) => NotebookVersionRow(
@@ -8851,6 +8886,7 @@ class NotebookVersionRow extends DataClass
     pageCount: pageCount ?? this.pageCount,
     notebookUpdatedAt: notebookUpdatedAt ?? this.notebookUpdatedAt,
     data: data ?? this.data,
+    pages: pages.present ? pages.value : this.pages,
     files: files ?? this.files,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -8866,6 +8902,7 @@ class NotebookVersionRow extends DataClass
           ? data.notebookUpdatedAt.value
           : this.notebookUpdatedAt,
       data: data.data.present ? data.data.value : this.data,
+      pages: data.pages.present ? data.pages.value : this.pages,
       files: data.files.present ? data.files.value : this.files,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -8880,6 +8917,7 @@ class NotebookVersionRow extends DataClass
           ..write('pageCount: $pageCount, ')
           ..write('notebookUpdatedAt: $notebookUpdatedAt, ')
           ..write('data: $data, ')
+          ..write('pages: $pages, ')
           ..write('files: $files, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -8894,6 +8932,7 @@ class NotebookVersionRow extends DataClass
     pageCount,
     notebookUpdatedAt,
     $driftBlobEquality.hash(data),
+    pages,
     files,
     createdAt,
   );
@@ -8907,6 +8946,7 @@ class NotebookVersionRow extends DataClass
           other.pageCount == this.pageCount &&
           other.notebookUpdatedAt == this.notebookUpdatedAt &&
           $driftBlobEquality.equals(other.data, this.data) &&
+          other.pages == this.pages &&
           other.files == this.files &&
           other.createdAt == this.createdAt);
 }
@@ -8918,6 +8958,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
   final Value<int> pageCount;
   final Value<DateTime> notebookUpdatedAt;
   final Value<Uint8List> data;
+  final Value<String?> pages;
   final Value<String> files;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -8928,6 +8969,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     this.pageCount = const Value.absent(),
     this.notebookUpdatedAt = const Value.absent(),
     this.data = const Value.absent(),
+    this.pages = const Value.absent(),
     this.files = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -8939,6 +8981,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     required int pageCount,
     required DateTime notebookUpdatedAt,
     required Uint8List data,
+    this.pages = const Value.absent(),
     required String files,
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -8957,6 +9000,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     Expression<int>? pageCount,
     Expression<DateTime>? notebookUpdatedAt,
     Expression<Uint8List>? data,
+    Expression<String>? pages,
     Expression<String>? files,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -8968,6 +9012,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
       if (pageCount != null) 'page_count': pageCount,
       if (notebookUpdatedAt != null) 'notebook_updated_at': notebookUpdatedAt,
       if (data != null) 'data': data,
+      if (pages != null) 'pages': pages,
       if (files != null) 'files': files,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -8981,6 +9026,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     Value<int>? pageCount,
     Value<DateTime>? notebookUpdatedAt,
     Value<Uint8List>? data,
+    Value<String?>? pages,
     Value<String>? files,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -8992,6 +9038,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
       pageCount: pageCount ?? this.pageCount,
       notebookUpdatedAt: notebookUpdatedAt ?? this.notebookUpdatedAt,
       data: data ?? this.data,
+      pages: pages ?? this.pages,
       files: files ?? this.files,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -9019,6 +9066,9 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     if (data.present) {
       map['data'] = Variable<Uint8List>(data.value);
     }
+    if (pages.present) {
+      map['pages'] = Variable<String>(pages.value);
+    }
     if (files.present) {
       map['files'] = Variable<String>(files.value);
     }
@@ -9040,9 +9090,377 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
           ..write('pageCount: $pageCount, ')
           ..write('notebookUpdatedAt: $notebookUpdatedAt, ')
           ..write('data: $data, ')
+          ..write('pages: $pages, ')
           ..write('files: $files, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $VersionPagesTable extends VersionPages
+    with TableInfo<$VersionPagesTable, VersionPageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VersionPagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageIdMeta = const VerificationMeta('pageId');
+  @override
+  late final GeneratedColumn<String> pageId = GeneratedColumn<String>(
+    'page_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageUpdatedAtMeta = const VerificationMeta(
+    'pageUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> pageUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'page_updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<Uint8List> data = GeneratedColumn<Uint8List>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    notebookId,
+    pageId,
+    pageUpdatedAt,
+    data,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'version_pages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VersionPageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('page_id')) {
+      context.handle(
+        _pageIdMeta,
+        pageId.isAcceptableOrUnknown(data['page_id']!, _pageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIdMeta);
+    }
+    if (data.containsKey('page_updated_at')) {
+      context.handle(
+        _pageUpdatedAtMeta,
+        pageUpdatedAt.isAcceptableOrUnknown(
+          data['page_updated_at']!,
+          _pageUpdatedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_pageUpdatedAtMeta);
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VersionPageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VersionPageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      pageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}page_id'],
+      )!,
+      pageUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}page_updated_at'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}data'],
+      )!,
+    );
+  }
+
+  @override
+  $VersionPagesTable createAlias(String alias) {
+    return $VersionPagesTable(attachedDatabase, alias);
+  }
+}
+
+class VersionPageRow extends DataClass implements Insertable<VersionPageRow> {
+  final int id;
+  final String notebookId;
+  final String pageId;
+
+  /// When the page was last changed before this copy was made: it has
+  /// changed since if this is no longer the same.
+  final DateTime pageUpdatedAt;
+
+  /// The page as notebook files hold it (see NotebookData), gzipped.
+  final Uint8List data;
+  const VersionPageRow({
+    required this.id,
+    required this.notebookId,
+    required this.pageId,
+    required this.pageUpdatedAt,
+    required this.data,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['page_id'] = Variable<String>(pageId);
+    map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt);
+    map['data'] = Variable<Uint8List>(data);
+    return map;
+  }
+
+  VersionPagesCompanion toCompanion(bool nullToAbsent) {
+    return VersionPagesCompanion(
+      id: Value(id),
+      notebookId: Value(notebookId),
+      pageId: Value(pageId),
+      pageUpdatedAt: Value(pageUpdatedAt),
+      data: Value(data),
+    );
+  }
+
+  factory VersionPageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VersionPageRow(
+      id: serializer.fromJson<int>(json['id']),
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      pageId: serializer.fromJson<String>(json['pageId']),
+      pageUpdatedAt: serializer.fromJson<DateTime>(json['pageUpdatedAt']),
+      data: serializer.fromJson<Uint8List>(json['data']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'notebookId': serializer.toJson<String>(notebookId),
+      'pageId': serializer.toJson<String>(pageId),
+      'pageUpdatedAt': serializer.toJson<DateTime>(pageUpdatedAt),
+      'data': serializer.toJson<Uint8List>(data),
+    };
+  }
+
+  VersionPageRow copyWith({
+    int? id,
+    String? notebookId,
+    String? pageId,
+    DateTime? pageUpdatedAt,
+    Uint8List? data,
+  }) => VersionPageRow(
+    id: id ?? this.id,
+    notebookId: notebookId ?? this.notebookId,
+    pageId: pageId ?? this.pageId,
+    pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
+    data: data ?? this.data,
+  );
+  VersionPageRow copyWithCompanion(VersionPagesCompanion data) {
+    return VersionPageRow(
+      id: data.id.present ? data.id.value : this.id,
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      pageId: data.pageId.present ? data.pageId.value : this.pageId,
+      pageUpdatedAt: data.pageUpdatedAt.present
+          ? data.pageUpdatedAt.value
+          : this.pageUpdatedAt,
+      data: data.data.present ? data.data.value : this.data,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionPageRow(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('pageId: $pageId, ')
+          ..write('pageUpdatedAt: $pageUpdatedAt, ')
+          ..write('data: $data')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    notebookId,
+    pageId,
+    pageUpdatedAt,
+    $driftBlobEquality.hash(data),
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VersionPageRow &&
+          other.id == this.id &&
+          other.notebookId == this.notebookId &&
+          other.pageId == this.pageId &&
+          other.pageUpdatedAt == this.pageUpdatedAt &&
+          $driftBlobEquality.equals(other.data, this.data));
+}
+
+class VersionPagesCompanion extends UpdateCompanion<VersionPageRow> {
+  final Value<int> id;
+  final Value<String> notebookId;
+  final Value<String> pageId;
+  final Value<DateTime> pageUpdatedAt;
+  final Value<Uint8List> data;
+  const VersionPagesCompanion({
+    this.id = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.pageId = const Value.absent(),
+    this.pageUpdatedAt = const Value.absent(),
+    this.data = const Value.absent(),
+  });
+  VersionPagesCompanion.insert({
+    this.id = const Value.absent(),
+    required String notebookId,
+    required String pageId,
+    required DateTime pageUpdatedAt,
+    required Uint8List data,
+  }) : notebookId = Value(notebookId),
+       pageId = Value(pageId),
+       pageUpdatedAt = Value(pageUpdatedAt),
+       data = Value(data);
+  static Insertable<VersionPageRow> custom({
+    Expression<int>? id,
+    Expression<String>? notebookId,
+    Expression<String>? pageId,
+    Expression<DateTime>? pageUpdatedAt,
+    Expression<Uint8List>? data,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (pageId != null) 'page_id': pageId,
+      if (pageUpdatedAt != null) 'page_updated_at': pageUpdatedAt,
+      if (data != null) 'data': data,
+    });
+  }
+
+  VersionPagesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? notebookId,
+    Value<String>? pageId,
+    Value<DateTime>? pageUpdatedAt,
+    Value<Uint8List>? data,
+  }) {
+    return VersionPagesCompanion(
+      id: id ?? this.id,
+      notebookId: notebookId ?? this.notebookId,
+      pageId: pageId ?? this.pageId,
+      pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
+      data: data ?? this.data,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (pageId.present) {
+      map['page_id'] = Variable<String>(pageId.value);
+    }
+    if (pageUpdatedAt.present) {
+      map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<Uint8List>(data.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionPagesCompanion(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('pageId: $pageId, ')
+          ..write('pageUpdatedAt: $pageUpdatedAt, ')
+          ..write('data: $data')
           ..write(')'))
         .toString();
   }
@@ -10877,6 +11295,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $NotebookVersionsTable notebookVersions = $NotebookVersionsTable(
     this,
   );
+  late final $VersionPagesTable versionPages = $VersionPagesTable(this);
   late final $UndoHistoriesTable undoHistories = $UndoHistoriesTable(this);
   late final $BinnedNotebooksTable binnedNotebooks = $BinnedNotebooksTable(
     this,
@@ -10935,6 +11354,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'versions_by_notebook',
     'CREATE INDEX versions_by_notebook ON notebook_versions (notebook_id, created_at)',
   );
+  late final Index versionPagesByNotebook = Index(
+    'version_pages_by_notebook',
+    'CREATE INDEX version_pages_by_notebook ON version_pages (notebook_id, page_id)',
+  );
   late final Index planItemsByStart = Index(
     'plan_items_by_start',
     'CREATE INDEX plan_items_by_start ON plan_items (starts_at)',
@@ -10961,6 +11384,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     flashcards,
     quizzes,
     notebookVersions,
+    versionPages,
     undoHistories,
     binnedNotebooks,
     planItems,
@@ -10978,6 +11402,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stickerTextsBySticker,
     flashcardsByNotebook,
     versionsByNotebook,
+    versionPagesByNotebook,
     planItemsByStart,
   ];
   @override
@@ -18808,6 +19233,7 @@ typedef $$NotebookVersionsTableCreateCompanionBuilder =
       required int pageCount,
       required DateTime notebookUpdatedAt,
       required Uint8List data,
+      Value<String?> pages,
       required String files,
       required DateTime createdAt,
       Value<int> rowid,
@@ -18820,6 +19246,7 @@ typedef $$NotebookVersionsTableUpdateCompanionBuilder =
       Value<int> pageCount,
       Value<DateTime> notebookUpdatedAt,
       Value<Uint8List> data,
+      Value<String?> pages,
       Value<String> files,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -18861,6 +19288,11 @@ class $$NotebookVersionsTableFilterComposer
 
   ColumnFilters<Uint8List> get data => $composableBuilder(
     column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pages => $composableBuilder(
+    column: $table.pages,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18914,6 +19346,11 @@ class $$NotebookVersionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get pages => $composableBuilder(
+    column: $table.pages,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get files => $composableBuilder(
     column: $table.files,
     builder: (column) => ColumnOrderings(column),
@@ -18955,6 +19392,9 @@ class $$NotebookVersionsTableAnnotationComposer
 
   GeneratedColumn<Uint8List> get data =>
       $composableBuilder(column: $table.data, builder: (column) => column);
+
+  GeneratedColumn<String> get pages =>
+      $composableBuilder(column: $table.pages, builder: (column) => column);
 
   GeneratedColumn<String> get files =>
       $composableBuilder(column: $table.files, builder: (column) => column);
@@ -19006,6 +19446,7 @@ class $$NotebookVersionsTableTableManager
                 Value<int> pageCount = const Value.absent(),
                 Value<DateTime> notebookUpdatedAt = const Value.absent(),
                 Value<Uint8List> data = const Value.absent(),
+                Value<String?> pages = const Value.absent(),
                 Value<String> files = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -19016,6 +19457,7 @@ class $$NotebookVersionsTableTableManager
                 pageCount: pageCount,
                 notebookUpdatedAt: notebookUpdatedAt,
                 data: data,
+                pages: pages,
                 files: files,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -19028,6 +19470,7 @@ class $$NotebookVersionsTableTableManager
                 required int pageCount,
                 required DateTime notebookUpdatedAt,
                 required Uint8List data,
+                Value<String?> pages = const Value.absent(),
                 required String files,
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -19038,6 +19481,7 @@ class $$NotebookVersionsTableTableManager
                 pageCount: pageCount,
                 notebookUpdatedAt: notebookUpdatedAt,
                 data: data,
+                pages: pages,
                 files: files,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -19080,6 +19524,213 @@ typedef $$NotebookVersionsTableProcessedTableManager =
         >,
       ),
       NotebookVersionRow,
+      PrefetchHooks Function()
+    >;
+typedef $$VersionPagesTableCreateCompanionBuilder =
+    VersionPagesCompanion Function({
+      Value<int> id,
+      required String notebookId,
+      required String pageId,
+      required DateTime pageUpdatedAt,
+      required Uint8List data,
+    });
+typedef $$VersionPagesTableUpdateCompanionBuilder =
+    VersionPagesCompanion Function({
+      Value<int> id,
+      Value<String> notebookId,
+      Value<String> pageId,
+      Value<DateTime> pageUpdatedAt,
+      Value<Uint8List> data,
+    });
+
+class $$VersionPagesTableFilterComposer
+    extends Composer<_$AppDatabase, $VersionPagesTable> {
+  $$VersionPagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pageId => $composableBuilder(
+    column: $table.pageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VersionPagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $VersionPagesTable> {
+  $$VersionPagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get pageId => $composableBuilder(
+    column: $table.pageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VersionPagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VersionPagesTable> {
+  $$VersionPagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get pageId =>
+      $composableBuilder(column: $table.pageId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get data =>
+      $composableBuilder(column: $table.data, builder: (column) => column);
+}
+
+class $$VersionPagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VersionPagesTable,
+          VersionPageRow,
+          $$VersionPagesTableFilterComposer,
+          $$VersionPagesTableOrderingComposer,
+          $$VersionPagesTableAnnotationComposer,
+          $$VersionPagesTableCreateCompanionBuilder,
+          $$VersionPagesTableUpdateCompanionBuilder,
+          (
+            VersionPageRow,
+            BaseReferences<_$AppDatabase, $VersionPagesTable, VersionPageRow>,
+          ),
+          VersionPageRow,
+          PrefetchHooks Function()
+        > {
+  $$VersionPagesTableTableManager(_$AppDatabase db, $VersionPagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VersionPagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VersionPagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VersionPagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> notebookId = const Value.absent(),
+                Value<String> pageId = const Value.absent(),
+                Value<DateTime> pageUpdatedAt = const Value.absent(),
+                Value<Uint8List> data = const Value.absent(),
+              }) => VersionPagesCompanion(
+                id: id,
+                notebookId: notebookId,
+                pageId: pageId,
+                pageUpdatedAt: pageUpdatedAt,
+                data: data,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String notebookId,
+                required String pageId,
+                required DateTime pageUpdatedAt,
+                required Uint8List data,
+              }) => VersionPagesCompanion.insert(
+                id: id,
+                notebookId: notebookId,
+                pageId: pageId,
+                pageUpdatedAt: pageUpdatedAt,
+                data: data,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VersionPagesTable, VersionPageRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $VersionPagesTable,
+                    VersionPageRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VersionPagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VersionPagesTable,
+      VersionPageRow,
+      $$VersionPagesTableFilterComposer,
+      $$VersionPagesTableOrderingComposer,
+      $$VersionPagesTableAnnotationComposer,
+      $$VersionPagesTableCreateCompanionBuilder,
+      $$VersionPagesTableUpdateCompanionBuilder,
+      (
+        VersionPageRow,
+        BaseReferences<_$AppDatabase, $VersionPagesTable, VersionPageRow>,
+      ),
+      VersionPageRow,
       PrefetchHooks Function()
     >;
 typedef $$UndoHistoriesTableCreateCompanionBuilder =
@@ -20517,6 +21168,8 @@ class $AppDatabaseManager {
       $$QuizzesTableTableManager(_db, _db.quizzes);
   $$NotebookVersionsTableTableManager get notebookVersions =>
       $$NotebookVersionsTableTableManager(_db, _db.notebookVersions);
+  $$VersionPagesTableTableManager get versionPages =>
+      $$VersionPagesTableTableManager(_db, _db.versionPages);
   $$UndoHistoriesTableTableManager get undoHistories =>
       $$UndoHistoriesTableTableManager(_db, _db.undoHistories);
   $$BinnedNotebooksTableTableManager get binnedNotebooks =>

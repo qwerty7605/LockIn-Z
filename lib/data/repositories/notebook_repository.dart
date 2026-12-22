@@ -109,6 +109,9 @@ class NotebookRepository {
     await (_db.delete(
       _db.notebookVersions,
     )..where((version) => version.notebookId.equals(id))).go();
+    await (_db.delete(
+      _db.versionPages,
+    )..where((page) => page.notebookId.equals(id))).go();
   });
 
   /// The notebooks in Recently deleted, most recently deleted first.

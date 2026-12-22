@@ -431,8 +431,13 @@ class NotebookVersions extends Table {
   /// When the notebook was last changed before this copy was made.
   DateTimeColumn get notebookUpdatedAt => dateTime()();
 
-  /// The notebook as notebook files hold it (see NotebookData), gzipped.
+  /// The notebook as notebook files hold it (see NotebookData), gzipped,
+  /// without its pages if [pages] says where they are.
   BlobColumn get data => blob()();
+
+  /// The IDs of its pages' copies in [VersionPages], in order, as a JSON
+  /// list; null for a version from before those, with its pages in [data].
+  TextColumn get pages => text().nullable()();
 
   /// The IDs of the PDFs, images and recordings it shows, as a JSON list,
   /// so they're kept while it is.
@@ -441,6 +446,24 @@ class NotebookVersions extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// A page as it was, for the versions that have it. A page that didn't
+/// change from one version to the next is kept once for both; VersionCopies
+/// deletes those no version has any more.
+@DataClassName('VersionPageRow')
+@TableIndex(name: 'version_pages_by_notebook', columns: {#notebookId, #pageId})
+class VersionPages extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get notebookId => text()();
+  TextColumn get pageId => text()();
+
+  /// When the page was last changed before this copy was made: it has
+  /// changed since if this is no longer the same.
+  DateTimeColumn get pageUpdatedAt => dateTime()();
+
+  /// The page as notebook files hold it (see NotebookData), gzipped.
+  BlobColumn get data => blob()();
 }
 
 /// What can be undone and redone in a notebook, saved as it changes so
@@ -557,6 +580,7 @@ class PageWords extends Table {
     Flashcards,
     Quizzes,
     NotebookVersions,
+    VersionPages,
     UndoHistories,
     BinnedNotebooks,
     PlanItems,
@@ -598,6 +622,7 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(flashcards);
     await migrator.createTable(quizzes);
     await migrator.createTable(notebookVersions);
+    await migrator.createTable(versionPages);
     await migrator.createTable(undoHistories);
     await migrator.createTable(binnedNotebooks);
     await migrator.createTable(planItems);
@@ -623,6 +648,7 @@ class AppDatabase extends _$AppDatabase {
       ('sticker_images_by_sticker', 'sticker_images', 'sticker_id'),
       ('pdf_files_by_notebook', 'pdf_files', 'notebook_id'),
       ('image_files_by_notebook', 'image_files', 'notebook_id'),
+      ('version_pages_by_notebook', 'version_pages', 'notebook_id, page_id'),
     ]) {
       await customStatement(
         'CREATE INDEX IF NOT EXISTS $name ON $table ($columns)',
@@ -653,6 +679,7 @@ class AppDatabase extends _$AppDatabase {
       pages.bookmark,
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
+    await addColumns(notebookVersions, [notebookVersions.pages]);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS strokes_tape ON strokes (page_id) '
       'WHERE $isTapeSql',

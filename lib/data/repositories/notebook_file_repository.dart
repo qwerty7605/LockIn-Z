@@ -250,7 +250,10 @@ class NotebookFileRepository {
       notebook,
       withAudio: await _recordingStore.fileIds(),
     );
-    fonts.addAll([for (final text in data.pageTexts) ?text.font]);
+    fonts.addAll([
+      for (final page in data.pages)
+        for (final text in page.texts) ?text.font,
+    ]);
     final keptPdfs = await _pdfStore.fileIds();
     for (final pdf in data.pdfFiles) {
       if (keptPdfs.contains(pdf.id)) {

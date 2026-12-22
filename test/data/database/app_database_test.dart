@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart' show SqlDialect;
+import 'package:drift/drift.dart' show SqlDialect, Uint8List;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -59,6 +59,53 @@ void main() {
       await db.close();
     }
   });
+
+  test(
+    'versions from an older database stay, with their pages inside',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('database');
+      addTearDown(() => temp.delete(recursive: true));
+      final file = File(p.join(temp.path, 'lockin_z.sqlite'));
+      final older = AppDatabase(NativeDatabase(file));
+      await older
+          .into(older.notebookVersions)
+          .insert(
+            NotebookVersionsCompanion.insert(
+              id: 'version',
+              notebookId: 'notebook',
+              title: 'Biology',
+              pageCount: 1,
+              notebookUpdatedAt: DateTime.utc(2026, 12, 20),
+              data: Uint8List.fromList([1, 2, 3]),
+              files: '[]',
+              createdAt: DateTime.utc(2026, 12, 20),
+            ),
+          );
+      await older.customStatement('DROP TABLE version_pages');
+      await older.customStatement(
+        'ALTER TABLE notebook_versions DROP COLUMN pages',
+      );
+      await older.close();
+
+      for (var opening = 0; opening < 2; opening++) {
+        final db = AppDatabase(NativeDatabase(file));
+        final version = await db.select(db.notebookVersions).getSingle();
+        expect(version.data, [1, 2, 3]);
+        expect(version.pages, isNull);
+        expect(await db.select(db.versionPages).get(), isEmpty);
+        expect(
+          await db
+              .customSelect(
+                "SELECT name FROM sqlite_master "
+                "WHERE name = 'version_pages_by_notebook'",
+              )
+              .get(),
+          hasLength(1),
+        );
+        await db.close();
+      }
+    },
+  );
 
   test(
     'a database from before study tools gains them, and opens again',
