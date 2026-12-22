@@ -8,12 +8,15 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -36,6 +39,7 @@ import '../../helpers/files.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 
 /// A spot on the first page with room around it, on screen whatever the
 /// page's size: pages fill the width, so on tablets they reach below the
@@ -156,6 +160,91 @@ void main() {
     );
     expect(day.paper.template?.date, DateTime(2027, 1, 6));
     expect(rectOf(day.id).topLeft, month.topLeft);
+  });
+
+  testWidgetsWithDatabase('a day page plans something at the hour tapped', (
+    tester,
+    db,
+  ) async {
+    final planner = await NotebookRepository(db).createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+    );
+    final entries = PlannerRepository(db);
+    final reminders = FakeReminders();
+    await pumpEditor(
+      tester,
+      db,
+      planner.id,
+      planner: entries,
+      reminders: ReminderRepository(reminders, clock: () => DateTime.utc(2027)),
+    );
+    Future<void> tapLink(
+      NotebookPage page,
+      bool Function(PlannerLink) which,
+    ) async {
+      final onScreen = tester.getRect(find.byKey(ValueKey(page.id)));
+      final link = plannerPrint(
+        page.paper.template!,
+        Size(page.width, page.height),
+      ).links.lastWhere(which);
+      final scale = onScreen.width / page.width;
+      await tester.tapAt(
+        onScreen.topLeft + (link.area.topLeft + const Offset(6, 6)) * scale,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final pages = await PageRepository(db).getPages(planner.id);
+    await tapLink(
+      pages[0],
+      (link) =>
+          link.kind == PlannerPageKind.month && link.date == DateTime(2027, 1),
+    );
+    await tapLink(
+      pages[1],
+      (link) =>
+          link.kind == PlannerPageKind.day && link.date == DateTime(2027, 1, 6),
+    );
+    final day = (await PageRepository(db).getPages(planner.id))
+        .firstWhere((page) => page.paper.template?.kind == PlannerPageKind.day);
+    await tapLink(
+      day,
+      (link) => link.add == PlannerAdd.atHour && link.date.hour == 15,
+    );
+
+    // The form waits for the planner's kinds and the notebooks.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+
+    // The form starts at the hour, as an event, which shows there, and
+    // with a reminder.
+    expect(find.text('Wednesday, January 6, 2027'), findsOneWidget);
+    expect(find.text('3:00 PM'), findsOneWidget);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Event')),
+      isA<ChoiceChip>().having((chip) => chip.selected, 'selected', isTrue),
+    );
+    expect(find.text('10 minutes before'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'What'), 'Choir');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Added to your planner.'), findsOneWidget);
+    final saved = (await entries.items()).single;
+    expect(
+      (saved.title, saved.kind.id, saved.startsAt, saved.remindBefore),
+      (
+        'Choir',
+        PlanKind.event.id,
+        DateTime(2027, 1, 6, 15).toUtc(),
+        const Duration(minutes: 10),
+      ),
+    );
+    expect(reminders.scheduled, hasLength(1));
   });
 
   testWidgetsWithDatabase('shows PDF pages under their ink', (

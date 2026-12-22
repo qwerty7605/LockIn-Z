@@ -71,6 +71,7 @@ GoRouter createRouter() => GoRouter(
                   undoRepository: context.read(),
                   plannerRepository: context.read(),
                   phoneCalendarRepository: context.read(),
+                  reminderRepository: context.read(),
                   subjectRepository: context.read(),
                   writingSound: context.read(),
                   notebookId: state.pathParameters['id']!,

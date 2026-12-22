@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/web_images.dart';
@@ -43,6 +44,8 @@ Future<void> pumpEditor(
   FakeHandwritingReader? handwriting,
   FakeWebPages? webPages,
   WebImages? webImages,
+  PlannerRepository? planner,
+  ReminderRepository? reminders,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -119,6 +122,8 @@ Future<void> pumpEditor(
                 reader: handwriting ?? FakeHandwritingReader(),
               ),
               settingsRepository: SettingsRepository(db),
+              plannerRepository: planner,
+              reminderRepository: reminders,
               notebookId: notebookId,
             ),
             child: const EditorScreen(),
