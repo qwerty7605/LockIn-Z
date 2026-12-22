@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/services/calm_sounds.dart';
+import 'package:lockin_z/data/services/study_sound_player.dart';
 import 'package:lockin_z/data/services/timer_sounds.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 
@@ -14,6 +16,10 @@ List<double> samplesOf(Uint8List wav) {
       data.getInt16(i, Endian.little) / 32767,
   ];
 }
+
+double loudness(List<double> samples) => math.sqrt(
+  samples.fold(0.0, (sum, sample) => sum + sample * sample) / samples.length,
+);
 
 void main() {
   test("the Android app's alarm files are the ones the app makes", () {
@@ -49,6 +55,35 @@ void main() {
         end.map((sample) => sample.abs()).reduce(math.max),
         lessThan(0.01),
         reason: alarm.name,
+      );
+    }
+  });
+
+  test('sounds are made the same away from the screen\'s thread', () async {
+    expect(
+      await makeTimerAlarmAway(TimerAlarm.wood),
+      makeTimerAlarm(TimerAlarm.wood),
+    );
+    expect(
+      await makeCalmSoundAway(CalmSound.fan),
+      makeCalmSound(CalmSound.fan),
+    );
+  });
+
+  test('calm sounds loop, each about as loud as the others', () {
+    for (final sound in CalmSound.values) {
+      final made = makeCalmSound(sound);
+      if (sound == CalmSound.none) {
+        expect(made, isNull);
+        continue;
+      }
+      final samples = samplesOf(made!);
+      expect(samples.length, calmLoopSeconds * timerSoundRate);
+      expect(loudness(samples), closeTo(0.1, 0.01), reason: sound.name);
+      expect(
+        samples.map((sample) => sample.abs()).reduce(math.max),
+        lessThan(1),
+        reason: sound.name,
       );
     }
   });

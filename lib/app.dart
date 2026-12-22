@@ -6,6 +6,7 @@ import 'domain/models/app_look.dart';
 import 'routing/router.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/look/view_models/look_view_model.dart';
+import 'ui/timer/view_models/study_sounds_view_model.dart';
 
 /// The root widget: theme and navigation for the whole app.
 class LockInZApp extends StatefulWidget {
@@ -31,9 +32,23 @@ class _LockInZAppState extends State<LockInZApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (context) =>
-          LookViewModel(settingsRepository: context.read(), look: widget.look),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (context) => LookViewModel(
+            settingsRepository: context.read(),
+            look: widget.look,
+          ),
+        ),
+        // Plays calm sounds while focus runs, whichever screen shows.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (context) => StudySoundsViewModel(
+            settingsRepository: context.read(),
+            soundRepository: context.read(),
+          ),
+        ),
+      ],
       child: Consumer<LookViewModel>(
         builder: (context, viewModel, _) {
           final look = viewModel.look;
