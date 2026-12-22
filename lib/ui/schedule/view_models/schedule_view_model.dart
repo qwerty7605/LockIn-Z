@@ -162,9 +162,14 @@ class ScheduleViewModel extends ChangeNotifier {
       PhotoSource.gallery => await picker.choosePhoto(),
     };
     if (path == null) return null;
-    return _busy(
-      () async => _addFound(await _scheduleRepository.readPhoto(path)),
-    );
+    try {
+      return await _busy(
+        () async => _addFound(await _scheduleRepository.readPhoto(path)),
+      );
+    } finally {
+      // The app's copy of the photo isn't needed once it's read.
+      await picker.forget(path).catchError(_report);
+    }
   }
 
   /// Reads the classes in pasted [text] into the schedule shown, or a new

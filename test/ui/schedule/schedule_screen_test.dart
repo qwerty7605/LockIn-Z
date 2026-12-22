@@ -29,11 +29,16 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 class _FakePhotoPicker implements PhotoPicker {
+  final forgotten = <String>[];
+
   @override
   Future<String?> takePhoto() async => 'photo.jpg';
 
   @override
   Future<String?> choosePhoto() async => 'photo.jpg';
+
+  @override
+  Future<void> forget(String path) async => forgotten.add(path);
 }
 
 /// Reads a photo when the test says so.
@@ -53,6 +58,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final scanner = _SlowScanner();
+      final photos = _FakePhotoPicker();
       await tester.pumpWidget(
         MaterialApp(
           home: ChangeNotifierProvider(
@@ -60,7 +66,7 @@ void main() {
               scheduleRepository: ScheduleRepository(db, scanner: scanner),
               plannerRepository: PlannerRepository(db),
               reminderRepository: ReminderRepository(FakeReminders()),
-              photoPicker: _FakePhotoPicker(),
+              photoPicker: photos,
             ),
             child: const ScheduleScreen(),
           ),
@@ -93,6 +99,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Intro to Computing · IT-101'), findsOneWidget);
+      // The app's copy of the photo is deleted once it's read.
+      expect(photos.forgotten, ['photo.jpg']);
     },
   );
 
