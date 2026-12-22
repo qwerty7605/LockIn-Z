@@ -24,16 +24,18 @@ void main() {
   late AppDatabase db;
   late ScheduleRepository schedules;
   late _FakeGallery gallery;
+  late FakeReminders reminders;
   late ScheduleViewModel viewModel;
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     schedules = ScheduleRepository(db);
     gallery = _FakeGallery();
+    reminders = FakeReminders();
     viewModel = ScheduleViewModel(
       scheduleRepository: schedules,
       plannerRepository: PlannerRepository(db),
-      reminderRepository: ReminderRepository(FakeReminders()),
+      reminderRepository: ReminderRepository(reminders),
       gallery: gallery,
       clock: () => DateTime(2026, 8, 10, 9, 5, 3),
     );
@@ -68,5 +70,19 @@ void main() {
     await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
     await viewModel.savePicture(Uint8List(0));
     expect(gallery.names, ['First semester 2026-2027 2026-08-10 09.05.03']);
+  });
+
+  test('offers exact times when class reminders could come late', () async {
+    reminders.exact = false;
+    await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+    expect(viewModel.remindersLate, isFalse);
+    await viewModel.addToPlanner(
+      firstDay: DateTime(2026, 8, 10),
+      lastDay: DateTime(2026, 12, 4),
+      remindBefore: const Duration(hours: 1),
+    );
+    expect(viewModel.remindersLate, isTrue);
+    await viewModel.allowExactReminders();
+    expect(viewModel.remindersLate, isFalse);
   });
 }

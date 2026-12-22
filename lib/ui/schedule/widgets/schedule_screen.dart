@@ -398,6 +398,9 @@ class _PlannerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.read<ScheduleViewModel>();
+    final remindersLate = context.select<ScheduleViewModel, bool>(
+      (viewModel) => viewModel.remindersLate,
+    );
     final localizations = MaterialLocalizations.of(context);
     if (!schedule.isInPlanner) {
       return Card(
@@ -435,6 +438,19 @@ class _PlannerCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (remindersLate)
+              ListTile(
+                contentPadding: const EdgeInsets.only(right: 8),
+                leading: const Icon(LucideIcons.bellRing),
+                title: const Text('Reminders may come a few minutes late'),
+                subtitle: const Text(
+                  'Allow exact times so they come on the minute.',
+                ),
+                trailing: TextButton(
+                  onPressed: viewModel.allowExactReminders,
+                  child: const Text('Allow'),
+                ),
+              ),
             OverflowBar(
               alignment: MainAxisAlignment.end,
               children: [

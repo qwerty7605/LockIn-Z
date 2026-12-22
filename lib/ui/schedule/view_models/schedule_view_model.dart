@@ -58,6 +58,7 @@ class ScheduleViewModel extends ChangeNotifier {
     }
     _isLoading = false;
     notifyListeners();
+    await _checkExact();
   }
 
   final ScheduleRepository _scheduleRepository;
@@ -72,6 +73,7 @@ class ScheduleViewModel extends ChangeNotifier {
   bool _isLoading = true;
   bool _isBusy = false;
   bool _isDisposed = false;
+  bool _canBeExact = true;
 
   /// Changes not yet saved, by schedule, so typing never waits.
   final _pending = <String, ClassSchedule>{};
@@ -92,6 +94,27 @@ class ScheduleViewModel extends ChangeNotifier {
     if (id == null) return null;
     return _pending[id] ??
         _schedules.where((each) => each.id == id).firstOrNull;
+  }
+
+  /// Whether the schedule shown has reminders in the planner that may come
+  /// late, as the phone doesn't allow exact times.
+  bool get remindersLate {
+    final schedule = this.schedule;
+    return !_canBeExact &&
+        schedule != null &&
+        schedule.isInPlanner &&
+        schedule.remindBefore != null;
+  }
+
+  /// Opens the phone's setting for reminders at the exact minute.
+  Future<void> allowExactReminders() async {
+    try {
+      await _reminderRepository.askForExact();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+    // Sets the reminders again, now on the minute.
+    await _syncReminders();
   }
 
   /// Classes missing a day or a time, to check.
@@ -368,6 +391,18 @@ class ScheduleViewModel extends ChangeNotifier {
       await _reminderRepository.syncPlanner(await _plannerRepository.items());
     } catch (error, stackTrace) {
       // The entries are in; their reminders are set the next time.
+      _report(error, stackTrace);
+    }
+    await _checkExact();
+  }
+
+  Future<void> _checkExact() async {
+    try {
+      final exact = await _reminderRepository.canBeExact();
+      if (exact == _canBeExact) return;
+      _canBeExact = exact;
+      notifyListeners();
+    } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
   }
