@@ -144,7 +144,11 @@ class _NewNotebookSheetState extends State<_NewNotebookSheet> {
                           ),
                   ),
                   Text('Paper', style: texts.labelLarge),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
+                  // The lines as big as they'll be, which the small picture
+                  // is too small to show.
+                  PaperStrip(paper: _start.paper, pageWidth: _start.width),
+                  const SizedBox(height: 12),
                   PaperChoices(
                     paper: _start.paper,
                     onChanged: (paper) =>
