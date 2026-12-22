@@ -123,6 +123,9 @@ The owner picked a name plus a 4-digit number, with requests that must be accept
 ## A day's page is made when it's opened (2026-12-22)
 The owner asked for a tap on a day to open a part of its own, with its to-do list and notes. Making every day's page at the start puts about 365 mostly empty pages in the book, so a day gets its page the first time it's opened, in date order after its week, and the old switch stays for those who want them all. Extra notes for a day are a kind of their own (`dayNotes`) rather than plain pages, so they stay with their day and know its date: the month tab lights up and the calendar button plans on that day. Kinds are stored by name and only added at the end; an older copy of the app shows a `dayNotes` page as a plain page.
 
+## Favorite pens are kept with the tools, their buttons with the toolbar (2026-12-22)
+A favorite pen is part of how the user writes, like each tool's color and size, so it's kept with the tool settings and goes into backups. Its button is part of the toolbar, which is kept on each device; a favorite with no button there is still in its tool's options. Colors and sizes on the toolbar start on only where the bar has room, along the top or bottom of a tablet.
+
 ## The toolbar's buttons are kept on each device (2026-12-22)
 Like the bar's place, its buttons are kept on the device rather than in backups, since a phone and a tablet have room for different things. The tools taken off are saved too, so a tool added in a later version shows up at the end instead of looking taken off. The hand stays first and can't be taken off, as on a phone without a pen it's how a finger scrolls; one tool always stays, so the pages can be written on.
 

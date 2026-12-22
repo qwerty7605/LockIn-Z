@@ -24,22 +24,42 @@ enum ToolBarShortcut {
   sharePage,
 }
 
-/// One of the tool bar's buttons: a tool, or a shortcut.
+/// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.
 class ToolBarButton {
-  const ToolBarButton.tool(EditorTool this.tool) : shortcut = null;
-  const ToolBarButton.shortcut(ToolBarShortcut this.shortcut) : tool = null;
+  const ToolBarButton.tool(EditorTool this.tool)
+    : shortcut = null,
+      favorite = null;
+  const ToolBarButton.shortcut(ToolBarShortcut this.shortcut)
+    : tool = null,
+      favorite = null;
+  const ToolBarButton.favorite(String this.favorite)
+    : tool = null,
+      shortcut = null;
 
   final EditorTool? tool;
   final ToolBarShortcut? shortcut;
 
-  /// How it's saved: a tool's name, or a shortcut's after "shortcut.".
-  String get id => tool?.name ?? '$_shortcut${shortcut!.name}';
+  /// The ID of a favorite pen.
+  final String? favorite;
+
+  /// How it's saved: a tool's name, a shortcut's after "shortcut.", or a
+  /// favorite pen's ID after "favorite.".
+  String get id =>
+      tool?.name ??
+      (shortcut == null
+          ? '$_favorite$favorite'
+          : '$_shortcut${shortcut!.name}');
 
   static const _shortcut = 'shortcut.';
+  static const _favorite = 'favorite.';
 
   /// The button saved as [id]; null if there's no such button.
   static ToolBarButton? fromId(Object? id) {
     if (id is! String) return null;
+    if (id.startsWith(_favorite)) {
+      final favorite = id.substring(_favorite.length);
+      return favorite.isEmpty ? null : ToolBarButton.favorite(favorite);
+    }
     if (id.startsWith(_shortcut)) {
       final shortcut = ToolBarShortcut.values
           .asNameMap()[id.substring(_shortcut.length)];
@@ -53,10 +73,11 @@ class ToolBarButton {
   bool operator ==(Object other) =>
       other is ToolBarButton &&
       other.tool == tool &&
-      other.shortcut == shortcut;
+      other.shortcut == shortcut &&
+      other.favorite == favorite;
 
   @override
-  int get hashCode => Object.hash(tool, shortcut);
+  int get hashCode => Object.hash(tool, shortcut, favorite);
 }
 
 /// Where the user wants the tool bar, remembered on this device.
@@ -67,6 +88,7 @@ class ToolBarPreferences {
     this.y = 0.5,
     this.vertical = true,
     this.buttons = standardButtons,
+    this.quickPicks,
   });
 
   /// Every tool, in the usual order, and no shortcuts.
@@ -98,6 +120,10 @@ class ToolBarPreferences {
         _ => defaults.vertical,
       },
       buttons: _buttonsFrom(json['buttons'], json['hiddenTools']),
+      quickPicks: switch (json['quickPicks']) {
+        final bool on => on,
+        _ => null,
+      },
     );
   }
 
@@ -141,6 +167,11 @@ class ToolBarPreferences {
   /// The buttons after the hand, in their order. At least one is a tool.
   final List<ToolBarButton> buttons;
 
+  /// Whether the picked tool's quick colors and saved sizes are on the bar,
+  /// after its buttons. Null until the user picks: then they are where
+  /// there's room, along the top or bottom of a tablet.
+  final bool? quickPicks;
+
   /// The tools taken off the bar.
   List<EditorTool> get hiddenTools => [
     for (final tool in EditorTool.values)
@@ -153,12 +184,14 @@ class ToolBarPreferences {
     double? y,
     bool? vertical,
     List<ToolBarButton>? buttons,
+    bool? quickPicks,
   }) => ToolBarPreferences(
     place: place ?? this.place,
     x: (x ?? this.x).clamp(0.0, 1.0),
     y: (y ?? this.y).clamp(0.0, 1.0),
     vertical: vertical ?? this.vertical,
     buttons: buttons ?? this.buttons,
+    quickPicks: quickPicks ?? this.quickPicks,
   );
 
   Map<String, Object?> toJson() => {
@@ -168,5 +201,6 @@ class ToolBarPreferences {
     'vertical': vertical,
     'buttons': [for (final button in buttons) button.id],
     'hiddenTools': [for (final tool in hiddenTools) tool.name],
+    'quickPicks': ?quickPicks,
   };
 }

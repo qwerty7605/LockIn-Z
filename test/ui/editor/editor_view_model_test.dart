@@ -706,6 +706,46 @@ void main() {
   });
 
   test(
+    'favorite pens are saved, used and deleted, and go on the bar',
+    () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.brush)
+        ..setColorOf(EditorTool.brush, 0xFF1E5BD8)
+        ..setSizeOf(EditorTool.brush, 8);
+
+      final pen = viewModel.saveFavoritePen()!;
+      expect(viewModel.saveFavoritePen(), isNull, reason: 'saved already');
+      expect(viewModel.favoritePens, [pen]);
+      expect(viewModel.isUsingFavorite(pen), isTrue);
+      expect(viewModel.toolBar.buttons.last, ToolBarButton.favorite(pen.id));
+
+      viewModel
+        ..setTool(EditorTool.pen)
+        ..setColorOf(EditorTool.brush, 0xFFD32F2F);
+      expect(viewModel.isUsingFavorite(pen), isFalse);
+      viewModel.useFavoritePen(pen);
+      expect(viewModel.tool, EditorTool.brush);
+      expect(viewModel.colorOf(EditorTool.brush), 0xFF1E5BD8);
+      expect(viewModel.isUsingFavorite(pen), isTrue);
+
+      // The eraser can't be one.
+      viewModel.setTool(EditorTool.eraser);
+      expect(viewModel.saveFavoritePen(), isNull);
+
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.favoritePens, [pen]);
+      reopened.deleteFavoritePen(pen.id);
+      expect(reopened.favoritePens, isEmpty);
+      expect(
+        reopened.toolBar.buttons,
+        isNot(contains(ToolBarButton.favorite(pen.id))),
+      );
+    },
+  );
+
+  test(
     "the tool bar's buttons keep a tool, and the picked one is on it",
     () async {
       final viewModel = await openEditor();

@@ -211,4 +211,82 @@ void main() {
     final off = const ToolPreferences().withSnapHighlights(false);
     expect(ToolPreferences.fromJson(off.toJson()).snapHighlights, isFalse);
   });
+
+  group('favorite pens', () {
+    final blue = const ToolPreferences()
+        .withTool(EditorTool.pen)
+        .withKind(EditorTool.pen, StrokeTool.fountain)
+        .withColor(EditorTool.pen, 0xFF1E5BD8)
+        .withSize(EditorTool.pen, 3)
+        .withSteadiness(EditorTool.pen, 0.4);
+
+    test('keep a tool just as it was, and set it so again', () {
+      final pen = blue.favoriteOf(EditorTool.pen, 'a');
+      expect(
+        (pen.tool, pen.kind, pen.color, pen.size, pen.steadiness),
+        (EditorTool.pen, StrokeTool.fountain, 0xFF1E5BD8, 3.0, 0.4),
+      );
+      final saved = blue.withFavorite(pen);
+      expect(saved.isUsing(pen), isTrue);
+
+      final changed = saved
+          .withTool(EditorTool.highlighter)
+          .withColor(EditorTool.pen, 0xFFD32F2F)
+          .withKind(EditorTool.pen, StrokeTool.pen)
+          .withSteadiness(EditorTool.pen, 0);
+      expect(changed.isUsing(pen), isFalse);
+      final used = changed.withFavoriteUsed(pen);
+      expect(used.tool, EditorTool.pen);
+      expect(used.isUsing(pen), isTrue);
+      expect(used.strokeToolOf(EditorTool.pen), StrokeTool.fountain);
+    });
+
+    test('are kept, each once, only for tools that write, up to a dozen', () {
+      final pen = blue.favoriteOf(EditorTool.pen, 'a');
+      var saved = blue
+          .withFavorite(pen)
+          .withFavorite(blue.favoriteOf(EditorTool.pen, 'b'));
+      expect(saved.favorites, [pen]);
+      expect(
+        saved.withFavorite(saved.favoriteOf(EditorTool.eraser, 'c')).favorites,
+        [pen],
+      );
+
+      final restored = ToolPreferences.fromJson(
+        jsonDecode(jsonEncode(saved.toJson())),
+      );
+      expect(restored.favorites, [pen]);
+      expect(const ToolPreferences().toJson(), isNot(contains('favorites')));
+
+      for (var i = 0; i < 20; i++) {
+        saved = saved.withFavorite(
+          FavoritePen(
+            id: '$i',
+            tool: EditorTool.pencil,
+            color: 0xFF000000 + i,
+            size: 1,
+          ),
+        );
+      }
+      expect(saved.favorites, hasLength(FavoritePen.most));
+      expect(saved.withoutFavorite('a').favorites, hasLength(11));
+    });
+
+    test("ones that can't be read are left out", () {
+      final read = ToolPreferences.fromJson({
+        'favorites': [
+          {'id': 'a', 'tool': 'pencil', 'color': 0xFF4A4A4F, 'size': 99},
+          {'id': 'a', 'tool': 'pen', 'color': 0xFF4A4A4F, 'size': 2},
+          {'id': 'b', 'tool': 'eraser', 'color': 0xFF4A4A4F, 'size': 2},
+          {'id': 'c', 'tool': 'pen', 'size': 2},
+          {'id': 'd', 'tool': 'pen', 'kind': 'washi', 'color': 1, 'size': 2},
+          'pen',
+        ],
+      });
+      expect([for (final pen in read.favorites) pen.id], ['a', 'd']);
+      // Kept within the tool's sizes and kinds.
+      expect(read.favorites.first.size, EditorTool.pencil.maxSize);
+      expect(read.favorites.last.kind, isNull);
+    });
+  });
 }

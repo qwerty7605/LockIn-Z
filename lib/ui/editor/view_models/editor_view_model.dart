@@ -1286,6 +1286,56 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _settings.setToolBarPreferences(value));
   }
 
+  /// The pens the user saved as favorites.
+  List<FavoritePen> get favoritePens => _tools.favorites;
+
+  /// Saves the picked tool as it is now as a favorite pen, and puts it on
+  /// the tool bar. Returns it; null if it can't be a favorite, is saved
+  /// already, or there's no room.
+  FavoritePen? saveFavoritePen() {
+    final tool = _tools.tool;
+    if (!FavoritePen.canBeFavorite(tool)) return null;
+    final pen = _tools.favoriteOf(tool, _uuid.v4());
+    final next = _tools.withFavorite(pen);
+    if (identical(next, _tools)) return null;
+    _tools = next;
+    _saveTools();
+    setToolBar(
+      _toolBar.copyWith(
+        buttons: [..._toolBar.buttons, ToolBarButton.favorite(pen.id)],
+      ),
+    );
+    return pen;
+  }
+
+  /// Picks [pen]'s tool, set just as [pen] is.
+  void useFavoritePen(FavoritePen pen) {
+    if (handPicked) setDrawWithFinger(true);
+    _deselect();
+    _pickingColor = false;
+    _tools = _tools.withFavoriteUsed(pen);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Whether [pen] is what draws now.
+  bool isUsingFavorite(FavoritePen pen) =>
+      !handPicked && _buttonTool == null && _tools.isUsing(pen);
+
+  /// Deletes the favorite pen [id], and takes it off the tool bar.
+  void deleteFavoritePen(String id) {
+    _tools = _tools.withoutFavorite(id);
+    _saveTools();
+    setToolBar(
+      _toolBar.copyWith(
+        buttons: [
+          for (final button in _toolBar.buttons)
+            if (button.favorite != id) button,
+        ],
+      ),
+    );
+  }
+
   /// Puts [buttons] on the tool bar, in their order, if one of them is a
   /// tool. A tool taken off the bar while picked gives way to the first
   /// one on it.
