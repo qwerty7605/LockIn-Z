@@ -187,6 +187,23 @@ void main() {
       }
     });
 
+    test('a day on either side of a spread shows its date', () {
+      final days = PlannerTemplate.book(
+        start: DateTime(2027, 1),
+        binder: true,
+        spreads: true,
+        hasDays: true,
+      ).where((page) => page.kind == PlannerPageKind.day);
+      for (final side in [PlannerSide.left, PlannerSide.right]) {
+        final day = days.firstWhere((page) => page.side == side);
+        expect(
+          plannerPrint(day, a4).labels.map((label) => label.content),
+          contains(plannerTitle(day).toUpperCase()),
+          reason: side.name,
+        );
+      }
+    });
+
     test("a spread's month shows each day once over its two pages", () {
       int days(PlannerTemplate page) => plannerPrint(
         page,

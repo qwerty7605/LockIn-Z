@@ -209,8 +209,12 @@ void _heading(
     if (template.kind == PlannerPageKind.paper) return;
     final band = Rect.fromLTWH(area.left, area.top, area.width, 30);
     // The right of a split year, month or week carries on from the left,
-    // so it has no title.
-    if (template.side != PlannerSide.right || !template.kind.isDated) {
+    // so it has no title. A day is a whole page, wherever it is.
+    final carriesOn =
+        template.side == PlannerSide.right &&
+        template.kind.isDated &&
+        template.kind != PlannerPageKind.day;
+    if (!carriesOn) {
       labels.add(
         _label(
           plannerTitle(template).toUpperCase(),
