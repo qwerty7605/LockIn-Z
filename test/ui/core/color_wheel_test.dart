@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lockin_z/ui/editor/widgets/color_wheel.dart';
+import 'package:lockin_z/ui/core/color_wheel.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
