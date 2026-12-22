@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/look/widgets/look_screen.dart';
+import 'package:lockin_z/ui/timer/widgets/focus_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -16,11 +17,13 @@ import 'helpers/images.dart';
 import 'helpers/pdf.dart';
 import 'helpers/recording.dart';
 import 'helpers/reminders.dart';
+import 'helpers/study_sounds.dart';
 
 Future<void> _pumpApp(
   WidgetTester tester,
   AppDatabase db, {
   FakeGoogleAccount? googleAccount,
+  FakeStudySoundPlayer? studySoundPlayer,
   bool isFirstTime = false,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
@@ -36,6 +39,7 @@ Future<void> _pumpApp(
         pictureDecoder: FakePictureDecoder(),
         googleAccount: googleAccount,
         reminders: FakeReminders(),
+        studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
       ),
       child: const LockInZApp(),
     ),
@@ -108,6 +112,52 @@ void main() {
     expect(kept.dark, DarkLook.always);
     expect(kept.wordSize, 1.3);
     expect(kept.color, isNotNull);
+  });
+
+  testWidgetsWithDatabase('shows the study timer over the whole screen, '
+      'with a calm sound while focus runs', (tester, db) async {
+    final sounds = FakeStudySoundPlayer();
+    await _pumpApp(tester, db, studySoundPlayer: sounds);
+    Future<void> settle() async {
+      // Saving the timer really waits; the database needs real time.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tester.tap(find.byTooltip('Study timer'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Focus view'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Focus view'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FocusScreen), findsOneWidget);
+    expect(find.text('25:00'), findsOneWidget);
+
+    await tester.tap(find.text('Calm sound'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rain'));
+    await settle();
+    expect(sounds.events, ['play rain 0.5']);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Rain'), findsOneWidget);
+
+    await tester.tap(find.text('Start focus'));
+    await settle();
+    expect(find.text('Pause'), findsOneWidget);
+    // Plays on after the taste, as focus runs.
+    await tester.pump(const Duration(seconds: 7));
+    expect(sounds.events, ['play rain 0.5']);
+
+    await tester.tap(find.text('Pause'));
+    await settle();
+    expect(sounds.events, ['play rain 0.5', 'stop']);
+    await tester.tap(find.byTooltip('Leave focus view'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FocusScreen), findsNothing);
   });
 
   testWidgetsWithDatabase('can be dark like the phone', (tester, db) async {

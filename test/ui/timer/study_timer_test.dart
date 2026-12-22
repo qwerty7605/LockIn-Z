@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/study_sound_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/ui/timer/widgets/study_timer.dart';
@@ -9,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
 import '../../helpers/reminders.dart';
+import '../../helpers/study_sounds.dart';
 
 void main() {
   testWidgetsWithDatabase(
@@ -21,6 +23,9 @@ void main() {
           providers: [
             Provider.value(value: settings),
             Provider(create: (_) => ReminderRepository(reminders)),
+            Provider(
+              create: (_) => StudySoundRepository(FakeStudySoundPlayer()),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
@@ -91,6 +96,7 @@ void main() {
         providers: [
           Provider.value(value: settings),
           Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider(create: (_) => StudySoundRepository(FakeStudySoundPlayer())),
           Provider(create: (_) => SubjectRepository(db)),
         ],
         child: MaterialApp(
@@ -132,5 +138,55 @@ void main() {
           .selected,
       isTrue,
     );
+  });
+
+  testWidgetsWithDatabase('picks how parts go on and sound, hearing each', (
+    tester,
+    db,
+  ) async {
+    final settings = SettingsRepository(db);
+    final player = FakeStudySoundPlayer();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider.value(value: settings),
+          Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider(create: (_) => StudySoundRepository(player)),
+          Provider(create: (_) => SubjectRepository(db)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Study timer'));
+    await tester.pumpAndSettle();
+
+    // Saving the timer really waits; the database needs real time.
+    Future<void> tapAndSave(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.byType(Slider), findsNothing);
+    await tapAndSave('Start the next part by itself');
+    await tapAndSave('Bell');
+    await tapAndSave('Rain');
+    expect(player.events, ['alarm bell', 'play rain 0.5']);
+    expect(find.byType(Slider), findsOneWidget);
+    final timer = await tester.runAsync(() => settings.watchStudyTimer().first);
+    expect(timer!.autoStart, isTrue);
+    expect(timer.alarm, TimerAlarm.bell);
+    expect(timer.calm, CalmSound.rain);
+
+    // Focus isn't running, so the rain was only a taste.
+    await tester.pump(StudySoundRepository.previewLength);
+    expect(player.events.last, 'stop');
   });
 }

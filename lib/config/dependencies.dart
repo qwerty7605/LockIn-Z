@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -23,6 +25,7 @@ import '../data/repositories/friends_repository.dart';
 import '../data/repositories/home_widget_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/study_sound_repository.dart';
 import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
 import '../data/repositories/version_repository.dart';
@@ -41,13 +44,15 @@ import '../data/services/pdf_store.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
 import '../data/services/reminders.dart';
+import '../data/services/study_sound_player.dart';
 import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
 /// [stickerStore], [fontStore] and [notebookArchive] that keep no files, a
 /// [pictureDecoder] that needs no real images, and a [googleAccount] that
-/// signs in to no one, and an [openAi] that sends nothing.
+/// signs in to no one, an [openAi] that sends nothing, and a
+/// [studySoundPlayer] that plays nothing.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -61,6 +66,7 @@ List<SingleChildWidget> appProviders(
   GoogleAccount? googleAccount,
   OpenAi? openAi,
   Reminders? reminders,
+  StudySoundPlayer? studySoundPlayer,
   FriendsApi? friendsApi,
   HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
 }) {
@@ -170,6 +176,10 @@ List<SingleChildWidget> appProviders(
     ),
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
+    Provider<StudySoundRepository>(
+      create: (_) => StudySoundRepository(studySoundPlayer),
+      dispose: (_, sounds) => unawaited(sounds.close()),
+    ),
     Provider<SearchRepository>(
       create: (context) => SearchRepository(
         database,
