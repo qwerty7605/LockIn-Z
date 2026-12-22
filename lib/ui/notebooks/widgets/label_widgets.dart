@@ -7,6 +7,7 @@ import '../../../data/repositories/cover_repository.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/picture_files.dart';
+import '../../core/readable_color.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_dialogs.dart';
@@ -30,8 +31,8 @@ class LabelChip extends StatelessWidget {
           label.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: textOn(Color(label.color)),
             fontSize: 11,
             fontWeight: FontWeight.w600,
           ),

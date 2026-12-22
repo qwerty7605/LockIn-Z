@@ -127,6 +127,13 @@ class _ColorChoiceDialogState extends State<_ColorChoiceDialog> {
   }
 }
 
+/// The edge of a round sample of [color]: faint, or clear where the sample
+/// would be lost against the app, such as black in the dark look.
+Color sampleEdge(Color color, ColorScheme scheme) =>
+    contrastOf(color, scheme.surface) < 1.5
+    ? scheme.outline
+    : scheme.outlineVariant;
+
 /// A round sample of [color], ringed when [selected]; taps call [onTap].
 class ColorDot extends StatelessWidget {
   const ColorDot({
@@ -152,7 +159,7 @@ class ColorDot extends StatelessWidget {
         color: Color(color),
         shape: BoxShape.circle,
         border: Border.all(
-          color: selected ? scheme.onSurface : scheme.outlineVariant,
+          color: selected ? scheme.onSurface : sampleEdge(Color(color), scheme),
           width: selected ? 3 : 1,
         ),
       ),

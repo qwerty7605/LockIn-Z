@@ -128,7 +128,7 @@ class MonthCalendar extends StatelessWidget {
                         ? colors.onPrimary
                         : inMonth
                         ? colors.onSurface
-                        : colors.onSurfaceVariant.withValues(alpha: 0.5),
+                        : colors.onSurfaceVariant.withValues(alpha: 0.75),
                   ),
                 ),
               ),

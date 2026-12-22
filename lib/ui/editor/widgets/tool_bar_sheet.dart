@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
+import '../../core/color_choice.dart';
 import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
@@ -329,7 +330,9 @@ class _PenSwatch extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        border: Border.all(
+          color: sampleEdge(color, Theme.of(context).colorScheme),
+        ),
       ),
       child: Icon(pen.tool.icon, size: 16, color: textOn(color)),
     );
