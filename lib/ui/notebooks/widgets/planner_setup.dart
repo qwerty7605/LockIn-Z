@@ -108,8 +108,8 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 4),
             Text(
               'A notebook to write in, with pages for the year, each month '
-              'and each week. Your planner entries and study time show on '
-              'the right days by themselves.',
+              'and each week, and a page for any day you tap. Your planner '
+              'entries and study time show on the right days by themselves.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
@@ -206,10 +206,11 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             if (!_undated)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('A page for each day'),
+                title: const Text('Every day\'s page now'),
                 subtitle: const Text(
-                  'With a schedule, a to-do list and notes. Adds about 365 '
-                  'pages.',
+                  'A day gets its page, with a schedule, a to-do list and '
+                  'notes, when you first tap it. Turn this on to add them all '
+                  'now: about 365 pages.',
                 ),
                 value: _days,
                 onChanged: (value) => setState(() => _days = value),
