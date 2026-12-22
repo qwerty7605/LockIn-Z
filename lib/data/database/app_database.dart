@@ -3,7 +3,6 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/page_image.dart';
-import '../../domain/models/plan_item.dart';
 import '../../domain/models/stroke.dart';
 import 'stroke_points_converter.dart';
 
@@ -478,7 +477,8 @@ class BinnedNotebooks extends Table {
 class PlanItems extends Table {
   TextColumn get id => text()();
   TextColumn get title => text()();
-  TextColumn get kind => textEnum<PlanKind>()();
+  /// A `PlanKind.id`: the built-in kinds' names, or a kind the user made.
+  TextColumn get kind => text()();
   DateTimeColumn get startsAt => dateTime()();
   DateTimeColumn get endsAt => dateTime().nullable()();
   BoolColumn get allDay => boolean().withDefault(const Constant(false))();

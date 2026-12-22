@@ -6,7 +6,7 @@ import '../../../domain/models/color_palettes.dart';
 import '../../core/color_labels.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
-import 'color_wheel.dart';
+import '../../core/color_wheel.dart';
 
 /// Opens the color picker, as a bottom sheet on phones and a dialog on
 /// tablets, starting from [initial]. Returns the color picked as 32-bit

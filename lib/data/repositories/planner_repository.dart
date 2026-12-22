@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -19,16 +20,175 @@ class PlannerRepository {
   final Uuid _uuid;
   final DateTime Function() _clock;
 
-  /// Every entry, earliest first. Emits again after each change.
+  /// The setting the kinds of entry are kept in.
+  static const kindsKey = 'plan_kinds';
+
+  /// Every entry, earliest first, with its kind as the user has it. Emits
+  /// again after each change to the entries or the kinds.
   Stream<List<PlanItem>> watchItems() {
     final query = _db.select(_db.planItems)
       ..orderBy([(item) => OrderingTerm.asc(item.startsAt)]);
-    return query.watch().map((rows) => rows.map(_toModel).toList());
+    return _latest(query.watch(), watchKinds(), _toModels);
   }
 
-  Future<List<PlanItem>> items() async => [
-    for (final row in await _db.select(_db.planItems).get()) _toModel(row),
+  Future<List<PlanItem>> items() async =>
+      _toModels(await _db.select(_db.planItems).get(), await kinds());
+
+  /// The kinds of entry, in the user's order. Emits again when they change.
+  Stream<List<PlanKind>> watchKinds() => _kindsRow()
+      .watchSingleOrNull()
+      .map((row) => row?.value)
+      .distinct()
+      .map(_kindsFrom);
+
+  Future<List<PlanKind>> kinds() async =>
+      _kindsFrom((await _kindsRow().getSingleOrNull())?.value);
+
+  /// Saves [kind]: a new kind if its ID is empty, otherwise the kind with
+  /// its ID. Returns it as saved.
+  Future<PlanKind> saveKind(PlanKind kind) async {
+    final kinds = await this.kinds();
+    final label = _cleanKindLabel(kind.label);
+    if (kind.id.isEmpty) {
+      if (kinds.length >= PlanKind.maxKinds) {
+        throw StateError('At most ${PlanKind.maxKinds} kinds');
+      }
+      final added = PlanKind(
+        id: _uuid.v7(),
+        label: label,
+        color: kind.color,
+        canBeDone: kind.canBeDone,
+        isDeadline: kind.isDeadline,
+        hidden: kind.hidden,
+      );
+      await _writeKinds([...kinds, added]);
+      return added;
+    }
+    final saved = kind.copyWith(label: label);
+    final index = kinds.indexOf(kind);
+    await _writeKinds(
+      index < 0 ? [...kinds, saved] : ([...kinds]..[index] = saved),
+    );
+    return saved;
+  }
+
+  /// Moves the kind at [from] to [to] in the order.
+  Future<void> moveKind(int from, int to) async {
+    final kinds = [...await this.kinds()];
+    if (from < 0 || from >= kinds.length) return;
+    final kind = kinds.removeAt(from);
+    kinds.insert(to.clamp(0, kinds.length), kind);
+    await _writeKinds(kinds);
+  }
+
+  /// Deletes the kind [id], one the user made; its entries become events.
+  /// The built-in kinds can only be hidden.
+  Future<void> deleteKind(String id) async {
+    if (PlanKind.builtIn.any((kind) => kind.id == id)) return;
+    await _db.transaction(() async {
+      await (_db.update(
+        _db.planItems,
+      )..where((row) => row.kind.equals(id))).write(
+        PlanItemsCompanion(
+          kind: Value(PlanKind.event.id),
+          updatedAt: Value(_clock()),
+        ),
+      );
+      await _writeKinds([
+        for (final kind in await kinds())
+          if (kind.id != id) kind,
+      ]);
+    });
+  }
+
+  /// The kinds, for backups.
+  Future<List<Object?>> kindsToJson() async => [
+    for (final kind in await kinds()) kind.toJson(),
   ];
+
+  /// Adds the kinds in a backup's [json], made by [kindsToJson], that
+  /// aren't here. Those here stay as they are.
+  Future<void> restoreKinds(Object? json) async {
+    final here = await kinds();
+    final added = [
+      for (final kind in PlanKind.listFromJson(json))
+        if (!here.contains(kind)) kind,
+    ];
+    if (added.isEmpty) return;
+    await _writeKinds([...here, ...added].take(PlanKind.maxKinds).toList());
+  }
+
+  SimpleSelectStatement<$SettingsTable, SettingRow> _kindsRow() =>
+      _db.select(_db.settings)..where((row) => row.key.equals(kindsKey));
+
+  Future<void> _writeKinds(List<PlanKind> kinds) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(
+        SettingRow(
+          key: kindsKey,
+          value: jsonEncode([for (final kind in kinds) kind.toJson()]),
+        ),
+      );
+
+  static List<PlanKind> _kindsFrom(String? value) {
+    if (value == null) return PlanKind.builtIn;
+    try {
+      return PlanKind.listFromJson(jsonDecode(value));
+    } on FormatException {
+      return PlanKind.builtIn;
+    }
+  }
+
+  static String _cleanKindLabel(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) return 'Untitled';
+    return trimmed.length > PlanKind.maxLabelLength
+        ? trimmed.substring(0, PlanKind.maxLabelLength)
+        : trimmed;
+  }
+
+  /// [first]'s and [second]'s latest values, as [combine] makes them, once
+  /// both have one, and again each time either changes.
+  static Stream<R> _latest<A, B, R>(
+    Stream<A> first,
+    Stream<B> second,
+    R Function(A, B) combine,
+  ) {
+    late final StreamController<R> controller;
+    StreamSubscription<A>? firstSubscription;
+    StreamSubscription<B>? secondSubscription;
+    (A,)? a;
+    (B,)? b;
+    void emit() {
+      if ((a, b) case ((final a,)?, (final b,)?)) controller.add(combine(a, b));
+    }
+
+    controller = StreamController<R>(
+      onListen: () {
+        firstSubscription = first.listen((value) {
+          a = (value,);
+          emit();
+        }, onError: controller.addError);
+        secondSubscription = second.listen((value) {
+          b = (value,);
+          emit();
+        }, onError: controller.addError);
+      },
+      onPause: () {
+        firstSubscription?.pause();
+        secondSubscription?.pause();
+      },
+      onResume: () {
+        firstSubscription?.resume();
+        secondSubscription?.resume();
+      },
+      onCancel: () async {
+        await firstSubscription?.cancel();
+        await secondSubscription?.cancel();
+      },
+    );
+    return controller.stream;
+  }
 
   /// Adds an entry like [item], with a new ID, and returns it.
   Future<PlanItem> add(PlanItem item) async {
@@ -133,7 +293,7 @@ class PlannerRepository {
   static PlanItemRow _toRow(PlanItem item) => PlanItemRow(
     id: item.id,
     title: item.title,
-    kind: item.kind,
+    kind: item.kind.id,
     startsAt: item.startsAt,
     endsAt: item.endsAt,
     allDay: item.allDay,
@@ -150,10 +310,21 @@ class PlannerRepository {
     updatedAt: item.updatedAt,
   );
 
-  static PlanItem _toModel(PlanItemRow row) => PlanItem(
+  static List<PlanItem> _toModels(
+    List<PlanItemRow> rows,
+    List<PlanKind> kinds,
+  ) {
+    final byId = {for (final kind in kinds) kind.id: kind};
+    return [
+      for (final row in rows)
+        _toModel(row, byId[row.kind] ?? PlanKind.unknown(row.kind)),
+    ];
+  }
+
+  static PlanItem _toModel(PlanItemRow row, PlanKind kind) => PlanItem(
     id: row.id,
     title: row.title,
-    kind: row.kind,
+    kind: kind,
     startsAt: row.startsAt.toUtc(),
     endsAt: row.endsAt?.toUtc(),
     allDay: row.allDay,

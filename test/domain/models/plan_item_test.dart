@@ -75,4 +75,38 @@ void main() {
       ],
     );
   });
+
+  test('kinds are kept as JSON, the built-in ones always there', () {
+    final org = const PlanKind(
+      id: 'org',
+      label: 'Org meeting',
+      color: 0xFF00796B,
+      isDeadline: true,
+      hidden: true,
+    );
+    expect(PlanKind.fromJson(org.toJson())!.sameAs(org), isTrue);
+    expect(PlanKind.fromJson({'id': '', 'label': 'x', 'color': 1}), isNull);
+    expect(PlanKind.fromJson('exam'), isNull);
+
+    final kinds = PlanKind.listFromJson([
+      org.toJson(),
+      PlanKind.exam.copyWith(label: 'Long test').toJson(),
+      'damaged',
+    ]);
+    expect(kinds.map((kind) => kind.id), [
+      'org',
+      'exam',
+      'lesson',
+      'due',
+      'study',
+      'event',
+      'todo',
+    ]);
+    expect(kinds[1].label, 'Long test');
+    expect(kinds[1].isDeadline, isTrue);
+    expect(PlanKind.listFromJson(null), PlanKind.builtIn);
+    // The same kind, renamed, is still that kind.
+    expect(kinds[1], PlanKind.exam);
+    expect(kinds[1].sameAs(PlanKind.exam), isFalse);
+  });
 }
