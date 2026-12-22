@@ -91,6 +91,8 @@ class PlannerEntriesPainter extends CustomPainter {
       pageSize,
       fill.value.items,
       fill.value.focusLog,
+      subjectLog: fill.value.subjectLog,
+      subjects: fill.value.subjects,
     );
     if (entries.isEmpty) return;
     canvas

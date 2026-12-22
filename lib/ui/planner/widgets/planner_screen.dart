@@ -111,6 +111,7 @@ Future<void> _edit(BuildContext context, PlanItem? item) async {
     day: viewModel.day,
     notebooks: viewModel.notebooks,
     kinds: viewModel.kindChoices,
+    subjects: viewModel.subjects,
     editKinds: () async {
       await showKindsSheet(context, viewModel);
       return viewModel.kinds;
@@ -214,6 +215,7 @@ class _PlanTile extends StatelessWidget {
     final details = [
       when,
       item.kind.label,
+      if (viewModel.subjectOf(item.subjectId) case final subject?) subject.name,
       if (item.repeat case final repeat?) repeat.describe(item.firstDate),
       if (item.remindBefore != null) 'Reminder',
     ].join(' · ');

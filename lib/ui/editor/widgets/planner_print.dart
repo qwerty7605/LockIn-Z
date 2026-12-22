@@ -5,6 +5,7 @@ import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_stats.dart';
+import '../../../domain/models/subject.dart';
 import '../../core/readable_color.dart';
 import 'paper_ruling.dart';
 
@@ -1318,18 +1319,21 @@ int _entryColor(PlanItem item) => item.done
     : readableShade(Color(item.kind.color), const Color(0xFFFFFFFF)).toARGB32();
 
 /// The planner's entries and study time printed on [template]'s page, which
-/// change as the planner does. [focusLog] is seconds studied by day.
+/// change as the planner does. [focusLog] is seconds studied by day, and
+/// [subjectLog] the same by subject, one of [subjects].
 List<PageText> plannerEntries(
   PlannerTemplate template,
   Size page,
   List<PlanItem> items,
-  Map<String, int> focusLog,
-) {
+  Map<String, int> focusLog, {
+  Map<String, Map<String, int>> subjectLog = const {},
+  List<Subject> subjects = const [],
+}) {
   // An undated planner's days aren't known.
   if (template.undated || !template.kind.isDated) return const [];
   final body = _bodyOf(template, page);
   final labels = <PageText>[];
-  final stats = StudyStats(focusLog);
+  final stats = StudyStats(focusLog, subjectLog: subjectLog);
   String? studied(DateTime day) {
     final seconds = stats.secondsOn(day);
     if (seconds < 60) return null;
@@ -1443,16 +1447,44 @@ List<PageText> plannerEntries(
       final day = template.date;
       final (:schedule, :todo, :rowHeight) = dayParts(body);
       if (studied(day) case final time?) {
-        labels.add(
-          _label(
-            time,
-            schedule.right - 120,
-            body.top,
-            size: 8,
-            color: _headingInk(template.accent),
-            width: 120,
-          ),
-        );
+        final names = {for (final subject in subjects) subject.id: subject};
+        final bySubject = [
+          for (final MapEntry(key: id, value: seconds)
+              in (stats.subjectSecondsOn(day).entries.toList()
+                ..sort((a, b) => b.value.compareTo(a.value))))
+            if ((names[id], seconds ~/ 60) case (final subject?, final m)
+                when m > 0)
+              '${subject.name} ${m < 60 ? '$m min' : '${m ~/ 60} h ${m % 60} min'}',
+        ];
+        if (bySubject.isEmpty) {
+          labels.add(
+            _label(
+              time,
+              schedule.right - 120,
+              body.top,
+              size: 8,
+              color: _headingInk(template.accent),
+              width: 120,
+            ),
+          );
+        } else {
+          // Past "Schedule", as much of it as fits.
+          final left = schedule.left + 58;
+          labels.add(
+            _label(
+              _fit(
+                '$time: ${bySubject.join(', ')}',
+                schedule.right - left,
+                7.5,
+              ),
+              left,
+              body.top + 0.5,
+              size: 7.5,
+              color: _headingInk(template.accent),
+              width: schedule.right - left,
+            ),
+          );
+        }
       }
       var row = 0;
       final used = <int, int>{};
