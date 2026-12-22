@@ -58,4 +58,51 @@ void main() {
     expect(damaged.phase, TimerPhase.focus);
     expect(damaged.isWaiting, isTrue);
   });
+
+  test('focus counts for the subject studied while it went on', () {
+    final start = DateTime.utc(2026, 12, 22, 1);
+    var timer = const StudyTimer(subjectId: 'math').started(start);
+    // Ten minutes of math, then biology.
+    timer = timer.withSubject('bio', start.add(const Duration(minutes: 10)));
+    expect(timer.subjectId, 'bio');
+    expect(timer.counted, const Duration(minutes: 10));
+    expect(timer.focusLog.values.single, 600);
+    // Five more minutes, then stopped: those count for biology.
+    timer = timer.stopped(start.add(const Duration(minutes: 15)));
+    final day = timer.focusLog.keys.single;
+    expect(timer.focusLog[day], 900);
+    expect(timer.subjectLog[day], {'math': 600, 'bio': 300});
+    expect(timer.counted, Duration.zero);
+
+    // No subject: only the total.
+    timer = timer
+        .withSubject(null, start)
+        .started(start.add(const Duration(hours: 1)))
+        .skipped(start.add(const Duration(hours: 1, minutes: 5)));
+    expect(timer.focusLog[day], 1200);
+    expect(timer.subjectLog[day], {'math': 600, 'bio': 300});
+  });
+
+  test('the subject and its log are saved', () {
+    const timer = StudyTimer(
+      subjectId: 'math',
+      counted: Duration(minutes: 3),
+      subjectLog: {
+        '2026-12-22': {'math': 600},
+      },
+    );
+    final saved = StudyTimer.fromJson(timer.toJson());
+    expect(saved.subjectId, 'math');
+    expect(saved.counted, const Duration(minutes: 3));
+    expect(saved.subjectLog, timer.subjectLog);
+    expect(
+      StudyTimer.subjectLogFromJson({
+        '2026-12-22': {'math': 60, 'bad': -1, 'worse': 'x'},
+        '2026-12-23': 5,
+      }),
+      {
+        '2026-12-22': {'math': 60},
+      },
+    );
+  });
 }

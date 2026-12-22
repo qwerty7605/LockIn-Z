@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/ui/timer/widgets/study_timer.dart';
 import 'package:material_ui/material_ui.dart';
@@ -79,4 +80,57 @@ void main() {
       expect(saved.focusMinutesOn(DateTime.now()), 20);
     },
   );
+
+  testWidgetsWithDatabase('a subject is added and picked in the timer', (
+    tester,
+    db,
+  ) async {
+    final settings = SettingsRepository(db);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider.value(value: settings),
+          Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider(create: (_) => SubjectRepository(db)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Study timer'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add subjects'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New subject'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Math');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    // In the list, and in the timer behind it.
+    expect(find.text('Math'), findsNWidgets(2));
+    // Back to the timer.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Math'));
+    // Saving the timer really waits; the database needs real time.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+    final math = (await tester.runAsync(
+      () => SubjectRepository(db).subjects(),
+    ))!.single;
+    final timer = await tester.runAsync(() => settings.watchStudyTimer().first);
+    expect(timer!.subjectId, math.id);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Math'))
+          .selected,
+      isTrue,
+    );
+  });
 }

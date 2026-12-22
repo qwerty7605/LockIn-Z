@@ -11,6 +11,8 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/subject.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
@@ -255,5 +257,43 @@ void main() {
     final item = (await otherPlanner.items()).single;
     expect(item.kind.label, 'Org meeting');
     expect(item.kind.color, 0xFF00796B);
+  });
+
+  test('backups carry subjects and the time studied on each', () async {
+    await SubjectRepository(db)
+        .save(const Subject(id: '', name: 'Math', color: 0xFF1E5BD8));
+    final math = (await SubjectRepository(db).subjects()).single;
+    await settings.changeStudyTimer(
+      (timer) => timer.withSubjectLog({
+        '2026-12-21': {math.id: 600},
+        '2026-12-22': {math.id: 300},
+      }),
+    );
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings()),
+    ) as Map<String, Object?>;
+
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = SettingsRepository(otherDb);
+    await other.changeStudyTimer(
+      (timer) => timer.withSubjectLog({
+        '2026-12-22': {math.id: 900, 'bio': 60},
+      }),
+    );
+    await other.restoreUserSettings(backup);
+
+    expect((await SubjectRepository(otherDb).subjects()).single.name, 'Math');
+    final timer = await other.watchStudyTimer().first;
+    expect(timer.subjectLog, {
+      '2026-12-21': {math.id: 600},
+      '2026-12-22': {math.id: 900, 'bio': 60},
+    });
+  });
+
+  test('friends see the subject unless the user says not to', () async {
+    expect(await settings.shareSubject(), isTrue);
+    await settings.setShareSubject(false);
+    expect(await settings.shareSubject(), isFalse);
   });
 }

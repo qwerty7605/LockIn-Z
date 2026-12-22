@@ -503,6 +503,9 @@ class PlanItems extends Table {
 
   /// Minutes before the start to remind; null for none.
   IntColumn get remindBefore => integer().nullable()();
+
+  /// The `Subject.id` it's for, if any.
+  TextColumn get subjectId => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -638,7 +641,7 @@ class AppDatabase extends _$AppDatabase {
       pages.bookmark,
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
-    await addColumns(planItems, [planItems.repeatRule]);
+    await addColumns(planItems, [planItems.repeatRule, planItems.subjectId]);
     await addColumns(stickerStrokes, [
       stickerStrokes.pattern,
       stickerStrokes.roundEnds,

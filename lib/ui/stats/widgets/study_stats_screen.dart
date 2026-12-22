@@ -100,8 +100,74 @@ class StudyStatsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 SizedBox(height: 220, child: StudyBars(bars: viewModel.bars)),
+                if (viewModel.bySubject case final times
+                    when times.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text('By subject', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  for (final time in times)
+                    _SubjectRow(time: time, of: times.first.seconds),
+                ],
               ],
             ),
+    );
+  }
+}
+
+/// A subject's time, with a bar as long as its share of [of], the most.
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({required this.time, required this.of});
+
+  final SubjectTime time;
+  final int of;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: Color(time.color),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: Text(
+              time.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyLarge,
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: of == 0 ? 0 : time.seconds / of,
+                minHeight: 8,
+                color: Color(time.color),
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 84,
+            child: Text(
+              formatStudyTime(time.seconds),
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -162,8 +162,10 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.stats,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) =>
-                StudyStatsViewModel(settingsRepository: context.read()),
+            create: (context) => StudyStatsViewModel(
+              settingsRepository: context.read(),
+              subjectRepository: context.read(),
+            ),
             child: const StudyStatsScreen(),
           ),
         ),

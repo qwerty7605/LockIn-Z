@@ -180,6 +180,7 @@ class PlanItem {
     this.done = false,
     this.note = '',
     this.remindBefore,
+    this.subjectId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -214,6 +215,9 @@ class PlanItem {
 
   /// How long before it starts to remind; null for no reminder.
   final Duration? remindBefore;
+
+  /// The subject it's for, a `Subject.id`; null if none.
+  final String? subjectId;
 
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -278,6 +282,7 @@ class PlanItem {
     bool? done,
     String? note,
     Object? remindBefore = _keep,
+    Object? subjectId = _keep,
     DateTime? updatedAt,
   }) => PlanItem(
     id: id,
@@ -293,6 +298,7 @@ class PlanItem {
     remindBefore: remindBefore == _keep
         ? this.remindBefore
         : remindBefore as Duration?,
+    subjectId: subjectId == _keep ? this.subjectId : subjectId as String?,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );

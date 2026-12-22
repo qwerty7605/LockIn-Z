@@ -25,6 +25,7 @@ import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
 import '../data/repositories/version_repository.dart';
 import '../data/repositories/study_repository.dart';
+import '../data/repositories/subject_repository.dart';
 import '../data/repositories/writing_sound_repository.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
@@ -72,6 +73,7 @@ List<SingleChildWidget> appProviders(
     Provider<PdfRepository>(create: (_) => PdfRepository(database, pdfs)),
     Provider<UndoRepository>(create: (_) => UndoRepository(database)),
     Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
+    Provider<SubjectRepository>(create: (_) => SubjectRepository(database)),
     Provider<ReminderRepository>(
       // Made at once: each start of the app sets the reminders of repeating
       // entries further ahead, even if the planner isn't opened.

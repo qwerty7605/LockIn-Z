@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/subject_repository.dart';
 import '../../../domain/models/study_stats.dart';
+import '../../../domain/models/subject.dart';
 
 /// How much time a chart covers.
 enum StatsPeriod {
@@ -19,16 +21,27 @@ enum StatsPeriod {
 /// One bar of the chart.
 typedef StatsBar = ({String label, String name, int seconds, bool isNow});
 
+/// Time studied on one subject in the period shown; [subject] is null for
+/// focus without a subject.
+typedef SubjectTime = ({Subject? subject, String name, int color, int seconds});
+
 /// Focus time from the study timer, by day, week, month and year.
 class StudyStatsViewModel extends ChangeNotifier {
   StudyStatsViewModel({
     required this._settingsRepository,
+    SubjectRepository? subjectRepository,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
     _anchor = _today;
     _subscription = _settingsRepository.watchStudyTimer().listen((timer) {
-      _stats = StudyStats(timer.focusLog);
+      _stats = StudyStats(timer.focusLog, subjectLog: timer.subjectLog);
       _isLoading = false;
+      notifyListeners();
+    }, onError: _report);
+    _subjectsSubscription = subjectRepository?.watchSubjects().listen((
+      subjects,
+    ) {
+      _subjects = subjects;
       notifyListeners();
     }, onError: _report);
   }
@@ -36,6 +49,8 @@ class StudyStatsViewModel extends ChangeNotifier {
   final SettingsRepository _settingsRepository;
   final DateTime Function() _clock;
   late final StreamSubscription<Object?> _subscription;
+  StreamSubscription<Object?>? _subjectsSubscription;
+  List<Subject> _subjects = const [];
 
   StudyStats _stats = const StudyStats({});
   bool _isLoading = true;
@@ -151,21 +166,74 @@ class StudyStatsViewModel extends ChangeNotifier {
   /// the days so far.
   int get dailyAverageSeconds {
     final today = _today;
-    final (start, end) = switch (_period) {
-      StatsPeriod.week => (
-        StudyStats.weekStart(_anchor),
-        StudyStats.addDays(StudyStats.weekStart(_anchor), 7),
-      ),
-      StatsPeriod.month => (
-        DateTime(_anchor.year, _anchor.month),
-        DateTime(_anchor.year, _anchor.month + 1),
-      ),
-      StatsPeriod.year => (DateTime(_anchor.year), DateTime(_anchor.year + 1)),
-    };
+    final (start, end) = _range;
     final last = end.isAfter(today) ? StudyStats.addDays(today, 1) : end;
     final days = last.difference(start).inHours ~/ 24;
     if (days <= 0) return 0;
     return _stats.secondsBetween(start, last) ~/ days;
+  }
+
+  /// The first day of the period shown, and the day after its last.
+  (DateTime, DateTime) get _range => switch (_period) {
+    StatsPeriod.week => (
+      StudyStats.weekStart(_anchor),
+      StudyStats.addDays(StudyStats.weekStart(_anchor), 7),
+    ),
+    StatsPeriod.month => (
+      DateTime(_anchor.year, _anchor.month),
+      DateTime(_anchor.year, _anchor.month + 1),
+    ),
+    StatsPeriod.year => (DateTime(_anchor.year), DateTime(_anchor.year + 1)),
+  };
+
+  /// Time studied on each subject in the period shown, most first, then
+  /// focus without a subject. Empty if no time had a subject.
+  List<SubjectTime> get bySubject {
+    final (start, end) = _range;
+    final seconds = _stats.subjectSecondsBetween(start, end);
+    if (seconds.isEmpty) return const [];
+    final byId = {for (final subject in _subjects) subject.id: subject};
+    final times = <SubjectTime>[
+      for (final MapEntry(key: id, value: time) in seconds.entries)
+        if (byId[id] case final subject?)
+          (
+            subject: subject,
+            name: subject.name,
+            color: subject.color,
+            seconds: time,
+          )
+        else
+          (
+            subject: null,
+            name: 'Deleted subject',
+            color: 0xFF9E9E9E,
+            seconds: time,
+          ),
+    ];
+    // Deleted subjects go together.
+    final deleted = times.where((time) => time.subject == null).toList();
+    times.removeWhere((time) => time.subject == null);
+    if (deleted.isNotEmpty) {
+      times.add((
+        subject: null,
+        name: 'Deleted subjects',
+        color: 0xFF9E9E9E,
+        seconds: deleted.fold<int>(0, (a, time) => a + time.seconds),
+      ));
+    }
+    times.sort((a, b) => b.seconds.compareTo(a.seconds));
+    final rest =
+        _stats.secondsBetween(start, end) -
+        seconds.values.fold<int>(0, (a, b) => a + b);
+    if (rest >= 60) {
+      times.add((
+        subject: null,
+        name: 'No subject',
+        color: 0xFFBDBDBD,
+        seconds: rest,
+      ));
+    }
+    return times;
   }
 
   int get todaySeconds => _stats.secondsOn(_today);
@@ -184,6 +252,7 @@ class StudyStatsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _subscription.cancel();
+    _subjectsSubscription?.cancel();
     super.dispose();
   }
 }

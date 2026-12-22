@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/study_timer.dart';
 import '../../../routing/routes.dart';
 import '../view_models/study_timer_view_model.dart';
+import '../../subjects/widgets/subjects_sheet.dart';
 
 /// The study timer's button for a top bar: the time left while it runs or
 /// is paused, otherwise a timer icon, or nothing if [onlyWhenActive]. Tells
@@ -37,6 +38,7 @@ Future<void> showStudyTimer(BuildContext context) => showModalBottomSheet<void>(
     create: (context) => StudyTimerViewModel(
       settingsRepository: context.read(),
       reminderRepository: context.read(),
+      subjectRepository: context.read(),
     ),
     child: const _TimerSheet(),
   ),
@@ -168,6 +170,8 @@ class _TimerSheet extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 8),
+            _SubjectChoice(viewModel: viewModel),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -278,6 +282,51 @@ class _TimerSheet extends StatelessWidget {
 
   static String _minutes(int minutes) =>
       minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${minutes % 60} min';
+}
+
+/// What's being studied: no subject, or one of the user's, with a way to
+/// add or change them.
+class _SubjectChoice extends StatelessWidget {
+  const _SubjectChoice({required this.viewModel});
+
+  final StudyTimerViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final subjects = viewModel.subjects;
+    final picked = viewModel.subject;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: WrapAlignment.center,
+      children: [
+        if (subjects.isNotEmpty)
+          ChoiceChip(
+            label: const Text('No subject'),
+            selected: picked == null,
+            onSelected: (_) => viewModel.setSubject(null),
+          ),
+        for (final subject in subjects)
+          ChoiceChip(
+            avatar: CircleAvatar(
+              backgroundColor: Color(subject.color),
+              radius: 6,
+            ),
+            label: Text(subject.name),
+            selected: subject == picked,
+            onSelected: (_) => viewModel.setSubject(subject),
+          ),
+        ActionChip(
+          avatar: Icon(
+            subjects.isEmpty ? LucideIcons.plus : LucideIcons.pencil,
+            size: 16,
+          ),
+          label: Text(subjects.isEmpty ? 'Add subjects' : 'Edit subjects'),
+          onPressed: () => showSubjectsSheet(context),
+        ),
+      ],
+    );
+  }
 }
 
 /// A number with buttons to make it smaller or bigger by [step], from 1 to

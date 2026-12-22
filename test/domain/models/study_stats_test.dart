@@ -27,4 +27,33 @@ void main() {
     expect(stats.streakTo(DateTime(2026, 12, 21)), 3);
     expect(stats.streakTo(DateTime(2026, 12, 22)), 0);
   });
+
+  test('adds up time by subject', () {
+    const stats = StudyStats(
+      {'2026-12-21': 900, '2026-12-22': 600},
+      subjectLog: {
+        '2026-12-21': {'math': 600, 'bio': 300},
+        '2026-12-22': {'math': 600},
+      },
+    );
+    expect(stats.subjectSecondsOn(DateTime(2026, 12, 21)), {
+      'math': 600,
+      'bio': 300,
+    });
+    expect(stats.subjectSecondsOn(DateTime(2026, 12, 20)), isEmpty);
+    expect(
+      stats.subjectSecondsBetween(
+        DateTime(2026, 12, 21),
+        DateTime(2026, 12, 23),
+      ),
+      {'math': 1200, 'bio': 300},
+    );
+    expect(
+      stats.subjectSecondsBetween(
+        DateTime(2026, 12, 22),
+        DateTime(2026, 12, 23),
+      ),
+      {'math': 600},
+    );
+  });
 }

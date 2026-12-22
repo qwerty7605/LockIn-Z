@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/subject_repository.dart';
 import '../../../domain/models/study_timer.dart';
+import '../../../domain/models/subject.dart';
 
 /// State and actions for the study timer, shown on several screens at once;
 /// they all show the same saved timer.
@@ -12,8 +14,15 @@ class StudyTimerViewModel extends ChangeNotifier {
   StudyTimerViewModel({
     required this._settingsRepository,
     required this._reminderRepository,
+    SubjectRepository? subjectRepository,
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
+    _subjectsSubscription = subjectRepository?.watchSubjects().listen((
+      subjects,
+    ) {
+      _subjects = subjects;
+      notifyListeners();
+    }, onError: _report);
     _subscription = _settingsRepository.watchStudyTimer().listen((timer) {
       _timer = timer;
       _isLoading = false;
@@ -26,6 +35,8 @@ class StudyTimerViewModel extends ChangeNotifier {
   final ReminderRepository _reminderRepository;
   final DateTime Function() _clock;
   late final StreamSubscription<StudyTimer> _subscription;
+  StreamSubscription<List<Subject>>? _subjectsSubscription;
+  List<Subject> _subjects = const [];
   final _finished = StreamController<TimerPhase>.broadcast();
   Timer? _ticker;
   bool _isLoading = true;
@@ -45,6 +56,23 @@ class StudyTimerViewModel extends ChangeNotifier {
   bool get isActive => !_timer.isWaiting;
 
   int get focusMinutesToday => _timer.focusMinutesOn(_clock());
+
+  /// The user's subjects, in their order.
+  List<Subject> get subjects => _subjects;
+
+  /// The subject being studied, if any.
+  Subject? get subject {
+    final id = _timer.subjectId;
+    if (id == null) return null;
+    for (final subject in _subjects) {
+      if (subject.id == id) return subject;
+    }
+    return null;
+  }
+
+  /// Studies [subject] from now on, or no subject.
+  Future<void> setSubject(Subject? subject) =>
+      _change((timer) => timer.withSubject(subject?.id, _clock()));
 
   /// The part that just ended, once, on one of the screens showing it.
   Stream<TimerPhase> get finished => _finished.stream;
@@ -151,6 +179,7 @@ class StudyTimerViewModel extends ChangeNotifier {
     _isDisposed = true;
     _ticker?.cancel();
     _subscription.cancel();
+    _subjectsSubscription?.cancel();
     _finished.close();
     super.dispose();
   }
