@@ -54,8 +54,25 @@ class MainActivity : FlutterActivity() {
             copying.execute { File(cacheDir, "picked").deleteRecursively() }
         }
         super.onCreate(savedInstanceState)
+        val flutterView = findViewById<View>(FLUTTER_VIEW_ID) ?: return
         // Flutter has no drag and drop of its own on Android.
-        findViewById<View>(FLUTTER_VIEW_ID)?.setOnDragListener { _, event -> onDrag(event) }
+        flutterView.setOnDragListener { _, event -> onDrag(event) }
+        // Android frames what a keyboard types in, here the whole app.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            flutterView.defaultFocusHighlightEnabled = false
+        }
+    }
+
+    /**
+     * Has Flutter get a keyboard's keys from the start. In an app opened by
+     * touch, Android drops them until something is typed, so shortcuts such
+     * as Ctrl+Z did nothing.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && currentFocus == null) {
+            findViewById<View>(FLUTTER_VIEW_ID)?.requestFocus()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
