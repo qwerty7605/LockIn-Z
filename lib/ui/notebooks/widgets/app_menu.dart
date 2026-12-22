@@ -65,6 +65,11 @@ class AppMenu extends StatelessWidget {
               'Planner',
               (context) => context.go(Routes.plannerPath),
             ),
+            item(
+              LucideIcons.calendarRange,
+              'Class schedule',
+              (context) => context.go(Routes.schedulePath),
+            ),
             item(LucideIcons.timer, 'Study timer', showStudyTimer),
             item(
               LucideIcons.chartColumn,

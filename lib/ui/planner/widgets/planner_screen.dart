@@ -81,6 +81,11 @@ class PlannerScreen extends StatelessWidget {
             child: const Text('Today'),
           ),
           IconButton(
+            tooltip: 'Class schedule',
+            onPressed: () => context.push(Routes.schedulePath),
+            icon: const Icon(LucideIcons.calendarRange),
+          ),
+          IconButton(
             tooltip: 'Kinds and colors',
             onPressed: () => showKindsSheet(context, viewModel),
             icon: const Icon(LucideIcons.palette),

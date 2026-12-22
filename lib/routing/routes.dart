@@ -58,6 +58,11 @@ abstract final class Routes {
 
   static const statsPath = '/stats';
 
+  /// The class schedule maker, nested under [notebooks].
+  static const schedule = 'schedule';
+
+  static const schedulePath = '/schedule';
+
   /// Study with friends, nested under [notebooks].
   static const friends = 'friends';
 
