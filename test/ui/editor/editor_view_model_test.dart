@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
+import 'package:lockin_z/data/repositories/page_clip_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
@@ -27,6 +28,7 @@ import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_clip.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
@@ -93,6 +95,8 @@ void main() {
   late MemoryImageStore stickerStore;
   late FakePictureDecoder pictureDecoder;
   late FakeDroppedImages droppedImages;
+  late FakeClipboardImages clipboardImages;
+  late PageClipRepository clips;
   late SettingsRepository settings;
   late String notebookId;
   late List<String> registeredFonts;
@@ -108,11 +112,14 @@ void main() {
     imageStore = MemoryImageStore();
     pictureDecoder = FakePictureDecoder();
     droppedImages = FakeDroppedImages();
+    clipboardImages = FakeClipboardImages();
+    clips = PageClipRepository();
     images = ImageRepository(
       db,
       imageStore,
       decoder: pictureDecoder,
       droppedImages: droppedImages,
+      clipboardImages: clipboardImages,
     );
     stickerStore = MemoryImageStore();
     stickers = StickerRepository(db, stickerStore, decoder: pictureDecoder);
@@ -151,6 +158,7 @@ void main() {
     phoneCalendarRepository: phoneCalendarRepository,
     reminderRepository: reminderRepository,
     designRepository: PageDesignRepository(db),
+    clipRepository: clips,
     notebookId: notebook ?? notebookId,
     clock: clock,
   );
@@ -4467,6 +4475,185 @@ void main() {
         expect(failed, 1);
         expect(await savedStrokeCount(viewModel), 1);
         expect(await pages.getImages(viewModel.pages.single.pageId), isEmpty);
+      });
+    });
+
+    group('copying', () {
+      /// Opens the editor with image 'a' and a line on the page, and selects
+      /// both.
+      Future<EditorViewModel> selectBoth() async {
+        await placeImage(await keepImage('a.png'), id: 'a');
+        final viewModel = await openEditor();
+        drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+        viewModel.setTool(EditorTool.lasso);
+        lassoAround(viewModel, Offset.zero, const Offset(310, 260));
+        return viewModel;
+      }
+
+      test('copies the selection to another notebook', () async {
+        final viewModel = await selectBoth();
+        final bounds = viewModel.pages.single.selection.value!.bounds;
+        expect(viewModel.offersPaste, isFalse);
+
+        await viewModel.copySelection();
+
+        // The page stays as it was.
+        expect(viewModel.hasSelection, isFalse);
+        expect(viewModel.offersPaste, isTrue);
+        expect(await savedStrokeCount(viewModel), 1);
+        expect((await savedImage(viewModel)).x, 100);
+
+        // Pasting works even with the notebook it's from gone.
+        imageStore.files.clear();
+        final other = await NotebookRepository(db).createNotebook('Chemistry');
+        final there = await openEditor(notebook: other.id);
+        there.setTool(EditorTool.pen);
+        expect(there.offersPaste, isTrue);
+
+        await there.paste(there.pages.single, center: const Offset(300, 400));
+
+        final shift = const Offset(300, 400) - bounds.center;
+        final image = await savedImage(there);
+        expect(
+          image.frame,
+          rectNear(
+            const Rect.fromLTWH(100, 100, 200, 150).shift(shift),
+            tolerance: 1e-4,
+          ),
+        );
+        final file = await images.readFile(image.fileId);
+        expect(file.name, 'a.png');
+        expect(file.bytes, fakeImage(400, 300));
+        final row = await (db.select(
+          db.imageFiles,
+        )..where((row) => row.id.equals(image.fileId))).getSingle();
+        expect(row.notebookId, other.id);
+        final stroke = (await pages.getStrokes(there.pages.single.pageId))
+            .single;
+        expect(stroke.points.first.x, closeTo(10 + shift.dx, 1e-4));
+        final selected = there.pages.single.selection.value!;
+        expect(selected.strokes.single.stroke.id, stroke.id);
+        expect(selected.images.single.id, image.id);
+
+        // Once pasted, it's offered with the lasso only.
+        there.clearSelection();
+        expect(there.offersPaste, isFalse);
+        there.setTool(EditorTool.lasso);
+        expect(there.offersPaste, isTrue);
+
+        there.undo();
+        expect(await savedStrokeCount(there), 0);
+        expect(await pages.getImages(there.pages.single.pageId), isEmpty);
+      });
+
+      test('pastes in the same notebook with one file for the picture, each '
+          'copy a little further than the one before', () async {
+        final viewModel = await selectBoth();
+        final page = viewModel.pages.single;
+        await viewModel.copySelection();
+
+        await viewModel.paste(page, center: const Offset(300, 400));
+        final first = page.selection.value!.bounds.center;
+        await viewModel.paste(page, center: const Offset(300, 400));
+        final second = page.selection.value!.bounds.center;
+        await viewModel.paste(page, center: const Offset(200, 500));
+        final elsewhere = page.selection.value!.bounds.center;
+
+        expect(first, offsetNear(const Offset(300, 400), tolerance: 1e-4));
+        expect(second, offsetNear(const Offset(324, 424), tolerance: 1e-4));
+        expect(elsewhere, offsetNear(const Offset(200, 500), tolerance: 1e-4));
+        await viewModel.saved;
+        final placed = await pages.getImages(page.pageId);
+        expect(placed, hasLength(4));
+        expect({for (final image in placed) image.fileId}, hasLength(1));
+        expect(await db.select(db.imageFiles).get(), hasLength(1));
+      });
+
+      test('cuts the selection, in one undo step', () async {
+        final viewModel = await selectBoth();
+        final page = viewModel.pages.single;
+
+        await viewModel.cutSelection();
+
+        expect(viewModel.hasSelection, isFalse);
+        expect(await savedStrokeCount(viewModel), 0);
+        expect(await pages.getImages(page.pageId), isEmpty);
+
+        await viewModel.paste(page, center: const Offset(300, 400));
+        expect(await savedStrokeCount(viewModel), 1);
+        expect(await pages.getImages(page.pageId), hasLength(1));
+
+        viewModel
+          ..undo()
+          ..undo();
+        expect(await savedStrokeCount(viewModel), 1);
+        expect((await savedImage(viewModel)).x, 100);
+      });
+
+      test('keeps the size of what fits the page, and makes the rest '
+          'fit', () async {
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+        Future<Rect> paste(double width, double height) async {
+          clips.copy(
+            PageClip(
+              content: Sticker(
+                id: 'copy',
+                width: width,
+                height: height,
+                images: [
+                  StickerImage(
+                    fileId: 'cells',
+                    name: 'Cells.png',
+                    format: ImageFormat.png,
+                    x: 0,
+                    y: 0,
+                    width: width,
+                    height: height,
+                  ),
+                ],
+                createdAt: DateTime.utc(2026, 12, 23),
+              ),
+              pictures: {'cells': fakeImage(40, 30)},
+            ),
+          );
+          await viewModel.paste(page, center: Offset.zero);
+          return page.selection.value!.images.single.frame;
+        }
+
+        expect(
+          (await paste(page.width, page.height / 2)).size,
+          Size(page.width, page.height / 2),
+        );
+        expect(
+          (await paste(page.width * 2, page.height)).size.width,
+          closeTo(page.width, 1e-6),
+        );
+      });
+
+      test('knows whether the copy or a picture from another app is '
+          'newer', () async {
+        final now = DateTime.utc(2026, 12, 23, 8);
+        final viewModel = await openEditor(clock: () => now);
+        clipboardImages.copied = now.subtract(const Duration(minutes: 1));
+        expect(await viewModel.pastesCopy(), isFalse);
+
+        drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+        viewModel.setTool(EditorTool.lasso);
+        lassoAround(viewModel, Offset.zero, const Offset(50, 50));
+        await viewModel.copySelection();
+        expect(await viewModel.pastesCopy(), isTrue);
+
+        clipboardImages.copied = now.add(const Duration(minutes: 1));
+        expect(await viewModel.pastesCopy(), isFalse);
+
+        // No picture there, or the phone doesn't say.
+        clipboardImages.copied = null;
+        expect(await viewModel.pastesCopy(), isTrue);
+
+        viewModel.forgetCopy();
+        expect(viewModel.offersPaste, isFalse);
+        expect(await viewModel.pastesCopy(), isFalse);
       });
     });
   });

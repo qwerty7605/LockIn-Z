@@ -11,6 +11,7 @@ import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/page_clip_repository.dart';
 import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
@@ -36,6 +37,7 @@ import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
+import '../../../domain/models/page_clip.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_text.dart';
@@ -54,6 +56,7 @@ import '../ink/lasso.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
 import '../ink/rendered_stroke.dart';
+import '../ink/selection_painter.dart' show InkSelection;
 import '../ink/selection_transform.dart';
 import '../ink/shape_recognition.dart';
 import '../ink/shapes.dart';
@@ -98,6 +101,7 @@ class EditorViewModel extends ChangeNotifier {
     this._writingSound,
     this._designRepository,
     this._photoRepository,
+    this._clipRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _notebookRepository = notebookRepository,
@@ -126,6 +130,7 @@ class EditorViewModel extends ChangeNotifier {
       _designs = designs;
       notifyListeners();
     }, onError: _report);
+    _clipRepository?.addListener(notifyListeners);
     // Recordings cut off when the app was killed, finished while the
     // notebook opens.
     unawaited(
@@ -142,6 +147,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Takes photos for the notebook's pages; none in some tests.
   final PhotoRepository? _photoRepository;
+
+  /// Keeps what's copied from pages, to paste; none in some tests.
+  final PageClipRepository? _clipRepository;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
@@ -868,6 +876,15 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Whether something is selected that can be saved as a sticker.
   bool get canSaveSticker => _selectionPage?.selection.value != null;
+
+  /// Whether to offer to paste what was copied from a page: right after
+  /// it's copied, until it's pasted once, and always with the lasso.
+  bool get offersPaste {
+    final clips = _clipRepository;
+    return clips?.clip != null &&
+        !hasSelection &&
+        (clips!.isNew || tool == EditorTool.lasso);
+  }
 
   /// The selected text, when it's selected alone, so it can be edited.
   PageText? get selectedText {
@@ -2376,40 +2393,103 @@ class EditorViewModel extends ChangeNotifier {
     _cancelGesture();
     final selected = _selectionPage?.selection.value;
     if (selected == null) return;
+    final copy = await _copyOf(selected);
+    final sticker = copy.content;
+    await _stickerRepository.addSticker(
+      width: sticker.width,
+      height: sticker.height,
+      ink: sticker.ink,
+      images: [
+        for (final image in sticker.images)
+          (
+            bytes: copy.pictures[image.fileId]!,
+            name: image.name,
+            format: image.format,
+            x: image.x,
+            y: image.y,
+            width: image.width,
+            height: image.height,
+            crop: image.crop,
+            rotation: image.rotation,
+          ),
+      ],
+      texts: sticker.texts,
+    );
+  }
+
+  /// Copies the selected ink, images and text, to paste on a page of any
+  /// notebook, and lets go of them.
+  Future<void> copySelection() => _copySelection(cut: false);
+
+  /// Copies the selection, as [copySelection] does, and takes it off the
+  /// page.
+  Future<void> cutSelection() => _copySelection(cut: true);
+
+  Future<void> _copySelection({required bool cut}) async {
+    _cancelGesture();
+    final page = _selectionPage;
+    final selected = page?.selection.value;
+    final clips = _clipRepository;
+    if (page == null || selected == null || clips == null) return;
+    clips.copy(await _copyOf(selected));
+    // It may have been moved or let go of, or the editor closed, meanwhile.
+    if (_disposed ||
+        page != _selectionPage ||
+        page.selection.value != selected) {
+      return;
+    }
+    if (cut) {
+      deleteSelection();
+    } else {
+      clearSelection();
+    }
+  }
+
+  /// A copy of what's [selected], with the files of its pictures.
+  Future<PageClip> _copyOf(InkSelection selected) async {
     final bounds = selected.bounds;
-    // From the sticker's top left.
+    // From its top left.
     final shift = SelectionTransform(
       origin: Offset.zero,
       offset: -bounds.topLeft,
     );
-    final images = <NewStickerImage>[];
+    final pictures = <String, Uint8List>{};
+    final images = <StickerImage>[];
     for (final image in selected.images) {
       final file = await _imageRepository.readFile(image.fileId);
+      pictures[image.fileId] = file.bytes;
       final frame = shift.applyToRect(image.frame);
-      images.add((
-        bytes: file.bytes,
-        name: file.name,
-        format: file.format,
-        x: frame.left,
-        y: frame.top,
-        width: frame.width,
-        height: frame.height,
-        crop: image.crop,
-        rotation: image.rotation,
-      ));
+      images.add(
+        StickerImage(
+          fileId: image.fileId,
+          name: file.name,
+          format: file.format,
+          x: frame.left,
+          y: frame.top,
+          width: frame.width,
+          height: frame.height,
+          crop: image.crop,
+          rotation: image.rotation,
+        ),
+      );
     }
-    await _stickerRepository.addSticker(
-      width: bounds.width,
-      height: bounds.height,
-      ink: [
-        for (final rendered in selected.strokes)
-          _stickerInk(shift.applyToStroke(rendered.stroke)),
-      ],
-      images: images,
-      texts: [
-        for (final text in selected.texts)
-          StickerText.of(shift.applyToText(text)),
-      ],
+    return PageClip(
+      content: Sticker(
+        id: _uuid.v7(),
+        width: bounds.width,
+        height: bounds.height,
+        ink: [
+          for (final rendered in selected.strokes)
+            _stickerInk(shift.applyToStroke(rendered.stroke)),
+        ],
+        images: images,
+        texts: [
+          for (final text in selected.texts)
+            StickerText.of(shift.applyToText(text)),
+        ],
+        createdAt: _clock(),
+      ),
+      pictures: pictures,
     );
   }
 
@@ -2431,6 +2511,62 @@ class EditorViewModel extends ChangeNotifier {
     PageInk page,
     Sticker sticker, {
     required Offset center,
+  }) => _addCopy(
+    page,
+    sticker,
+    center: center,
+    read: _stickerRepository.readImage,
+    maxShare: _maxImageShare,
+  );
+
+  /// Whether pasting puts what was copied from a page last, rather than the
+  /// picture on the phone's clipboard: whichever was copied last.
+  Future<bool> pastesCopy() async {
+    final clip = _clipRepository?.clip;
+    if (clip == null) return false;
+    final picture = await _imageRepository.clipboardImageCopiedAt();
+    return picture == null || !picture.isAfter(clip.copiedAt);
+  }
+
+  /// Puts what was copied from a page last on [page], centered on [center]
+  /// in page points, and selects it, in one undo step. Pasting again in the
+  /// same place puts it a little below and right of the one before.
+  Future<void> paste(PageInk page, {required Offset center}) async {
+    final clips = _clipRepository;
+    final clip = clips?.clip;
+    if (clips == null || clip == null) return;
+    final last = _lastPaste;
+    final again =
+        last != null &&
+        last.clip == clip &&
+        last.page == page &&
+        last.center == center;
+    final times = again ? last.times + 1 : 0;
+    _lastPaste = (clip: clip, page: page, center: center, times: times);
+    await _addCopy(
+      page,
+      clip.content,
+      center: center + Offset(_imageStep, _imageStep) * times.toDouble(),
+      read: (image) async => clip.pictures[image.fileId]!,
+      maxShare: 1,
+    );
+    clips.pasted();
+  }
+
+  ({PageClip clip, PageInk page, Offset center, int times})? _lastPaste;
+
+  /// Puts what was copied away, so it's no longer offered.
+  void forgetCopy() => _clipRepository?.forget();
+
+  /// Puts a copy of [sticker] on [page], as [addSticker] says, at most
+  /// [maxShare] of the page's width and height. [read] gets the file of one
+  /// of its pictures.
+  Future<int> _addCopy(
+    PageInk page,
+    Sticker sticker, {
+    required Offset center,
+    required Future<Uint8List> Function(StickerImage image) read,
+    required double maxShare,
   }) async {
     final kept = <(StickerImage, String)>[];
     var failed = 0;
@@ -2438,7 +2574,7 @@ class EditorViewModel extends ChangeNotifier {
       try {
         final file = await _imageRepository.importBytes(
           notebookId,
-          await _stickerRepository.readImage(image),
+          await read(image),
           name: image.name,
           sourceId: image.fileId,
         );
@@ -2460,8 +2596,8 @@ class EditorViewModel extends ChangeNotifier {
     final scale = math.min(
       1.0,
       math.min(
-        page.width * _maxImageShare / sticker.width,
-        page.height * _maxImageShare / sticker.height,
+        page.width * maxShare / sticker.width,
+        page.height * maxShare / sticker.height,
       ),
     );
     final width = sticker.width * scale;
@@ -4076,6 +4212,7 @@ class EditorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _clipRepository?.removeListener(notifyListeners);
     _openWritingSound(false);
     unawaited(_designsSubscription?.cancel());
     unawaited(_planSubscription?.cancel());

@@ -12,6 +12,7 @@ import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
 import '../data/repositories/notebook_text_repository.dart';
+import '../data/repositories/page_clip_repository.dart';
 import '../data/repositories/page_design_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
@@ -120,6 +121,9 @@ List<SingleChildWidget> appProviders(
         picker: photoPicker,
         decoder: pictureDecoder,
       ),
+    ),
+    ChangeNotifierProvider<PageClipRepository>(
+      create: (_) => PageClipRepository(),
     ),
     Provider<StickerRepository>(
       create: (_) =>

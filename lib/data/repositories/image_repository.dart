@@ -79,6 +79,10 @@ class ImageRepository {
   /// null if the clipboard holds none.
   Future<({String path, String name})?> clipboardImage() => _clipboard.read();
 
+  /// When the picture on the clipboard was copied; null if there's none, or
+  /// the device doesn't say.
+  Future<DateTime?> clipboardImageCopiedAt() => _clipboard.copiedAt();
+
   /// A copy of the picture at [source] on the web page at [page], to keep
   /// with [importImage]. [source] is a web address, or the picture itself
   /// in a data: address; [userAgent] is the browser's. Throws
@@ -106,8 +110,9 @@ class ImageRepository {
 
   /// Keeps the picture a file's [bytes] hold for notebook [notebookId], as
   /// [importImage] keeps a file, and returns it. A picture from [sourceId],
-  /// such as a sticker's, is kept once for each notebook: keeping it again
-  /// returns the same file.
+  /// such as a sticker's or another notebook's, is kept once for each
+  /// notebook: keeping it again returns the same file, and so does keeping
+  /// one of the notebook's own.
   Future<ImageFile> importBytes(
     String notebookId,
     Uint8List bytes, {
@@ -118,12 +123,18 @@ class ImageRepository {
     if (sourceId == null) return _keep(notebookId, picture, name: name);
     // The same for the same picture in the same notebook, on any device.
     final id = _uuid.v5(Namespace.url.value, 'lockinz:$notebookId/$sourceId');
-    final kept = await (_db.select(
-      _db.imageFiles,
-    )..where((file) => file.id.equals(id))).getSingleOrNull();
+    final kept =
+        await (_db.select(_db.imageFiles)
+              ..where(
+                (file) =>
+                    file.id.isIn([id, sourceId]) &
+                    file.notebookId.equals(notebookId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
     if (kept == null) return _keep(notebookId, picture, name: name, id: id);
     return ImageFile(
-      id: id,
+      id: kept.id,
       notebookId: notebookId,
       name: kept.name,
       format: kept.format,

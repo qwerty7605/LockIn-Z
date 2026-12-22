@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/page_clip_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
@@ -49,6 +50,7 @@ Future<void> pumpEditor(
   WebImages? webImages,
   PlannerRepository? planner,
   ReminderRepository? reminders,
+  PageClipRepository? clips,
   FakePhotoPicker? photoPicker,
   FakePhotoStraightener? straightener,
 }) async {
@@ -78,6 +80,7 @@ Future<void> pumpEditor(
   );
   // As the app does when it starts.
   await photos.notebookOfLostPhoto();
+  final copied = clips ?? PageClipRepository();
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -131,6 +134,7 @@ Future<void> pumpEditor(
                   .repository(db),
               imageRepository: imageRepository,
               photoRepository: photos,
+              clipRepository: copied,
               stickerRepository: stickers,
               fontRepository: keptFonts,
               handwritingRepository: HandwritingRepository(

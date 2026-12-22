@@ -68,6 +68,7 @@ GoRouter createRouter() => GoRouter(
                   recordingRepository: context.read(),
                   imageRepository: context.read(),
                   photoRepository: context.read(),
+                  clipRepository: context.read(),
                   stickerRepository: context.read(),
                   fontRepository: context.read(),
                   handwritingRepository: context.read(),

@@ -18,6 +18,17 @@ class ClipboardImages {
     return copy == null ? null : fileFrom(copy);
   }
 
+  /// When the picture on the clipboard was copied; null if there's none, or
+  /// before Android 8, which doesn't say. Android shows the user no notice
+  /// for this, as it does for [read].
+  Future<DateTime?> copiedAt() async {
+    if (!_supported) return null;
+    final at = await _channel.invokeMethod<int>('copiedAt');
+    return at == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
+  }
+
   /// Reads what MainActivity.kt sends.
   @visibleForTesting
   static ({String path, String name})? fileFrom(Map<Object?, Object?> copy) =>

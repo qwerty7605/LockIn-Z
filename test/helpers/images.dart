@@ -120,6 +120,9 @@ class FakeClipboardImages implements ClipboardImages {
   /// A copy of the picture copied, if any.
   ({String path, String name})? image;
 
+  /// When it was copied, if Android says.
+  DateTime? copied;
+
   /// What reading it throws, if anything.
   Object? error;
 
@@ -128,6 +131,9 @@ class FakeClipboardImages implements ClipboardImages {
     if (error case final error?) throw error;
     return image;
   }
+
+  @override
+  Future<DateTime?> copiedAt() async => copied;
 }
 
 /// Stands in for Android passing on images dragged in from other apps.

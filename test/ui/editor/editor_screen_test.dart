@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_clip_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
@@ -1337,6 +1338,116 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await db.select(db.pageImages).get(), hasLength(2));
+  });
+
+  group('copy and paste', () {
+    /// Draws a line in the middle of the page, and circles it.
+    Future<void> selectLine(WidgetTester tester) async {
+      final center = _onPage(tester);
+      await tester.dragFrom(center - const Offset(40, 0), const Offset(80, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lasso'));
+      await tester.pumpAndSettle();
+      final lasso = await tester.startGesture(center + const Offset(-60, -30));
+      for (final corner in const [
+        Offset(60, -30),
+        Offset(60, 30),
+        Offset(-60, 30),
+        Offset(-60, -29),
+      ]) {
+        await lasso.moveTo(center + corner);
+      }
+      await lasso.up();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgetsWithDatabase('copies what the lasso went around, and pastes it '
+        'in another notebook', (tester, db) async {
+      final clips = PageClipRepository();
+      final from = await NotebookRepository(db).createNotebook('Biology');
+      final to = await NotebookRepository(db).createNotebook('Chemistry');
+      Future<int> inkIn(String notebookId) async {
+        final page = (await PageRepository(db).getPages(notebookId)).single;
+        return (await PageRepository(db).getStrokes(page.id)).length;
+      }
+
+      await pumpEditor(tester, db, from.id, clips: clips);
+      await selectLine(tester);
+      expect(find.text('Paste'), findsNothing);
+
+      await tester.tap(find.byTooltip('Copy'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Copy'), findsNothing);
+      expect(find.text('Paste'), findsOneWidget);
+      expect(await inkIn(from.id), 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      await pumpEditor(tester, db, to.id, clips: clips);
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+
+      expect(await inkIn(to.id), 1);
+      expect(find.text('Paste'), findsNothing);
+      expect(find.byTooltip('Copy'), findsOneWidget);
+
+      // It's offered with the lasso from then on, until it's put away.
+      await tester.tap(find.byTooltip('Deselect'));
+      await tester.pumpAndSettle();
+      expect(find.text('Paste'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pencil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Paste'), findsNothing);
+      await tester.tap(find.byTooltip('Lasso'));
+      await tester.pumpAndSettle();
+      expect(find.text('Paste'), findsOneWidget);
+      await tester.tap(find.byTooltip("Don't paste"));
+      await tester.pumpAndSettle();
+      expect(find.text('Paste'), findsNothing);
+      expect(clips.clip, isNull);
+    });
+
+    testWidgetsWithDatabase('cuts, copies and pastes with a keyboard, '
+        'whatever was copied last', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final capture = File('${temp.path}/Capture.png')
+        ..writeAsBytesSync(fakeImage(200, 100));
+      final clipboard = FakeClipboardImages();
+      await pumpEditor(tester, db, notebook.id, clipboardImages: clipboard);
+
+      // Nothing is selected yet.
+      await press(tester, LogicalKeyboardKey.keyC);
+      expect(find.text('Paste'), findsNothing);
+
+      await selectLine(tester);
+      await press(tester, LogicalKeyboardKey.keyX);
+      expect(await _strokeCount(db), 0);
+      await press(tester, LogicalKeyboardKey.keyV);
+      expect(await _strokeCount(db), 1);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await press(tester, LogicalKeyboardKey.keyV);
+      expect(await _strokeCount(db), 2);
+      expect(await db.select(db.pageImages).get(), isEmpty);
+
+      // A picture copied in another app since.
+      clipboard
+        ..image = (path: capture.path, name: 'Capture.png')
+        ..copied = DateTime.now().add(const Duration(seconds: 1));
+      await press(tester, LogicalKeyboardKey.keyV);
+      await readFiles(tester);
+      await tester.pumpAndSettle();
+      expect(await _strokeCount(db), 2);
+      expect(await db.select(db.pageImages).get(), hasLength(1));
+    });
   });
 
   testWidgetsWithDatabase('takes a photo, straightens it, and puts it in the '
