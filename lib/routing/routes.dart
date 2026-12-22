@@ -48,6 +48,11 @@ abstract final class Routes {
 
   static const binPath = '/bin';
 
+  /// What takes up room on the device, nested under [notebooks].
+  static const storage = 'storage';
+
+  static const storagePath = '/storage';
+
   /// The planner, nested under [notebooks].
   static const planner = 'planner';
 

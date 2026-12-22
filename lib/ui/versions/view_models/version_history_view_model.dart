@@ -40,6 +40,7 @@ class VersionHistoryViewModel extends ChangeNotifier {
   bool _isLoading = true;
   bool _hasError = false;
   bool _isBusy = false;
+  bool _isRestoring = false;
 
   /// Newest first.
   List<NotebookVersion> get versions => _versions;
@@ -49,6 +50,11 @@ class VersionHistoryViewModel extends ChangeNotifier {
   /// Whether a version is being saved or brought back.
   bool get isBusy => _isBusy;
 
+  /// Whether a version is being brought back or made into a copy. The
+  /// notebook opens again once it is: ink drawn there before that would be
+  /// on pages that are about to go.
+  bool get isRestoring => _isRestoring;
+
   /// Saves the notebook as it is now. Returns false if it hasn't changed
   /// since the last version.
   Future<bool> saveNow() =>
@@ -57,12 +63,12 @@ class VersionHistoryViewModel extends ChangeNotifier {
   /// Puts the notebook back as [version] has it, after saving it as it is
   /// now.
   Future<void> restore(NotebookVersion version) =>
-      _busy(() => _versionRepository.restore(version.id));
+      _busy(() => _versionRepository.restore(version.id), restoring: true);
 
   /// Makes a new notebook from [version], called [title], in the same
   /// folder as this one, and returns it.
   Future<Notebook> restoreAsCopy(NotebookVersion version, String title) =>
-      _busy(() async {
+      _busy(restoring: true, () async {
         final copy = await _versionRepository.restoreAsCopy(
           version.id,
           title: title,
@@ -80,13 +86,18 @@ class VersionHistoryViewModel extends ChangeNotifier {
   Future<void> delete(NotebookVersion version) =>
       _versionRepository.delete(version.id);
 
-  Future<T> _busy<T>(Future<T> Function() task) async {
+  Future<T> _busy<T>(
+    Future<T> Function() task, {
+    bool restoring = false,
+  }) async {
     _isBusy = true;
+    _isRestoring = restoring;
     notifyListeners();
     try {
       return await task();
     } finally {
       _isBusy = false;
+      _isRestoring = false;
       if (!_disposed) notifyListeners();
     }
   }

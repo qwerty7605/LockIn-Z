@@ -316,7 +316,7 @@ void main() {
       drive.files[entry['dataFileId']]!.bytes!,
       _id(1),
     );
-    expect(data.pages.single.pdfFileId, _id(2));
+    expect(data.pages.single.row.pdfFileId, _id(2));
     expect(data.recordings.single.id, _id(4));
     expect(drive.appJson('settings.json'), _settings);
     expect(await backups.lastBackup(), now);
@@ -392,7 +392,7 @@ void main() {
       _id(1),
     );
     expect([for (final file in data.imageFiles) file.id], [_id(7)]);
-    expect(data.pageImages.single.id, _id(8));
+    expect(data.pages.single.images.single.id, _id(8));
 
     drive.uploads.clear();
     await backups.backUp(settings: _settings);

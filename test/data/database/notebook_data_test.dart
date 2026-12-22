@@ -74,13 +74,10 @@ void main() {
     interceptor.write = addPageWithInk;
     final data = await NotebookData.read(db, row, withAudio: const {});
 
-    // Ink on a page it doesn't have couldn't be put back: restoring the
-    // notebook would fail.
-    final pageIds = {for (final page in data.pages) page.id};
-    expect(
-      data.strokes.where((stroke) => !pageIds.contains(stroke.pageId)),
-      isEmpty,
-    );
+    // Ink without its page couldn't be put back: restoring the notebook
+    // would fail.
+    expect(data.pages, hasLength(1));
+    expect(data.pages.single.strokes, isEmpty);
     // The page and its ink came after.
     await interceptor.written;
     expect(await pages.getPages(notebook.id), hasLength(2));

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -18,14 +20,41 @@ import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
 
-Future<void> _pump(WidgetTester tester, AppDatabase db, String id) async {
-  final versions = VersionRepository(
-    db,
-    MemoryPdfStore(),
-    MemoryImageStore(),
-    MemoryRecordingStore(),
-    inBackground: false,
-  );
+/// Brings versions back only once [ready] is done, like a long notebook's.
+class _SlowVersions extends VersionRepository {
+  _SlowVersions(AppDatabase db)
+    : super(
+        db,
+        MemoryPdfStore(),
+        MemoryImageStore(),
+        MemoryRecordingStore(),
+        inBackground: false,
+      );
+
+  final ready = Completer<void>();
+
+  @override
+  Future<void> restore(String versionId) async {
+    await ready.future;
+    await super.restore(versionId);
+  }
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  AppDatabase db,
+  String id, {
+  VersionRepository? repository,
+}) async {
+  final versions =
+      repository ??
+      VersionRepository(
+        db,
+        MemoryPdfStore(),
+        MemoryImageStore(),
+        MemoryRecordingStore(),
+        inBackground: false,
+      );
   final router = GoRouter(
     initialLocation: Routes.versionsPath(id),
     routes: [
@@ -115,6 +144,33 @@ void main() {
     expect(await db.select(db.strokes).get(), hasLength(1));
     // How it was before is a version too.
     expect(await db.select(db.notebookVersions).get(), hasLength(2));
+  });
+
+  testWidgetsWithDatabase('stays until the version is back', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final versions = _SlowVersions(db);
+    await _pump(tester, db, notebook.id, repository: versions);
+    await tester.tap(find.byTooltip('Save a version now'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Biology · 1 page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore this version'));
+    await tester.pump(const Duration(seconds: 1));
+
+    // Ink drawn in the notebook now would be lost.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Version history'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    versions.ready.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('opens a version as a copy', (tester, db) async {

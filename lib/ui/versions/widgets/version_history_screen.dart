@@ -29,25 +29,28 @@ class VersionHistoryScreen extends StatelessWidget {
     } else {
       body = _VersionList(viewModel: viewModel);
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: const ScreenTitle('Version history'),
-        actions: [
-          IconButton(
-            tooltip: 'Save a version now',
-            onPressed: viewModel.isBusy ? null : () => _saveNow(context),
-            icon: const Icon(LucideIcons.save),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: viewModel.isBusy
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(4),
-                child: LinearProgressIndicator(),
-              )
-            : null,
+    return PopScope(
+      canPop: !viewModel.isRestoring,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const ScreenTitle('Version history'),
+          actions: [
+            IconButton(
+              tooltip: 'Save a version now',
+              onPressed: viewModel.isBusy ? null : () => _saveNow(context),
+              icon: const Icon(LucideIcons.save),
+            ),
+            const SizedBox(width: 8),
+          ],
+          bottom: viewModel.isBusy
+              ? const PreferredSize(
+                  preferredSize: Size.fromHeight(4),
+                  child: LinearProgressIndicator(),
+                )
+              : null,
+        ),
+        body: body,
       ),
-      body: body,
     );
   }
 

@@ -24,6 +24,12 @@ class FakePhoneFolder implements PhoneFolder {
     return isAllowed;
   }
 
+  /// What [size] gives.
+  var bytes = 0;
+
+  @override
+  Future<int> size() async => bytes;
+
   @override
   Future<String> save(
     String source,

@@ -28,6 +28,7 @@ import '../data/repositories/friends_repository.dart';
 import '../data/repositories/home_widget_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/storage_repository.dart';
 import '../data/repositories/study_sound_repository.dart';
 import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
@@ -222,6 +223,7 @@ List<SingleChildWidget> appProviders(
         notebookTextRepository: context.read(),
       ),
     ),
+    Provider<StorageRepository>(create: (_) => StorageRepository(database)),
     Provider<PhoneFolderRepository>(
       create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
     ),

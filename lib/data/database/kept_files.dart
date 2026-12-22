@@ -12,13 +12,14 @@ Future<Set<String>> filesKeptForHistory(AppDatabase db) async {
     ..addColumns([db.undoHistories.files]);
   return {
     for (final row in await versions.get())
-      ..._ids(row.read(db.notebookVersions.files)!),
+      ...fileIdsIn(row.read(db.notebookVersions.files)!),
     for (final row in await undo.get())
-      ..._ids(row.read(db.undoHistories.files)!),
+      ...fileIdsIn(row.read(db.undoHistories.files)!),
   };
 }
 
-Iterable<String> _ids(String json) => switch (jsonDecode(json)) {
+/// The IDs in the JSON list [json] of files a version or undo needs.
+Iterable<String> fileIdsIn(String json) => switch (jsonDecode(json)) {
   final List<Object?> ids => ids.whereType<String>(),
   _ => const [],
 };
