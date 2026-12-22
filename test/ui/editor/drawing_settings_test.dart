@@ -38,6 +38,36 @@ void main() {
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
   });
 
+  testWidgetsWithDatabase('picks what quick touches do', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Drawing settings'));
+    await tester.pumpAndSettle();
+
+    Future<void> pick(String touch, String action) async {
+      final tile = find.widgetWithText(ListTile, touch);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, action));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: tile, matching: find.text(action)), findsOne);
+    }
+
+    await pick('Tap with two fingers', 'Nothing');
+    await pick('Hold one finger still', 'Eraser and back');
+
+    final saved = await SettingsRepository(db).toolPreferences();
+    expect(saved.quickTouches.used, {
+      QuickTouch.threeFingerTap,
+      QuickTouch.fingerHold,
+    });
+    expect(saved.quickTouches[QuickTouch.fingerHold], QuickTouchAction.eraser);
+  });
+
   testWidgetsWithDatabase('turns on the writing sound, and sets how loud', (
     tester,
     db,

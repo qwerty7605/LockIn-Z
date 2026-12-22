@@ -69,10 +69,11 @@ import 'undo_history.dart';
 ///
 /// Palm rejection: pens and mice always draw. Fingers draw only while
 /// [drawWithFinger] is on, never during a pen stroke, and a second finger
-/// cancels a finger stroke, because two fingers mean a gesture. A pen landing
-/// during a finger stroke cancels that stroke too: the "finger" was most
-/// likely the side of the hand. The first time a pen is used, finger drawing
-/// turns off by itself. Erasing follows the same rules.
+/// cancels a finger stroke, because two fingers mean a gesture; no finger
+/// draws again until they all lift. A pen landing during a finger stroke
+/// cancels that stroke too: the "finger" was most likely the side of the
+/// hand. The first time a pen is used, finger drawing turns off by itself.
+/// Erasing follows the same rules.
 class EditorViewModel extends ChangeNotifier {
   EditorViewModel({
     required NotebookRepository notebookRepository,
@@ -1115,6 +1116,7 @@ class EditorViewModel extends ChangeNotifier {
   void setTool(EditorTool tool) {
     if (handPicked) setDrawWithFinger(true);
     if (tool == _tools.tool) return;
+    _toolBefore = _tools.tool;
     _deselect();
     _pickingColor = false;
     _tools = _tools.withTool(tool);
@@ -1286,6 +1288,29 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _settings.setToolBarPreferences(value));
   }
 
+  /// The tool picked before the one picked now, for switching back.
+  EditorTool? _toolBefore;
+
+  /// Picks [tool], or the tool picked before it if it's picked already, as
+  /// for a quick touch that switches to the eraser and back.
+  void switchTool(EditorTool tool) => setTool(
+    _tools.tool == tool && !handPicked ? _toolBefore ?? EditorTool.pen : tool,
+  );
+
+  /// Picks the tool picked before the one picked now.
+  void switchToToolBefore() {
+    if (_toolBefore case final tool?) setTool(tool);
+  }
+
+  /// What touches with several fingers, or a held finger, do.
+  QuickTouches get quickTouches => _tools.quickTouches;
+
+  void setQuickTouch(QuickTouch touch, QuickTouchAction action) {
+    _tools = _tools.withQuickTouch(touch, action);
+    notifyListeners();
+    _saveTools();
+  }
+
   /// The pens the user saved as favorites.
   List<FavoritePen> get favoritePens => _tools.favorites;
 
@@ -1311,6 +1336,7 @@ class EditorViewModel extends ChangeNotifier {
   /// Picks [pen]'s tool, set just as [pen] is.
   void useFavoritePen(FavoritePen pen) {
     if (handPicked) setDrawWithFinger(true);
+    if (pen.tool != _tools.tool) _toolBefore = _tools.tool;
     _deselect();
     _pickingColor = false;
     _tools = _tools.withFavoriteUsed(pen);
@@ -2381,8 +2407,13 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The fingers on the pages now.
+  final _fingersDown = <int>{};
+
   /// A pointer touched [page].
   void pointerDown(PageInk page, InkPointer pointer) {
+    final finger = pointer.kind == PointerDeviceKind.touch;
+    if (finger) _fingersDown.add(pointer.pointer);
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
@@ -2396,6 +2427,13 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     final gesture = _gesture;
+    if (finger && _fingersDown.length > 1) {
+      // Fingers together are a gesture, such as a pinch or a two-finger
+      // tap: none of them draws, ticks or follows a link.
+      _tapeTap = null;
+      if (gesture != null && !gesture.isPen) _cancelGesture();
+      return;
+    }
     if (pointer.isPen && gesture?.isPen != true) _useButtonTool(pointer);
     _watchForTapeTap(page, pointer);
     if (pointer.isPen) {
@@ -2596,6 +2634,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerUp(InkPointer pointer) {
+    _fingersDown.remove(pointer.pointer);
     _pointerUp(pointer);
     if (pointer.isPen && _gesture == null) _dropButtonTool();
   }
@@ -2793,6 +2832,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerCancel(int pointer) {
+    _fingersDown.remove(pointer);
     if (_tapeTap?.pointer == pointer) _tapeTap = null;
     if (_gesture?.pointer == pointer) _cancelGesture();
     if (_gesture == null) _dropButtonTool();

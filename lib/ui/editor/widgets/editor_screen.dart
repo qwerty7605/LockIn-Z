@@ -16,6 +16,7 @@ import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
 import '../../core/clock_text.dart';
 import '../../core/layout/window_size.dart';
@@ -259,6 +260,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _languageMissing.cancel();
     _textWanted.cancel();
     _focus.dispose();
+    _touchHintTimer?.cancel();
     super.dispose();
   }
 
@@ -898,6 +900,56 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// What the last quick touch did, shown for a moment.
+  String? _touchHint;
+  Timer? _touchHintTimer;
+
+  /// Does what [touch] is set to do, and says so for a moment.
+  void _onQuickTouch(QuickTouch touch, EditorViewModel viewModel) {
+    final action = viewModel.quickTouches[touch];
+    final page = viewModel.currentPage;
+    final done = switch (action) {
+      QuickTouchAction.nothing => false,
+      QuickTouchAction.undo => viewModel.canUndo && _run(viewModel.undo),
+      QuickTouchAction.redo => viewModel.canRedo && _run(viewModel.redo),
+      QuickTouchAction.eraser => _run(
+        () => viewModel.switchTool(EditorTool.eraser),
+      ),
+      QuickTouchAction.lasso => _run(
+        () => viewModel.switchTool(EditorTool.lasso),
+      ),
+      QuickTouchAction.lastTool => _run(viewModel.switchToToolBefore),
+      QuickTouchAction.hand => _run(
+        () => viewModel.setDrawWithFinger(!viewModel.drawWithFinger),
+      ),
+      QuickTouchAction.nextPage =>
+        page + 1 < viewModel.pages.length &&
+            _run(() => _scroller.currentState?.showPage(page + 1)),
+      QuickTouchAction.previousPage =>
+        page > 0 && _run(() => _scroller.currentState?.showPage(page - 1)),
+      QuickTouchAction.allPages => _run(_openPageOverview),
+    };
+    if (!done) return;
+    unawaited(HapticFeedback.selectionClick());
+    final hint = switch (action) {
+      QuickTouchAction.eraser || QuickTouchAction.lasso => viewModel.tool.label,
+      QuickTouchAction.lastTool => viewModel.tool.label,
+      QuickTouchAction.hand =>
+        viewModel.drawWithFinger ? 'Finger draws' : 'Finger scrolls',
+      _ => action.label,
+    };
+    setState(() => _touchHint = hint);
+    _touchHintTimer?.cancel();
+    _touchHintTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _touchHint = null);
+    });
+  }
+
+  static bool _run(void Function() action) {
+    action();
+    return true;
+  }
+
   Future<void> _openPageOverview() async {
     final index = await showPageOverview(context);
     if (index == null || !mounted) return;
@@ -988,6 +1040,8 @@ class _EditorScreenState extends State<EditorScreen> {
               margin: isPhone ? 12 : 32,
               panWithOneFinger: !viewModel.drawWithFinger,
               holdsFingers: () => viewModel.dragsWithFinger,
+              quickTouches: viewModel.quickTouches.used,
+              onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
               onCurrentPageChanged: viewModel.setCurrentPage,
               pageBuilder: (context, index) =>
                   _pageCanvas(viewModel, pages[index]),
@@ -1060,6 +1114,13 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           if (viewModel.imagesDraggedOver)
             const Positioned.fill(child: IgnorePointer(child: _DropHint())),
+          if (_touchHint case final hint?)
+            Positioned(
+              top: 8,
+              left: 12,
+              right: 12,
+              child: IgnorePointer(child: Center(child: _TouchHint(hint))),
+            ),
           if (viewModel.pickingColor)
             Positioned(
               top: 8,
@@ -1677,6 +1738,27 @@ enum _MenuItem {
 }
 
 /// Tells the user to tap ink to pick its color, with a way out.
+/// What a quick touch did, such as "Undo".
+class _TouchHint extends StatelessWidget {
+  const _TouchHint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      elevation: 3,
+      color: colors.inverseSurface,
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(text, style: TextStyle(color: colors.onInverseSurface)),
+      ),
+    );
+  }
+}
+
 class _PickColorHint extends StatelessWidget {
   const _PickColorHint({required this.onCancel});
 

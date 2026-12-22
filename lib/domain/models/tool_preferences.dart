@@ -1,9 +1,11 @@
 import 'favorite_pen.dart';
+import 'quick_touches.dart';
 import 'shape_kind.dart';
 import 'stroke.dart';
 import 'tape_pattern.dart';
 
 export 'favorite_pen.dart';
+export 'quick_touches.dart';
 export 'shape_kind.dart';
 export 'tape_pattern.dart';
 
@@ -146,6 +148,7 @@ class ToolPreferences {
     this.writingSound = false,
     this.writingSoundVolume = defaultWritingSoundVolume,
     this.favorites = const [],
+    this.quickTouches = const QuickTouches(),
   });
 
   static const defaultWritingSoundVolume = 0.7;
@@ -243,8 +246,15 @@ class ToolPreferences {
               tool: amount.toDouble().clamp(0, 1),
       },
       favorites: _favoritesFrom(json['favorites']),
+      quickTouches: QuickTouches.fromJson(json['quickTouches']),
     );
   }
+
+  /// What touches with several fingers, or a held finger, do.
+  final QuickTouches quickTouches;
+
+  ToolPreferences withQuickTouch(QuickTouch touch, QuickTouchAction action) =>
+      _copy(quickTouches: quickTouches.withAction(touch, action));
 
   static List<FavoritePen> _favoritesFrom(Object? saved) {
     if (saved is! List<Object?>) return const [];
@@ -487,6 +497,7 @@ class ToolPreferences {
     bool? writingSound,
     double? writingSoundVolume,
     List<FavoritePen>? favorites,
+    QuickTouches? quickTouches,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -506,6 +517,7 @@ class ToolPreferences {
     writingSound: writingSound ?? this.writingSound,
     writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
     favorites: favorites ?? this.favorites,
+    quickTouches: quickTouches ?? this.quickTouches,
   );
 
   Map<String, Object> toJson() => {
@@ -541,5 +553,6 @@ class ToolPreferences {
       },
     if (favorites.isNotEmpty)
       'favorites': [for (final pen in favorites) pen.toJson()],
+    if (!quickTouches.isDefault) 'quickTouches': quickTouches.toJson(),
   };
 }

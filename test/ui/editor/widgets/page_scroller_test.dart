@@ -2,7 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/quick_touches.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
+import 'package:lockin_z/ui/editor/widgets/quick_touch_detector.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _a4 = NotebookPage.a4Width / NotebookPage.a4Height;
@@ -29,6 +31,8 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
   ValueGetter<bool>? holdsFingers,
   List<int>? pageColumns,
   Size view = const Size(400, 800),
+  Set<QuickTouch> quickTouches = const {},
+  ValueChanged<QuickTouch>? onQuickTouch,
 }) async {
   tester.view
     ..physicalSize = view
@@ -46,6 +50,8 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
         onCurrentPageChanged: onCurrentPageChanged,
         holdsFingers: holdsFingers,
         pageColumns: pageColumns,
+        quickTouches: quickTouches,
+        onQuickTouch: onQuickTouch,
         pageBuilder: (context, index) => ColoredBox(
           color: const Color(0xFFFFFFFF),
           child: Text('Page $index'),
@@ -58,6 +64,38 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
 
 Rect _page(WidgetTester tester, int index) =>
     tester.getRect(find.byKey(ValueKey(index)));
+
+/// Puts [count] fingers side by side on the pages [at] milliseconds in, and
+/// lifts them [holdFor] later, having moved them by [moveBy] on the way.
+Future<void> _touch(
+  WidgetTester tester,
+  int count, {
+  required int at,
+  int holdFor = 100,
+  Offset moveBy = Offset.zero,
+}) async {
+  Duration time(int ms) => Duration(milliseconds: ms);
+  final fingers = [
+    for (var i = 0; i < count; i++) await tester.createGesture(),
+  ];
+  for (final (i, finger) in fingers.indexed) {
+    await finger.down(Offset(120.0 + 60 * i, 400), timeStamp: time(at));
+  }
+  if (moveBy != Offset.zero) {
+    for (var step = 1; step <= 5; step++) {
+      for (final finger in fingers) {
+        await finger.moveBy(
+          moveBy / 5,
+          timeStamp: time(at + holdFor * step ~/ 6),
+        );
+      }
+    }
+  }
+  for (final finger in fingers) {
+    await finger.up(timeStamp: time(at + holdFor));
+  }
+  await tester.pump();
+}
 
 void main() {
   testWidgets('pages of other shapes keep their proportions', (tester) async {
@@ -472,6 +510,145 @@ void main() {
     key.currentState!.showPage(8, pageCount: 12);
     await tester.pumpWidget(scroller(12));
     expect(_page(tester, 8).top, closeTo(16, 1e-6));
+  });
+
+  group('quick touches', () {
+    testWidgets('two fingers tapping, and three, do something', (tester) async {
+      final touches = <QuickTouch>[];
+      await _pumpScroller(
+        tester,
+        panWithOneFinger: false,
+        quickTouches: const {
+          QuickTouch.twoFingerTap,
+          QuickTouch.threeFingerTap,
+        },
+        onQuickTouch: touches.add,
+      );
+
+      await _touch(tester, 2, at: 0);
+      expect(touches, [QuickTouch.twoFingerTap]);
+      await _touch(tester, 3, at: 1000);
+      expect(touches, [QuickTouch.twoFingerTap, QuickTouch.threeFingerTap]);
+      await _touch(tester, 1, at: 2000);
+      expect(touches, hasLength(2));
+      expect(_page(tester, 0).top, 16);
+    });
+
+    testWidgets('fingers that move, stay long, or rest while a pen writes '
+        'do nothing', (tester) async {
+      final touches = <QuickTouch>[];
+      await _pumpScroller(
+        tester,
+        panWithOneFinger: false,
+        quickTouches: const {QuickTouch.twoFingerTap},
+        onQuickTouch: touches.add,
+      );
+
+      // Scrolling.
+      await _touch(tester, 2, at: 0, moveBy: const Offset(0, -100));
+      expect(_page(tester, 0).top, lessThan(16));
+      // Resting.
+      await _touch(tester, 2, at: 1000, holdFor: 500);
+      // A palm as the pen writes, and just after.
+      final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+      await pen.down(const Offset(300, 200), timeStamp: Duration.zero);
+      await _touch(tester, 2, at: 2000);
+      await pen.up(timeStamp: const Duration(milliseconds: 3000));
+      await _touch(tester, 2, at: 3200);
+      expect(touches, isEmpty);
+
+      await _touch(tester, 2, at: 4000);
+      expect(touches, [QuickTouch.twoFingerTap]);
+    });
+
+    testWidgets('a two-finger tap waits for a second only when two taps do '
+        'something', (tester) async {
+      final touches = <QuickTouch>[];
+      await _pumpScroller(
+        tester,
+        panWithOneFinger: false,
+        quickTouches: const {
+          QuickTouch.twoFingerTap,
+          QuickTouch.twoFingerDoubleTap,
+        },
+        onQuickTouch: touches.add,
+      );
+
+      await _touch(tester, 2, at: 0);
+      expect(touches, isEmpty);
+      await tester.pump(const Duration(milliseconds: 100));
+      await _touch(tester, 2, at: 200);
+      expect(touches, [QuickTouch.twoFingerDoubleTap]);
+
+      await tester.pump(const Duration(seconds: 1));
+      await _touch(tester, 2, at: 2000);
+      await tester.pump(QuickTouchDetector.doubleTapGap);
+      expect(touches, [QuickTouch.twoFingerDoubleTap, QuickTouch.twoFingerTap]);
+
+      // A tap followed by a scroll is still a tap.
+      await _touch(tester, 2, at: 4000);
+      await tester.pump(const Duration(milliseconds: 100));
+      await _touch(tester, 2, at: 4200, moveBy: const Offset(0, -100));
+      expect(touches.last, QuickTouch.twoFingerTap);
+      expect(touches, hasLength(3));
+    });
+
+    testWidgets('three fingers swipe without moving the pages', (tester) async {
+      final touches = <QuickTouch>[];
+      await _pumpScroller(
+        tester,
+        panWithOneFinger: false,
+        quickTouches: const {
+          QuickTouch.threeFingerSwipeLeft,
+          QuickTouch.threeFingerSwipeUp,
+        },
+        onQuickTouch: touches.add,
+      );
+
+      await _touch(tester, 3, at: 0, moveBy: const Offset(-150, 10));
+      await _touch(tester, 3, at: 1000, moveBy: const Offset(5, -150));
+      await _touch(tester, 3, at: 2000, moveBy: const Offset(150, 0));
+      expect(touches, [
+        QuickTouch.threeFingerSwipeLeft,
+        QuickTouch.threeFingerSwipeUp,
+      ]);
+      expect(_page(tester, 0).top, 16);
+    });
+
+    testWidgets('a finger held still does something only while fingers '
+        'scroll', (tester) async {
+      final touches = <QuickTouch>[];
+      var holdsFingers = false;
+      Future<void> hold() async {
+        final finger = await tester.startGesture(const Offset(200, 400));
+        await tester.pump(const Duration(milliseconds: 700));
+        await finger.up();
+        await tester.pump();
+      }
+
+      await _pumpScroller(
+        tester,
+        quickTouches: const {QuickTouch.fingerHold},
+        onQuickTouch: touches.add,
+        holdsFingers: () => holdsFingers,
+      );
+      await hold();
+      expect(touches, [QuickTouch.fingerHold]);
+
+      // On a selection the finger drags it.
+      holdsFingers = true;
+      await hold();
+      holdsFingers = false;
+      // Fingers that draw.
+      await _pumpScroller(
+        tester,
+        panWithOneFinger: false,
+        quickTouches: const {QuickTouch.fingerHold},
+        onQuickTouch: touches.add,
+      );
+      await hold();
+      expect(touches, hasLength(1));
+    });
   });
 
   testWidgets('the wheel zooms with Ctrl held', (tester) async {
