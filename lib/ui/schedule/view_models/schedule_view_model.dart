@@ -276,15 +276,20 @@ class ScheduleViewModel extends ChangeNotifier {
 
   /// Saves the PNG [picture] of the schedule to the phone's gallery.
   Future<void> savePicture(Uint8List picture) async {
-    final title = schedule?.title.trim() ?? '';
-    final name = title.isEmpty
-        ? 'Class schedule'
-        : title.replaceAll(RegExp(r'[^\w\s-]'), '').trim();
+    final title = (schedule?.title ?? '')
+        .replaceAll(RegExp('[–—]'), '-')
+        .replaceAll(RegExp(r'[^\p{L}\p{N}\s_-]', unicode: true), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    String two(int number) => number.toString().padLeft(2, '0');
+    final now = _clock();
     await _gallery.savePng(
       picture,
+      // Without ".png", which the gallery adds.
       name:
-          '${name.isEmpty ? 'Class schedule' : name} '
-          '${_clock().millisecondsSinceEpoch}.png',
+          '${title.isEmpty ? 'Class schedule' : title} '
+          '${now.year}-${two(now.month)}-${two(now.day)} '
+          '${two(now.hour)}.${two(now.minute)}.${two(now.second)}',
     );
   }
 

@@ -63,4 +63,10 @@ void main() {
       ['IT 101', 'GEC 5', 'PE 1'],
     );
   });
+
+  test('a saved picture is named after its schedule and the time', () async {
+    await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+    await viewModel.savePicture(Uint8List(0));
+    expect(gallery.names, ['First semester 2026-2027 2026-08-10 09.05.03']);
+  });
 }
