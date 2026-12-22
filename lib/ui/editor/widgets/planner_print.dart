@@ -12,18 +12,30 @@ import 'paper_ruling.dart';
 /// Where a tap on a planner page goes: the page of [kind] that covers
 /// [date], or, with [paper], a new page on that paper: at the end of the
 /// notes section, or for [PlannerPageKind.dayNotes], after [date]'s page.
+/// With [add], it adds a planner entry instead, on [date].
 class PlannerLink {
   const PlannerLink({
     required this.area,
     required this.kind,
     required this.date,
     this.paper,
+    this.add,
   });
 
   final Rect area;
   final PlannerPageKind kind;
   final DateTime date;
   final PaperStyle? paper;
+  final PlannerAdd? add;
+}
+
+/// What a link that adds a planner entry adds.
+enum PlannerAdd {
+  /// Anything, starting at the hour of the link's date.
+  atHour,
+
+  /// A to-do, on the link's date.
+  todo,
 }
 
 /// What's printed on a planner page: its lines and boxes, its words, and
@@ -1106,12 +1118,25 @@ void _day(
       ),
     );
   final hours = <Offset>[];
+  final day = template.date;
   for (var h = plannerFirstHour; h <= plannerLastHour; h++) {
     final y = schedule.top + (h - plannerFirstHour) * rowHeight;
     hours.addAll([Offset(schedule.left, y), Offset(schedule.right, y)]);
     labels.add(
       _label(_hour(h), schedule.left, y + 3, size: 7.5, color: _faint),
     );
+    // A tap on the hour plans something then. Only the hours' column, so
+    // writing in the schedule never does.
+    if (!template.undated) {
+      links.add(
+        PlannerLink(
+          area: Rect.fromLTWH(schedule.left - 4, y, 38, rowHeight),
+          kind: PlannerPageKind.day,
+          date: DateTime(day.year, day.month, day.day, h),
+          add: PlannerAdd.atHour,
+        ),
+      );
+    }
   }
   hours.addAll([
     Offset(schedule.left + 34, schedule.top),
@@ -1128,6 +1153,21 @@ void _day(
   marks
     ..add(_lines(boxes, color: Color(template.accent), width: 0.9))
     ..add(_lines(rules));
+  if (!template.undated) {
+    _headingLink(
+      template,
+      '+ To-do',
+      Offset(todo.right, body.top),
+      labels,
+      links,
+      PlannerLink(
+        area: Rect.zero,
+        kind: PlannerPageKind.day,
+        date: day,
+        add: PlannerAdd.todo,
+      ),
+    );
+  }
   final notes = Rect.fromLTRB(
     todo.left,
     todo.bottom + 18,
@@ -1145,10 +1185,32 @@ void _addNotesLink(
   Offset topRight,
   List<PageText> labels,
   List<PlannerLink> links,
+) => _headingLink(
+  template,
+  '+ Notes page',
+  topRight,
+  labels,
+  links,
+  PlannerLink(
+    area: Rect.zero,
+    kind: PlannerPageKind.dayNotes,
+    date: template.date,
+    paper: PaperStyle.blank,
+  ),
+);
+
+/// [text] ending at [topRight], in the headings' color, that does what
+/// [link] does when tapped.
+void _headingLink(
+  PlannerTemplate template,
+  String text,
+  Offset topRight,
+  List<PageText> labels,
+  List<PlannerLink> links,
+  PlannerLink link,
 ) {
-  const text = '+ Notes page';
   const size = 9.0;
-  const width = text.length * size * 0.56;
+  final width = text.length * size * 0.56;
   labels.add(
     _label(
       text,
@@ -1168,9 +1230,10 @@ void _addNotesLink(
         topRight.dx + 4,
         topRight.dy + size * 1.3 + 8,
       ),
-      kind: PlannerPageKind.dayNotes,
-      date: template.date,
-      paper: PaperStyle.blank,
+      kind: link.kind,
+      date: link.date,
+      paper: link.paper,
+      add: link.add,
     ),
   );
 }
@@ -1307,11 +1370,62 @@ List<PlanItem> _entriesOn(List<PlanItem> items, DateTime day) {
   ]..sort((a, b) => minutes(a).compareTo(minutes(b)));
 }
 
-String _entryText(PlanItem item, DateTime day, {bool time = true}) {
+String _entryText(
+  PlanItem item,
+  DateTime day, {
+  bool time = true,
+  bool tick = true,
+}) {
   final when = item.allDay || !time
       ? ''
       : '${_clock(item.startOn(day).toLocal())} ';
-  return '${item.done ? '✓ ' : ''}$when${item.title}';
+  return '${item.done && tick ? '✓ ' : ''}$when${item.title}';
+}
+
+/// Whether [item] can be ticked off on a page: a kind that gets done, once.
+bool _canTick(PlanItem item) => item.kind.canBeDone && !item.repeats;
+
+/// Where [day]'s entries go on its page: at their hour in the schedule
+/// (several in an hour one under another, [shift] places down), or in the
+/// to-do list's [rows], at most ten. To-dos and all-day entries go in the
+/// list, and so do entries outside the schedule's hours.
+({List<({PlanItem item, int hour, int shift})> timed, List<PlanItem> rows})
+_dayEntries(List<PlanItem> items, DateTime day) {
+  final timed = <({PlanItem item, int hour, int shift})>[];
+  final rows = <PlanItem>[];
+  final used = <int, int>{};
+  for (final item in _entriesOn(items, day)) {
+    final start = item.startOn(day).toLocal();
+    if (!item.allDay &&
+        start.hour >= plannerFirstHour &&
+        start.hour <= plannerLastHour &&
+        !item.kind.canBeDone) {
+      final shift = used[start.hour] = (used[start.hour] ?? -1) + 1;
+      timed.add((item: item, hour: start.hour, shift: shift));
+    } else if (rows.length < 10) {
+      rows.add(item);
+    }
+  }
+  return (timed: timed, rows: rows);
+}
+
+/// The to-do whose box on [template]'s day page is at [point], if one is
+/// there that can be ticked off. [items] are the planner's entries.
+PlanItem? plannerTickAt(
+  PlannerTemplate template,
+  Size page,
+  List<PlanItem> items,
+  Offset point,
+) {
+  if (template.kind != PlannerPageKind.day || template.undated) return null;
+  final (:schedule, :todo, :rowHeight) = dayParts(_bodyOf(template, page));
+  final (timed: _, :rows) = _dayEntries(items, template.date);
+  for (final (i, item) in rows.indexed) {
+    // The box, and a little around it for a finger.
+    final box = Rect.fromLTWH(todo.left - 5, todo.top + i * 24 + 2, 20, 20);
+    if (_canTick(item) && box.contains(point)) return item;
+  }
+  return null;
 }
 
 int _entryColor(PlanItem item) => item.done
@@ -1486,50 +1600,53 @@ List<PageText> plannerEntries(
           );
         }
       }
-      var row = 0;
-      final used = <int, int>{};
-      for (final item in _entriesOn(items, day)) {
-        final start = item.startOn(day).toLocal();
-        final timed =
-            !item.allDay &&
-            start.hour >= plannerFirstHour &&
-            start.hour <= plannerLastHour &&
-            !item.kind.canBeDone;
-        if (timed) {
-          final slot = start.hour;
-          final shift = used[slot] = (used[slot] ?? -1) + 1;
-          final y =
-              schedule.top +
-              (slot - plannerFirstHour) * rowHeight +
-              3 +
-              shift * 10;
-          if (y + 9 >
-              schedule.top + (slot - plannerFirstHour + 1) * rowHeight) {
-            continue;
-          }
-          labels.add(
-            _label(
-              _fit(_entryText(item, day), schedule.width - 40, 8),
-              schedule.left + 38,
-              y,
-              size: 8,
-              color: _entryColor(item),
-              width: schedule.width - 40,
-            ),
-          );
-        } else if (row < 10) {
-          labels.add(
-            _label(
-              _fit(_entryText(item, day), todo.width - 18, 8),
-              todo.left + 16,
-              todo.top + row * 24 + 7,
-              size: 8,
-              color: _entryColor(item),
-              width: todo.width - 18,
-            ),
-          );
-          row++;
+      final (:timed, :rows) = _dayEntries(items, day);
+      for (final (:item, :hour, :shift) in timed) {
+        final y =
+            schedule.top +
+            (hour - plannerFirstHour) * rowHeight +
+            3 +
+            shift * 10;
+        if (y + 9 > schedule.top + (hour - plannerFirstHour + 1) * rowHeight) {
+          continue;
         }
+        labels.add(
+          _label(
+            _fit(_entryText(item, day), schedule.width - 40, 8),
+            schedule.left + 38,
+            y,
+            size: 8,
+            color: _entryColor(item),
+            width: schedule.width - 40,
+          ),
+        );
+      }
+      for (final (row, item) in rows.indexed) {
+        final y = todo.top + row * 24;
+        // A to-do done is ticked in its box.
+        final ticked = item.done && _canTick(item);
+        if (ticked) {
+          labels.add(
+            _label(
+              '✓',
+              todo.left + 1,
+              y + 4.5,
+              size: 10,
+              color: _headingInk(template.accent),
+              width: 12,
+            ),
+          );
+        }
+        labels.add(
+          _label(
+            _fit(_entryText(item, day, tick: !ticked), todo.width - 18, 8),
+            todo.left + 16,
+            y + 7,
+            size: 8,
+            color: _entryColor(item),
+            width: todo.width - 18,
+          ),
+        );
       }
   }
   return labels;

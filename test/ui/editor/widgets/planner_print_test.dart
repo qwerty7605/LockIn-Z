@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/ui/core/readable_color.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
@@ -231,6 +232,102 @@ void main() {
     expect(
       bySubject,
       contains('1 h 30 min studied: Math 1 h 0 min, Bio 20 min'),
+    );
+  });
+
+  test('a day page adds entries at its hours, and to-dos', () {
+    final day = january.other(PlannerPageKind.day, DateTime(2027, 1, 5));
+    final print = plannerPrint(day, a4);
+
+    expect(
+      [
+        for (final link in print.links)
+          if (link.add == PlannerAdd.atHour) link.date.hour,
+      ],
+      [for (var h = plannerFirstHour; h <= plannerLastHour; h++) h],
+    );
+    // Tapping an hour adds something then.
+    final three = print.labels.singleWhere((label) => label.content == '3 PM');
+    final atThree = plannerLinkAt(day, a4, Offset(three.x + 4, three.y + 4));
+    expect(
+      (atThree?.add, atThree?.date),
+      (PlannerAdd.atHour, DateTime(2027, 1, 5, 15)),
+    );
+    // Writing in the schedule doesn't.
+    expect(plannerLinkAt(day, a4, Offset(three.x + 120, three.y + 10)), isNull);
+    final todo = print.labels.singleWhere(
+      (label) => label.content == '+ To-do',
+    );
+    final addsTodo = plannerLinkAt(day, a4, Offset(todo.x + 4, todo.y + 4));
+    expect(
+      (addsTodo?.add, addsTodo?.date),
+      (PlannerAdd.todo, DateTime(2027, 1, 5)),
+    );
+    // Big enough for a finger.
+    expect(addsTodo!.area.height, greaterThanOrEqualTo(24));
+
+    // An undated planner's days aren't known.
+    final undated = PlannerTemplate(
+      kind: PlannerPageKind.day,
+      date: DateTime(PlannerTemplate.undatedYear, 1, 5),
+      undated: true,
+    );
+    expect(
+      plannerPrint(undated, a4).links.where((link) => link.add != null),
+      isEmpty,
+    );
+  });
+
+  test("a day page's to-dos tick off in their boxes", () {
+    PlanItem item(
+      String title,
+      PlanKind kind, {
+      bool done = false,
+      bool daily = false,
+    }) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: DateTime(2027, 1, 5).toUtc(),
+      allDay: true,
+      done: done,
+      repeat: daily ? const Repeat(every: RepeatEvery.day) : null,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    final items = [
+      item('Read', PlanKind.todo),
+      item('Essay', PlanKind.due, done: true),
+      item('Gym', PlanKind.todo, daily: true),
+      item('Fair', PlanKind.event),
+    ];
+    final day = january.other(PlannerPageKind.day, DateTime(2027, 1, 5));
+    final labels = plannerEntries(day, a4, items, const {});
+    Offset boxOf(String title) {
+      final label = labels.singleWhere((label) => label.content == title);
+      return Offset(label.x - 11, label.y + 5);
+    }
+
+    expect(plannerTickAt(day, a4, items, boxOf('Read'))?.id, 'Read');
+    // Ticked again, it's taken back.
+    expect(plannerTickAt(day, a4, items, boxOf('Essay'))?.id, 'Essay');
+    // Repeating to-dos and what isn't done aren't ticked on a page.
+    expect(plannerTickAt(day, a4, items, boxOf('Gym')), isNull);
+    expect(plannerTickAt(day, a4, items, boxOf('Fair')), isNull);
+    // Writing on a to-do's line doesn't tick it.
+    expect(
+      plannerTickAt(day, a4, items, boxOf('Read') + const Offset(60, 0)),
+      isNull,
+    );
+    // Nor do other pages.
+    expect(plannerTickAt(january, a4, items, boxOf('Read')), isNull);
+
+    // What's done is ticked in its box.
+    final tick = labels.singleWhere((label) => label.content == '✓');
+    final essay = boxOf('Essay');
+    expect(
+      Rect.fromLTWH(tick.x, tick.y, tick.width, tick.height).contains(essay),
+      isTrue,
     );
   });
 
