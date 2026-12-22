@@ -76,9 +76,9 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
 /// What a tool bar's shortcut buttons do, from the screen that has it.
 typedef ShortcutAction = void Function(ToolBarShortcut shortcut);
 
-/// What [pen] is, in words, such as "Pen, Blue, size 2".
+/// What [pen] is, in words, such as "Pen, blue, size 2".
 String favoritePenName(FavoritePen pen) =>
-    '${pen.tool.label}, ${colorName(pen.color)}, size '
+    '${pen.tool.label}, ${everydayColorName(pen.color).toLowerCase()}, size '
     '${ToolSizeSlider.formatSize(pen.size)}';
 
 /// The tool bar's buttons after the hand, as the user put them.
@@ -143,7 +143,7 @@ class _QuickColor extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Tooltip(
-      message: colorName(color),
+      message: everydayColorName(color),
       child: Semantics(
         button: true,
         selected: picked,
