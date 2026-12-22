@@ -123,6 +123,9 @@ The owner picked a name plus a 4-digit number, with requests that must be accept
 ## A day's page is made when it's opened (2026-12-22)
 The owner asked for a tap on a day to open a part of its own, with its to-do list and notes. Making every day's page at the start puts about 365 mostly empty pages in the book, so a day gets its page the first time it's opened, in date order after its week, and the old switch stays for those who want them all. Extra notes for a day are a kind of their own (`dayNotes`) rather than plain pages, so they stay with their day and know its date: the month tab lights up and the calendar button plans on that day. Kinds are stored by name and only added at the end; an older copy of the app shows a `dayNotes` page as a plain page.
 
+## The toolbar's buttons are kept on each device (2026-12-22)
+Like the bar's place, its buttons are kept on the device rather than in backups, since a phone and a tablet have room for different things. The tools taken off are saved too, so a tool added in a later version shows up at the end instead of looking taken off. The hand stays first and can't be taken off, as on a phone without a pen it's how a finger scrolls; one tool always stays, so the pages can be written on.
+
 ## Tabs of the user's own go at the end of the planner (2026-12-22)
 A binder planner's own tabs are kept in every page's template, as its day pages are, and a page of one of their sections keeps the tab's ID, so PDFs, backups and copies of the notebook keep them. A tab's first page is made only when it's first opened, and its pages go at the end of the notebook, so adding a tab moves no page already there. Deleting a tab deletes its pages, after asking, since nothing would lead to them without it. Six fit beside the planner's own four across an A4 page, and down a spread's edge.
 
