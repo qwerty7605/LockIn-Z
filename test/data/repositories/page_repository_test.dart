@@ -42,6 +42,30 @@ void main() {
 
   tearDown(() => db.close());
 
+  test('planner pages keep what they print when it changes', () async {
+    final planner = await notebooks.createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+    );
+    final before = await pages.getPages(planner.id);
+    const day = DayPageLayout(parts: {DayPart.todo, DayPart.mood});
+    now = now.add(const Duration(hours: 1));
+
+    await pages.setTemplates({
+      for (final page in before.take(2))
+        page.id: page.paper.template!.withDayPages(day, clock24: true),
+    });
+
+    final after = await pages.getPages(planner.id);
+    expect(
+      [for (final page in after) page.paper.template!.clock24],
+      [true, true, for (final _ in after.skip(2)) false],
+    );
+    expect(after[1].paper.template!.day, day);
+    expect(after[1].paper.template!.date, before[1].paper.template!.date);
+    expect((await notebooks.watchNotebook(planner.id).first)!.updatedAt, now);
+  });
+
   test('a new notebook has one page', () async {
     final page = (await pages.getPages(notebook.id)).single;
 

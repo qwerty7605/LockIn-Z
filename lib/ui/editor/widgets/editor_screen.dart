@@ -33,6 +33,7 @@ import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
 import 'auto_text_sheet.dart';
+import 'day_pages_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
@@ -136,6 +137,19 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Planner entries a planner page asked to add.
   late final StreamSubscription<PlanAdd> _planEntries;
+
+  /// Asks what the planner's day pages should have, and gives them that.
+  Future<void> _editDayPages(EditorViewModel viewModel) async {
+    final now = viewModel.plannerDayPage;
+    if (now == null) return;
+    final choice = await showDayPagesSheet(
+      context,
+      sample: now.template,
+      pageSize: now.size,
+    );
+    if (choice == null) return;
+    viewModel.setPlannerDayPages(choice.day, clock24: choice.clock24);
+  }
 
   /// Whether the entry form is open, so a second tap doesn't open another.
   bool _addingPlanEntry = false;
@@ -1299,6 +1313,7 @@ class _EditorScreenState extends State<EditorScreen> {
               _MenuItem.addPage => _addPage(viewModel),
               _MenuItem.deletePage => _deletePage(viewModel),
               _MenuItem.paper => showPaperSheet(context, viewModel),
+              _MenuItem.dayPages => _editDayPages(viewModel),
               _MenuItem.autoText => showAutoTextSheet(context, viewModel),
               _MenuItem.drawingSettings => showDrawingSettings(
                 context,
@@ -1382,6 +1397,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 enabled: canEdit,
                 child: const MenuLabel(LucideIcons.notebookText, 'Paper'),
               ),
+              if (viewModel.plannerIsDated)
+                PopupMenuItem(
+                  value: _MenuItem.dayPages,
+                  enabled: canEdit,
+                  child: const MenuLabel(LucideIcons.calendarCog, 'Day pages'),
+                ),
               PopupMenuItem(
                 value: _MenuItem.insertImage,
                 enabled: canEdit,
@@ -1597,6 +1618,7 @@ enum _MenuItem {
   addPage,
   deletePage,
   paper,
+  dayPages,
   insertImage,
   pasteImage,
   stickers,
