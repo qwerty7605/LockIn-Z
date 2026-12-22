@@ -21,7 +21,7 @@ class SummaryTab extends StatelessWidget {
     if (summary == null) {
       return ListView(
         children: [
-          if (!viewModel.canUseAi) AiOffCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
           StartCard(
             icon: LucideIcons.fileText,
             text:
@@ -80,7 +80,7 @@ class SummaryTab extends StatelessWidget {
               ),
             ],
           ),
-          if (!viewModel.canUseAi) AiOffCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
         ],
       ),
     );

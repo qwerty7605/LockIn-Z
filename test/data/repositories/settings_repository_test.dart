@@ -221,15 +221,4 @@ void main() {
     expect(await otherCovers.read('pic'), [1, 2, 3]);
     expect((await other.library()).coverOf(notebook.id).pictureId, 'pic');
   });
-
-  test('keeps the study code on this device, out of backups', () async {
-    expect(await settings.studyCode(), isNull);
-    await settings.setStudyCode('SECRET-CODE-1');
-
-    expect(await settings.studyCode(), 'SECRET-CODE-1');
-    expect(
-      jsonEncode(await settings.userSettings()),
-      isNot(contains('SECRET-CODE-1')),
-    );
-  });
 }

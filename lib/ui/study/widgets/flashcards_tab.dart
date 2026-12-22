@@ -25,7 +25,7 @@ class FlashcardsTab extends StatelessWidget {
     if (cards.isEmpty) {
       return ListView(
         children: [
-          if (!viewModel.canUseAi) AiOffCard(viewModel: viewModel),
+          if (!viewModel.canUseAi) const AiOffCard(),
           StartCard(
             icon: LucideIcons.layers,
             text:
@@ -51,7 +51,7 @@ class FlashcardsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        if (!viewModel.canUseAi) AiOffCard(viewModel: viewModel),
+        if (!viewModel.canUseAi) const AiOffCard(),
         Card(
           margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Padding(

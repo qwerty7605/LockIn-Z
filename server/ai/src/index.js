@@ -7,12 +7,6 @@
 // Only chat requests pass, with only the fields the app sends, so the key
 // can't be used for anything else.
 //
-// Each use is paid for from the developer's OpenAI account, so the study
-// tools are only for people with a code: the app sends it as X-Study-Code,
-// and the secret STUDY_CODES lists the codes that work, comma-separated,
-// so one can be taken back without the others. Without it, nobody gets in.
-// GET /v1/access checks a code without asking OpenAI anything.
-//
 // It also holds study with friends, under /v1/friends (see friends.js).
 
 export { FriendsHub } from './friends.js';
@@ -33,19 +27,12 @@ export default {
     if (url.pathname === '/v1/friends' || url.pathname.startsWith('/v1/friends/')) {
       return friends(request, env);
     }
-    if (url.pathname === '/v1/access') {
-      if (request.method !== 'GET') {
-        return problem(405, 'method_not_allowed', 'Only GET.');
-      }
-      return (await hasCode(request, env)) ? Response.json({ open: true }) : locked();
-    }
     if (url.pathname !== '/v1/chat/completions') {
       return problem(404, 'not_found', 'Nothing here.');
     }
     if (request.method !== 'POST') {
       return problem(405, 'method_not_allowed', 'Only POST.');
     }
-    if (!(await hasCode(request, env))) return locked();
     if (!env.OPENAI_API_KEY) {
       return problem(500, 'no_server_key', 'The server has no OpenAI key.');
     }
@@ -117,39 +104,6 @@ function friends(request, env) {
     request.headers.get('CF-Connecting-IP') ?? 'unknown',
   );
   return env.FRIENDS.get(env.FRIENDS.idFromName('all')).fetch(forwarded);
-}
-
-/** The shortest code that counts, so a weak one can't be set by mistake. */
-const shortestCode = 8;
-
-/** Whether [request] has one of the codes in STUDY_CODES. */
-async function hasCode(request, env) {
-  const given = plainCode(request.headers.get('X-Study-Code'));
-  if (given.length < shortestCode) return false;
-  const codes = (env.STUDY_CODES ?? '')
-    .split(',')
-    .map(plainCode)
-    .filter((code) => code.length >= shortestCode);
-  // Compared as hashes, so how long a comparison takes says nothing.
-  const givenHash = await sha256(given);
-  for (const code of codes) {
-    if ((await sha256(code)) === givenHash) return true;
-  }
-  return false;
-}
-
-/** [code] in capitals without spaces or dashes, so it can be typed either way. */
-function plainCode(code) {
-  return typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
-}
-
-async function sha256(text) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function locked() {
-  return problem(403, 'locked', 'The study tools are closed for now.');
 }
 
 function problem(status, code, message) {

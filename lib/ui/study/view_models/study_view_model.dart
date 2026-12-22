@@ -35,7 +35,6 @@ class StudyViewModel extends ChangeNotifier {
   bool _isDisposed = false;
 
   bool _isLoading = true;
-  bool _isUnlocked = false;
   String _notebookTitle = '';
   NotebookSummary? _summary;
   bool _isMakingSummary = false;
@@ -61,20 +60,8 @@ class StudyViewModel extends ChangeNotifier {
 
   String get notebookTitle => _notebookTitle;
 
-  /// Whether the AI can be asked: this build has an AI server, and a code
-  /// has opened the study tools on this device.
-  bool get canUseAi => _aiRepository.isAvailable && _isUnlocked;
-
-  /// Whether the study tools are closed here until a code is entered.
-  bool get isLocked => _aiRepository.isAvailable && !_isUnlocked;
-
-  /// Opens the study tools with [code]. Throws [AiException], with
-  /// [AiProblem.locked] if the code doesn't work.
-  Future<void> unlock(String code) async {
-    await _aiRepository.unlock(code);
-    _isUnlocked = true;
-    _notify();
-  }
+  /// Whether this build can ask the AI.
+  bool get canUseAi => _aiRepository.isAvailable;
 
   /// The OpenAI model in use, to tell what requests cost.
   String get model => AiRepository.model;
@@ -180,10 +167,8 @@ class StudyViewModel extends ChangeNotifier {
     final flashcards = await _studyRepository.flashcards(notebookId);
     final quiz = await _studyRepository.quiz(notebookId);
     final spacedReview = await _settingsRepository.spacedReview();
-    final unlocked = await _aiRepository.isUnlocked();
     if (_isDisposed) return;
     _spacedReview = spacedReview;
-    _isUnlocked = unlocked;
     _quiz = quiz;
     _summary = summary;
     _flashcards = flashcards;
@@ -406,10 +391,6 @@ class StudyViewModel extends ChangeNotifier {
     _notify();
     try {
       return await make();
-    } on AiException catch (error) {
-      // The server doesn't take this device's code anymore.
-      if (error.problem == AiProblem.locked) _isUnlocked = false;
-      rethrow;
     } finally {
       setBusy(false);
       _notify();

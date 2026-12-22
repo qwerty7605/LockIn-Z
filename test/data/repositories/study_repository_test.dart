@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/ai_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
-import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/domain/models/flashcard.dart';
 
@@ -14,10 +13,9 @@ void main() {
   late AppDatabase db;
   late DateTime now;
 
-  setUp(() async {
+  setUp(() {
     now = DateTime.utc(2026, 12, 19, 9);
     db = AppDatabase(NativeDatabase.memory());
-    await SettingsRepository(db).setStudyCode(testStudyCode);
   });
   tearDown(() => db.close());
 
