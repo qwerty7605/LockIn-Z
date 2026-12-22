@@ -1,7 +1,9 @@
+import 'favorite_pen.dart';
 import 'shape_kind.dart';
 import 'stroke.dart';
 import 'tape_pattern.dart';
 
+export 'favorite_pen.dart';
 export 'shape_kind.dart';
 export 'tape_pattern.dart';
 
@@ -143,6 +145,7 @@ class ToolPreferences {
     this.steadiness = const {},
     this.writingSound = false,
     this.writingSoundVolume = defaultWritingSoundVolume,
+    this.favorites = const [],
   });
 
   static const defaultWritingSoundVolume = 0.7;
@@ -239,8 +242,64 @@ class ToolPreferences {
                 when tool.canSteady && amount > 0)
               tool: amount.toDouble().clamp(0, 1),
       },
+      favorites: _favoritesFrom(json['favorites']),
     );
   }
+
+  static List<FavoritePen> _favoritesFrom(Object? saved) {
+    if (saved is! List<Object?>) return const [];
+    final favorites = <FavoritePen>[];
+    for (final json in saved) {
+      final pen = FavoritePen.fromJson(json);
+      if (pen != null && !favorites.any((other) => other.id == pen.id)) {
+        favorites.add(pen);
+      }
+    }
+    return favorites.take(FavoritePen.most).toList();
+  }
+
+  /// The pens the user saved, in the order they were saved.
+  final List<FavoritePen> favorites;
+
+  /// [pen] saved after the others, unless the same pen is saved already
+  /// or there's no room.
+  ToolPreferences withFavorite(FavoritePen pen) =>
+      !FavoritePen.canBeFavorite(pen.tool) ||
+          favorites.length >= FavoritePen.most ||
+          favorites.any((other) => other.sameAs(pen))
+      ? this
+      : _copy(favorites: [...favorites, pen]);
+
+  ToolPreferences withoutFavorite(String id) => _copy(
+    favorites: [
+      for (final pen in favorites)
+        if (pen.id != id) pen,
+    ],
+  );
+
+  /// [tool] as it is now, as a favorite with [id].
+  FavoritePen favoriteOf(EditorTool tool, String id) => FavoritePen(
+    id: id,
+    tool: tool,
+    kind: tool.kinds.isEmpty ? null : strokeToolOf(tool),
+    color: colorOf(tool) ?? 0xFF1B1B1F,
+    size: sizeOf(tool),
+    steadiness: steadinessOf(tool),
+  );
+
+  /// [pen]'s tool picked, set just as [pen] is.
+  ToolPreferences withFavoriteUsed(FavoritePen pen) {
+    var next = _copy(tool: pen.tool)
+        .withColor(pen.tool, pen.color)
+        .withSize(pen.tool, pen.size)
+        .withSteadiness(pen.tool, pen.steadiness);
+    if (pen.kind case final kind?) next = next.withKind(pen.tool, kind);
+    return next;
+  }
+
+  /// Whether [pen]'s tool is picked and set just as [pen] is.
+  bool isUsing(FavoritePen pen) =>
+      tool == pen.tool && favoriteOf(pen.tool, pen.id).sameAs(pen);
 
   /// Whether writing makes the sound of its tool on paper, and how loud,
   /// from 0 to 1.
@@ -427,6 +486,7 @@ class ToolPreferences {
     Map<EditorTool, double>? steadiness,
     bool? writingSound,
     double? writingSoundVolume,
+    List<FavoritePen>? favorites,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -445,6 +505,7 @@ class ToolPreferences {
     steadiness: steadiness ?? this.steadiness,
     writingSound: writingSound ?? this.writingSound,
     writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
+    favorites: favorites ?? this.favorites,
   );
 
   Map<String, Object> toJson() => {
@@ -478,5 +539,7 @@ class ToolPreferences {
         for (final MapEntry(:key, :value) in steadiness.entries)
           key.name: value,
       },
+    if (favorites.isNotEmpty)
+      'favorites': [for (final pen in favorites) pen.toJson()],
   };
 }
