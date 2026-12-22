@@ -11,9 +11,38 @@ enum TimerPhase {
   bool get isBreak => this != focus;
 }
 
+/// The sound when a part of the study timer ends.
+enum TimerAlarm {
+  phone("The phone's sound"),
+  chime('Chime'),
+  bell('Bell'),
+  wood('Wood'),
+  beeps('Beeps'),
+  silent('No sound');
+
+  const TimerAlarm(this.label);
+
+  final String label;
+}
+
+/// A calm sound to study with, which plays while focus runs.
+enum CalmSound {
+  none('None'),
+  rain('Rain'),
+  waves('Waves'),
+  fire('Fireplace'),
+  fan('Fan'),
+  hum('Soft hum');
+
+  const CalmSound(this.label);
+
+  final String label;
+}
+
 /// A focus timer: a stretch of focus, then a short break, and a long break
-/// after a set number of rounds. Each part waits to be started. It's saved
-/// with its end time, so it keeps counting while the app is closed.
+/// after a set number of rounds. Each part waits to be started, unless
+/// [autoStart]. It's saved with its end time, so it keeps counting while the
+/// app is closed.
 class StudyTimer {
   const StudyTimer({
     this.focus = defaultFocus,
@@ -28,6 +57,10 @@ class StudyTimer {
     this.subjectId,
     this.counted = Duration.zero,
     this.subjectLog = const {},
+    this.autoStart = false,
+    this.alarm = TimerAlarm.phone,
+    this.calm = CalmSound.none,
+    this.calmVolume = defaultCalmVolume,
   });
 
   factory StudyTimer.fromJson(Object? json) {
@@ -43,6 +76,7 @@ class StudyTimer {
     final round = json['round'];
     final left = json['pausedLeft'];
     final counted = json['counted'];
+    final calmVolume = json['calmVolume'];
     return StudyTimer(
       focus: minutes('focus', defaultFocus, maxMinutes),
       shortBreak: minutes('shortBreak', defaultShortBreak, maxMinutes),
@@ -70,6 +104,12 @@ class StudyTimer {
           ? Duration(seconds: counted)
           : Duration.zero,
       subjectLog: subjectLogFromJson(json['subjectLog']),
+      autoStart: json['autoStart'] == true,
+      alarm: TimerAlarm.values.asNameMap()[json['alarm']] ?? TimerAlarm.phone,
+      calm: CalmSound.values.asNameMap()[json['calm']] ?? CalmSound.none,
+      calmVolume: calmVolume is num
+          ? calmVolume.toDouble().clamp(0.05, 1)
+          : defaultCalmVolume,
     );
   }
 
@@ -90,6 +130,7 @@ class StudyTimer {
   static const defaultRounds = 4;
   static const maxMinutes = 180;
   static const maxRounds = 12;
+  static const defaultCalmVolume = 0.5;
 
   /// How many days of focus time are kept.
   static const logDays = 800;
@@ -125,6 +166,17 @@ class StudyTimer {
   /// Seconds of focus by day, as in [focusLog], then by subject ID. Focus
   /// without a subject is only in [focusLog].
   final Map<String, Map<String, int>> subjectLog;
+
+  /// Whether the next part starts by itself when one ends, up to the end
+  /// of the long break.
+  final bool autoStart;
+
+  /// The sound when a part ends.
+  final TimerAlarm alarm;
+
+  /// The calm sound that plays while focus runs, and how loud, from 0 to 1.
+  final CalmSound calm;
+  final double calmVolume;
 
   bool get isRunning => endsAt != null;
   bool get isPaused => pausedLeft != null;
@@ -185,8 +237,48 @@ class StudyTimer {
     return _logged(now, goingOn: true)._copy(subjectId: () => subjectId);
   }
 
-  /// Moves on if the running part is over at [now].
-  StudyTimer finishedAt(DateTime now) => isOverAt(now) ? skipped(now) : this;
+  /// Moves on if the running part is over at [now]: to the next part,
+  /// waiting, or started when it ended if [autoStart], as many parts as
+  /// ended while the app was closed, until the long break's end.
+  StudyTimer finishedAt(DateTime now) {
+    var timer = this;
+    // A set's parts at most, for a timer left for days.
+    for (var i = 0; i <= rounds * 2 && timer.isOverAt(now); i++) {
+      final end = timer.endsAt!;
+      final setDone = timer.phase == TimerPhase.longBreak;
+      timer = timer.skipped(end);
+      if (!autoStart || setDone) break;
+      timer = timer.started(end);
+    }
+    return timer;
+  }
+
+  /// The parts that start by themselves after the running one, each with
+  /// when it ends; none unless [autoStart].
+  List<StudyTimer> get comingParts {
+    final parts = <StudyTimer>[];
+    var timer = this;
+    while (autoStart && timer.phase != TimerPhase.longBreak) {
+      final end = timer.endsAt;
+      if (end == null || parts.length >= rounds * 2) break;
+      timer = timer.skipped(end).started(end);
+      parts.add(timer);
+    }
+    return parts;
+  }
+
+  /// This timer with other choices of how it goes on and sounds.
+  StudyTimer withChoices({
+    bool? autoStart,
+    TimerAlarm? alarm,
+    CalmSound? calm,
+    double? calmVolume,
+  }) => _copy(
+    autoStart: autoStart,
+    alarm: alarm,
+    calm: calm,
+    calmVolume: calmVolume?.clamp(0.05, 1),
+  );
 
   /// Back to the first focus stretch, counting the focus done.
   StudyTimer stopped(DateTime now) => _logged(now)
@@ -266,6 +358,10 @@ class StudyTimer {
     String? Function()? subjectId,
     Duration? counted,
     Map<String, Map<String, int>>? subjectLog,
+    bool? autoStart,
+    TimerAlarm? alarm,
+    CalmSound? calm,
+    double? calmVolume,
   }) => StudyTimer(
     focus: focus ?? this.focus,
     shortBreak: shortBreak ?? this.shortBreak,
@@ -279,6 +375,10 @@ class StudyTimer {
     subjectId: subjectId == null ? this.subjectId : subjectId(),
     counted: counted ?? this.counted,
     subjectLog: subjectLog ?? this.subjectLog,
+    autoStart: autoStart ?? this.autoStart,
+    alarm: alarm ?? this.alarm,
+    calm: calm ?? this.calm,
+    calmVolume: calmVolume ?? this.calmVolume,
   );
 
   static const _keep = Object();
@@ -296,5 +396,9 @@ class StudyTimer {
     'subject': subjectId,
     'counted': counted.inSeconds,
     'subjectLog': subjectLog,
+    if (autoStart) 'autoStart': true,
+    if (alarm != TimerAlarm.phone) 'alarm': alarm.name,
+    if (calm != CalmSound.none) 'calm': calm.name,
+    if (calmVolume != defaultCalmVolume) 'calmVolume': calmVolume,
   };
 }

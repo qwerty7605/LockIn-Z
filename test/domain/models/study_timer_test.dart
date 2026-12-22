@@ -105,4 +105,65 @@ void main() {
       },
     );
   });
+
+  test('with auto start, each part starts as the one before ends, until '
+      'the long break is over', () {
+    var timer = const StudyTimer(rounds: 2, autoStart: true).started(start);
+    // Ends at 25, 30, 55 and 70 minutes.
+    expect(
+      [for (final part in timer.comingParts) part.endsAt],
+      [at(30), at(55), at(70)],
+    );
+
+    timer = timer.finishedAt(at(26));
+    expect((timer.phase, timer.isRunning), (TimerPhase.shortBreak, true));
+    expect(timer.leftAt(at(26)), const Duration(minutes: 4));
+
+    // The app was closed through two parts.
+    timer = timer.finishedAt(at(56));
+    expect((timer.phase, timer.round), (TimerPhase.longBreak, 2));
+    expect(timer.leftAt(at(56)), const Duration(minutes: 14));
+    expect(timer.focusMinutesOn(at(56)), 50);
+
+    timer = timer.finishedAt(at(90));
+    expect((timer.phase, timer.round), (TimerPhase.focus, 1));
+    expect(timer.isWaiting, isTrue);
+    expect(timer.comingParts, isEmpty);
+  });
+
+  test('without auto start, nothing comes after the part that runs', () {
+    final timer = const StudyTimer().started(start);
+    expect(timer.comingParts, isEmpty);
+    expect(timer.finishedAt(at(90)).isWaiting, isTrue);
+  });
+
+  test('keeps the sounds and auto start, leaving out what is as it was', () {
+    const plain = StudyTimer();
+    expect(
+      plain.toJson().keys,
+      isNot(contains(anyOf('autoStart', 'alarm', 'calm', 'calmVolume'))),
+    );
+    final timer = plain.withChoices(
+      autoStart: true,
+      alarm: TimerAlarm.bell,
+      calm: CalmSound.rain,
+      calmVolume: 0.3,
+    );
+    final read = StudyTimer.fromJson(timer.toJson());
+    expect(read.autoStart, isTrue);
+    expect(read.alarm, TimerAlarm.bell);
+    expect(read.calm, CalmSound.rain);
+    expect(read.calmVolume, 0.3);
+
+    final damaged = StudyTimer.fromJson({
+      'autoStart': 'yes',
+      'alarm': 'siren',
+      'calm': 'thunder',
+      'calmVolume': 9,
+    });
+    expect(damaged.autoStart, isFalse);
+    expect(damaged.alarm, TimerAlarm.phone);
+    expect(damaged.calm, CalmSound.none);
+    expect(damaged.calmVolume, 1);
+  });
 }
