@@ -1,0 +1,212 @@
+import 'dart:async';
+import 'dart:math' show Point;
+import 'dart:ui' as ui;
+import 'dart:ui' show Offset, Size;
+
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/photo_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/photo_corners.dart';
+import 'package:lockin_z/ui/straighten/view_models/straighten_view_model.dart';
+
+import '../../helpers/photos.dart';
+
+/// The photo as it's shown: 300 by 200 logical pixels.
+const _shown = Size(300, 200);
+
+const _page = PhotoCorners(
+  topLeft: Point(0.2, 0.1),
+  topRight: Point(0.8, 0.2),
+  bottomRight: Point(0.9, 0.9),
+  bottomLeft: Point(0.1, 0.8),
+);
+
+ui.Image _photo() {
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawColor(const ui.Color(0xFF000000), ui.BlendMode.src);
+  return recorder.endRecording().toImageSync(30, 20);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late AppDatabase db;
+  late FakePhotoStraightener straightener;
+  late PhotoRepository photos;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    straightener = FakePhotoStraightener(page: _page);
+    photos = PhotoRepository(
+      SettingsRepository(db),
+      picker: FakePhotoPicker(),
+      straightener: straightener,
+    );
+  });
+  tearDown(() => db.close());
+
+  Future<StraightenViewModel> open({PhotoCorners? corners}) async {
+    final viewModel = StraightenViewModel(
+      photos,
+      photo: Future.value(_photo()),
+      corners: corners,
+    );
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+    return viewModel;
+  }
+
+  test('starts from the page it finds', () async {
+    final viewModel = await open();
+
+    expect(viewModel.photo, isNotNull);
+    expect(viewModel.looking, isFalse);
+    expect(viewModel.corners, _page);
+    expect(viewModel.otherFound, isNull);
+
+    viewModel.pickWhole();
+    expect(viewModel.corners.isWhole, isTrue);
+    expect(viewModel.otherFound, _page);
+
+    viewModel.pickFound();
+    expect(viewModel.corners, _page);
+  });
+
+  test('starts from the whole photo if it finds none', () async {
+    straightener.page = null;
+
+    final viewModel = await open();
+
+    expect(viewModel.corners.isWhole, isTrue);
+    expect(viewModel.otherFound, isNull);
+  });
+
+  test("starts from the corners it's given", () async {
+    const given = PhotoCorners(
+      topLeft: Point(0, 0),
+      topRight: Point(0.5, 0),
+      bottomRight: Point(0.5, 1),
+      bottomLeft: Point(0, 1),
+    );
+
+    expect((await open(corners: given)).corners, given);
+  });
+
+  test('drags the corner nearest the finger, along with it', () async {
+    final viewModel = await open();
+    // The top left corner shows at (60, 20).
+    expect(viewModel.cornerAt(const Offset(80, 30), _shown), 0);
+    expect(viewModel.cornerAt(const Offset(150, 100), _shown), isNull);
+
+    viewModel.startDrag(const Offset(70, 30), _shown);
+    expect(viewModel.dragging, 0);
+    viewModel.dragTo(const Offset(40, 40), _shown);
+
+    // By as much as the finger moved.
+    expect(viewModel.corners.topLeft.x, closeTo(30 / 300, 1e-9));
+    expect(viewModel.corners.topLeft.y, closeTo(30 / 200, 1e-9));
+    expect(viewModel.corners.topRight, _page.topRight);
+
+    // Not off the photo.
+    viewModel.dragTo(const Offset(-200, -200), _shown);
+    expect(viewModel.corners.topLeft, const Point(0.0, 0.0));
+
+    // Nor across the others.
+    viewModel.dragTo(const Offset(290, 190), _shown);
+    expect(viewModel.corners.topLeft, const Point(0.0, 0.0));
+
+    viewModel.endDrag();
+    expect(viewModel.dragging, isNull);
+    viewModel.dragTo(const Offset(100, 100), _shown);
+    expect(viewModel.corners.topLeft, const Point(0.0, 0.0));
+  });
+
+  test('turns the photo, its corners and what it makes', () async {
+    final viewModel = await open();
+    expect(viewModel.shape, 1.5);
+
+    viewModel.turn();
+
+    expect(viewModel.turns, 1);
+    expect(viewModel.shape, closeTo(1 / 1.5, 1e-9));
+    expect(viewModel.corners, _page.turned);
+
+    expect(await viewModel.straighten(), FakePhotoStraightener.picture);
+    final used = straightener.straightened.single;
+    // The top left of the picture is what shows at the top left now.
+    expect(used.topLeft.distanceTo(_page.bottomLeft), lessThan(1e-9));
+  });
+
+  test('keeps corners placed while it was still looking', () async {
+    final finding = Completer<PhotoCorners?>();
+    final viewModel = StraightenViewModel(
+      PhotoRepository(
+        SettingsRepository(db),
+        picker: FakePhotoPicker(),
+        straightener: _SlowFinder(finding.future),
+      ),
+      photo: Future.value(_photo()),
+    );
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+    expect(viewModel.looking, isTrue);
+
+    viewModel
+      ..startDrag(Offset.zero, _shown)
+      ..dragTo(const Offset(30, 20), _shown)
+      ..endDrag();
+    finding.complete(_page);
+    await pumpEventQueue();
+
+    expect(viewModel.looking, isFalse);
+    expect(viewModel.corners.topLeft.x, closeTo(0.1, 1e-9));
+    expect(viewModel.otherFound, _page);
+  });
+
+  test("says when the photo can't be read or straightened", () async {
+    final reported = <Object>[];
+    final before = FlutterError.onError;
+    FlutterError.onError = (details) => reported.add(details.exception);
+    addTearDown(() => FlutterError.onError = before);
+
+    final broken = StraightenViewModel(
+      photos,
+      photo: Future.error(Exception('gone')),
+    );
+    addTearDown(broken.dispose);
+    await pumpEventQueue();
+    expect(broken.failed, isTrue);
+    expect(await broken.straighten(), isNull);
+
+    final viewModel = await open();
+    straightener.error = Exception('no memory');
+    expect(await viewModel.straighten(), isNull);
+    expect(viewModel.working, isFalse);
+    expect(reported, hasLength(2));
+  });
+
+  test('closing while it works does no harm', () async {
+    final viewModel = StraightenViewModel(
+      photos,
+      photo: Future.value(_photo()),
+    );
+    await pumpEventQueue();
+
+    final straightening = viewModel.straighten();
+    viewModel.dispose();
+
+    expect(await straightening, isNull);
+  });
+}
+
+/// Finds a page when the test says so.
+class _SlowFinder extends FakePhotoStraightener {
+  _SlowFinder(this.found);
+
+  final Future<PhotoCorners?> found;
+
+  @override
+  Future<PhotoCorners?> findPage(ui.Image photo) => found;
+}

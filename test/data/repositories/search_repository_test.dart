@@ -2,21 +2,27 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
 import 'package:material_ui/material_ui.dart' show Size;
 
 import '../../helpers/handwriting.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/photos.dart';
 
 void main() {
   late AppDatabase db;
@@ -108,6 +114,75 @@ void main() {
     expect(matches[1].after, ' makes energy.');
     expect(await search.search('nothing like this'), isEmpty);
     expect(await search.search('100%'), isEmpty);
+  });
+
+  test('finds the words in pictures, on pages read before too', () async {
+    final notebook = await notebooks.createNotebook('Biology');
+    final page = (await pages.getPages(notebook.id)).single;
+    final images = ImageRepository(
+      db,
+      MemoryImageStore(),
+      decoder: FakePictureDecoder(),
+    );
+    final scanner = FakeTextScanner();
+    final file = await images.importBytes(
+      notebook.id,
+      fakeImage(200, 100),
+      name: 'Handout.png',
+    );
+    scanner.lines['/images/${file.id}.png'] = [
+      ScannedLine.box('Photosynthesis needs light', 10, 10, 190, 30),
+    ];
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [typed(page.id, 'My notes')],
+        addedImages: [
+          PageImage(
+            id: 'handout',
+            pageId: page.id,
+            fileId: file.id,
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 100,
+            addedAt: DateTime.utc(2026, 12, 23),
+          ),
+        ],
+      ),
+    );
+    // As versions of the app that didn't read pictures left it.
+    await search.readChangedPages();
+    expect(await search.search('photosynthesis'), isEmpty);
+
+    final updated = SearchRepository(
+      db,
+      notebookRepository: notebooks,
+      pageRepository: pages,
+      notebookTextRepository: NotebookTextRepository(
+        pageRepository: pages,
+        pdfRepository: pdfs,
+        handwritingRepository: HandwritingRepository(reader: handwriting),
+        settingsRepository: SettingsRepository(db),
+      ),
+      pictureWordsRepository: PictureWordsRepository(
+        db,
+        imageRepository: images,
+        pageRepository: pages,
+        scanner: scanner,
+      ),
+    );
+    await updated.readChangedPages();
+
+    final match = (await updated.search('photosynthesis')).single;
+    expect(match.notebookTitle, 'Biology');
+    expect(match.after, ' needs light');
+    expect(await updated.findInNotebook(notebook.id, 'needs'), hasLength(1));
+    expect(await updated.search('my notes'), hasLength(1));
+
+    var reads = 0;
+    await updated.readChangedPages(onProgress: (_, total) => reads = total);
+    expect(reads, 0);
+    expect(scanner.scanned, hasLength(1));
   });
 
   test('reads a page again only once it changes', () async {

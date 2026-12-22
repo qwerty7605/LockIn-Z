@@ -27,6 +27,7 @@ import '../../browser/view_models/browser_view_model.dart';
 import '../../browser/widgets/browser_screen.dart';
 import '../../browser/widgets/browser_view.dart';
 import '../../stickers/widgets/sticker_sheet.dart';
+import '../../straighten/widgets/straighten_screen.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../ink/ink_pointer.dart';
@@ -133,6 +134,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _planEntries = viewModel.entriesToAdd.listen(
       (add) => unawaited(_addPlanEntry(viewModel, add)),
     );
+    unawaited(viewModel.ready.then((_) => _addLostPhoto(viewModel)));
   }
 
   /// Web addresses that PDF links tapped go to.
@@ -338,6 +340,7 @@ class _EditorScreenState extends State<EditorScreen> {
       place: place,
       wideBar: !isPhone,
     ),
+    _MenuItem.takePhoto => _takePhoto(viewModel),
     _MenuItem.insertImage => _insertImages(viewModel),
     _MenuItem.pasteImage => _pasteImage(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
@@ -352,6 +355,7 @@ class _EditorScreenState extends State<EditorScreen> {
       switch (shortcut) {
         ToolBarShortcut.undo => viewModel.undo(),
         ToolBarShortcut.redo => viewModel.redo(),
+        ToolBarShortcut.takePhoto => _takePhoto(viewModel),
         ToolBarShortcut.insertImage => _insertImages(viewModel),
         ToolBarShortcut.pasteImage => _pasteImage(viewModel),
         ToolBarShortcut.stickers => _addSticker(viewModel),
@@ -364,6 +368,66 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.exportPdf => _exportPdf(viewModel),
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
       };
+
+  /// Takes a photo with the camera, and puts it on the page in view.
+  Future<void> _takePhoto(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final String? path;
+    try {
+      path = await viewModel.takePhoto();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't open the camera.")),
+      );
+      return;
+    }
+    if (path != null) await _addPhoto(viewModel, path);
+  }
+
+  /// Goes on with a photo that was taken when Android closed the app.
+  Future<void> _addLostPhoto(EditorViewModel viewModel) async {
+    try {
+      final path = await viewModel.lostPhoto();
+      if (path != null) await _addPhoto(viewModel, path);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
+  }
+
+  /// Lets the user straighten the photo at [path], and puts it in the middle
+  /// of the page in view, selected. The app's copy of it is deleted.
+  Future<void> _addPhoto(EditorViewModel viewModel, String path) async {
+    try {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+      final straight = await showStraightenScreen(
+        context,
+        loadPhoto: () => viewModel.loadPhoto(path),
+      );
+      if (straight == null || !mounted) return;
+      final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+      if (point == null || point.index >= viewModel.pages.length) return;
+      final page = viewModel.pages[point.index];
+      final scale = page.width / point.pageSize.width;
+      try {
+        await viewModel.addPhoto(
+          page,
+          straight,
+          center: point.offset * scale,
+          pointsPerPixel: scale / pixelRatio,
+        );
+      } catch (error, stackTrace) {
+        _reportError(error, stackTrace);
+        messenger.showSnackBar(
+          const SnackBar(content: Text("Couldn't add the photo.")),
+        );
+      }
+    } finally {
+      await viewModel.forgetPhoto(path);
+    }
+  }
 
   /// Lets the user pick images, and puts them in the middle of the page in
   /// view.
@@ -1526,6 +1590,11 @@ class _EditorScreenState extends State<EditorScreen> {
                   child: const MenuLabel(LucideIcons.panelTop, 'Your tabs'),
                 ),
               PopupMenuItem(
+                value: _MenuItem.takePhoto,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.camera, 'Take a photo'),
+              ),
+              PopupMenuItem(
                 value: _MenuItem.insertImage,
                 enabled: canEdit,
                 child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
@@ -1749,6 +1818,7 @@ enum _MenuItem {
   paper,
   dayPages,
   ownTabs,
+  takePhoto,
   insertImage,
   pasteImage,
   stickers,

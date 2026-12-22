@@ -1,6 +1,6 @@
 # AGENTS.md: LockIn Z
 
-Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, or inserted from files, then cropped or turned, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
+Study app: a stylus note-taking canvas, PDF annotation, images dragged in from other apps, pasted, inserted from files or taken with the camera, then cropped, straightened or turned, a sticker collection, voice recording, and handwriting-to-text. Flutter; Android phones and tablets first (separate layouts), iOS later.
 
 ## Rules
 - **Free only.** No paid APIs, hosting, or closed or conditionally-free libraries (no Syncfusion). Use MIT/BSD/Apache packages. Flag anything that costs money before adding it. The study tools use OpenAI with the developer's key, the owner's choice; it's the only paid service.
@@ -21,7 +21,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | PDF view | `pdfrx` |
 | PDF export | Our own code on PDFium via `pdfium_dart` (`pdfium_flutter` on iOS) |
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
-| Reading study loads | `google_mlkit_text_recognition`, on-device; `image_picker` takes the photo, `gal` saves pictures |
+| Photos | `image_picker` takes them, our own code straightens them, `google_mlkit_text_recognition` reads study loads and the words in notes' pictures, on-device; `gal` saves pictures |
 | Phone's calendar | `device_calendar_plus`, read only, shown in the planner when the user turns it on |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API |

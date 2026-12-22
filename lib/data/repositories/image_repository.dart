@@ -199,6 +199,10 @@ class ImageRepository {
     };
   }
 
+  /// The size in pixels of image file [fileId], the right way up.
+  Future<({int width, int height})> sizeOf(String fileId) async =>
+      _decoder.sizeOf((await readFile(fileId)).bytes);
+
   /// Image file [fileId], decoded to draw, with at most [maxPixels] pixels.
   Future<ui.Image> load(String fileId, {int maxPixels = maxDrawnPixels}) async {
     final row = await (_db.select(

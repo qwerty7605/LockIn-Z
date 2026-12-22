@@ -14,6 +14,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
@@ -39,6 +40,7 @@ import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/photos.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
 
@@ -93,6 +95,14 @@ class _FakeShare extends SharePlatform {
 
 // The share plugin takes its platform once, so every test shares one.
 final _share = _FakeShare();
+
+/// Where a handout is in a photo.
+const _handout = PhotoCorners(
+  topLeft: math.Point(0.2, 0.1),
+  topRight: math.Point(0.8, 0.2),
+  bottomRight: math.Point(0.9, 0.9),
+  bottomLeft: math.Point(0.1, 0.8),
+);
 
 void main() {
   setUpAll(() => SharePlatform.instance = _share);
@@ -424,6 +434,9 @@ void main() {
     await pumpEditor(tester, db, notebook.id);
 
     await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    // At the bottom of a long menu.
+    await tester.ensureVisible(find.text('Export PDF'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Export PDF'));
     await tester.pumpAndSettle();
@@ -1324,6 +1337,130 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await db.select(db.pageImages).get(), hasLength(2));
+  });
+
+  testWidgetsWithDatabase('takes a photo, straightens it, and puts it in the '
+      'middle of the page in view', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final camera = FakePhotoPicker();
+    final straightener = FakePhotoStraightener(page: _handout);
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      photoPicker: camera,
+      straightener: straightener,
+    );
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take a photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Straighten'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(straightener.straightened, [_handout]);
+    expect((await db.select(db.imageFiles).getSingle()).name, 'Photo.jpg');
+    final image = await db.select(db.pageImages).getSingle();
+    expect(image.width / image.height, closeTo(600 / 800, 1e-6));
+    expect(image.x + image.width / 2, closeTo(NotebookPage.a4Width / 2, 1e-6));
+    expect(find.byTooltip('Delete'), findsOneWidget);
+    // Only what's on the page is kept.
+    expect(camera.forgotten, ['photo.jpg']);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.pageImages).get(), isEmpty);
+  });
+
+  testWidgetsWithDatabase("adds nothing if the photo isn't wanted", (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final camera = FakePhotoPicker();
+    await pumpEditor(tester, db, notebook.id, photoPicker: camera);
+    Future<void> takePhoto() async {
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+    }
+
+    await takePhoto();
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(camera.forgotten, ['photo.jpg']);
+
+    // Backing out of the camera.
+    camera.photo = null;
+    await takePhoto();
+    expect(find.text('Straighten'), findsNothing);
+
+    camera.error = PlatformException(code: 'no_available_camera');
+    await takePhoto();
+    expect(tester.takeException(), isA<PlatformException>());
+    expect(find.text("Couldn't open the camera."), findsOneWidget);
+    expect(await db.select(db.pageImages).get(), isEmpty);
+  });
+
+  testWidgetsWithDatabase('goes on with a photo taken while Android had '
+      'closed the app', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await SettingsRepository(db).setPhotoNotebook(notebook.id);
+    final camera = FakePhotoPicker(lost: 'lost.jpg');
+
+    await pumpEditor(tester, db, notebook.id, photoPicker: camera);
+
+    expect(find.text('Straighten'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.pageImages).get(), hasLength(1));
+    expect(camera.forgotten, ['lost.jpg']);
+  });
+
+  testWidgetsWithDatabase('straightens the selected image where it is', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final temp = Directory.systemTemp.createTempSync('editor_screen_test');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final capture = File('${temp.path}/capture.png')
+      ..writeAsBytesSync(fakeImage(200, 100));
+    pickFiles([XFile(capture.path)]);
+    final straightener = FakePhotoStraightener(page: _handout);
+    await pumpEditor(tester, db, notebook.id, straightener: straightener);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert image'));
+    await readFiles(tester);
+    await tester.pumpAndSettle();
+    final before = await db.select(db.pageImages).getSingle();
+
+    await tester.tap(find.byTooltip('Straighten'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(straightener.straightened, [_handout]);
+    final after = await db.select(db.pageImages).getSingle();
+    expect(after.id, before.id);
+    expect(after.imageFileId, isNot(before.imageFileId));
+    // As big as fits where it was: 3 wide for 4 high.
+    expect(after.height, closeTo(before.height, 1e-6));
+    expect(after.width, closeTo(before.height * 0.75, 1e-6));
+    expect(
+      after.x + after.width / 2,
+      closeTo(before.x + before.width / 2, 1e-6),
+    );
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    final undone = await db.select(db.pageImages).getSingle();
+    expect(undone.imageFileId, before.imageFileId);
+    expect(undone.width, closeTo(before.width, 1e-6));
   });
 
   testWidgetsWithDatabase('crops the selected image', (tester, db) async {

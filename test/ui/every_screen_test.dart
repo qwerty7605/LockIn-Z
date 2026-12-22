@@ -14,6 +14,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
+import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
@@ -26,6 +27,7 @@ import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
+import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -33,6 +35,7 @@ import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -45,6 +48,7 @@ import '../helpers/home_screen_widget.dart';
 import '../helpers/images.dart';
 import '../helpers/pdf.dart';
 import '../helpers/phone_calendar.dart';
+import '../helpers/photos.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
 import '../helpers/study_sounds.dart';
@@ -121,6 +125,59 @@ Future<void> _loadRealFonts() async {
   }
 }
 
+/// Draws a photo of a handout on a desk in place of every photo.
+class _HandoutPhoto extends FakePictureDecoder {
+  /// Where the handout is.
+  static const page = PhotoCorners(
+    topLeft: math.Point(0.24, 0.12),
+    topRight: math.Point(0.78, 0.17),
+    bottomRight: math.Point(0.86, 0.9),
+    bottomLeft: math.Point(0.14, 0.82),
+  );
+
+  @override
+  Future<ui.Image> decode(String path, {required int maxPixels}) async {
+    const size = Size(900, 1200);
+    Offset at(double u, double v) {
+      final m = page.fromStraight;
+      final by = m[6] * u + m[7] * v + m[8];
+      return Offset(
+        (m[0] * u + m[1] * v + m[2]) / by * size.width,
+        (m[3] * u + m[4] * v + m[5]) / by * size.height,
+      );
+    }
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..drawColor(Colors.brown, BlendMode.src);
+    void box(
+      double left,
+      double top,
+      double right,
+      double bottom,
+      Color color,
+    ) => canvas.drawPath(
+      Path()..addPolygon([
+        at(left, top),
+        at(right, top),
+        at(right, bottom),
+        at(left, bottom),
+      ], true),
+      Paint()..color = color,
+    );
+    box(0, 0, 1, 1, Colors.white);
+    for (var line = 0; line < 14; line++) {
+      final top = 0.1 + line * 0.06;
+      box(0.1, top, line % 5 == 4 ? 0.5 : 0.9, top + 0.02, Colors.black87);
+    }
+    final picture = recorder.endRecording();
+    try {
+      return picture.toImageSync(size.width.toInt(), size.height.toInt());
+    } finally {
+      picture.dispose();
+    }
+  }
+}
+
 /// Goes through the app, noting what doesn't fit.
 class _Walk {
   _Walk(this.tester, this.size, this.name);
@@ -188,6 +245,14 @@ class _Walk {
             ),
             Provider<PhoneCalendarRepository>(
               create: (_) => PhoneCalendarRepository(db, service: _calendar),
+            ),
+            Provider<PhotoRepository>(
+              create: (_) => PhotoRepository(
+                SettingsRepository(db),
+                picker: FakePhotoPicker(),
+                decoder: _HandoutPhoto(),
+                straightener: FakePhotoStraightener(page: _HandoutPhoto.page),
+              ),
             ),
           ],
           child: LockInZApp(look: look),
@@ -538,6 +603,27 @@ class _Walk {
     await tap(find.byTooltip('Bookmarks'));
     await see('bookmarks');
     await back();
+    if (await more('Take a photo')) {
+      await see('straighten a photo');
+      final paint = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.painter is StraightenPainter,
+      );
+      final painter =
+          tester.widget<CustomPaint>(paint).painter! as StraightenPainter;
+      final shown = painter.shown.shift(tester.getTopLeft(paint));
+      final corner = _HandoutPhoto.page.topLeft;
+      final finger = await tester.startGesture(
+        shown.topLeft + Offset(corner.x * shown.width, corner.y * shown.height),
+      );
+      await finger.moveBy(const Offset(-12, 6));
+      await see('straighten a photo, dragging a corner');
+      await finger.up();
+      await tap(find.text('Turn right'));
+      await see('straighten a photo, turned');
+      await tap(find.text('Done'));
+      await see('a photo on a page');
+    }
   }
 
   Future<void> _plannerNotebook() async {

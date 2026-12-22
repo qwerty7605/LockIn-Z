@@ -10,6 +10,7 @@ import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
@@ -25,6 +26,7 @@ import 'fonts.dart';
 import 'handwriting.dart';
 import 'images.dart';
 import 'pdf.dart';
+import 'photos.dart';
 import 'recording.dart';
 import 'web.dart';
 import 'reminders.dart';
@@ -47,6 +49,8 @@ Future<void> pumpEditor(
   WebImages? webImages,
   PlannerRepository? planner,
   ReminderRepository? reminders,
+  FakePhotoPicker? photoPicker,
+  FakePhotoStraightener? straightener,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -66,9 +70,18 @@ Future<void> pumpEditor(
     clipboardImages: clipboardImages,
     webImages: webImages,
   );
+  final photos = PhotoRepository(
+    SettingsRepository(db),
+    picker: photoPicker ?? FakePhotoPicker(),
+    decoder: FakePictureDecoder(),
+    straightener: straightener ?? FakePhotoStraightener(),
+  );
+  // As the app does when it starts.
+  await photos.notebookOfLostPhoto();
   await tester.pumpWidget(
     MultiProvider(
       providers: [
+        Provider.value(value: photos),
         Provider.value(value: stickers),
         Provider.value(value: keptFonts),
         Provider(create: (_) => SettingsRepository(db)),
@@ -117,6 +130,7 @@ Future<void> pumpEditor(
               recordingRepository: (recordingParts ?? FakeRecordingParts())
                   .repository(db),
               imageRepository: imageRepository,
+              photoRepository: photos,
               stickerRepository: stickers,
               fontRepository: keptFonts,
               handwritingRepository: HandwritingRepository(

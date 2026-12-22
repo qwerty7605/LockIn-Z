@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../domain/models/note_match.dart';
 
-/// Finds words on one notebook's pages: its typed text, handwriting and PDF
-/// text, page by page.
+/// Finds words on one notebook's pages: its typed text, handwriting, PDF
+/// text and the words in its pictures, page by page.
 class FindViewModel extends ChangeNotifier {
   FindViewModel({required this._searchRepository, required this.notebookId});
 

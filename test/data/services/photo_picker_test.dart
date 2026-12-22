@@ -1,8 +1,21 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lockin_z/data/services/photo_picker.dart';
 import 'package:path/path.dart' as p;
+
+/// A camera that gives what it took while the app was closed.
+class _LostPhotos extends Fake implements ImagePicker {
+  _LostPhotos(this.photo);
+
+  final XFile? photo;
+
+  @override
+  Future<LostDataResponse> retrieveLostData() async => photo == null
+      ? LostDataResponse.empty()
+      : LostDataResponse(file: photo, type: RetrieveType.image);
+}
 
 void main() {
   late Directory temporary;
@@ -26,6 +39,13 @@ void main() {
   File file(Directory folder, String path) => File(p.join(folder.path, path))
     ..createSync(recursive: true)
     ..writeAsStringSync('photo');
+
+  test('gives the photo taken while Android had closed the app', () async {
+    final lost = _LostPhotos(XFile('/cache/photo.jpg'));
+
+    expect(await PhotoPicker(lost).lostPhoto(), '/cache/photo.jpg');
+    expect(await PhotoPicker(_LostPhotos(null)).lostPhoto(), isNull);
+  });
 
   test("deletes a picked picture's copies and leaves the picture", () async {
     final picture = file(pictures, 'IMG_1.jpg');

@@ -45,6 +45,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
   String get label => switch (this) {
     ToolBarShortcut.undo => 'Undo',
     ToolBarShortcut.redo => 'Redo',
+    ToolBarShortcut.takePhoto => 'Take a photo',
     ToolBarShortcut.insertImage => 'Insert image',
     ToolBarShortcut.pasteImage => 'Paste image',
     ToolBarShortcut.stickers => 'Stickers',
@@ -61,6 +62,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
   IconData get icon => switch (this) {
     ToolBarShortcut.undo => LucideIcons.undo2,
     ToolBarShortcut.redo => LucideIcons.redo2,
+    ToolBarShortcut.takePhoto => LucideIcons.camera,
     ToolBarShortcut.insertImage => LucideIcons.imagePlus,
     ToolBarShortcut.pasteImage => LucideIcons.clipboardPaste,
     ToolBarShortcut.stickers => LucideIcons.sticker,

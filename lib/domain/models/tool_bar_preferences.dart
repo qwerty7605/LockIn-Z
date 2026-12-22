@@ -11,6 +11,7 @@ enum ToolBarPlace { top, bottom, left, right, floating }
 enum ToolBarShortcut {
   undo,
   redo,
+  takePhoto,
   insertImage,
   pasteImage,
   stickers,
