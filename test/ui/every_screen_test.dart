@@ -1,0 +1,829 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lockin_z/app.dart';
+import 'package:lockin_z/config/dependencies.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/services/phone_calendar_service.dart';
+import 'package:lockin_z/domain/models/app_look.dart';
+import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_paper.dart';
+import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/phone_calendar.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/study_timer.dart';
+import 'package:lockin_z/domain/models/subject.dart';
+import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/routing/routes.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../helpers/ai.dart';
+import '../helpers/database.dart';
+import '../helpers/drive.dart';
+import '../helpers/fonts.dart';
+import '../helpers/friends.dart';
+import '../helpers/home_screen_widget.dart';
+import '../helpers/images.dart';
+import '../helpers/pdf.dart';
+import '../helpers/phone_calendar.dart';
+import '../helpers/recording.dart';
+import '../helpers/reminders.dart';
+import '../helpers/study_sounds.dart';
+
+/// Where to save a picture of every screen, in every look, to go through by
+/// eye: the folder named in build/every_screen.txt. None are saved without
+/// it. (A setting in the environment would make the sound engine compile
+/// again.)
+final _shots = () {
+  final file = File('build/every_screen.txt');
+  return file.existsSync() ? file.readAsStringSync().trim() : null;
+}();
+
+const _screens = {
+  'phone': Size(360, 780),
+  'phone on its side': Size(780, 360),
+  'tablet': Size(800, 1280),
+  'tablet on its side': Size(1280, 800),
+};
+
+/// Whatever fits with the biggest words fits with smaller ones, so the
+/// usual look is only for pictures.
+final _looks = {
+  if (_shots != null) 'light': const AppLook(),
+  'dark with big words': const AppLook(dark: DarkLook.always, wordSize: 1.3),
+};
+
+void main() {
+  setUpAll(_loadRealFonts);
+
+  for (final MapEntry(key: screen, value: size) in _screens.entries) {
+    for (final MapEntry(key: look, value: appLook) in _looks.entries) {
+      testWidgetsWithDatabase('every screen fits a $screen, $look', (
+        tester,
+        db,
+      ) async {
+        final walk = _Walk(tester, size, '$screen $look');
+        // Kept to the end, so one problem doesn't hide the rest.
+        final handler = FlutterError.onError;
+        FlutterError.onError = walk.note;
+        debugDisableShadows = false;
+        try {
+          await walk.start(db, appLook);
+          await walk.everything();
+        } finally {
+          debugDisableShadows = true;
+          FlutterError.onError = handler;
+        }
+        expect(walk.problems.toSet(), isEmpty);
+      });
+    }
+  }
+}
+
+/// Real letters and icons: the tests' own are all square, far wider than
+/// what people see.
+Future<void> _loadRealFonts() async {
+  final fonts = Directory(
+    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
+  );
+  final roboto = FontLoader('Roboto');
+  for (final name in ['Regular', 'Medium', 'Bold', 'Light', 'Italic']) {
+    final bytes = File('${fonts.path}/Roboto-$name.ttf').readAsBytesSync();
+    roboto.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await roboto.load();
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json'));
+  for (final family in (manifest as List).cast<Map<String, Object?>>()) {
+    final loader = FontLoader(family['family']! as String);
+    for (final font in (family['fonts']! as List).cast<Map>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+/// Goes through the app, noting what doesn't fit.
+class _Walk {
+  _Walk(this.tester, this.size, this.name);
+
+  final WidgetTester tester;
+  final Size size;
+  final String name;
+  final problems = <String>[];
+
+  /// What went wrong since the last screen was seen, which is about the one
+  /// being opened.
+  final _new = <String>[];
+
+  /// What was seen last.
+  String _where = 'start';
+  final _frame = GlobalKey();
+  late GoRouter _router;
+  late String _notes;
+  late String _planner;
+  var _count = 0;
+
+  /// Adds what [details] says went wrong to [problems].
+  void note(FlutterErrorDetails details) {
+    // There's no phone under the app here, to read handwriting with.
+    if (details.exception is MissingPluginException) return;
+    final text = '$details';
+    final widget = RegExp(r'error-causing widget was:\s*(\S+)')
+        .firstMatch(text)
+        ?.group(1);
+    final file = RegExp(r'lib/ui/\S+?\.dart:\d+').firstMatch(text)?.group(0);
+    _new.add(
+      '${details.exceptionAsString().split('\n').first} ($widget, $file)',
+    );
+  }
+
+  Future<void> start(AppDatabase db, AppLook look) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _fill(db, look);
+    final server = FakeFriendsServer()
+      ..me = {'id': 'me', 'name': 'Mia', 'tag': '4821'}
+      ..overview = _friends;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _frame,
+        child: MultiProvider(
+          providers: [
+            ...appProviders(
+              db,
+              pdfStore: MemoryPdfStore(),
+              recordingStore: MemoryRecordingStore(),
+              imageStore: MemoryImageStore(),
+              stickerStore: MemoryImageStore(),
+              coverStore: MemoryImageStore(),
+              fontStore: MemoryFontStore(),
+              pictureDecoder: FakePictureDecoder(),
+              googleAccount: FakeGoogleAccount(),
+              reminders: FakeReminders(),
+              studySoundPlayer: FakeStudySoundPlayer(),
+              friendsApi: server.api(),
+              openAi: FakeOpenAi(),
+              homeScreenWidget: FakeHomeScreenWidget(),
+            ),
+            Provider<PhoneCalendarRepository>(
+              create: (_) => PhoneCalendarRepository(db, service: _calendar),
+            ),
+          ],
+          child: LockInZApp(look: look),
+        ),
+      ),
+    );
+    await settle();
+    _router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+  }
+
+  Future<void> settle() async {
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+  }
+
+  /// Notes what shows now, and saves a picture of it if asked to.
+  Future<void> see(String what) async {
+    _where = what;
+    await settle();
+    _findSquashed();
+    _keepProblems();
+    _count++;
+    final folder = _shots;
+    if (folder == null) return;
+    final boundary =
+        _frame.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      final pixels = await image.toByteData();
+      final number = '$_count'.padLeft(2, '0');
+      File('$folder/$name/$number $what.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png!.buffer.asUint8List());
+      _readWords(what, pixels!, image.width, image.height);
+      image.dispose();
+    });
+  }
+
+  /// Looks for things drawn without a width or a height, which nobody sees.
+  void _findSquashed() {
+    for (final element in tester.allElements) {
+      if (element is! RenderObjectElement) continue;
+      final box = element.renderObject;
+      if (box is! RenderDecoratedBox && box is! RenderCustomPaint) continue;
+      final Size(:width, :height) = (box as RenderBox).size;
+      if ((width == 0) == (height == 0)) continue;
+      _new.add('drawn $width by $height: ${element.debugGetCreatorChain(6)}');
+    }
+  }
+
+  void _keepProblems() {
+    problems.addAll([for (final problem in _new) '$_where: $problem']);
+    _new.clear();
+  }
+
+  /// Lists words that are cut off or hard to read, to look at by eye.
+  void _readWords(String what, ByteData pixels, int width, int height) {
+    final notes = StringBuffer();
+    for (final element in find.byType(RichText).evaluate()) {
+      final words = element.renderObject;
+      if (words is! RenderParagraph || !words.attached) continue;
+      final box = MatrixUtils.transformRect(
+        words.getTransformTo(null),
+        Offset.zero & words.size,
+      );
+      final text = words.text.toPlainText();
+      final style = words.text.style;
+      if (text.trim().isEmpty ||
+          (style?.fontFamily?.contains('Lucide') ?? false) ||
+          !(Offset.zero & size).contains(box.center)) {
+        continue;
+      }
+      // Words under a sheet or menu don't count.
+      final hits = HitTestResult();
+      tester.binding.hitTestInView(hits, box.center, tester.view.viewId);
+      if (!hits.path.any((entry) => entry.target == words)) continue;
+      if (words.didExceedMaxLines) notes.writeln('cut: "$text"');
+      if (box.left < -1 || box.right > size.width + 1) {
+        notes.writeln('off the screen: "$text"');
+      }
+      final color = style?.color;
+      if (color == null) continue;
+      final counts = <int, int>{};
+      for (var y = math.max(0, box.top.floor()); y < box.bottom; y++) {
+        for (var x = math.max(0, box.left.floor()); x < box.right; x++) {
+          if (x >= width || y >= height) continue;
+          final rgba = pixels.getUint32((y * width + x) * 4);
+          counts[rgba] = (counts[rgba] ?? 0) + 1;
+        }
+      }
+      if (counts.isEmpty) continue;
+      final most = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      final behind = Color(0xFF000000 | (most.key >> 8));
+      final front = Color.alphaBlend(color, behind);
+      final (a, b) = (front.computeLuminance(), behind.computeLuminance());
+      final contrast = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
+      final big = (style?.fontSize ?? 14) >= 24;
+      if (contrast < (big ? 3 : 4.5)) {
+        notes.writeln('hard to read, ${contrast.toStringAsFixed(1)}: "$text"');
+      }
+    }
+    if (notes.isNotEmpty) {
+      File('$_shots/words.txt')
+          .writeAsStringSync('== $name / $what\n$notes', mode: FileMode.append);
+    }
+  }
+
+  Future<bool> tap(Finder finder) async {
+    final shown = finder.hitTestable();
+    if (shown.evaluate().isEmpty && finder.evaluate().isNotEmpty) {
+      await Scrollable.ensureVisible(
+        finder.evaluate().first,
+        alignment: 0.5,
+      ).timeout(Duration.zero, onTimeout: () {});
+      await settle();
+    }
+    if (finder.hitTestable().evaluate().isEmpty) {
+      problems.add('$_where: nothing to tap for $finder');
+      return false;
+    }
+    await tester.tap(finder.hitTestable().first);
+    await settle();
+    return true;
+  }
+
+  Future<void> go(String path) async {
+    while (find.byType(ModalBarrier).hitTestable().evaluate().isNotEmpty) {
+      await back();
+    }
+    _router.go(path);
+    await settle();
+    // A notebook that closes saves itself first, which takes real time.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await settle();
+  }
+
+  Future<void> back() async {
+    await tester.binding.handlePopRoute();
+    await settle();
+  }
+
+  /// Scrolls the sheet or screen on top to its end, so its last parts are
+  /// laid out too.
+  Future<void> toEnd() async {
+    final lists = find.byType(Scrollable).hitTestable();
+    for (final element in lists.evaluate().toList().reversed) {
+      final state = (element as StatefulElement).state as ScrollableState;
+      if (state.position.axis != Axis.vertical) continue;
+      if (state.position.maxScrollExtent <= 0) continue;
+      state.position.jumpTo(state.position.maxScrollExtent);
+      await settle();
+      return;
+    }
+  }
+
+  /// Opens [label] from the ⋮ menu of the notebook showing.
+  Future<bool> more(String label) async {
+    if (!await tap(find.byTooltip('More options'))) return false;
+    final item = find.text(label);
+    if (item.hitTestable().evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        item,
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await settle();
+    }
+    return tap(item);
+  }
+
+  Future<void> everything() async {
+    await _home();
+    await _plannerScreen();
+    await _otherScreens();
+    await _timer();
+    await _notebook();
+    await _plannerNotebook();
+    await _study();
+    // The last notebook saves itself before the database closes.
+    await go(Routes.notebooks);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    _keepProblems();
+  }
+
+  Future<void> _home() async {
+    // Phones have only its icon.
+    final create = size.width < 600
+        ? find.byTooltip('Create')
+        : find.text('Create');
+    await see('home');
+    await tap(find.byTooltip('Menu'));
+    await see('menu');
+    await toEnd();
+    await see('menu, end');
+    await back();
+    await tap(find.byTooltip('Sort'));
+    await see('sort');
+    await back();
+    await tap(create);
+    await see('create');
+    await tap(find.text('New notebook'));
+    await see('new notebook');
+    await toEnd();
+    await see('new notebook, end');
+    await back();
+    await tap(create);
+    await tap(find.text('New planner'));
+    await see('new planner');
+    await toEnd();
+    await see('new planner, end');
+    await back();
+    for (final label in ['Labels', 'Home screen widgets']) {
+      await tap(find.byTooltip('Menu'));
+      await toEnd();
+      await tap(find.text(label));
+      await see(label);
+      await back();
+    }
+    for (final label in ['Move to', 'Labels', 'Change cover', 'Rename']) {
+      await tap(find.byTooltip('More options').first);
+      if (label == 'Move to') await see('notebook options');
+      await tap(find.text(label));
+      await see('notebook, $label');
+      await back();
+    }
+    await tap(find.byTooltip('More options').first);
+    await tap(find.text('Select'));
+    await see('select');
+    await back();
+    await tap(find.byTooltip('Search'));
+    await see('search');
+    await tap(find.byTooltip('Back'));
+  }
+
+  Future<void> _plannerScreen() async {
+    await go(Routes.plannerPath);
+    await see('planner');
+    await toEnd();
+    await see('planner, end');
+    await tap(find.byTooltip('Kinds and colors'));
+    await see('kinds');
+    await tap(find.text('New kind'));
+    await see('new kind');
+    await back();
+    await back();
+    final device = size.shortestSide < 600 ? 'phone' : 'tablet';
+    await tap(find.byTooltip("Your $device's calendar"));
+    await see("phone's calendar");
+    await tap(find.text('Show it in the planner'));
+    await toEnd();
+    await see("phone's calendar, on");
+    await back();
+    await tap(find.text('Add'));
+    await see('new entry');
+    await toEnd();
+    await see('new entry, end');
+    await back();
+  }
+
+  Future<void> _otherScreens() async {
+    await go(Routes.schedulePath);
+    await see('class schedule');
+    await toEnd();
+    await see('class schedule, end');
+    await tap(find.byTooltip('Add a class'));
+    await see('new class');
+    await toEnd();
+    await see('new class, end');
+    await back();
+    for (final (name, path) in const [
+      ('study time', Routes.statsPath),
+      ('friends', Routes.friendsPath),
+      ('look', Routes.lookPath),
+      ('drive backup', Routes.driveBackupPath),
+      ('ai usage', Routes.aiPath),
+      ('recently deleted', Routes.binPath),
+      ('permissions', Routes.permissionsPath),
+    ]) {
+      await go(path);
+      await see(name);
+      await toEnd();
+      await see('$name, end');
+    }
+  }
+
+  Future<void> _timer() async {
+    await go(Routes.notebooks);
+    await tap(find.byTooltip('Study timer'));
+    await see('study timer');
+    await toEnd();
+    await see('study timer, end');
+    await tap(find.text('Edit subjects'));
+    await see('subjects');
+    await back();
+    await back();
+    await go(Routes.focusPath);
+    await see('focus view');
+    await tap(find.text('Calm sound'));
+    await see('calm sounds');
+    await back();
+  }
+
+  Future<void> _notebook() async {
+    await go(Routes.notebook(_notes));
+    await see('notebook');
+    await tap(find.byTooltip('More options'));
+    await see('notebook menu');
+    await toEnd();
+    await see('notebook menu, end');
+    await back();
+    // The pen is picked already, so a tap opens its options.
+    for (final tool in ['Pen', 'Highlighter', 'Eraser', 'Tape', 'Shapes']) {
+      final button = find.byTooltip(tool);
+      await tap(button);
+      if (tool != 'Pen') await tap(button);
+      await see('$tool options');
+      // A touch on the page only closes them.
+      await tester.tapAt(size.bottomLeft(const Offset(30, -30)));
+      await settle();
+    }
+    await tap(find.byTooltip('Pen'));
+    for (final label in [
+      'Drawing settings',
+      'Toolbar',
+      'Paper',
+      'Page designs',
+      'Stickers',
+      'All pages',
+      'Find in notebook',
+      'Version history',
+    ]) {
+      if (!await more(label)) continue;
+      await see(label);
+      await toEnd();
+      await see('$label, end');
+      await back();
+      await go(Routes.notebook(_notes));
+    }
+    await tap(find.byTooltip('Bookmarks'));
+    await see('bookmarks');
+    await back();
+  }
+
+  Future<void> _plannerNotebook() async {
+    for (final (page, name) in const [
+      (0, 'year page'),
+      (1, 'month page'),
+      (2, 'week page'),
+      (4, 'day page'),
+    ]) {
+      await go(Routes.notebooks);
+      await go(Routes.notebookAt(_planner, page));
+      await see('planner notebook, $name');
+    }
+    for (final label in ['Day pages', 'Your tabs']) {
+      if (!await more(label)) continue;
+      await see(label);
+      await toEnd();
+      await see('$label, end');
+      await back();
+    }
+    await tap(find.byTooltip('More options'));
+    await see('planner notebook menu');
+    await back();
+  }
+
+  Future<void> _study() async {
+    await go(Routes.studyPath(_notes));
+    await see('study, summary');
+    for (final tab in ['Flashcards', 'Quiz']) {
+      await tap(find.text(tab));
+      await see('study, $tab');
+    }
+  }
+
+  /// Fills the app the way someone in the middle of a semester has it, with
+  /// long names too.
+  Future<void> _fill(AppDatabase db, AppLook look) async {
+    final now = DateTime.now();
+    final settings = SettingsRepository(db);
+    final notebooks = NotebookRepository(db);
+    await settings.setAskedForPermissions();
+    await settings.setAskedAboutDrive();
+    await settings.setAppLook(look);
+    await settings.setFriendsAccount({
+      'id': 'me',
+      'name': 'Mia',
+      'tag': '4821',
+      'token': 'secret',
+    });
+
+    final subjects = [
+      for (final (name, color, code) in const [
+        ('Biology', 0xFF2E7D32, 'BIO 101'),
+        ('Understanding the Self', 0xFF7B1FA2, 'GE 1'),
+        ('Mathematics in the Modern World', 0xFF1E5BD8, 'GE 4'),
+      ])
+        await SubjectRepository(db)
+            .save(Subject(id: '', name: name, color: color, code: code)),
+    ];
+
+    for (final title in ['Physics lab', 'World history', 'Thesis drafts']) {
+      await notebooks.createNotebook(title);
+    }
+    final book = PlannerTemplate.book(
+      start: DateTime(now.year, now.month),
+      hasDays: true,
+      binder: true,
+      day: const DayPageLayout(parts: {...DayPart.values}),
+    );
+    final tabs = [
+      const PlannerTab(id: 'thesis', name: 'Thesis', color: 0xFF1E5BD8),
+      const PlannerTab(id: 'org', name: 'Student org', color: 0xFFD32F2F),
+    ];
+    _planner = (await notebooks.createNotebook(
+      'My planner',
+      planner: [for (final page in book.take(12)) page.withTabs(tabs)],
+    )).id;
+    final notes = await notebooks.createNotebook(
+      'Cell biology and genetics, second semester',
+    );
+    _notes = notes.id;
+    final pages = PageRepository(db);
+    final page = (await pages.getPages(notes.id)).single;
+    await pages.setPaper({page.id}, const PagePaper(style: PaperStyle.lined));
+    final strokes = [
+      for (var line = 0; line < 6; line++)
+        Stroke(
+          id: 'line $line',
+          pageId: page.id,
+          tool: StrokeTool.pen,
+          color: 0xFF1B1B1F,
+          width: 2,
+          points: [
+            for (var x = 0; x < 60; x++)
+              StrokePoint(
+                x: 60.0 + x * 5,
+                y: 90 + line * 40 + 8 * math.sin(x / 2),
+                pressure: 0.5,
+                time: x * 8,
+              ),
+          ],
+          startedAt: now.toUtc(),
+        ),
+    ];
+    final words = PageText(
+      id: 'words',
+      pageId: page.id,
+      content: 'Mitochondria make most of the energy a cell uses.',
+      fontSize: 14,
+      color: 0xFF1B1B1F,
+      x: 60,
+      y: 400,
+      width: 300,
+      height: 40,
+      addedAt: now.toUtc(),
+    );
+    await pages.applyChange(
+      PageChange(addedStrokes: strokes, addedTexts: [words]),
+    );
+    await PageDesignRepository(db).save(
+      name: 'Two columns with a summary',
+      paper: const PagePaper(style: PaperStyle.lined),
+      width: page.width,
+      height: page.height,
+      strokes: strokes,
+    );
+
+    const exam = 'exam';
+    await settings.setLibrary(
+      const Library()
+          .withFolder(
+            Folder(id: 'first', name: 'First semester', createdAt: now),
+          )
+          .withLabel(
+            const NotebookLabel(id: exam, name: 'Exam soon', color: 0xFFD9597F),
+          )
+          .withNotebookLabel(notes.id, exam, true)
+          .withPinned(notes.id, true)
+          .withCover(notes.id, const CoverLook(color: 0xFF3F9A6B)),
+    );
+
+    var tools = await settings.toolPreferences();
+    for (final (i, color) in const [0xFF1E5BD8, 0xFFD32F2F].indexed) {
+      tools = tools.withFavorite(
+        FavoritePen(
+          id: 'pen $i',
+          tool: EditorTool.pen,
+          kind: StrokeTool.fountain,
+          color: color,
+          size: 2.5,
+        ),
+      );
+    }
+    await settings.setToolPreferences(tools);
+
+    final planner = PlannerRepository(db);
+    final today = DateTime(now.year, now.month, now.day);
+    PlanItem item(
+      String title,
+      PlanKind kind,
+      Duration at, {
+      bool allDay = false,
+      Repeat? repeat,
+      bool done = false,
+      String note = '',
+    }) => PlanItem(
+      id: '',
+      title: title,
+      kind: kind,
+      startsAt: today.add(at),
+      endsAt: allDay ? null : today.add(at + const Duration(hours: 1)),
+      allDay: allDay,
+      repeat: repeat,
+      done: done,
+      note: note,
+      subjectId: subjects.first.id,
+      createdAt: now,
+      updatedAt: now,
+    );
+    for (final entry in [
+      item(
+        'Mathematics in the Modern World',
+        PlanKind.lesson,
+        const Duration(hours: 9),
+        repeat: Repeat.weekly,
+        note: 'Bring graphing paper and the problem set from last week',
+      ),
+      item('Lab report', PlanKind.due, const Duration(hours: 13)),
+      item(
+        'Return the library books',
+        PlanKind.todo,
+        Duration.zero,
+        allDay: true,
+        done: true,
+      ),
+      item(
+        'Biology midterm exam',
+        PlanKind.exam,
+        const Duration(days: 5, hours: 8),
+      ),
+    ]) {
+      await planner.add(entry);
+    }
+
+    await ScheduleRepository(db).save(
+      ClassSchedule(
+        id: '',
+        title: 'First semester',
+        classes: [
+          for (final (i, subject) in subjects.indexed)
+            ScheduleClass(
+              id: '$i',
+              name: subject.name,
+              code: subject.code,
+              teacher: 'A. Santos',
+              color: subject.color,
+              meetings: [
+                ClassMeeting(
+                  weekdays: {1 + i, 4 + i % 2},
+                  start: 480 + i * 90,
+                  end: 570 + i * 90,
+                  room: 'Room 20$i',
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+
+    String day(int ago) =>
+        today.subtract(Duration(days: ago)).toIso8601String().substring(0, 10);
+    await settings.changeStudyTimer(
+      (_) => StudyTimer(
+        subjectId: subjects.first.id,
+        focusLog: {for (var i = 0; i < 6; i++) day(i): 2400 + i * 900},
+        subjectLog: {
+          for (var i = 0; i < 6; i++)
+            day(i): {
+              subjects[0].id: 1200,
+              subjects[1].id: 900,
+              subjects[2].id: 300 + i * 900,
+            },
+        },
+      ),
+    );
+    final gone = await notebooks.createNotebook('Old drafts');
+    await notebooks.moveToBin(gone.id);
+  }
+
+  static final _friends = <String, Object?>{
+    'friends': [
+      {
+        'id': 'leo',
+        'name': 'Leo with a long name here',
+        'tag': '1234',
+        'studyingUntil': DateTime.now()
+            .add(const Duration(minutes: 10))
+            .millisecondsSinceEpoch,
+        'subject': 'Mathematics in the Modern World',
+        'today': 3600,
+        'week': 7200,
+        'month': 72000,
+        'total': 7200,
+        'day': DateTime.now().toIso8601String().substring(0, 10),
+      },
+    ],
+    'incoming': [
+      {'id': 'ana', 'name': 'Ana', 'tag': '5555'},
+    ],
+    'outgoing': <Object?>[],
+  };
+
+  static final PhoneCalendarService _calendar = FakePhoneCalendar(
+    calendars: const [
+      PhoneCalendar(
+        id: 'a',
+        name: 'Family',
+        color: 0xFF1E5BD8,
+        account: 'someone@example.com',
+      ),
+      PhoneCalendar(
+        id: 'b',
+        name: 'Holidays in the Philippines',
+        color: 0xFF2E7D32,
+        account: 'Phone',
+      ),
+    ],
+  );
+}
