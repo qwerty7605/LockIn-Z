@@ -19,12 +19,15 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
@@ -42,6 +45,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../helpers/ai.dart';
+import '../helpers/app_files.dart';
 import '../helpers/database.dart';
 import '../helpers/drive.dart';
 import '../helpers/fonts.dart';
@@ -50,6 +54,7 @@ import '../helpers/home_screen_widget.dart';
 import '../helpers/images.dart';
 import '../helpers/pdf.dart';
 import '../helpers/phone_calendar.dart';
+import '../helpers/phone_folder.dart';
 import '../helpers/photos.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
@@ -250,6 +255,13 @@ class _Walk {
             ),
             Provider<RecordingRepository>(
               create: (_) => FakeRecordingParts().repository(db),
+            ),
+            Provider<StorageRepository>(
+              create: (_) => StorageRepository(
+                db,
+                files: _files,
+                phoneFolder: FakePhoneFolder()..bytes = 214000000,
+              ),
             ),
             Provider<PhotoRepository>(
               create: (_) => PhotoRepository(
@@ -460,6 +472,11 @@ class _Walk {
   /// Opens [label] from the ⋮ menu of the notebook showing.
   Future<bool> more(String label) async {
     if (!await tap(find.byTooltip('More options'))) return false;
+    return choose(label);
+  }
+
+  /// Taps [label] in the menu on top, scrolled to first if it's not in view.
+  Future<bool> choose(String label) async {
     final item = find.text(label);
     if (item.hitTestable().evaluate().isEmpty) {
       await tester.scrollUntilVisible(
@@ -516,8 +533,7 @@ class _Walk {
     await back();
     for (final label in ['Labels', 'Home screen widgets']) {
       await tap(find.byTooltip('Menu'));
-      await toEnd();
-      await tap(find.text(label));
+      await choose(label);
       await see(label);
       await back();
     }
@@ -586,6 +602,7 @@ class _Walk {
       ('drive backup', Routes.driveBackupPath),
       ('ai usage', Routes.aiPath),
       ('recently deleted', Routes.binPath),
+      ('storage', Routes.storagePath),
       ('permissions', Routes.permissionsPath),
     ]) {
       await go(path);
@@ -963,7 +980,60 @@ class _Walk {
     );
     final gone = await notebooks.createNotebook('Old drafts');
     await notebooks.moveToBin(gone.id);
+    await VersionRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryImageStore(),
+      MemoryRecordingStore(),
+      inBackground: false,
+    ).saveIfChanged(_notes);
+    // One of every kind of thing that takes room.
+    await db
+        .into(db.pdfFiles)
+        .insert(
+          PdfFilesCompanion.insert(
+            id: 'pdf',
+            notebookId: gone.id,
+            name: 'Lecture.pdf',
+            pageCount: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await db
+        .into(db.imageFiles)
+        .insert(
+          ImageFilesCompanion.insert(
+            id: 'picture',
+            notebookId: gone.id,
+            name: 'Cell.png',
+            format: ImageFormat.png,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await db
+        .into(db.recordings)
+        .insert(
+          RecordingsCompanion.insert(
+            id: 'recording',
+            notebookId: gone.id,
+            startedAt: now,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    _files
+      ..shared = 38000000
+      ..files.addAll({
+        'files/pdfs/pdf.pdf': 61000000,
+        'files/images/picture.png': 24000000,
+        'files/recordings/recording.m4a': 96000000,
+        'files/covers/cover.png': 3200000,
+      });
   }
+
+  final _files = FakeAppFiles();
 
   static final _friends = <String, Object?>{
     'friends': [

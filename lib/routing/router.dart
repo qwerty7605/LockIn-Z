@@ -25,6 +25,8 @@ import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
 import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
+import '../ui/storage/view_models/storage_view_model.dart';
+import '../ui/storage/widgets/storage_screen.dart';
 import '../ui/study/view_models/study_view_model.dart';
 import '../ui/study/widgets/study_screen.dart';
 import '../ui/timer/view_models/study_timer_view_model.dart';
@@ -150,6 +152,19 @@ GoRouter createRouter() => GoRouter(
               imageRepository: context.read(),
             ),
             child: const BinScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.storage,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => StorageViewModel(
+              storageRepository: context.read(),
+              versionRepository: context.read(),
+              pdfRepository: context.read(),
+              recordingRepository: context.read(),
+              imageRepository: context.read(),
+            ),
+            child: const StorageScreen(),
           ),
         ),
         GoRoute(

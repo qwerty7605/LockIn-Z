@@ -9,7 +9,7 @@ import 'label_widgets.dart';
 
 /// The app's menu, opened with ☰ on the home screen: the parts of the app
 /// first, then what's set up once: labels, the app's look, home screen
-/// widgets, backups and AI usage.
+/// widgets, backups, storage and AI usage.
 class AppMenu extends StatelessWidget {
   const AppMenu({
     super.key,
@@ -110,6 +110,11 @@ class AppMenu extends StatelessWidget {
               'Back up everything',
               (_) => onBackUpEverything(),
               enabled: canBackUpEverything,
+            ),
+            item(
+              LucideIcons.hardDrive,
+              'Storage',
+              (context) => context.go(Routes.storagePath),
             ),
             item(
               LucideIcons.sparkles,

@@ -309,6 +309,7 @@ void main() {
       'Labels',
       'Google Drive backup',
       'Back up everything',
+      'Storage',
       'AI usage',
     ]) {
       expect(find.text(item), findsOneWidget, reason: item);

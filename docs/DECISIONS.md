@@ -183,6 +183,9 @@ Versions from before keep their pages inside and are still read. They weren't co
 
 Not chosen: keeping only the strokes that changed. It would save a little more, but a version would need all those before it to be read.
 
+## The Storage screen measures when it's opened (2026-12-23)
+Keeping running totals would have needed a change everywhere something is saved. Files are measured on a thread of their own and matched to notebooks by their IDs. SQLite can't say how much room each notebook's ink takes, so that's worked out: the points' bytes and 300 more for each stroke, plus 15%, which came within 1% of the real file for a made-up notebook. SQLite also keeps the room of what was deleted for later use, so deleting a big notebook gave the phone nothing back. When the screen opens and at least a tenth of the database, and 1 MB, is empty, it's packed again (`VACUUM`): deleting every old version from a 290 MB file and packing it took 3.5 s.
+
 ## What's copied with the lasso stays inside the app (2026-12-23)
 Ink isn't something other apps can take, so a copy made with the lasso isn't put on the phone's clipboard, and what the user copied there stays. It's kept in memory, with the files of its pictures, so cutting it or deleting its notebook doesn't break it, and it goes when the app closes. Pasting it in the notebook it's from uses the same picture file again; in another notebook the file is kept once, as stickers' are. For Ctrl+V, Android is asked when the picture on its clipboard was copied, which reads nothing and shows no notice, and whichever was copied last is pasted.
 

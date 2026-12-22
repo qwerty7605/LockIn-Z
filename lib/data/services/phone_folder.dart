@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'file_sizes.dart';
+
 /// The `LockIn Z` folder in the device's Documents folder, where people find
 /// their files with any app. Paths are relative to it.
 ///
@@ -68,6 +70,15 @@ class PhoneFolder {
       }
     }
     return true;
+  }
+
+  /// How much room the files in the folder take, in bytes. Unlike [open],
+  /// doesn't make it.
+  Future<int> size() async {
+    final documents = await _findDocuments();
+    if (documents == null) return 0;
+    final sizes = await fileSizesIn(p.join(documents, name));
+    return sizes.values.fold<int>(0, (sum, size) => sum + size);
   }
 
   /// Copies the file at [source] to [path], or to the next free name like
