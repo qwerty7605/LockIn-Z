@@ -24,6 +24,7 @@ import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
 import '../data/repositories/version_repository.dart';
+import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/study_repository.dart';
 import '../data/repositories/subject_repository.dart';
 import '../data/repositories/writing_sound_repository.dart';
@@ -74,6 +75,7 @@ List<SingleChildWidget> appProviders(
     Provider<UndoRepository>(create: (_) => UndoRepository(database)),
     Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
     Provider<SubjectRepository>(create: (_) => SubjectRepository(database)),
+    Provider<ScheduleRepository>(create: (_) => ScheduleRepository(database)),
     Provider<ReminderRepository>(
       // Made at once: each start of the app sets the reminders of repeating
       // entries further ahead, even if the planner isn't opened.
