@@ -541,6 +541,41 @@ class EditorViewModel extends ChangeNotifier {
   bool get plannerIsDated =>
       _pages.any((page) => !(page.paper.template?.undated ?? true));
 
+  /// One of the planner's day pages as they are now, for the day being
+  /// viewed or the planner's first, and the size of its pages; null if the
+  /// notebook isn't a planner.
+  ({PlannerTemplate template, Size size})? get plannerDayPage {
+    for (final page in _pages) {
+      if (page.paper.template case final template?) {
+        return (
+          template: template.other(
+            PlannerPageKind.day,
+            plannerDay ?? template.start,
+          ),
+          size: Size(page.width, page.height),
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Gives the planner's day pages [day], and its times a 24-hour clock if
+  /// [clock24]. Every page keeps them, so day pages made later have them.
+  void setPlannerDayPages(DayPageLayout day, {required bool clock24}) {
+    final changed = <String, PlannerTemplate>{};
+    for (final page in _pages) {
+      final template = page.paper.template;
+      if (template == null) continue;
+      final next = template.withDayPages(day, clock24: clock24);
+      if (next == template) continue;
+      page.paper = page.paper.withTemplate(next);
+      changed[page.pageId] = next;
+    }
+    if (changed.isEmpty) return;
+    notifyListeners();
+    _enqueue(() => _pageRepository.setTemplates(changed));
+  }
+
   /// Prints the planner's entries and study time on its pages, and keeps
   /// them up to date.
   void _fillPlanner() {

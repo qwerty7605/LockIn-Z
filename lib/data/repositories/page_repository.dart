@@ -169,6 +169,23 @@ class PageRepository {
     });
   }
 
+  /// Changes what's printed on planner pages: [templates] by page ID.
+  Future<void> setTemplates(Map<String, PlannerTemplate> templates) async {
+    if (templates.isEmpty) return;
+    final now = _clock();
+    await _db.transaction(() async {
+      for (final MapEntry(key: id, value: template) in templates.entries) {
+        await (_db.update(_db.pages)..where((p) => p.id.equals(id))).write(
+          PagesCompanion(
+            paperTemplate: Value(templateToSql(template)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+      await _touchNotebooksOf(templates.keys.toSet(), now);
+    });
+  }
+
   /// Bookmarks the page with [pageId] as [name], empty for none, or takes
   /// its bookmark away when [name] is null.
   Future<void> setBookmark(String pageId, String? name) async {

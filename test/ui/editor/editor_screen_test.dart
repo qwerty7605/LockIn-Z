@@ -247,6 +247,57 @@ void main() {
     expect(reminders.scheduled, hasLength(1));
   });
 
+  testWidgetsWithDatabase("a planner's day pages are picked from its menu", (
+    tester,
+    db,
+  ) async {
+    final planner = await NotebookRepository(db).createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+    );
+    await pumpEditor(tester, db, planner.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Day pages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Notes'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Mood'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('24-hour, 15:00'));
+    await tester.tap(find.text('24-hour, 15:00'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('06:00'));
+    await tester.tap(find.text('06:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('08:00').last);
+    await tester.pumpAndSettle();
+
+    // The page shown changes as things are picked.
+    final preview = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<PaperPainter>()
+        .last;
+    const picked = DayPageLayout(
+      firstHour: 8,
+      parts: {DayPart.schedule, DayPart.todo, DayPart.mood},
+    );
+    expect(preview.paper.template!.day, picked);
+    expect(preview.paper.template!.kind, PlannerPageKind.day);
+
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    for (final page in await PageRepository(db).getPages(planner.id)) {
+      expect(
+        (page.paper.template!.day, page.paper.template!.clock24),
+        (picked, true),
+      );
+    }
+  });
+
   testWidgetsWithDatabase('shows PDF pages under their ink', (
     tester,
     db,

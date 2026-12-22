@@ -1,5 +1,7 @@
 import 'page_paper.dart';
 
+export 'day_page_layout.dart';
+
 /// The kinds of page a planner notebook has. Stored by name, so values can
 /// be added but never renamed. The first four are about dates, biggest
 /// first; then a binder planner's sections: a to-do list, a page for
@@ -38,6 +40,8 @@ class PlannerTemplate {
     this.rainbow = false,
     this.side = PlannerSide.single,
     this.undated = false,
+    this.day = const DayPageLayout(),
+    this.clock24 = false,
     DateTime? start,
   }) : start = start ?? date;
 
@@ -122,6 +126,12 @@ class PlannerTemplate {
   /// The planner's first month, which its month tabs start from.
   final DateTime start;
 
+  /// What the planner's day pages have.
+  final DayPageLayout day;
+
+  /// Whether times print on a 24-hour clock, as 15:00, rather than 3 PM.
+  final bool clock24;
+
   /// The planner's twelve months, for its tabs.
   List<DateTime> get months => [
     for (var m = 0; m < 12; m++) DateTime(start.year, start.month + m),
@@ -148,8 +158,28 @@ class PlannerTemplate {
     rainbow: rainbow,
     side: side,
     undated: undated,
+    day: day,
+    clock24: clock24,
     start: start,
   );
+
+  /// The same page, with day pages that have [day] and times on a 24-hour
+  /// clock if [clock24].
+  PlannerTemplate withDayPages(DayPageLayout day, {required bool clock24}) =>
+      PlannerTemplate(
+        kind: kind,
+        date: date,
+        weekStartsMonday: weekStartsMonday,
+        accent: accent,
+        hasDays: hasDays,
+        binder: binder,
+        rainbow: rainbow,
+        side: side,
+        undated: undated,
+        day: day,
+        clock24: clock24,
+        start: start,
+      );
 
   /// The last day the page covers.
   DateTime get lastDay => switch (kind) {
@@ -178,6 +208,8 @@ class PlannerTemplate {
     if (side != PlannerSide.single) 'side': side.name,
     if (undated) 'undated': true,
     if (start != date) 'start': _dayKey(start),
+    if (day != const DayPageLayout()) 'day': day.toJson(),
+    if (clock24) 'clock24': true,
   };
 
   /// Reads a saved template; null if it's missing or from a newer app.
@@ -197,6 +229,8 @@ class PlannerTemplate {
       rainbow: json['rainbow'] == true,
       side: PlannerSide.values.asNameMap()[json['side']] ?? PlannerSide.single,
       undated: json['undated'] == true,
+      day: DayPageLayout.fromJson(json['day']),
+      clock24: json['clock24'] == true,
       start: start == null ? null : DateTime(start.year, start.month),
     );
   }
@@ -209,7 +243,9 @@ class PlannerTemplate {
   /// the notes section. With [spreads], its years, months and weeks are
   /// each split over two pages side by side, and its other pages take
   /// turns on the left and the right. An [undated] one has twelve months
-  /// from January, each with five weeks if [hasWeeks], and no days.
+  /// from January, each with five weeks if [hasWeeks], and no days. Its
+  /// day pages have [day], and times print on a 24-hour clock if
+  /// [clock24].
   static List<PlannerTemplate> book({
     required DateTime start,
     bool weekStartsMonday = true,
@@ -220,6 +256,8 @@ class PlannerTemplate {
     bool rainbow = false,
     bool spreads = false,
     bool undated = false,
+    DayPageLayout day = const DayPageLayout(),
+    bool clock24 = false,
   }) {
     final first = undated
         ? DateTime(undatedYear)
@@ -234,6 +272,8 @@ class PlannerTemplate {
       binder: binder,
       rainbow: binder && rainbow,
       undated: undated,
+      day: day,
+      clock24: clock24,
     );
     final pages = <PlannerTemplate>[];
     // The side the next page that isn't split goes on.
@@ -331,7 +371,9 @@ class PlannerTemplate {
       other.rainbow == rainbow &&
       other.side == side &&
       other.undated == undated &&
-      other.start == start;
+      other.start == start &&
+      other.day == day &&
+      other.clock24 == clock24;
 
   @override
   int get hashCode => Object.hash(
@@ -345,6 +387,8 @@ class PlannerTemplate {
     side,
     undated,
     start,
+    day,
+    clock24,
   );
 }
 

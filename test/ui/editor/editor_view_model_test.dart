@@ -3129,6 +3129,37 @@ void main() {
       );
     });
 
+    test("its day pages' parts and clock change on every page", () async {
+      final viewModel = await openEditor(notebook: planner);
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final now = viewModel.plannerDayPage!;
+      expect(
+        (now.template.kind, now.template.date, now.template.day),
+        (PlannerPageKind.day, DateTime(2027, 1, 6), const DayPageLayout()),
+      );
+      const day = DayPageLayout(
+        firstHour: 8,
+        lastHour: 20,
+        parts: {DayPart.schedule, DayPart.water},
+      );
+
+      viewModel.setPlannerDayPages(day, clock24: true);
+      await pumpEventQueue();
+
+      bool changed(EditorViewModel editor) => editor.pages.every(
+        (page) =>
+            page.paper.template?.day == day && page.paper.template!.clock24,
+      );
+      expect(changed(viewModel), isTrue);
+      expect(viewModel.plannerDayPage!.template.day, day);
+      // Kept, and day pages made later have them too.
+      final again = await openEditor(notebook: planner);
+      again.showPlannerPage(PlannerPageKind.day, DateTime(2027, 2, 3));
+      await pumpEventQueue();
+      expect(changed(again), isTrue);
+    });
+
     test('in spreads, a day and its notes make a spread', () async {
       final spreads = (await NotebookRepository(db).createNotebook(
         'Spreads',

@@ -1058,37 +1058,150 @@ void _week(
   marks.add(_lines(writing));
 }
 
-/// The hours a day page lays out.
-const plannerFirstHour = 6;
-const plannerLastHour = 22;
+/// Where the parts of a day page are, in page points. A part's heading
+/// sits [dayHeading] points above its area.
+class DayPageParts {
+  const DayPageParts({
+    this.schedule,
+    this.rowHeight = 0,
+    this.stack,
+    this.top3,
+    this.todo,
+    this.todoRows = 0,
+    this.notes,
+    this.trackers = const {},
+    required this.notesLink,
+  });
 
-/// A day page's schedule and its to-do list.
-({Rect schedule, Rect todo, double rowHeight}) dayParts(Rect body) {
-  final split = body.left + body.width * 0.55;
-  final schedule = Rect.fromLTRB(
-    body.left,
-    body.top + 20,
-    split - 8,
-    body.bottom,
-  );
-  return (
+  /// The schedule: a row [rowHeight] tall for each of the day's hours.
+  final Rect? schedule;
+  final double rowHeight;
+
+  /// The column beside the schedule, or in its place, with the top 3, the
+  /// to-do list and the notes, from their headings down.
+  final Rect? stack;
+
+  /// Three numbered lines for the day's three most important things.
+  final Rect? top3;
+
+  /// The to-do list: [todoRows] rows [dayRow] tall, each with a box.
+  final Rect? todo;
+  final int todoRows;
+
+  /// The notes, from their heading down.
+  final Rect? notes;
+
+  /// Water, mood and sleep, side by side at the foot of the page, each
+  /// from its heading down.
+  final Map<DayPart, Rect> trackers;
+
+  /// Where "+ Notes page" ends, at its top right.
+  final Offset notesLink;
+}
+
+/// How far a part's heading is above it, and how tall a to-do's row is.
+const dayHeading = 20.0;
+const dayRow = 24.0;
+
+/// How tall the water, mood and sleep parts are, heading and all.
+const _trackerHeight = 40.0;
+
+/// Where the parts [template]'s day pages have go in [body]: the schedule
+/// on the left, the rest beside it, and water, mood and sleep across the
+/// foot.
+DayPageParts dayParts(PlannerTemplate template, Rect body) {
+  const gap = 18.0;
+  final layout = template.day;
+  var bottom = body.bottom;
+  final trackers = <DayPart, Rect>{};
+  final feet = [
+    for (final part in DayPart.trackers)
+      if (layout.has(part)) part,
+  ];
+  if (feet.isNotEmpty) {
+    const weights = {DayPart.water: 1.0, DayPart.mood: 0.8, DayPart.sleep: 1.6};
+    const space = 16.0;
+    final total = feet.fold(0.0, (sum, part) => sum + weights[part]!);
+    final width = body.width - space * (feet.length - 1);
+    var x = body.left;
+    for (final part in feet) {
+      final w = width * weights[part]! / total;
+      trackers[part] = Rect.fromLTWH(
+        x,
+        body.bottom - _trackerHeight,
+        w,
+        _trackerHeight,
+      );
+      x += w + space;
+    }
+    bottom = body.bottom - _trackerHeight - gap;
+  }
+  final beside =
+      layout.has(DayPart.top3) ||
+      layout.has(DayPart.todo) ||
+      layout.has(DayPart.notes);
+  Rect? schedule;
+  Rect? stack;
+  if (layout.has(DayPart.schedule)) {
+    final right = beside ? body.left + body.width * 0.55 - 8 : body.right;
+    schedule = Rect.fromLTRB(body.left, body.top + dayHeading, right, bottom);
+    if (beside) stack = Rect.fromLTRB(right + 16, body.top, body.right, bottom);
+  } else if (beside) {
+    stack = Rect.fromLTRB(body.left, body.top, body.right, bottom);
+  }
+  Rect? top3;
+  Rect? todo;
+  var todoRows = 0;
+  Rect? notes;
+  // With only a schedule, "+ Notes page" goes at the right of its heading.
+  var notesLink = Offset(schedule?.right ?? body.right, body.top);
+  if (stack != null) {
+    var y = stack.top;
+    if (layout.has(DayPart.top3)) {
+      top3 = Rect.fromLTWH(stack.left, y + dayHeading, stack.width, 3 * dayRow);
+      y = top3.bottom + gap;
+    }
+    if (layout.has(DayPart.todo)) {
+      // Up to ten rows, leaving the notes three lines, or room for "+ Notes
+      // page".
+      final after = layout.has(DayPart.notes) ? gap + 32 + 2 * 22 : gap + 16;
+      final room = stack.bottom - y - dayHeading - after;
+      todoRows = (room / dayRow).floor().clamp(1, 10);
+      todo = Rect.fromLTWH(
+        stack.left,
+        y + dayHeading,
+        stack.width,
+        todoRows * dayRow,
+      );
+      y = todo.bottom + gap;
+    }
+    if (layout.has(DayPart.notes) && stack.bottom - y >= 32 + 22) {
+      notes = Rect.fromLTRB(stack.left, y, stack.right, stack.bottom);
+    }
+    notesLink = Offset(stack.right, y);
+  }
+  return DayPageParts(
     schedule: schedule,
-    todo: Rect.fromLTRB(
-      split + 8,
-      body.top + 20,
-      body.right,
-      body.top + 20 + 24.0 * 10,
-    ),
-    rowHeight: schedule.height / (plannerLastHour - plannerFirstHour + 1),
+    rowHeight: schedule == null ? 0 : schedule.height / layout.hours.length,
+    stack: stack,
+    top3: top3,
+    todo: todo,
+    todoRows: todoRows,
+    notes: notes,
+    trackers: trackers,
+    notesLink: notesLink,
   );
 }
 
-String _hour(int hour) => switch (hour) {
-  0 || 24 => '12 AM',
-  12 => '12 PM',
-  < 12 => '$hour AM',
-  _ => '${hour - 12} PM',
-};
+/// [hour] as a day page's schedule shows it.
+String _hour(int hour, {required bool clock24}) => clock24
+    ? '${hour.toString().padLeft(2, '0')}:00'
+    : switch (hour) {
+        0 || 24 => '12 AM',
+        12 => '12 PM',
+        < 12 => '$hour AM',
+        _ => '${hour - 12} PM',
+      };
 
 void _day(
   PlannerTemplate template,
@@ -1097,85 +1210,228 @@ void _day(
   List<PageText> labels,
   List<PlannerLink> links,
 ) {
-  final (:schedule, :todo, :rowHeight) = dayParts(body);
-  labels
-    ..add(
-      _label(
-        'Schedule',
-        schedule.left,
-        body.top,
-        size: 10,
-        color: _headingInk(template.accent),
-      ),
-    )
-    ..add(
-      _label(
-        'To do',
-        todo.left,
-        body.top,
-        size: 10,
-        color: _headingInk(template.accent),
-      ),
-    );
-  final hours = <Offset>[];
+  final parts = dayParts(template, body);
+  final ink = _headingInk(template.accent);
   final day = template.date;
-  for (var h = plannerFirstHour; h <= plannerLastHour; h++) {
-    final y = schedule.top + (h - plannerFirstHour) * rowHeight;
-    hours.addAll([Offset(schedule.left, y), Offset(schedule.right, y)]);
+  if (parts.schedule case final schedule?) {
     labels.add(
-      _label(_hour(h), schedule.left, y + 3, size: 7.5, color: _faint),
+      _label('Schedule', schedule.left, body.top, size: 10, color: ink),
     );
-    // A tap on the hour plans something then. Only the hours' column, so
-    // writing in the schedule never does.
+    final hours = <Offset>[];
+    for (final (i, h) in template.day.hours.indexed) {
+      final y = schedule.top + i * parts.rowHeight;
+      hours.addAll([Offset(schedule.left, y), Offset(schedule.right, y)]);
+      labels.add(
+        _label(
+          _hour(h, clock24: template.clock24),
+          schedule.left,
+          y + 3,
+          size: 7.5,
+          color: _faint,
+        ),
+      );
+      // A tap on the hour plans something then. Only the hours' column, so
+      // writing in the schedule never does.
+      if (!template.undated) {
+        links.add(
+          PlannerLink(
+            area: Rect.fromLTWH(schedule.left - 4, y, 38, parts.rowHeight),
+            kind: PlannerPageKind.day,
+            date: DateTime(day.year, day.month, day.day, h),
+            add: PlannerAdd.atHour,
+          ),
+        );
+      }
+    }
+    hours.addAll([
+      Offset(schedule.left + 34, schedule.top),
+      Offset(schedule.left + 34, schedule.bottom),
+    ]);
+    marks.add(_lines(hours));
+  }
+  if (parts.top3 case final top3?) {
+    labels.add(
+      _label(
+        DayPart.top3.label,
+        top3.left,
+        top3.top - dayHeading,
+        size: 10,
+        color: ink,
+      ),
+    );
+    final rules = <Offset>[];
+    for (var i = 0; i < 3; i++) {
+      final y = top3.top + i * dayRow;
+      labels.add(_label('${i + 1}', top3.left + 2, y + 7, size: 9, color: ink));
+      rules.addAll([
+        Offset(top3.left, y + dayRow),
+        Offset(top3.right, y + dayRow),
+      ]);
+    }
+    marks.add(_lines(rules));
+  }
+  if (parts.todo case final todo?) {
+    labels.add(
+      _label('To do', todo.left, todo.top - dayHeading, size: 10, color: ink),
+    );
+    final boxes = <Offset>[];
+    final rules = <Offset>[];
+    for (var i = 0; i < parts.todoRows; i++) {
+      final y = todo.top + i * dayRow;
+      boxes.addAll(_rect(Rect.fromLTWH(todo.left, y + 7, 10, 10)));
+      rules.addAll([
+        Offset(todo.left, y + dayRow),
+        Offset(todo.right, y + dayRow),
+      ]);
+    }
+    marks
+      ..add(_lines(boxes, color: Color(template.accent), width: 0.9))
+      ..add(_lines(rules));
     if (!template.undated) {
-      links.add(
+      _headingLink(
+        template,
+        '+ To-do',
+        Offset(todo.right, todo.top - dayHeading),
+        labels,
+        links,
         PlannerLink(
-          area: Rect.fromLTWH(schedule.left - 4, y, 38, rowHeight),
+          area: Rect.zero,
           kind: PlannerPageKind.day,
-          date: DateTime(day.year, day.month, day.day, h),
-          add: PlannerAdd.atHour,
+          date: day,
+          add: PlannerAdd.todo,
         ),
       );
     }
   }
-  hours.addAll([
-    Offset(schedule.left + 34, schedule.top),
-    Offset(schedule.left + 34, schedule.bottom),
-  ]);
-  marks.add(_lines(hours));
-  final boxes = <Offset>[];
-  final rules = <Offset>[];
-  for (var i = 0; i < 10; i++) {
-    final y = todo.top + i * 24;
-    boxes.addAll(_rect(Rect.fromLTWH(todo.left, y + 7, 10, 10)));
-    rules.addAll([Offset(todo.left, y + 24), Offset(todo.right, y + 24)]);
+  if (parts.notes case final notes?) _notes(notes, marks, labels);
+  _addNotesLink(template, parts.notesLink, labels, links);
+  for (final MapEntry(key: part, value: area) in parts.trackers.entries) {
+    _tracker(template, part, area, marks, labels);
   }
-  marks
-    ..add(_lines(boxes, color: Color(template.accent), width: 0.9))
-    ..add(_lines(rules));
-  if (!template.undated) {
-    _headingLink(
-      template,
-      '+ To-do',
-      Offset(todo.right, body.top),
-      labels,
-      links,
-      PlannerLink(
-        area: Rect.zero,
-        kind: PlannerPageKind.day,
-        date: day,
-        add: PlannerAdd.todo,
-      ),
-    );
-  }
-  final notes = Rect.fromLTRB(
-    todo.left,
-    todo.bottom + 18,
-    todo.right,
-    body.bottom,
+}
+
+/// The segments of a closed outline through [points].
+List<Offset> _outline(List<Offset> points) => [
+  for (var i = 0; i < points.length; i++) ...[
+    points[i],
+    points[(i + 1) % points.length],
+  ],
+];
+
+/// The segments of a line through [points].
+List<Offset> _through(List<Offset> points) => [
+  for (var i = 0; i + 1 < points.length; i++) ...[points[i], points[i + 1]],
+];
+
+/// Points around a circle at [center] of [radius].
+List<Offset> _circle(Offset center, double radius, {int steps = 24}) => [
+  for (var i = 0; i < steps; i++)
+    center +
+        Offset(
+          math.cos(2 * math.pi * i / steps) * radius,
+          math.sin(2 * math.pi * i / steps) * radius,
+        ),
+];
+
+/// Water, mood or sleep in [area], to fill in by hand: drops for glasses
+/// of water, faces from sad to happy, and the hours of the night.
+void _tracker(
+  PlannerTemplate template,
+  DayPart part,
+  Rect area,
+  List<RulingMarks> marks,
+  List<PageText> labels,
+) {
+  labels.add(
+    _label(
+      part.label,
+      area.left,
+      area.top,
+      size: 9,
+      color: _headingInk(template.accent),
+    ),
   );
-  _notes(notes, marks, labels);
-  _addNotesLink(template, notes.topRight, labels, links);
+  final row = Rect.fromLTRB(area.left, area.top + 16, area.right, area.bottom);
+  final color = Color(template.accent);
+  final lines = <Offset>[];
+  switch (part) {
+    case DayPart.water:
+      // Eight glasses.
+      const count = 8;
+      final step = row.width / count;
+      final radius = math.min(row.height / 3.2, step / 2 - 2);
+      for (var i = 0; i < count; i++) {
+        final center = Offset(
+          row.left + step * i + step / 2,
+          row.bottom - radius - 1,
+        );
+        final tip = center - Offset(0, radius * 2);
+        lines.addAll(
+          _outline([
+            tip,
+            for (var a = -30; a <= 210; a += 15)
+              center +
+                  Offset(
+                    math.cos(a * math.pi / 180) * radius,
+                    math.sin(a * math.pi / 180) * radius,
+                  ),
+          ]),
+        );
+      }
+    case DayPart.mood:
+      // From sad to happy.
+      const count = 5;
+      final step = row.width / count;
+      final radius = math.min(row.height / 2 - 1, step / 2 - 3);
+      for (var i = 0; i < count; i++) {
+        final center = Offset(row.left + step * i + step / 2, row.center.dy);
+        final smile = (i - 2) / 2;
+        lines
+          ..addAll(_outline(_circle(center, radius)))
+          ..addAll([
+            for (final side in [-1, 1]) ...[
+              center + Offset(side * radius * 0.35, -radius * 0.38),
+              center + Offset(side * radius * 0.35, -radius * 0.18),
+            ],
+          ])
+          ..addAll(
+            _through([
+              for (var u = -1.0; u <= 1.0; u += 0.25)
+                center +
+                    Offset(
+                      u * radius * 0.45,
+                      radius * (0.38 + smile * 0.22 * (1 - u * u)),
+                    ),
+            ]),
+          );
+      }
+    case DayPart.sleep:
+      // The night's hours, from 9 PM, to shade in.
+      const count = 12;
+      final cells = Rect.fromLTWH(row.left, row.top + 1, row.width, 11);
+      final step = cells.width / count;
+      lines.addAll(_rect(cells));
+      for (var i = 0; i < count; i++) {
+        final x = cells.left + step * i;
+        if (i > 0) {
+          lines.addAll([Offset(x, cells.top), Offset(x, cells.bottom)]);
+        }
+        final hour = (21 + i) % 24;
+        labels.add(
+          _label(
+            template.clock24 ? '$hour' : '${hour % 12 == 0 ? 12 : hour % 12}',
+            x + 1,
+            cells.bottom + 1.5,
+            size: 5.5,
+            color: _faint,
+            width: step,
+          ),
+        );
+      }
+    default:
+      break;
+  }
+  marks.add(_lines(lines, color: color, width: 0.8));
 }
 
 /// "+ Notes page" ending at [topRight], which adds a blank page of notes
@@ -1350,9 +1606,10 @@ void _notesSection(
   }
 }
 
-String _clock(DateTime time) {
-  final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+String _clock(DateTime time, {required bool clock24}) {
   final minute = time.minute.toString().padLeft(2, '0');
+  if (clock24) return '${time.hour.toString().padLeft(2, '0')}:$minute';
+  final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
   return '$hour:$minute ${time.hour < 12 ? 'AM' : 'PM'}';
 }
 
@@ -1373,36 +1630,46 @@ List<PlanItem> _entriesOn(List<PlanItem> items, DateTime day) {
 String _entryText(
   PlanItem item,
   DateTime day, {
+  required bool clock24,
   bool time = true,
   bool tick = true,
 }) {
   final when = item.allDay || !time
       ? ''
-      : '${_clock(item.startOn(day).toLocal())} ';
+      : '${_clock(item.startOn(day).toLocal(), clock24: clock24)} ';
   return '${item.done && tick ? '✓ ' : ''}$when${item.title}';
 }
 
 /// Whether [item] can be ticked off on a page: a kind that gets done, once.
 bool _canTick(PlanItem item) => item.kind.canBeDone && !item.repeats;
 
-/// Where [day]'s entries go on its page: at their hour in the schedule
-/// (several in an hour one under another, [shift] places down), or in the
-/// to-do list's [rows], at most ten. To-dos and all-day entries go in the
-/// list, and so do entries outside the schedule's hours.
+/// Where [day]'s entries go on [template]'s day page, laid out as [parts]:
+/// at their hour in the schedule (several in an hour one under another,
+/// [shift] places down), or in the to-do list's rows. Things to tick off,
+/// all-day entries and entries outside the schedule's hours go in the list
+/// when the page has one; without it, what has an hour goes there.
 ({List<({PlanItem item, int hour, int shift})> timed, List<PlanItem> rows})
-_dayEntries(List<PlanItem> items, DateTime day) {
+_dayEntries(
+  PlannerTemplate template,
+  DayPageParts parts,
+  List<PlanItem> items,
+  DateTime day,
+) {
   final timed = <({PlanItem item, int hour, int shift})>[];
   final rows = <PlanItem>[];
   final used = <int, int>{};
+  final layout = template.day;
   for (final item in _entriesOn(items, day)) {
     final start = item.startOn(day).toLocal();
-    if (!item.allDay &&
-        start.hour >= plannerFirstHour &&
-        start.hour <= plannerLastHour &&
-        !item.kind.canBeDone) {
+    final atHour =
+        parts.schedule != null &&
+        !item.allDay &&
+        start.hour >= layout.firstHour &&
+        start.hour <= layout.lastHour;
+    if (atHour && (!item.kind.canBeDone || parts.todo == null)) {
       final shift = used[start.hour] = (used[start.hour] ?? -1) + 1;
       timed.add((item: item, hour: start.hour, shift: shift));
-    } else if (rows.length < 10) {
+    } else if (rows.length < parts.todoRows) {
       rows.add(item);
     }
   }
@@ -1418,11 +1685,13 @@ PlanItem? plannerTickAt(
   Offset point,
 ) {
   if (template.kind != PlannerPageKind.day || template.undated) return null;
-  final (:schedule, :todo, :rowHeight) = dayParts(_bodyOf(template, page));
-  final (timed: _, :rows) = _dayEntries(items, template.date);
+  final parts = dayParts(template, _bodyOf(template, page));
+  final todo = parts.todo;
+  if (todo == null) return null;
+  final (timed: _, :rows) = _dayEntries(template, parts, items, template.date);
   for (final (i, item) in rows.indexed) {
     // The box, and a little around it for a finger.
-    final box = Rect.fromLTWH(todo.left - 5, todo.top + i * 24 + 2, 20, 20);
+    final box = Rect.fromLTWH(todo.left - 5, todo.top + i * dayRow + 2, 20, 20);
     if (_canTick(item) && box.contains(point)) return item;
   }
   return null;
@@ -1497,7 +1766,11 @@ List<PageText> plannerEntries(
             }
             labels.add(
               _label(
-                _fit(_entryText(item, day, time: false), cell - 6, 6.5),
+                _fit(
+                  _entryText(item, day, clock24: template.clock24, time: false),
+                  cell - 6,
+                  6.5,
+                ),
                 x,
                 y,
                 size: 6.5,
@@ -1546,7 +1819,11 @@ List<PageText> plannerEntries(
           if (y + 9 > box.bottom) break;
           labels.add(
             _label(
-              _fit(_entryText(item, day), box.width - 8, 8),
+              _fit(
+                _entryText(item, day, clock24: template.clock24),
+                box.width - 8,
+                8,
+              ),
               box.left + 4,
               y,
               size: 8,
@@ -1559,7 +1836,9 @@ List<PageText> plannerEntries(
       }
     case PlannerPageKind.day:
       final day = template.date;
-      final (:schedule, :todo, :rowHeight) = dayParts(body);
+      final parts = dayParts(template, body);
+      final schedule = parts.schedule;
+      final ink = _headingInk(template.accent);
       if (studied(day) case final time?) {
         final names = {for (final subject in subjects) subject.id: subject};
         final bySubject = [
@@ -1570,14 +1849,38 @@ List<PageText> plannerEntries(
                 when m > 0)
               '${subject.name} ${m < 60 ? '$m min' : '${m ~/ 60} h ${m % 60} min'}',
         ];
-        if (bySubject.isEmpty) {
+        final text = bySubject.isEmpty
+            ? time
+            : '$time: ${bySubject.join(', ')}';
+        if (schedule == null || parts.stack == null) {
+          // The schedule's heading has no room, so at the right of the
+          // page's.
+          final area = _area(template, page);
+          final fitted = _fit(text, area.width * 0.45, 8);
+          final width = math.min(
+            area.width * 0.45,
+            fitted.length * 8 * 0.56 + 4,
+          );
+          labels.add(
+            _label(
+              fitted,
+              area.right - width - (template.binder ? 0 : 12),
+              area.top + (template.binder ? 9 : 17),
+              size: 8,
+              color: template.binder
+                  ? ink
+                  : textOn(Color(template.accent)).toARGB32(),
+              width: width,
+            ),
+          );
+        } else if (bySubject.isEmpty) {
           labels.add(
             _label(
               time,
               schedule.right - 120,
               body.top,
               size: 8,
-              color: _headingInk(template.accent),
+              color: ink,
               width: 120,
             ),
           );
@@ -1586,67 +1889,71 @@ List<PageText> plannerEntries(
           final left = schedule.left + 58;
           labels.add(
             _label(
-              _fit(
-                '$time: ${bySubject.join(', ')}',
-                schedule.right - left,
-                7.5,
-              ),
+              _fit(text, schedule.right - left, 7.5),
               left,
               body.top + 0.5,
               size: 7.5,
-              color: _headingInk(template.accent),
+              color: ink,
               width: schedule.right - left,
             ),
           );
         }
       }
-      final (:timed, :rows) = _dayEntries(items, day);
-      for (final (:item, :hour, :shift) in timed) {
-        final y =
-            schedule.top +
-            (hour - plannerFirstHour) * rowHeight +
-            3 +
-            shift * 10;
-        if (y + 9 > schedule.top + (hour - plannerFirstHour + 1) * rowHeight) {
-          continue;
-        }
-        labels.add(
-          _label(
-            _fit(_entryText(item, day), schedule.width - 40, 8),
-            schedule.left + 38,
-            y,
-            size: 8,
-            color: _entryColor(item),
-            width: schedule.width - 40,
-          ),
-        );
-      }
-      for (final (row, item) in rows.indexed) {
-        final y = todo.top + row * 24;
-        // A to-do done is ticked in its box.
-        final ticked = item.done && _canTick(item);
-        if (ticked) {
+      final (:timed, :rows) = _dayEntries(template, parts, items, day);
+      if (schedule != null) {
+        final first = template.day.firstHour;
+        for (final (:item, :hour, :shift) in timed) {
+          final top = schedule.top + (hour - first) * parts.rowHeight;
+          final y = top + 3 + shift * 10;
+          if (y + 9 > top + parts.rowHeight) continue;
           labels.add(
             _label(
-              '✓',
-              todo.left + 1,
-              y + 4.5,
-              size: 10,
-              color: _headingInk(template.accent),
-              width: 12,
+              _fit(
+                _entryText(item, day, clock24: template.clock24),
+                schedule.width - 40,
+                8,
+              ),
+              schedule.left + 38,
+              y,
+              size: 8,
+              color: _entryColor(item),
+              width: schedule.width - 40,
             ),
           );
         }
-        labels.add(
-          _label(
-            _fit(_entryText(item, day, tick: !ticked), todo.width - 18, 8),
-            todo.left + 16,
-            y + 7,
-            size: 8,
-            color: _entryColor(item),
-            width: todo.width - 18,
-          ),
-        );
+      }
+      if (parts.todo case final todo?) {
+        for (final (row, item) in rows.indexed) {
+          final y = todo.top + row * dayRow;
+          // A to-do done is ticked in its box.
+          final ticked = item.done && _canTick(item);
+          if (ticked) {
+            labels.add(
+              _label(
+                '✓',
+                todo.left + 1,
+                y + 4.5,
+                size: 10,
+                color: ink,
+                width: 12,
+              ),
+            );
+          }
+          labels.add(
+            _label(
+              _fit(
+                _entryText(item, day, clock24: template.clock24, tick: !ticked),
+                todo.width - 18,
+                8,
+              ),
+              todo.left + 16,
+              y + 7,
+              size: 8,
+              color: _entryColor(item),
+              width: todo.width - 18,
+            ),
+          );
+        }
       }
   }
   return labels;
