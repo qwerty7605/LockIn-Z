@@ -33,14 +33,37 @@ abstract interface class Reminders {
   Future<void> askForExact();
 }
 
-enum ReminderChannel {
-  planner('planner', 'Planner reminders'),
-  studyTimer('study_timer', 'Study timer');
+/// A kind of reminder, which the phone's settings show by [name]. Android
+/// fixes a kind's sound once it's first used, so each sound needs a kind.
+class ReminderChannel {
+  const ReminderChannel(this.id, this.name, {this.sound, this.silent = false});
 
-  const ReminderChannel(this.id, this.name);
+  static const planner = ReminderChannel('planner', 'Planner reminders');
+  static const studyTimer = ReminderChannel('study_timer', 'Study timer');
 
   final String id;
   final String name;
+
+  /// The name of the app's own sound file it plays, among the Android
+  /// app's raw resources; null plays the phone's notification sound.
+  final String? sound;
+
+  /// Whether it makes no sound at all.
+  final bool silent;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReminderChannel &&
+      other.id == id &&
+      other.name == name &&
+      other.sound == sound &&
+      other.silent == silent;
+
+  @override
+  int get hashCode => Object.hash(id, name, sound, silent);
+
+  @override
+  String toString() => 'ReminderChannel($id)';
 }
 
 class _PhoneReminders implements Reminders {
@@ -89,8 +112,13 @@ class _PhoneReminders implements Reminders {
           channel.name,
           importance: Importance.high,
           priority: Priority.high,
+          playSound: !channel.silent,
+          sound: switch (channel.sound) {
+            final sound? => RawResourceAndroidNotificationSound(sound),
+            null => null,
+          },
         ),
-        iOS: const DarwinNotificationDetails(),
+        iOS: DarwinNotificationDetails(presentSound: !channel.silent),
       ),
       androidScheduleMode: await canBeExact()
           ? AndroidScheduleMode.exactAllowWhileIdle
