@@ -267,10 +267,10 @@ class EditorViewModel extends ChangeNotifier {
   final plannerFill = ValueNotifier(const PlannerFill());
   StreamSubscription<List<PlanItem>>? _planSubscription;
   StreamSubscription<StudyTimer>? _studySubscription;
-  final _pagesToShow = StreamController<int>.broadcast();
+  final _pagesToShow = StreamController<PageJump>.broadcast();
 
-  /// Pages the screen should scroll to, such as one a planner link goes to.
-  Stream<int> get pagesToShow => _pagesToShow.stream;
+  /// Pages the screen should go to, such as one a planner link goes to.
+  Stream<PageJump> get pagesToShow => _pagesToShow.stream;
 
   /// Whether this is a planner notebook.
   bool get isPlanner => _pages.any((page) => page.paper.template != null);
@@ -297,9 +297,17 @@ class EditorViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// Scrolls to the page of [kind] for [day], if the planner has one.
-  void showPlannerPage(PlannerPageKind kind, DateTime day) {
-    if (plannerPageFor(kind, day) case final index?) _pagesToShow.add(index);
+  /// Goes to the page of [kind] for [day], if the planner has one. It takes
+  /// the place of the page at [from] (the page being viewed unless given)
+  /// on screen, so the view stays as it is and only the page changes, as
+  /// when turning a paper planner's pages.
+  void showPlannerPage(PlannerPageKind kind, DateTime day, {int? from}) {
+    final index = plannerPageFor(kind, day);
+    if (index == null) return;
+    _pagesToShow.add((
+      index: index,
+      inPlaceOf: from == null || from < 0 ? _currentPage : from,
+    ));
   }
 
   /// The planner's year and month pages, for tabs to go to them.
@@ -1076,7 +1084,7 @@ class EditorViewModel extends ChangeNotifier {
     final index = _pages.indexWhere(
       (other) => other.pdf?.fileId == fileId && other.pdf?.index == target,
     );
-    if (index >= 0) _pagesToShow.add(index);
+    if (index >= 0) _pagesToShow.add((index: index, inPlaceOf: null));
   }
 
   /// Adds a page after the one being viewed, with the same paper and size,
@@ -1143,7 +1151,7 @@ class EditorViewModel extends ChangeNotifier {
       width: before.width,
       height: before.height,
     );
-    _pagesToShow.add(index);
+    _pagesToShow.add((index: index, inPlaceOf: null));
   }
 
   /// Deletes [page] and its ink, which can't be undone. A notebook keeps at
@@ -2174,7 +2182,11 @@ class EditorViewModel extends ChangeNotifier {
           if (link.paper case final style?) {
             _addNotesPage(style);
           } else {
-            showPlannerPage(link.kind, link.date);
+            showPlannerPage(
+              link.kind,
+              link.date,
+              from: _pages.indexOf(tap.page),
+            );
           }
           return;
         }
@@ -3446,6 +3458,10 @@ class EditorViewModel extends ChangeNotifier {
 }
 
 /// A touch on tape, which is a tap if it lifts soon and stays in place.
+/// A page for the screen to go to: from its top, or in place of the page
+/// at [inPlaceOf], where that one is on screen, keeping the view as it is.
+typedef PageJump = ({int index, int? inPlaceOf});
+
 class _TapeTap {
   const _TapeTap({
     required this.page,

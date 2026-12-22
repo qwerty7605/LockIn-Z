@@ -393,6 +393,37 @@ void main() {
     expect(reported, [5, 6]);
   });
 
+  testWidgets('shows a page in place of another, keeping the view', (
+    tester,
+  ) async {
+    final reported = <int>[];
+    final key = await _pumpScroller(tester, onCurrentPageChanged: reported.add);
+    final state = key.currentState!..showPage(2);
+    await tester.pump();
+    // Scrolled a little past the top of page 2, and zoomed in.
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(mouse.hover(const Offset(200, 400)));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 30)));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final zoom = state.zoom;
+    expect(zoom, greaterThan(1));
+    final before = _page(tester, 2);
+
+    state.showPage(7, inPlaceOf: 2);
+    await tester.pump();
+
+    final after = _page(tester, 7);
+    expect(after.top, closeTo(before.top, 1e-6));
+    expect(after.left, closeTo(before.left, 1e-6));
+    expect(after.size, before.size);
+    expect(state.zoom, zoom);
+    expect(reported.last, 7);
+  });
+
   testWidgets('the wheel zooms with Ctrl held', (tester) async {
     final key = await _pumpScroller(tester);
     final mouse = TestPointer(1, PointerDeviceKind.mouse);
