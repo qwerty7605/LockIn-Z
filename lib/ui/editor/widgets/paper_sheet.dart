@@ -111,17 +111,9 @@ class _PaperSheetState extends State<_PaperSheet> {
   Widget build(BuildContext context) {
     final viewModel = widget.viewModel;
     final page = viewModel.pages[viewModel.currentPage];
-    final ruled = _paper.style != PaperStyle.blank;
-    final lined = switch (_paper.style) {
-      PaperStyle.lined || PaperStyle.cornell || PaperStyle.checklist => true,
-      _ => false,
-    };
-    final music = _paper.style == PaperStyle.music;
     // From a PDF's page, which has no paper color to pick, this would turn
     // the others white.
     final forAll = viewModel.pages.length > 1 && page.pdf == null;
-    final color = _paper.color;
-    final lineColor = _paper.lineColor;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -132,97 +124,16 @@ class _PaperSheetState extends State<_PaperSheet> {
           const SizedBox(height: 8),
           // A strip of a planner page would squash its printing; show only
           // the paper.
-          _Preview(paper: _paper.withoutTemplate, pageWidth: page.width),
+          PaperStrip(paper: _paper.withoutTemplate, pageWidth: page.width),
           Flexible(
             child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final style in PaperStyle.values)
-                        ChoiceChip(
-                          label: Text(style.label),
-                          selected: style == _paper.style,
-                          onSelected: (_) {
-                            if (style == _paper.style) return;
-                            setState(() => _paper = _paper.withStyle(style));
-                          },
-                        ),
-                    ],
-                  ),
-                  if (ruled) ...[
-                    _Heading(
-                      '${switch (_paper.style) {
-                        PaperStyle.grid => 'Size of squares',
-                        PaperStyle.dotted || PaperStyle.isometric => 'Space between dots',
-                        PaperStyle.music => 'Space between staff lines',
-                        _ => 'Space between lines',
-                      }}: ${_mm(_paper.spacingMm)}',
-                    ),
-                    Slider(
-                      value: _paper.spacingMm,
-                      min: PagePaper.minSpacing,
-                      max: PagePaper.maxSpacing,
-                      // Half millimeters.
-                      divisions:
-                          ((PagePaper.maxSpacing - PagePaper.minSpacing) * 2)
-                              .round(),
-                      semanticFormatterCallback: _mm,
-                      onChanged: (value) =>
-                          setState(() => _paper = _paper.withSpacing(value)),
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (:name, :mm)
-                            in music
-                                ? _staffSpacings
-                                : lined
-                                ? _linedSpacings
-                                : _gridSpacings)
-                          ChoiceChip(
-                            label: Text(name),
-                            selected: _paper.spacingMm == mm,
-                            onSelected: (_) =>
-                                setState(() => _paper = _paper.withSpacing(mm)),
-                          ),
-                      ],
-                    ),
-                  ],
-                  if (page.pdf == null) ...[
-                    const _Heading('Paper color'),
-                    _Colors(
-                      colors: _paperColors,
-                      selected: color,
-                      onPicked: (color) =>
-                          setState(() => _paper = _paper.withColor(color)),
-                      customLabel: 'Other paper color',
-                      onCustom: _pickPaperColor,
-                    ),
-                    if (isDarkPaper(color))
-                      const Text(
-                        "Dark ink won't show on this paper. Pick white or "
-                        'another light color for your pen.',
-                      ),
-                  ],
-                  if (ruled) ...[
-                    _Heading(lined ? 'Line color' : 'Grid color'),
-                    _Colors(
-                      colors: _lineColors,
-                      selected: lineColor,
-                      onAutomatic: () =>
-                          setState(() => _paper = _paper.withLineColor(null)),
-                      onPicked: (color) =>
-                          setState(() => _paper = _paper.withLineColor(color)),
-                      customLabel: 'Other line color',
-                      onCustom: _pickLineColor,
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                ],
+              padding: const EdgeInsets.only(top: 12, bottom: 8),
+              child: PaperChoices(
+                paper: _paper,
+                onChanged: (paper) => setState(() => _paper = paper),
+                paperColor: page.pdf == null,
+                onOtherPaperColor: _pickPaperColor,
+                onOtherLineColor: _pickLineColor,
               ),
             ),
           ),
@@ -250,16 +161,131 @@ class _PaperSheetState extends State<_PaperSheet> {
       ),
     );
   }
+}
 
-  static String _mm(double value) {
-    final text = value.toStringAsFixed(1);
-    return '${text.endsWith('.0') ? value.round() : text} mm';
+/// The choices of a page's paper: its lines, how far apart they are, and
+/// its colors.
+class PaperChoices extends StatelessWidget {
+  const PaperChoices({
+    super.key,
+    required this.paper,
+    required this.onChanged,
+    this.paperColor = true,
+    this.onOtherPaperColor,
+    this.onOtherLineColor,
+  });
+
+  final PagePaper paper;
+  final ValueChanged<PagePaper> onChanged;
+
+  /// Whether the paper's color can be picked: not on a PDF's page.
+  final bool paperColor;
+
+  /// Called to pick a color other than those shown; null to offer none.
+  final VoidCallback? onOtherPaperColor;
+  final VoidCallback? onOtherLineColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = paper.style;
+    final ruled = style != PaperStyle.blank;
+    final lined = switch (style) {
+      PaperStyle.lined || PaperStyle.cornell || PaperStyle.checklist => true,
+      _ => false,
+    };
+    final presets = switch (style) {
+      PaperStyle.music => _staffSpacings,
+      _ when lined => _linedSpacings,
+      _ => _gridSpacings,
+    };
+    final color = paper.color;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final choice in PaperStyle.values)
+              ChoiceChip(
+                label: Text(choice.label),
+                selected: choice == style,
+                onSelected: (_) {
+                  if (choice != style) onChanged(paper.withStyle(choice));
+                },
+              ),
+          ],
+        ),
+        if (ruled) ...[
+          _Heading(
+            '${switch (style) {
+              PaperStyle.grid => 'Size of squares',
+              PaperStyle.dotted || PaperStyle.isometric => 'Space between dots',
+              PaperStyle.music => 'Space between staff lines',
+              _ => 'Space between lines',
+            }}: ${_mm(paper.spacingMm)}',
+          ),
+          Slider(
+            value: paper.spacingMm,
+            min: PagePaper.minSpacing,
+            max: PagePaper.maxSpacing,
+            // Half millimeters.
+            divisions: ((PagePaper.maxSpacing - PagePaper.minSpacing) * 2)
+                .round(),
+            semanticFormatterCallback: _mm,
+            onChanged: (value) => onChanged(paper.withSpacing(value)),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (:name, :mm) in presets)
+                ChoiceChip(
+                  label: Text(name),
+                  selected: paper.spacingMm == mm,
+                  onSelected: (_) => onChanged(paper.withSpacing(mm)),
+                ),
+            ],
+          ),
+        ],
+        if (paperColor) ...[
+          const _Heading('Paper color'),
+          _Colors(
+            colors: _paperColors,
+            selected: color,
+            onPicked: (color) => onChanged(paper.withColor(color)),
+            customLabel: 'Other paper color',
+            onCustom: onOtherPaperColor,
+          ),
+          if (isDarkPaper(color))
+            const Text(
+              "Dark ink won't show on this paper. Pick white or another "
+              'light color for your pen.',
+            ),
+        ],
+        if (ruled) ...[
+          _Heading(lined ? 'Line color' : 'Grid color'),
+          _Colors(
+            colors: _lineColors,
+            selected: paper.lineColor,
+            onAutomatic: () => onChanged(paper.withLineColor(null)),
+            onPicked: (color) => onChanged(paper.withLineColor(color)),
+            customLabel: 'Other line color',
+            onCustom: onOtherLineColor,
+          ),
+        ],
+      ],
+    );
   }
 }
 
+String _mm(double value) {
+  final text = value.toStringAsFixed(1);
+  return '${text.endsWith('.0') ? value.round() : text} mm';
+}
+
 /// The top of a page with [paper], as wide as the sheet.
-class _Preview extends StatelessWidget {
-  const _Preview({required this.paper, required this.pageWidth});
+class PaperStrip extends StatelessWidget {
+  const PaperStrip({super.key, required this.paper, required this.pageWidth});
 
   final PagePaper paper;
   final double pageWidth;
@@ -326,7 +352,9 @@ class _Colors extends StatelessWidget {
   final int? selected;
   final ValueChanged<int> onPicked;
   final String customLabel;
-  final VoidCallback onCustom;
+
+  /// Picks a color other than those shown; null to offer none.
+  final VoidCallback? onCustom;
 
   /// Called to let the app pick the color, which is what's selected if
   /// [selected] is null.
@@ -356,12 +384,17 @@ class _Colors extends StatelessWidget {
           ),
         if (selected != null &&
             colors.every((named) => named.value != selected))
-          ColorSample(color: selected, selected: true, onTap: onCustom),
-        IconButton(
-          tooltip: customLabel,
-          icon: const Icon(LucideIcons.palette),
-          onPressed: onCustom,
-        ),
+          ColorSample(
+            color: selected,
+            selected: true,
+            onTap: onCustom ?? () {},
+          ),
+        if (onCustom case final onCustom?)
+          IconButton(
+            tooltip: customLabel,
+            icon: const Icon(LucideIcons.palette),
+            onPressed: onCustom,
+          ),
       ],
     );
   }
