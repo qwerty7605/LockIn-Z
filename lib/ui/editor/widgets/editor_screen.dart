@@ -51,7 +51,7 @@ import 'text_editor_dialog.dart';
 import '../../../domain/models/page_text.dart';
 import 'text_choices.dart';
 import 'tool_bar.dart';
-import 'tool_bar_place_dialog.dart';
+import 'tool_bar_sheet.dart';
 
 /// Where the user writes: the open notebook's pages in a column on a desk
 /// background, which scrolls and zooms. Phones give the pages nearly the
@@ -305,14 +305,55 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Future<void> _chooseToolBarPlace(
+  /// Does what the ⋮ menu's [item] does.
+  void _onMenuItem(
+    _MenuItem item,
     EditorViewModel viewModel,
-    ToolBarPlace current,
-  ) async {
-    final picked = await showToolBarPlaceDialog(context, current: current);
-    if (picked == null || !mounted) return;
-    viewModel.setToolBar(viewModel.toolBar.copyWith(place: picked));
-  }
+    ToolBarPlace place,
+  ) => switch (item) {
+    _MenuItem.study => context.go(Routes.studyPath(viewModel.notebookId)),
+    _MenuItem.studyTimer => showStudyTimer(context),
+    _MenuItem.versions => _openVersions(viewModel),
+    _MenuItem.pages => _openPageOverview(),
+    _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
+    _MenuItem.find => _openFind(),
+    _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
+      !viewModel.drawWithFinger,
+    ),
+    _MenuItem.addPage => _addPage(viewModel),
+    _MenuItem.deletePage => _deletePage(viewModel),
+    _MenuItem.paper => showPaperSheet(context, viewModel),
+    _MenuItem.dayPages => _editDayPages(viewModel),
+    _MenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
+    _MenuItem.autoText => showAutoTextSheet(context, viewModel),
+    _MenuItem.drawingSettings => showDrawingSettings(context, viewModel),
+    _MenuItem.toolBar => showToolBarSheet(context, viewModel, place: place),
+    _MenuItem.insertImage => _insertImages(viewModel),
+    _MenuItem.pasteImage => _pasteImage(viewModel),
+    _MenuItem.stickers => _addSticker(viewModel),
+    _MenuItem.recordings => _showRecordings(viewModel),
+    _MenuItem.exportPdf => _exportPdf(viewModel),
+    _MenuItem.sharePageImage => _sharePageImage(viewModel),
+  };
+
+  /// Does what the tool bar's [shortcut] does: undoes, redoes, or what
+  /// the same thing in the ⋮ menu does.
+  void _runShortcut(ToolBarShortcut shortcut, EditorViewModel viewModel) =>
+      switch (shortcut) {
+        ToolBarShortcut.undo => viewModel.undo(),
+        ToolBarShortcut.redo => viewModel.redo(),
+        ToolBarShortcut.insertImage => _insertImages(viewModel),
+        ToolBarShortcut.pasteImage => _pasteImage(viewModel),
+        ToolBarShortcut.stickers => _addSticker(viewModel),
+        ToolBarShortcut.addPage => _addPage(viewModel),
+        ToolBarShortcut.pages => _openPageOverview(),
+        ToolBarShortcut.paper => showPaperSheet(context, viewModel),
+        ToolBarShortcut.find => _openFind(),
+        ToolBarShortcut.recordings => _showRecordings(viewModel),
+        ToolBarShortcut.studyTimer => showStudyTimer(context),
+        ToolBarShortcut.exportPdf => _exportPdf(viewModel),
+        ToolBarShortcut.sharePage => _sharePageImage(viewModel),
+      };
 
   /// Lets the user pick images, and puts them in the middle of the page in
   /// view.
@@ -1005,7 +1046,12 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           if (place == ToolBarPlace.floating)
-            Positioned.fill(child: FloatingToolBar(viewModel: viewModel)),
+            Positioned.fill(
+              child: FloatingToolBar(
+                viewModel: viewModel,
+                onShortcut: (shortcut) => _runShortcut(shortcut, viewModel),
+              ),
+            ),
           if (viewModel.imagesDraggedOver)
             const Positioned.fill(child: IgnorePointer(child: _DropHint())),
           if (viewModel.pickingColor)
@@ -1028,7 +1074,11 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       final onLeft = place == ToolBarPlace.left;
       final onRight = place == ToolBarPlace.right;
-      final sideBar = _SideToolBar(viewModel: viewModel, onLeft: onLeft);
+      final sideBar = _SideToolBar(
+        viewModel: viewModel,
+        onLeft: onLeft,
+        onShortcut: (shortcut) => _runShortcut(shortcut, viewModel),
+      );
       body = LayoutBuilder(
         builder: (context, constraints) {
           // Room for the pages and web search.
@@ -1238,9 +1288,11 @@ class _EditorScreenState extends State<EditorScreen> {
     bool showBrowser,
   ) {
     final notebook = viewModel.notebook;
+    void onShortcut(ToolBarShortcut shortcut) =>
+        _runShortcut(shortcut, viewModel);
     final PreferredSizeWidget levelBar = isPhone
-        ? CompactToolBar(viewModel: viewModel)
-        : WideToolBar(viewModel: viewModel);
+        ? CompactToolBar(viewModel: viewModel, onShortcut: onShortcut)
+        : WideToolBar(viewModel: viewModel, onShortcut: onShortcut);
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: AppBar(
@@ -1303,36 +1355,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           PopupMenuButton<_MenuItem>(
             tooltip: 'More options',
-            onSelected: (item) => switch (item) {
-              _MenuItem.study => context.go(
-                Routes.studyPath(viewModel.notebookId),
-              ),
-              _MenuItem.studyTimer => showStudyTimer(context),
-              _MenuItem.versions => _openVersions(viewModel),
-              _MenuItem.pages => _openPageOverview(),
-              _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
-              _MenuItem.find => _openFind(),
-              _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
-                !viewModel.drawWithFinger,
-              ),
-              _MenuItem.addPage => _addPage(viewModel),
-              _MenuItem.deletePage => _deletePage(viewModel),
-              _MenuItem.paper => showPaperSheet(context, viewModel),
-              _MenuItem.dayPages => _editDayPages(viewModel),
-              _MenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
-              _MenuItem.autoText => showAutoTextSheet(context, viewModel),
-              _MenuItem.drawingSettings => showDrawingSettings(
-                context,
-                viewModel,
-              ),
-              _MenuItem.toolBarPlace => _chooseToolBarPlace(viewModel, place),
-              _MenuItem.insertImage => _insertImages(viewModel),
-              _MenuItem.pasteImage => _pasteImage(viewModel),
-              _MenuItem.stickers => _addSticker(viewModel),
-              _MenuItem.recordings => _showRecordings(viewModel),
-              _MenuItem.exportPdf => _exportPdf(viewModel),
-              _MenuItem.sharePageImage => _sharePageImage(viewModel),
-            },
+            onSelected: (item) => _onMenuItem(item, viewModel, place),
             itemBuilder: (context) => [
               const PopupMenuItem(
                 value: _MenuItem.study,
@@ -1365,9 +1388,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
               ),
               PopupMenuItem(
-                value: _MenuItem.toolBarPlace,
+                value: _MenuItem.toolBar,
                 enabled: canEdit,
-                child: const MenuLabel(LucideIcons.move, 'Toolbar position'),
+                child: const MenuLabel(LucideIcons.toolCase, 'Toolbar'),
               ),
               PopupMenuItem(
                 value: _MenuItem.addPage,
@@ -1579,10 +1602,15 @@ class _PanelHandle extends StatelessWidget {
 
 /// The tools along the left or right side of the pages.
 class _SideToolBar extends StatelessWidget {
-  const _SideToolBar({required this.viewModel, required this.onLeft});
+  const _SideToolBar({
+    required this.viewModel,
+    required this.onLeft,
+    required this.onShortcut,
+  });
 
   final EditorViewModel viewModel;
   final bool onLeft;
+  final ShortcutAction onShortcut;
 
   @override
   Widget build(BuildContext context) {
@@ -1597,6 +1625,7 @@ class _SideToolBar extends StatelessWidget {
           child: Center(
             child: CompactToolBar(
               viewModel: viewModel,
+              onShortcut: onShortcut,
               axis: Axis.vertical,
               optionsSide: onLeft
                   ? ToolOptionsSide.right
@@ -1626,7 +1655,7 @@ enum _MenuItem {
   drawWithFinger,
   autoText,
   drawingSettings,
-  toolBarPlace,
+  toolBar,
   addPage,
   deletePage,
   paper,

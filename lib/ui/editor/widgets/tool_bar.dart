@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/stroke.dart';
+import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/rendered_stroke.dart';
 import '../../core/color_labels.dart';
@@ -37,6 +38,61 @@ extension EditorToolLabels on EditorTool {
   };
 }
 
+/// Names and icons for the shortcuts.
+extension ToolBarShortcutLabels on ToolBarShortcut {
+  String get label => switch (this) {
+    ToolBarShortcut.undo => 'Undo',
+    ToolBarShortcut.redo => 'Redo',
+    ToolBarShortcut.insertImage => 'Insert image',
+    ToolBarShortcut.pasteImage => 'Paste image',
+    ToolBarShortcut.stickers => 'Stickers',
+    ToolBarShortcut.addPage => 'Add page',
+    ToolBarShortcut.pages => 'All pages',
+    ToolBarShortcut.paper => 'Paper',
+    ToolBarShortcut.find => 'Find in notebook',
+    ToolBarShortcut.recordings => 'Recordings',
+    ToolBarShortcut.studyTimer => 'Study timer',
+    ToolBarShortcut.exportPdf => 'Export PDF',
+    ToolBarShortcut.sharePage => 'Share page as image',
+  };
+
+  IconData get icon => switch (this) {
+    ToolBarShortcut.undo => LucideIcons.undo2,
+    ToolBarShortcut.redo => LucideIcons.redo2,
+    ToolBarShortcut.insertImage => LucideIcons.imagePlus,
+    ToolBarShortcut.pasteImage => LucideIcons.clipboardPaste,
+    ToolBarShortcut.stickers => LucideIcons.sticker,
+    ToolBarShortcut.addPage => LucideIcons.filePlus,
+    ToolBarShortcut.pages => LucideIcons.layoutGrid,
+    ToolBarShortcut.paper => LucideIcons.notebookText,
+    ToolBarShortcut.find => LucideIcons.search,
+    ToolBarShortcut.recordings => LucideIcons.audioLines,
+    ToolBarShortcut.studyTimer => LucideIcons.timer,
+    ToolBarShortcut.exportPdf => LucideIcons.fileDown,
+    ToolBarShortcut.sharePage => LucideIcons.share2,
+  };
+}
+
+/// What a tool bar's shortcut buttons do, from the screen that has it.
+typedef ShortcutAction = void Function(ToolBarShortcut shortcut);
+
+/// The tool bar's buttons after the hand, as the user put them.
+List<Widget> _buttons(
+  EditorViewModel viewModel,
+  ToolOptionsSide optionsSide,
+  ShortcutAction? onShortcut,
+) => [
+  for (final button in viewModel.toolBar.buttons)
+    if (button.tool case final tool?)
+      ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide)
+    else if (button.shortcut case final shortcut?)
+      ShortcutButton(
+        viewModel: viewModel,
+        shortcut: shortcut,
+        onPressed: onShortcut,
+      ),
+];
+
 /// Where a tool's options open, beside its button.
 enum ToolOptionsSide {
   /// Below the button, or above it if there's no room below.
@@ -53,9 +109,10 @@ enum ToolOptionsSide {
 /// A tool's color, size and other options open beside it when it's tapped
 /// again.
 class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
-  const WideToolBar({super.key, required this.viewModel});
+  const WideToolBar({super.key, required this.viewModel, this.onShortcut});
 
   final EditorViewModel viewModel;
+  final ShortcutAction? onShortcut;
 
   @override
   Size get preferredSize => const Size.fromHeight(toolBarThickness);
@@ -72,8 +129,7 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
             children: [
               HandButton(viewModel: viewModel),
               const SizedBox(height: 24, child: VerticalDivider(width: 17)),
-              for (final tool in EditorTool.values)
-                ToolButton(viewModel: viewModel, tool: tool),
+              ..._buttons(viewModel, ToolOptionsSide.below, onShortcut),
             ],
           ),
         ),
@@ -97,10 +153,12 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
     this.axis = Axis.horizontal,
     this.optionsSide = ToolOptionsSide.below,
     this.handle,
+    this.onShortcut,
   });
 
   final EditorViewModel viewModel;
   final Axis axis;
+  final ShortcutAction? onShortcut;
 
   /// Where the tools' options open.
   final ToolOptionsSide optionsSide;
@@ -120,10 +178,7 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final vertical = axis == Axis.vertical;
-    final buttons = [
-      for (final tool in EditorTool.values)
-        ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide),
-    ];
+    final buttons = _buttons(viewModel, optionsSide, onShortcut);
     return LayoutBuilder(
       builder: (context, constraints) {
         final room =
@@ -513,6 +568,37 @@ class HandButton extends StatelessWidget {
   }
 }
 
+/// Does something otherwise in the ⋮ menu, or undoes or redoes.
+class ShortcutButton extends StatelessWidget {
+  const ShortcutButton({
+    super.key,
+    required this.viewModel,
+    required this.shortcut,
+    required this.onPressed,
+  });
+
+  final EditorViewModel viewModel;
+  final ToolBarShortcut shortcut;
+  final ShortcutAction? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled =
+        onPressed != null &&
+        switch (shortcut) {
+          ToolBarShortcut.undo => viewModel.canUndo,
+          ToolBarShortcut.redo => viewModel.canRedo,
+          _ => true,
+        };
+    return _ToolBarButton(
+      label: shortcut.label,
+      icon: shortcut.icon,
+      picked: false,
+      onPressed: enabled ? () => onPressed!(shortcut) : null,
+    );
+  }
+}
+
 /// A button with a filled background while it's picked.
 class _ToolBarButton extends StatelessWidget {
   const _ToolBarButton({
@@ -533,7 +619,9 @@ class _ToolBarButton extends StatelessWidget {
 
   /// Whether it's marked as turning writing into text.
   final bool makesText;
-  final VoidCallback onPressed;
+
+  /// Null when it can't be pressed now.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
