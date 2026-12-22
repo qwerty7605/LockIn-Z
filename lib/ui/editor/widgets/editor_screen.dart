@@ -116,7 +116,10 @@ class _EditorScreenState extends State<EditorScreen> {
       onResume: viewModel.appResumed,
     );
     _plannerPages = viewModel.pagesToShow.listen(
-      (index) => _scroller.currentState?.showPage(index),
+      (jump) => _scroller.currentState?.showPage(
+        jump.index,
+        inPlaceOf: jump.inPlaceOf,
+      ),
     );
     _webLinks = viewModel.webLinks.listen(_offerWebLink);
   }
@@ -160,7 +163,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   /// Pages a planner's links and tabs go to.
-  late final StreamSubscription<int> _plannerPages;
+  late final StreamSubscription<PageJump> _plannerPages;
 
   late final AppLifecycleListener _lifecycle;
 

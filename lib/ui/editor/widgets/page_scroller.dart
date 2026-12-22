@@ -147,13 +147,23 @@ class PageScrollerState extends State<PageScroller>
   double get zoom => _zoom;
 
   /// Scrolls the top of the page at [index] to the top of the view, and makes
-  /// it the page being viewed.
-  void showPage(int index) {
+  /// it the page being viewed. With [inPlaceOf], shows it where that page is
+  /// instead, at the same zoom, so the view stays as it is and only the page
+  /// changes, as when turning a paper planner's pages.
+  void showPage(int index, {int? inPlaceOf}) {
     if (index < 0 || index >= _tops.length) return;
     _fling.stop();
+    final from = inPlaceOf;
     setState(() {
       _offset = _clamp(
-        Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom),
+        from == null || from < 0 || from >= _tops.length
+            ? Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom)
+            : _offset +
+                  Offset(
+                        _lefts[index] - _lefts[from],
+                        _pageTop(index) - _pageTop(from),
+                      ) *
+                      _zoom,
       );
     });
     _setCurrentPage(index);

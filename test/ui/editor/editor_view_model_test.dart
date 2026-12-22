@@ -2682,8 +2682,8 @@ void main() {
 
     test('its tabs go to the months and the sections', () async {
       final viewModel = await openEditor(notebook: planner);
-      final shown = <int>[];
-      viewModel.pagesToShow.listen(shown.add);
+      final jumps = <PageJump>[];
+      viewModel.pagesToShow.listen(jumps.add);
 
       await tap(
         viewModel,
@@ -2699,7 +2699,10 @@ void main() {
         2,
         linkOn(viewModel, 2, (link) => link.kind == PlannerPageKind.stickers),
       );
+      final shown = [for (final jump in jumps) jump.index];
 
+      // Each page takes the place of the page tapped, so the view stays.
+      expect([for (final jump in jumps) jump.inPlaceOf], [3, 2]);
       expect(viewModel.pages[shown[0]].paper.template!.date, DateTime(2027, 3));
       expect(viewModel.pages[shown[0]].paper.template!.side, PlannerSide.left);
       expect(
@@ -2707,6 +2710,23 @@ void main() {
         PlannerPageKind.stickers,
       );
       expect(viewModel.plannerHasTabs, isTrue);
+    });
+
+    test('the side tabs keep the view of the page being viewed', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+
+      viewModel
+        ..setCurrentPage(4)
+        ..showPlannerPage(PlannerPageKind.month, DateTime(2027, 5));
+      await pumpEventQueue();
+
+      expect(shown.single.inPlaceOf, 4);
+      expect(
+        viewModel.pages[shown.single.index].paper.template!.date,
+        DateTime(2027, 5),
+      );
     });
 
     test('shows its spreads side by side unless told not to', () async {
@@ -2728,7 +2748,7 @@ void main() {
 
     test('tapping a paper in the notes section adds a page of it', () async {
       final viewModel = await openEditor(notebook: planner);
-      final shown = <int>[];
+      final shown = <PageJump>[];
       viewModel.pagesToShow.listen(shown.add);
       final notes = viewModel.pages.length - 1;
       PlannerLink paper(PaperStyle style) =>
@@ -2747,7 +2767,11 @@ void main() {
         [for (final page in added) page.paper.template!.side],
         [PlannerSide.right, PlannerSide.left],
       );
-      expect(shown, [notes + 1, notes + 2]);
+      // New pages show from their top.
+      expect(shown, [
+        (index: notes + 1, inPlaceOf: null),
+        (index: notes + 2, inPlaceOf: null),
+      ]);
       expect(viewModel.pages[notes].strokes.value, isEmpty);
       // Kept.
       final pages = await PageRepository(db).getPages(planner);
@@ -2809,7 +2833,7 @@ void main() {
       ];
       final viewModel = await openEditor(notebook: slides, pdfReader: reader);
       await pumpEventQueue();
-      final shown = <int>[];
+      final shown = <PageJump>[];
       final websites = <Uri>[];
       viewModel.pagesToShow.listen(shown.add);
       viewModel.webLinks.listen(websites.add);
@@ -2823,7 +2847,8 @@ void main() {
         ..pointerUp(_pen(50, 505, ms: 50));
       await pumpEventQueue();
 
-      expect(shown, [1]);
+      // A PDF's link shows the page from its top.
+      expect(shown, [(index: 1, inPlaceOf: null)]);
       expect(websites, [Uri.parse('https://example.com/a')]);
       // Taps on links aren't dots.
       expect(page.strokes.value, isEmpty);
