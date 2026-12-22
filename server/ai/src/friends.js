@@ -58,6 +58,7 @@ const schema = [
     total INTEGER NOT NULL DEFAULT 0,
     day TEXT,
     updated_at INTEGER,
+    subject TEXT,
     UNIQUE (name_key, tag)
   )`,
   // A request from `a` to `b`, or friends when accepted.
@@ -90,6 +91,9 @@ export class FriendsStore {
     // Study times sent this minute, by person.
     this.statuses = new Map();
     for (const statement of schema) exec(statement);
+    // Columns added after the first people joined.
+    const columns = exec('PRAGMA table_info(users)').map((column) => column.name);
+    if (!columns.includes('subject')) exec('ALTER TABLE users ADD COLUMN subject TEXT');
   }
 
   one(sql, ...params) {
@@ -237,6 +241,8 @@ export class FriendsStore {
       day: typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day)
         ? body.day
         : null,
+      // What they're studying, only while they are.
+      subject: until && until > now ? cleanSubject(body.subject) : null,
     };
     // Nothing new, as when the app connects again: nothing to write or send.
     if (Object.entries(status).every(([key, value]) => me[key] === value)) {
@@ -244,13 +250,14 @@ export class FriendsStore {
     }
     this.exec(
       `UPDATE users SET studying_until = ?, today = ?, week = ?, month = ?,
-       total = ?, day = ?, updated_at = ? WHERE id = ?`,
+       total = ?, day = ?, subject = ?, updated_at = ? WHERE id = ?`,
       status.studying_until,
       status.today,
       status.week,
       status.month,
       status.total,
       status.day,
+      status.subject,
       now,
       me.id,
     );
@@ -359,12 +366,13 @@ export class FriendsStore {
   /** [user]'s name and study time, as the app shows them. */
   studyOf(user) {
     const now = this.now();
+    const studying = user.studying_until && user.studying_until > now;
     return {
       id: user.id,
       name: user.name,
       tag: user.tag,
-      studyingUntil:
-        user.studying_until && user.studying_until > now ? user.studying_until : null,
+      studyingUntil: studying ? user.studying_until : null,
+      subject: studying ? (user.subject ?? null) : null,
       today: user.today,
       week: user.week,
       month: user.month,
@@ -542,6 +550,18 @@ export function cleanName(name) {
   // No control characters, and no # since it comes before the number.
   if (/[\p{Cc}\p{Cf}#]/u.test(clean)) return null;
   return clean;
+}
+
+/**
+ * [subject] as a subject's name to show friends: trimmed, at most 40
+ * characters, with no control characters; null if there's none.
+ */
+export function cleanSubject(subject) {
+  if (typeof subject !== 'string') return null;
+  const clean = subject.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/\s+/g, ' ');
+  if (!clean) return null;
+  const characters = [...clean];
+  return characters.length > 40 ? characters.slice(0, 40).join('').trimEnd() : clean;
 }
 
 function randomHex(bytes) {
