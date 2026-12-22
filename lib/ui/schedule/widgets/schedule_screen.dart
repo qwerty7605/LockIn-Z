@@ -168,6 +168,21 @@ class _Start extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (context.watch<ScheduleViewModel>().isBusy) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(
+              'Reading your study load…',
+              style: theme.textTheme.titleMedium,
+            ),
+          ],
+        ),
+      );
+    }
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -648,11 +663,10 @@ Future<void> _readPhoto(BuildContext context, PhotoSource source) async {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          found == 0
+          found.found == 0
               ? 'No classes found. Try a sharper photo taken straight on, '
                     'or add them with +.'
-              : 'Found ${found == 1 ? '1 class' : '$found classes'}. Check '
-                    'that the days, times and rooms are right.',
+              : _foundMessage(found),
         ),
       ),
     );
@@ -678,13 +692,26 @@ Future<void> _pasteText(BuildContext context) async {
   messenger.showSnackBar(
     SnackBar(
       content: Text(
-        found == 0
+        found.found == 0
             ? 'No classes found in the text. Add them with + instead.'
-            : 'Found ${found == 1 ? '1 class' : '$found classes'}. Check '
-                  'that the days, times and rooms are right.',
+            : _foundMessage(found),
       ),
     ),
   );
+}
+
+String _foundMessage(Found found) {
+  String classes(int count) => count == 1 ? '1 class' : '$count classes';
+  return switch (found) {
+    (found: final all, added: 0) =>
+      'Found ${classes(all)}, all already in this schedule.',
+    (found: final all, added: final added) when added < all =>
+      'Found ${classes(all)}. Added the ${classes(added)} not here yet. '
+          'Check that their days, times and rooms are right.',
+    (found: final all, added: _) =>
+      'Found ${classes(all)}. Check that the days, times and rooms are '
+          'right.',
+  };
 }
 
 class _PasteDialog extends StatefulWidget {

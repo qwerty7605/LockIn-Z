@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/services/photo_picker.dart';
+import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
 import 'package:lockin_z/ui/schedule/widgets/schedule_picture.dart';
 import 'package:lockin_z/ui/schedule/widgets/schedule_screen.dart';
@@ -24,7 +28,74 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+class _FakePhotoPicker implements PhotoPicker {
+  @override
+  Future<String?> takePhoto() async => 'photo.jpg';
+
+  @override
+  Future<String?> choosePhoto() async => 'photo.jpg';
+}
+
+/// Reads a photo when the test says so.
+class _SlowScanner implements TextScanner {
+  final lines = Completer<List<ScannedLine>>();
+
+  @override
+  Future<List<ScannedLine>> scan(String path) => lines.future;
+}
+
 void main() {
+  testWidgetsWithDatabase(
+    'says it is reading a photo, then shows the classes in it',
+    (tester, db) async {
+      tester.view
+        ..physicalSize = const Size(420, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scanner = _SlowScanner();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider(
+            create: (_) => ScheduleViewModel(
+              scheduleRepository: ScheduleRepository(db, scanner: scanner),
+              plannerRepository: PlannerRepository(db),
+              reminderRepository: ReminderRepository(FakeReminders()),
+              photoPicker: _FakePhotoPicker(),
+            ),
+            child: const ScheduleScreen(),
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.text('Choose a picture'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Reading your study load…'), findsOneWidget);
+
+      scanner.lines.complete([
+        ScannedLine.box('IT-101', 0, 100, 80, 120),
+        ScannedLine.box('Intro to Computing', 120, 100, 420, 120),
+        ScannedLine.box('7:30-9 am MTh CON101A', 700, 100, 980, 120),
+      ]);
+      for (var i = 0; i < 50; i++) {
+        if (find.text('Reading your study load…').evaluate().isEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await _settle(tester);
+      expect(
+        find.text(
+          'Found 1 class. Check that the days, times and rooms are right.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Intro to Computing · IT-101'), findsOneWidget);
+    },
+  );
+
   testWidgetsWithDatabase(
     'reads pasted classes, changes the look, and puts them in the planner',
     (tester, db) async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/planner_repository.dart';
@@ -19,6 +20,9 @@ const scheduleColors = [
 ];
 
 /// Where a study load's photo comes from.
+/// How many classes were read, and how many of them were new.
+typedef Found = ({int found, int added});
+
 enum PhotoSource { camera, gallery }
 
 /// The class schedule maker: reading a study load, checking its classes,
@@ -126,41 +130,42 @@ class ScheduleViewModel extends ChangeNotifier {
   }
 
   /// Reads the classes in a study load's photo from [source] into the
-  /// schedule shown, or a new one. Returns how many it found, or null if
-  /// no photo was taken.
-  Future<int?> readPhoto(PhotoSource source) async {
+  /// schedule shown, or a new one. Returns how many it found and how many
+  /// of those weren't in the schedule yet, or null if no photo was taken.
+  Future<Found?> readPhoto(PhotoSource source) async {
     final picker = _photoPicker ??= PhotoPicker();
     final path = switch (source) {
       PhotoSource.camera => await picker.takePhoto(),
       PhotoSource.gallery => await picker.choosePhoto(),
     };
     if (path == null) return null;
-    return _busy(() async {
-      final found = await _scheduleRepository.readPhoto(path);
-      await _addFound(found);
-      return found.length;
-    });
+    return _busy(
+      () async => _addFound(await _scheduleRepository.readPhoto(path)),
+    );
   }
 
   /// Reads the classes in pasted [text] into the schedule shown, or a new
-  /// one. Returns how many it found.
-  Future<int> readText(String text) async {
-    final found = readScheduleText(text);
-    await _addFound(found);
-    return found.length;
-  }
+  /// one, like [readPhoto].
+  Future<Found> readText(String text) => _addFound(readScheduleText(text));
 
-  Future<void> _addFound(List<ScheduleClass> found) async {
-    if (found.isEmpty) return;
+  /// Adds the classes [found] that the schedule doesn't have yet, as when
+  /// the same photo is read twice.
+  Future<Found> _addFound(List<ScheduleClass> found) async {
+    if (found.isEmpty) return (found: 0, added: 0);
     final schedule = this.schedule ?? await create();
+    final fresh = [
+      for (final each in found)
+        if (!schedule.classes.any((had) => _same(had, each))) each,
+    ];
+    if (fresh.isEmpty) return (found: found.length, added: 0);
     final used = {for (final each in schedule.classes) each.color};
     final colors = [
       ...scheduleColors.where((color) => !used.contains(color)),
       ...scheduleColors,
     ];
     final added = [
-      for (var i = 0; i < found.length; i++)
-        found[i].copyWith(color: colors[i % colors.length]),
+      for (var i = 0; i < fresh.length; i++)
+        fresh[i].copyWith(color: colors[i % colors.length]),
     ];
     final saved = await _scheduleRepository.save(
       schedule.copyWith(
@@ -172,7 +177,13 @@ class ScheduleViewModel extends ChangeNotifier {
     );
     _pending.remove(saved.id);
     _replace(saved);
+    return (found: found.length, added: fresh.length);
   }
+
+  static bool _same(ScheduleClass a, ScheduleClass b) =>
+      a.name.toLowerCase() == b.name.toLowerCase() &&
+      a.code.toLowerCase() == b.code.toLowerCase() &&
+      listEquals(a.meetings, b.meetings);
 
   /// A new, empty class for the schedule shown, not saved yet.
   ScheduleClass newClass() {
