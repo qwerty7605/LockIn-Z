@@ -32,12 +32,28 @@ class ScheduleViewModel extends ChangeNotifier {
     this._gallery = const PictureGallery(),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
-    _subscription = _scheduleRepository.watchSchedules().listen((schedules) {
-      _schedules = schedules;
-      _isLoading = false;
-      _shownId ??= schedules.firstOrNull?.id;
-      notifyListeners();
-    }, onError: _report);
+    unawaited(_load());
+  }
+
+  /// Loads the schedules once: from then on this keeps its own copy up to
+  /// date, as nothing else changes them while it's open. (Watching the
+  /// database could bring an older copy back for a moment after two quick
+  /// saves.)
+  Future<void> _load() async {
+    try {
+      final saved = await _scheduleRepository.schedules();
+      _schedules = [
+        // Any made while loading are newer.
+        ..._schedules,
+        for (final each in saved)
+          if (!_schedules.any((made) => made.id == each.id)) each,
+      ];
+      _shownId ??= _schedules.firstOrNull?.id;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+    _isLoading = false;
+    notifyListeners();
   }
 
   final ScheduleRepository _scheduleRepository;
@@ -46,7 +62,6 @@ class ScheduleViewModel extends ChangeNotifier {
   PhotoPicker? _photoPicker;
   final PictureGallery _gallery;
   final DateTime Function() _clock;
-  late final StreamSubscription<List<ClassSchedule>> _subscription;
 
   List<ClassSchedule> _schedules = const [];
   String? _shownId;
@@ -361,6 +376,7 @@ class ScheduleViewModel extends ChangeNotifier {
           if (identical(_pending[saved.id], changed)) {
             _pending.remove(saved.id);
           }
+          _replace(saved);
         }, onError: _report),
       );
     }
@@ -403,7 +419,6 @@ class ScheduleViewModel extends ChangeNotifier {
   void dispose() {
     _flush();
     _isDisposed = true;
-    _subscription.cancel();
     super.dispose();
   }
 }

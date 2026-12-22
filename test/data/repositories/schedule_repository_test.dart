@@ -64,7 +64,7 @@ void main() {
     final second = await schedules.save(
       const ClassSchedule(id: '', title: 'Next'),
     );
-    expect((await schedules.watchSchedules().first).map((s) => s.title), [
+    expect((await schedules.schedules()).map((s) => s.title), [
       'Next',
       'First term',
     ]);

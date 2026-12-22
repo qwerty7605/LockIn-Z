@@ -33,12 +33,6 @@ class ScheduleRepository {
   static const maxSchedules = 20;
 
   /// The schedules, newest first. Emits again when they change.
-  Stream<List<ClassSchedule>> watchSchedules() => _row()
-      .watchSingleOrNull()
-      .map((row) => row?.value)
-      .distinct()
-      .map(_schedulesFrom);
-
   Future<List<ClassSchedule>> schedules() async =>
       _schedulesFrom((await _row().getSingleOrNull())?.value);
 
