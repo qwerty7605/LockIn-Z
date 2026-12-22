@@ -106,6 +106,9 @@ class _ToolBarChoices extends StatelessWidget {
                 children: [
                   for (final option in ToolBarPlace.values)
                     ChoiceChip(
+                      // The fill shows which is picked; a tick would cover
+                      // the icon.
+                      showCheckmark: false,
                       avatar: Icon(option.icon),
                       label: Text(option.label),
                       selected: option == place,
