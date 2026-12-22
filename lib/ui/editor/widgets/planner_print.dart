@@ -12,7 +12,8 @@ import 'paper_ruling.dart';
 /// Where a tap on a planner page goes: the page of [kind] that covers
 /// [date], or, with [paper], a new page on that paper: at the end of the
 /// notes section, or for [PlannerPageKind.dayNotes], after [date]'s page.
-/// With [add], it adds a planner entry instead, on [date].
+/// With [add], it adds a planner entry instead, on [date]. With
+/// [section], the page is in the section of the user's tab of that ID.
 class PlannerLink {
   const PlannerLink({
     required this.area,
@@ -20,6 +21,7 @@ class PlannerLink {
     required this.date,
     this.paper,
     this.add,
+    this.section,
   });
 
   final Rect area;
@@ -27,6 +29,7 @@ class PlannerLink {
   final DateTime date;
   final PaperStyle? paper;
   final PlannerAdd? add;
+  final String? section;
 }
 
 /// What a link that adds a planner entry adds.
@@ -95,7 +98,7 @@ String plannerTitle(PlannerTemplate template) {
       PlannerPageKind.month => _months[date.month - 1],
       PlannerPageKind.week => 'Week of ________',
       PlannerPageKind.day => 'Date ________',
-      _ => _sectionTitle(template.kind),
+      _ => template.tab?.name ?? _sectionTitle(template.kind),
     };
   }
   return switch (template.kind) {
@@ -117,7 +120,7 @@ String plannerTitle(PlannerTemplate template) {
           '${date.day}, ${date.year}',
     PlannerPageKind.dayNotes =>
       'Notes, ${_weekdays[date.weekday - 1]}, ${_shortDate(date)}',
-    _ => _sectionTitle(template.kind),
+    _ => template.tab?.name ?? _sectionTitle(template.kind),
   };
 }
 
@@ -503,44 +506,62 @@ void _binder(
   // Tabs to the year and the sections: across the top of a page alone,
   // down the outer edge of the left of a spread.
   if (template.side == PlannerSide.right) return;
-  const sections = [
-    ('Year', PlannerPageKind.year),
-    ('To-do', PlannerPageKind.todo),
-    ('Stickers', PlannerPageKind.stickers),
-    ('Notes', PlannerPageKind.notes),
+  // The planner's own, then the user's.
+  final sections = [
+    ('Year', PlannerPageKind.year, null),
+    ('To-do', PlannerPageKind.todo, null),
+    ('Stickers', PlannerPageKind.stickers, null),
+    ('Notes', PlannerPageKind.notes, null),
+    for (final tab in template.tabs) (tab.name, PlannerPageKind.notes, tab),
   ];
-  for (final (i, (name, kind)) in sections.indexed) {
-    final Rect tab;
+  for (final (i, (name, kind, tab)) in sections.indexed) {
+    final Rect area;
     if (template.side == PlannerSide.single) {
       const width = 50.0;
       final right = cover.right - 16 - (sections.length - 1 - i) * (width + 3);
-      tab = Rect.fromLTRB(right - width, 3, right, cover.top + 2);
+      area = Rect.fromLTRB(right - width, 3, right, cover.top + 2);
     } else {
       const height = 54.0;
       final top = paper.top + 8 + i * (height + 3);
-      tab = Rect.fromLTRB(3, top, cover.left + 2, top + height);
+      area = Rect.fromLTRB(3, top, cover.left + 2, top + height);
     }
-    final isHere = template.kind == kind;
-    final tint = template.rainbow
+    // A section's added pages are in it too.
+    final isHere =
+        (template.kind == kind ||
+            kind == PlannerPageKind.notes &&
+                template.kind == PlannerPageKind.paper) &&
+        template.section == tab?.id;
+    final tint = tab != null
+        ? _mix(tab.color, 0.72)
+        : template.rainbow
         ? Color(PlannerTemplate.rainbowDays[(i * 2) % 7])
         : _mix(template.accent, 0.85);
     marks.add(
       _box(
-        tab,
+        area,
         isHere ? Color.lerp(tint, const Color(0xFF000000), 0.14)! : tint,
       ),
     );
     const size = 6.5;
+    // The user's names are cut short to fit; the planner's own fit.
+    final shown = tab == null ? name : _fit(name, area.width - 4, size);
     labels.add(
       _label(
-        name,
-        tab.center.dx - name.length * size * 0.27,
-        tab.center.dy - size * 0.65,
+        shown,
+        area.center.dx - shown.length * size * 0.27,
+        area.center.dy - size * 0.65,
         size: size,
-        width: tab.width,
+        width: area.width,
       ),
     );
-    links.add(PlannerLink(area: tab, kind: kind, date: template.start));
+    links.add(
+      PlannerLink(
+        area: area,
+        kind: kind,
+        date: template.start,
+        section: tab?.id,
+      ),
+    );
   }
 }
 
@@ -1490,6 +1511,7 @@ void _headingLink(
       date: link.date,
       paper: link.paper,
       add: link.add,
+      section: link.section,
     ),
   );
 }
@@ -1601,6 +1623,7 @@ void _notesSection(
         kind: PlannerPageKind.paper,
         date: template.start,
         paper: style,
+        section: template.section,
       ),
     );
   }

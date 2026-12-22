@@ -2848,6 +2848,98 @@ void main() {
       final pages = await PageRepository(db).getPages(planner);
       expect(pages.last.paper.style, PaperStyle.dotted);
     });
+
+    test('tabs of your own get pages of their own', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final count = viewModel.pages.length;
+      final notes = count - 1;
+
+      viewModel
+        ..addPlannerTab('  Thesis  ', 0xFF5B8DBE)
+        ..addPlannerTab('Organizations', 0xFFE0A458);
+      await pumpEventQueue();
+      final tabs = viewModel.plannerOwnTabs;
+      expect([for (final tab in tabs) tab.name], ['Thesis', 'Organization']);
+      // On every page, and kept.
+      expect(
+        viewModel.pages.every((page) => page.paper.template!.tabs.length == 2),
+        isTrue,
+      );
+      await viewModel.saved;
+      final reopened = await openEditor(notebook: planner);
+      expect(reopened.plannerOwnTabs, tabs);
+
+      // A tab's first page is made when it's first opened, at the end.
+      bool tabOf(PlannerLink link) => link.section == tabs.first.id;
+      await tap(viewModel, 0, linkOn(viewModel, 0, tabOf));
+      expect(viewModel.pages, hasLength(count + 1));
+      final first = viewModel.pages.last.paper.template!;
+      expect(
+        (first.kind, first.section),
+        (PlannerPageKind.notes, tabs.first.id),
+      );
+      expect(plannerTitle(first), 'Thesis');
+      expect(shown.last, (index: count, inPlaceOf: 0));
+      // Opened again, it's the same page.
+      await tap(viewModel, 2, linkOn(viewModel, 2, tabOf));
+      expect(viewModel.pages, hasLength(count + 1));
+      expect(shown.last, (index: count, inPlaceOf: 2));
+
+      // Its papers add pages to it, and the notes section's to that.
+      await tap(
+        viewModel,
+        count,
+        linkOn(viewModel, count, (link) => link.paper == PaperStyle.grid),
+      );
+      await tap(
+        viewModel,
+        notes,
+        linkOn(viewModel, notes, (link) => link.paper == PaperStyle.dotted),
+      );
+      expect(viewModel.pages, hasLength(count + 3));
+      expect(viewModel.pages[notes + 1].paper.template!.section, isNull);
+      expect(viewModel.pages[notes + 1].paper.style, PaperStyle.dotted);
+      expect(viewModel.pages.last.paper.template!.section, tabs.first.id);
+      expect(viewModel.pages.last.paper.style, PaperStyle.grid);
+      expect(viewModel.sectionPageCount(tabs.first.id), 2);
+      expect(viewModel.sectionPageCount(tabs.last.id), 0);
+
+      // Renamed and recolored on every page.
+      viewModel.changePlannerTab(
+        tabs.first.copyWith(name: 'My thesis', color: 0xFF5E9E8B),
+      );
+      expect(plannerTitle(viewModel.pages.last.paper.template!), 'My thesis');
+      expect(
+        viewModel.pages.first.paper.template!.tabs.first.color,
+        0xFF5E9E8B,
+      );
+
+      // Deleted with its pages.
+      viewModel.deletePlannerTab(tabs.first.id);
+      await viewModel.saved;
+      expect(viewModel.pages, hasLength(count + 1));
+      expect(viewModel.plannerOwnTabs.map((tab) => tab.name), ['Organization']);
+      final saved = await PageRepository(db).getPages(planner);
+      expect(saved, hasLength(count + 1));
+      expect(
+        saved.every((page) => page.paper.template!.section == null),
+        isTrue,
+      );
+      expect(saved.first.paper.template!.tabs.single.name, 'Organization');
+    });
+
+    test('has room for six tabs of your own', () async {
+      final viewModel = await openEditor(notebook: planner);
+
+      for (var i = 0; i < PlannerTab.most + 2; i++) {
+        viewModel.addPlannerTab('Tab $i', 0xFF5B8DBE);
+      }
+      viewModel.addPlannerTab('   ', 0xFF5B8DBE);
+
+      expect(viewModel.plannerOwnTabs, hasLength(PlannerTab.most));
+    });
   });
 
   group('day pages', () {

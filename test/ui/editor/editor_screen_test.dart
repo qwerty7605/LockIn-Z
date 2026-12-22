@@ -24,6 +24,7 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/crop/widgets/crop_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/paper_painter.dart';
 import 'package:lockin_z/ui/editor/widgets/pdf_page_layer.dart';
 import 'package:lockin_z/ui/editor/widgets/player_bar.dart';
@@ -296,6 +297,100 @@ void main() {
         (picked, true),
       );
     }
+  });
+
+  testWidgetsWithDatabase(
+    "a binder planner's own tabs are made from its menu",
+    (tester, db) async {
+      final planner = await NotebookRepository(db).createNotebook(
+        'Planner',
+        planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+      );
+      await pumpEditor(tester, db, planner.id);
+      Future<void> openTabs() async {
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Your tabs'));
+        await tester.pumpAndSettle();
+      }
+
+      await openTabs();
+      expect(find.text('No tabs of your own yet.'), findsOneWidget);
+      await tester.tap(find.text('Add a tab'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Thesis');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Thesis'), findsOneWidget);
+      expect(find.text('No pages yet'), findsOneWidget);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      for (final page in await PageRepository(db).getPages(planner.id)) {
+        expect(page.paper.template!.tabs.single.name, 'Thesis');
+      }
+
+      // Deleting it asks first.
+      await tester.tap(find.byTooltip('Delete Thesis'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete the tab "Thesis"?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('No tabs of your own yet.'), findsOneWidget);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      for (final page in await PageRepository(db).getPages(planner.id)) {
+        expect(page.paper.template!.tabs, isEmpty);
+      }
+    },
+  );
+
+  testWidgetsWithDatabase("the page number keeps off a binder planner's tabs", (
+    tester,
+    db,
+  ) async {
+    final notes = await NotebookRepository(db).createNotebook('Notes');
+    final planner = await NotebookRepository(db).createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+    );
+    Rect pageNumber() => tester.getRect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            (widget.properties.label?.startsWith('Page 1 of') ?? false),
+      ),
+    );
+
+    await pumpEditor(tester, db, notes.id);
+    final screen = tester.getRect(find.byType(PageScroller));
+    expect(pageNumber().top, lessThan(screen.center.dy));
+
+    // A new editor, as when the planner is opened from the library.
+    await tester.pumpWidget(const SizedBox());
+    await pumpEditor(tester, db, planner.id);
+    expect(pageNumber().top, greaterThan(screen.center.dy));
+    expect(pageNumber().left, lessThan(screen.center.dx));
+  });
+
+  testWidgetsWithDatabase('planners without printed tabs have no tabs to add', (
+    tester,
+    db,
+  ) async {
+    final planner = await NotebookRepository(db).createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+    );
+    await pumpEditor(tester, db, planner.id);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Day pages'), findsOneWidget);
+    expect(find.text('Your tabs'), findsNothing);
   });
 
   testWidgetsWithDatabase('shows PDF pages under their ink', (

@@ -357,11 +357,13 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The planner page of [kind] that covers the local date [day], or the
   /// closest bigger one: a week for a day, a month for a week.
-  int? plannerPageFor(PlannerPageKind kind, DateTime day) {
+  int? plannerPageFor(PlannerPageKind kind, DateTime day, {String? section}) {
     if (!kind.isDated) {
       // A section's first page.
       final index = _pages.indexWhere(
-        (page) => page.paper.template?.kind == kind,
+        (page) =>
+            page.paper.template?.kind == kind &&
+            page.paper.template!.section == section,
       );
       return index < 0 ? null : index;
     }
@@ -383,13 +385,110 @@ class EditorViewModel extends ChangeNotifier {
   /// takes the place of the page at [from] (the page being viewed unless
   /// given) on screen, so the view stays as it is and only the page
   /// changes, as when turning a paper planner's pages.
-  void showPlannerPage(PlannerPageKind kind, DateTime day, {int? from}) {
+  /// A tab of the user's own, of [section], gets its first page the first
+  /// time it's opened.
+  void showPlannerPage(
+    PlannerPageKind kind,
+    DateTime day, {
+    int? from,
+    String? section,
+  }) {
     final shown = from == null || from < 0 ? _currentPage : from;
     final index = kind == PlannerPageKind.day && !_hasDayPage(day)
         ? _addDayPage(day) ?? plannerPageFor(kind, day)
-        : plannerPageFor(kind, day);
+        : plannerPageFor(kind, day, section: section) ??
+              (section == null ? null : _addSectionPage(section));
     if (index == null) return;
     _pagesToShow.add((index: index, inPlaceOf: shown));
+  }
+
+  /// Adds the first page of the section of the user's tab [section] at the
+  /// end, and returns its index; null if the planner has no such tab.
+  int? _addSectionPage(String section) {
+    final last = _pages.lastIndexWhere((page) => page.paper.template != null);
+    if (last < 0) return null;
+    final before = _pages[last];
+    final template = before.paper.template!;
+    if (!template.tabs.any((tab) => tab.id == section)) return null;
+    return _insertPage(
+      _pages.length,
+      PagePaper(
+        template: template.other(
+          PlannerPageKind.notes,
+          template.start,
+          side: _sideAt(_pages.length),
+          section: section,
+        ),
+      ),
+      width: before.width,
+      height: before.height,
+    );
+  }
+
+  /// The planner's tabs of the user's own.
+  List<PlannerTab> get plannerOwnTabs {
+    for (final page in _pages) {
+      if (page.paper.template case final template?) return template.tabs;
+    }
+    return const [];
+  }
+
+  /// How many pages the section of the user's tab [section] has.
+  int sectionPageCount(String section) =>
+      _pages.where((page) => page.paper.template?.section == section).length;
+
+  /// Adds a tab of the user's own named [name] in [color], after the
+  /// others, if there's room for it.
+  void addPlannerTab(String name, int color) {
+    final tabs = plannerOwnTabs;
+    final kept = name.trim();
+    if (tabs.length >= PlannerTab.most || kept.isEmpty) return;
+    setPlannerTabs([
+      ...tabs,
+      PlannerTab(id: _uuid.v4(), name: _tabName(kept), color: color),
+    ]);
+  }
+
+  /// Renames or recolors the user's tab with [tab]'s ID.
+  void changePlannerTab(PlannerTab tab) {
+    final name = _tabName(tab.name.trim());
+    if (name.isEmpty) return;
+    setPlannerTabs([
+      for (final other in plannerOwnTabs)
+        other.id == tab.id ? tab.copyWith(name: name) : other,
+    ]);
+  }
+
+  /// Deletes the user's tab [id] and its pages, which can't be undone.
+  void deletePlannerTab(String id) => setPlannerTabs([
+    for (final tab in plannerOwnTabs)
+      if (tab.id != id) tab,
+  ]);
+
+  static String _tabName(String name) => name.length > PlannerTab.longestName
+      ? name.substring(0, PlannerTab.longestName).trimRight()
+      : name;
+
+  /// Gives the planner [tabs] of the user's own, on every page. The pages
+  /// of tabs taken away are deleted, which can't be undone.
+  void setPlannerTabs(List<PlannerTab> tabs) {
+    final kept = {for (final tab in tabs) tab.id};
+    for (final page in [..._pages]) {
+      final section = page.paper.template?.section;
+      if (section != null && !kept.contains(section)) deletePage(page);
+    }
+    final changed = <String, PlannerTemplate>{};
+    for (final page in _pages) {
+      final template = page.paper.template;
+      if (template == null) continue;
+      final next = template.withTabs(tabs);
+      if (next == template) continue;
+      page.paper = page.paper.withTemplate(next);
+      changed[page.pageId] = next;
+    }
+    if (changed.isEmpty) return;
+    notifyListeners();
+    _enqueue(() => _pageRepository.setTemplates(changed));
   }
 
   bool _hasDayPage(DateTime day) => _pages.any(
@@ -1388,12 +1487,14 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// Adds a page of [style] to the end of a binder planner's notes section,
-  /// and turns to it in place of the page at [from].
-  void _addNotesPage(PaperStyle style, {required int from}) {
+  /// or of the section of the user's tab [section], and turns to it in place
+  /// of the page at [from].
+  void _addNotesPage(PaperStyle style, {required int from, String? section}) {
     var last = -1;
     for (final (i, page) in _pages.indexed) {
       final kind = page.paper.template?.kind;
-      if (kind == PlannerPageKind.notes || kind == PlannerPageKind.paper) {
+      if ((kind == PlannerPageKind.notes || kind == PlannerPageKind.paper) &&
+          page.paper.template!.section == section) {
         last = i;
       }
     }
@@ -2461,10 +2562,15 @@ class EditorViewModel extends ChangeNotifier {
                 _pagesToShow.add((index: index, inPlaceOf: from));
               }
             } else {
-              _addNotesPage(style, from: from);
+              _addNotesPage(style, from: from, section: link.section);
             }
           } else {
-            showPlannerPage(link.kind, link.date, from: from);
+            showPlannerPage(
+              link.kind,
+              link.date,
+              from: from,
+              section: link.section,
+            );
           }
           return;
         }
