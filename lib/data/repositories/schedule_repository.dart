@@ -178,7 +178,7 @@ class ScheduleRepository {
                 until: last,
               ),
               note: [
-                if (meeting.room.isNotEmpty) 'Room ${meeting.room}',
+                if (meeting.room.isNotEmpty) meeting.roomInWords,
                 if (each.code.isNotEmpty) each.code,
                 if (each.teacher.isNotEmpty) each.teacher,
               ].join(' · '),

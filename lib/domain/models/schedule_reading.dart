@@ -442,17 +442,19 @@ const _markers = {'lec', 'lab', 'lecture', 'laboratory', 'rle', 'and'};
 // Rooms -----------------------------------------------------------------
 
 final _room = RegExp(
-  r'^(?:(?:rm|room)\.?\s*)?(tba|tbd|online|gym|field|court|avr|library|'
-  r'(?:lab|room|rm)\s*\d{1,4}[a-z]?|[a-z]{0,10}[ -]?\d{1,4}[a-z]{0,3}'
-  r'(?:[-/][a-z0-9]{1,4})?)(?![a-z0-9])',
+  r'^(?:(?:rm|room)\.?\s*)?(tba|tbd|online|'
+  // Some schools have more than one: Gym 2, but not Gym and 2.0 units.
+  r'(?:gym|field|court|avr|library)(?:[ -]?\d{1,4}[a-z]?(?!\.\d))?|'
+  r'lab(?:oratory)?\.? ?\d{1,4}[a-z]?|(?:room|rm)\s*\d{1,4}[a-z]?|'
+  r'[a-z]{0,10}[ -]?\d{1,4}[a-z]{0,3}(?:[-/][a-z0-9]{1,4})?)(?![a-z0-9])',
   caseSensitive: false,
 );
 
 /// The room at the start of [text], skipping words such as "lec", and
-/// where it ends; or none.
+/// where it ends; or none. "Lab" is part of the room if a number follows.
 ({String room, int end}) _roomAtStart(String text) {
   final skipped = RegExp(
-    r'^(?:[\s,;|]+|\b(?:lec|lab|lecture|laboratory)\b\.?)*',
+    r'^(?:[\s,;|]+|\b(?:lec(?:ture)?|lab(?:oratory)?(?!\.? ?\d))\b\.?)*',
     caseSensitive: false,
   ).firstMatch(text)!.end;
   final match = _room.firstMatch(text.substring(skipped));
