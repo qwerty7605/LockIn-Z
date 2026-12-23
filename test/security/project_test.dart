@@ -18,7 +18,11 @@ void main() {
       for (final path in files)
         if (_privateFile.hasMatch(path)) path,
       for (final MapEntry(key: path, value: text) in texts.entries)
-        for (final found in privateIn(text)) '$path: $found',
+        for (final found in privateIn(text))
+          // A font's license names its makers, and has to stay whole.
+          if (path != 'assets/fonts/OFL.txt' ||
+              found != "someone's email address")
+            '$path: $found',
     ], isEmpty);
   });
 

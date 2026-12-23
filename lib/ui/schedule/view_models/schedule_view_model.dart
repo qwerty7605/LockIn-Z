@@ -1,17 +1,26 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
+import '../../../data/repositories/schedule_photo_repository.dart';
 import '../../../data/repositories/schedule_repository.dart';
 import '../../../data/services/photo_picker.dart';
+import '../../../data/services/picture_decoder.dart';
 import '../../../data/services/picture_gallery.dart';
 import '../../../domain/models/class_schedule.dart';
+import '../../../domain/models/own_schedule_design.dart';
 import '../../../domain/models/plan_item.dart';
+import '../../../domain/models/schedule_designs.dart';
 import '../../../domain/models/schedule_reading.dart';
+import '../../../domain/models/text_font.dart';
+import '../drawing/schedule_pen.dart';
+import 'look_history.dart';
 
 /// Colors given to classes in turn, each easy to tell from the last.
 const scheduleColors = [
@@ -20,23 +29,37 @@ const scheduleColors = [
   0xFFE64A19, 0xFF00796B, 0xFF512DA8, 0xFF546E7A,
 ];
 
-/// Where a study load's photo comes from.
 /// How many classes were read, and how many of them were new.
 typedef Found = ({int found, int added});
 
+/// Where a study load's photo comes from.
 enum PhotoSource { camera, gallery }
+
+/// Draws a schedule's picture, with the user's photo if it has one, as a
+/// PNG.
+typedef PictureDrawer = Future<Uint8List> Function(
+  ClassSchedule schedule, {
+  OpenedPhoto? photo,
+});
 
 /// The class schedule maker: reading a study load, checking its classes,
 /// the picture's look, and putting the classes in the planner.
 class ScheduleViewModel extends ChangeNotifier {
+  /// Without a [photoRepository] pictures can't have a photo behind them,
+  /// and without a [fontRepository] only the app's own letters.
   ScheduleViewModel({
     required this._scheduleRepository,
     required this._plannerRepository,
     required this._reminderRepository,
+    this._photoRepository,
+    this._fontRepository,
     this._photoPicker,
+    this._pictureDecoder = const PictureDecoder(),
     this._gallery = const PictureGallery(),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+    math.Random? random,
+  }) : _clock = clock ?? DateTime.now,
+       _random = random ?? math.Random() {
     unawaited(_load());
   }
 
@@ -54,10 +77,17 @@ class ScheduleViewModel extends ChangeNotifier {
           if (!_schedules.any((made) => made.id == each.id)) each,
       ];
       _shownId ??= _schedules.firstOrNull?.id;
+      _ownDesigns = await _scheduleRepository.designs();
+      // Photos no schedule shows any more. While the screen is open they
+      // stay, as undoing a change may bring one back.
+      await _photoRepository?.deleteUnused({
+        for (final each in _schedules) ?each.look.photo?.id,
+      });
     } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
     _isLoading = false;
+    _getReady();
     notifyListeners();
     await _checkExact();
   }
@@ -65,9 +95,13 @@ class ScheduleViewModel extends ChangeNotifier {
   final ScheduleRepository _scheduleRepository;
   final PlannerRepository _plannerRepository;
   final ReminderRepository _reminderRepository;
+  final SchedulePhotoRepository? _photoRepository;
+  final FontRepository? _fontRepository;
   PhotoPicker? _photoPicker;
+  final PictureDecoder _pictureDecoder;
   final PictureGallery _gallery;
   final DateTime Function() _clock;
+  final math.Random _random;
 
   List<ClassSchedule> _schedules = const [];
   String? _shownId;
@@ -128,11 +162,19 @@ class ScheduleViewModel extends ChangeNotifier {
 
   void show(String id) {
     _flush();
-    _shownId = id;
+    _showNow(id);
     notifyListeners();
   }
 
-  /// Starts a new schedule, named after the term it's likely for.
+  void _showNow(String? id) {
+    if (id == _shownId) return;
+    _shownId = id;
+    _history.clear();
+    _getReady();
+  }
+
+  /// Starts a new schedule, named after the term it's likely for. Its
+  /// picture looks like the one made last.
   Future<ClassSchedule> create() async {
     _flush();
     final now = _clock();
@@ -143,12 +185,19 @@ class ScheduleViewModel extends ChangeNotifier {
         : 'Summer';
     final year = now.month >= 6 ? now.year : now.year - 1;
     final created = await _scheduleRepository.save(
-      ClassSchedule(id: '', title: '$term $year–${year + 1}'),
+      ClassSchedule(
+        id: '',
+        title: '$term $year–${year + 1}',
+        look:
+            // The line under the title may be about the term before.
+            schedules.firstOrNull?.look.copyWith(subtitle: null) ??
+            const ScheduleLook(),
+      ),
     );
-    _shownId = created.id;
     if (!_schedules.any((each) => each.id == created.id)) {
       _schedules = [created, ..._schedules];
     }
+    _showNow(created.id);
     notifyListeners();
     return created;
   }
@@ -281,10 +330,196 @@ class ScheduleViewModel extends ChangeNotifier {
     _change(schedule.copyWith(title: title));
   }
 
-  void setLook(ScheduleLook look) {
+  // The picture --------------------------------------------------------------
+
+  final _history = LookHistory();
+  List<OwnScheduleDesign> _ownDesigns = const [];
+
+  /// The user's photos opened, the one used last at the end.
+  final _photos = <String, OpenedPhoto>{};
+
+  /// Photos and fonts being opened, and those that couldn't be.
+  final _opening = <String>{};
+
+  /// How many photos stay open, so that undoing shows one again at once.
+  static const _mostPhotos = 3;
+
+  /// Changes how the picture looks. Changes to the same [part] in a row, as
+  /// while a slider moves or words are typed, are undone together.
+  void setLook(ScheduleLook look, {String? part}) {
     final schedule = this.schedule;
-    if (schedule == null) return;
-    _change(schedule.copyWith(look: look));
+    if (schedule == null || schedule.look == look) return;
+    _history.changed(schedule.look, part: part);
+    _setLook(look);
+  }
+
+  void _setLook(ScheduleLook look) {
+    _change(schedule!.copyWith(look: look));
+    _getReady();
+  }
+
+  /// Changes the picture's design, like [setLook].
+  void setDesign(ScheduleDesign design, {String? part}) {
+    final look = schedule?.look;
+    if (look != null) setLook(look.copyWith(design: design), part: part);
+  }
+
+  /// A slider was let go: moving it again is a change of its own.
+  void endPart() => _history.endPart();
+
+  bool get canUndo => _history.canUndo;
+  bool get canRedo => _history.canRedo;
+
+  /// Takes the last change of the look back.
+  void undo() {
+    final now = schedule?.look;
+    if (now == null) return;
+    if (_history.undo(now) case final look?) _setLook(look);
+  }
+
+  /// Makes the change taken back last again.
+  void redo() {
+    final now = schedule?.look;
+    if (now == null) return;
+    if (_history.redo(now) case final look?) _setLook(look);
+  }
+
+  /// Gives the picture another design, by surprise.
+  void surprise() {
+    final look = schedule?.look;
+    if (look == null) return;
+    setDesign(
+      surpriseDesign(_random, not: look.design, withPhoto: look.photo != null),
+    );
+  }
+
+  /// The designs the user made, newest first.
+  List<OwnScheduleDesign> get ownDesigns => _ownDesigns;
+
+  /// Keeps the picture's design as one of the user's own, called [name],
+  /// with their words in it. Returns null if there's no room for more.
+  Future<OwnScheduleDesign?> saveDesign(String name) async {
+    final look = schedule?.look;
+    if (look == null) return null;
+    final saved = await _scheduleRepository.addDesign(
+      name,
+      look.designWithWords,
+    );
+    if (saved != null) await _reloadDesigns();
+    return saved;
+  }
+
+  Future<void> renameDesign(String id, String name) async {
+    await _scheduleRepository.renameDesign(id, name);
+    await _reloadDesigns();
+  }
+
+  Future<void> deleteDesign(String id) async {
+    await _scheduleRepository.deleteDesign(id);
+    await _reloadDesigns();
+  }
+
+  Future<void> _reloadDesigns() async {
+    _ownDesigns = await _scheduleRepository.designs();
+    notifyListeners();
+  }
+
+  /// Whether pictures can have the user's photo behind them.
+  bool get canHavePhoto => _photoRepository != null;
+
+  /// The photo of the schedule shown, once it's open.
+  OpenedPhoto? get photo => _photos[schedule?.look.photo?.id];
+
+  /// Has the user pick a photo to put behind the picture, and keeps a small
+  /// copy of it. Returns whether they did. Throws [NotAPictureException] if
+  /// it can't be opened.
+  Future<bool> choosePhoto() async {
+    final photos = _photoRepository;
+    if (photos == null || schedule == null) return false;
+    final picker = _photoPicker ??= PhotoPicker();
+    final path = await picker.choosePhoto();
+    if (path == null) return false;
+    try {
+      final id = await _busy(() async {
+        final id = await photos.keepPicture(path);
+        // Open before it shows, so nothing else shows in between.
+        await _openPhoto(id);
+        return id;
+      });
+      final look = schedule?.look;
+      if (look == null) return false;
+      if (_photos[id] == null) throw const NotAPictureException();
+      setLook(
+        look.copyWith(
+          photo: SchedulePhoto(id),
+          design: look.design.copyWith(backdrop: ScheduleBackdrop.photo),
+        ),
+      );
+      return true;
+    } finally {
+      // The app has its own copy now.
+      await picker.forget(path).catchError(_report);
+    }
+  }
+
+  /// Opens the photo and the user's own fonts the picture needs, if they
+  /// aren't yet. It's drawn without them until then.
+  void _getReady() {
+    final look = schedule?.look;
+    if (look == null) return;
+    if (look.photo?.id case final id? when !_photos.containsKey(id)) {
+      unawaited(_openPhoto(id).then((_) => notifyListeners()));
+    }
+    for (final key in {look.design.titleFont, look.design.textFont}) {
+      getFontReady(key);
+    }
+  }
+
+  /// Makes one of the user's own fonts, with [key], ready to draw with. The
+  /// picture is drawn again once it is.
+  void getFontReady(String key) {
+    if (TextFont.fromKey(key) == null || !_opening.add(key)) return;
+    unawaited(
+      _fontRepository
+          ?.ensureReady(key)
+          .then<void>((_) => notifyListeners())
+          .catchError(_report),
+    );
+  }
+
+  Future<void> _openPhoto(String id) async {
+    final photos = _photoRepository;
+    if (photos == null || !_opening.add(id)) return;
+    try {
+      final image = await _pictureDecoder.decode(
+        await photos.pathOf(id),
+        maxPixels: photos.maxSide * photos.maxSide,
+      );
+      if (_isDisposed) return image.dispose();
+      _photos[id] = await OpenedPhoto.of(image);
+      _opening.remove(id);
+      _closePhotos(keep: _mostPhotos);
+    } catch (_) {
+      // Gone, such as with a backup from before photos came along: the
+      // picture shows without it, and the user can pick another.
+    }
+  }
+
+  /// Closes the photos opened longest ago, but [keep] of them and the one
+  /// shown.
+  void _closePhotos({required int keep}) {
+    final shown = schedule?.look.photo?.id;
+    final ids = [
+      for (final id in _photos.keys)
+        if (id != shown) id,
+    ];
+    for (final id in ids.take(math.max(0, _photos.length - keep))) {
+      final closed = _photos.remove(id)!;
+      // After the frame that no longer shows it.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => closed.image.dispose(),
+      );
+    }
   }
 
   /// Deletes the schedule shown, and its classes in the planner.
@@ -298,13 +533,23 @@ class ScheduleViewModel extends ChangeNotifier {
       for (final each in _schedules)
         if (each.id != schedule.id) each,
     ];
-    _shownId = _schedules.firstOrNull?.id;
+    _showNow(_schedules.firstOrNull?.id);
     if (schedule.isInPlanner) await _syncReminders();
     notifyListeners();
   }
 
-  /// Saves the PNG [picture] of the schedule to the phone's gallery.
-  Future<void> savePicture(Uint8List picture) async {
+  /// The picture of the schedule shown as a PNG, drawn by [draw].
+  Future<Uint8List?> drawPicture(PictureDrawer draw) async {
+    final schedule = this.schedule;
+    if (schedule == null) return null;
+    return _busy(() => draw(schedule, photo: photo));
+  }
+
+  /// Saves the picture of the schedule shown, drawn by [draw], to the
+  /// phone's gallery.
+  Future<void> savePicture(PictureDrawer draw) async {
+    final picture = await drawPicture(draw);
+    if (picture == null) return;
     final title = (schedule?.title ?? '')
         .replaceAll(RegExp('[–—]'), '-')
         .replaceAll(RegExp(r'[^\p{L}\p{N}\s_-]', unicode: true), '')
@@ -500,6 +745,9 @@ class ScheduleViewModel extends ChangeNotifier {
   void dispose() {
     _flush();
     _isDisposed = true;
+    for (final photo in _photos.values) {
+      photo.image.dispose();
+    }
     super.dispose();
   }
 }

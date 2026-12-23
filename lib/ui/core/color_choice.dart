@@ -100,18 +100,30 @@ class _ColorChoiceDialogState extends State<_ColorChoiceDialog> {
                 onChanged: (value) =>
                     setState(() => _custom = _custom.withValue(value)),
               ),
-              Row(
-                children: [
-                  ColorDot(color: _custom.toColor().toARGB32()),
-                  const SizedBox(width: 12),
-                  Text('This color', style: theme.textTheme.bodyMedium),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: () =>
-                        Navigator.pop(context, _custom.toColor().toARGB32()),
-                    child: const Text('Use it'),
-                  ),
-                ],
+              // The button goes on a line of its own where there's no room.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      children: [
+                        ColorDot(color: _custom.toColor().toARGB32()),
+                        Text('This color', style: theme.textTheme.bodyMedium),
+                      ],
+                    ),
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(context, _custom.toColor().toARGB32()),
+                      child: const Text('Use it'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ],

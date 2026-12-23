@@ -49,6 +49,34 @@ void main() {
     expect(Color(picked!).a, 1);
   });
 
+  testWidgets('the wheel fits a small phone with big letters', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    int? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async =>
+                picked = await showColorChoice(context, initial: 0xFF123456),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Use it'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use it'));
+    await tester.pumpAndSettle();
+    expect(picked, isNotNull);
+  });
+
   test('samples as dark or as light as the app have a clear edge', () {
     const black = Color(0xFF1B1B1F);
     const white = Color(0xFFFFFFFF);

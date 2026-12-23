@@ -1,4 +1,32 @@
+Noto Sans:
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+
+Abril Fatface:
+Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface"
+
+Carrois Gothic SC:
+Copyright (c) 2011 by Ralph du Carrois, with Reserved Font Name 'Carrois'
+
+Cutive Mono:
+Copyright 2012 The Cutive Project Authors (vern@newtypography.co.uk)
+
+Dancing Script:
+Copyright 2016 The Dancing Script Project Authors (https://github.com/googlefonts/DancingScript), with Reserved Font Name "Dancing Script".
+
+Montserrat:
+Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+
+Noto Serif Display:
+Copyright 2016 Google Inc. All Rights Reserved.
+
+Oswald:
+Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+
+Raleway:
+Copyright (c) 2010 - 2013, Matt McInerney (matt@pixelspread.com), Pablo Impallari (impallari@gmail.com), Rodrigo Fuenzalida (hello@rfuenzalida.com) with Reserved Font Name "Raleway"
+
+Rubik:
+Copyright 2015 The Rubik Project Authors
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

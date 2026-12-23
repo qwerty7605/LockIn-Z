@@ -40,7 +40,9 @@ void main() {
   const texts = {
     'name',
     'title',
+    'subtitle',
     'note',
+    'freeDay',
     'code',
     'teacher',
     'room',
@@ -149,6 +151,7 @@ void main() {
               imageStore: MemoryImageStore(),
               stickerStore: MemoryImageStore(),
               coverStore: MemoryImageStore(),
+              schedulePhotoStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
@@ -204,13 +207,27 @@ void main() {
         router.go(route);
         await settle();
 
-        final error = tester.takeException();
-        expect(error, isNull, reason: route);
-        expect(
-          time.elapsed,
-          lessThan(const Duration(seconds: 10)),
-          reason: route,
-        );
+        void check(String what) {
+          expect(tester.takeException(), isNull, reason: what);
+          expect(
+            time.elapsed,
+            lessThan(const Duration(seconds: 10)),
+            reason: what,
+          );
+        }
+
+        check(route);
+        if (route != Routes.schedulePath) continue;
+        // Its other half, with the names and notes on the picture itself.
+        for (final part in ['Picture', 'Words']) {
+          time.reset();
+          final shown = find.text(part).first;
+          await tester.ensureVisible(shown);
+          await settle();
+          await tester.tap(shown);
+          await settle();
+          check('$route, $part');
+        }
       }
 
       await tester.pumpWidget(const SizedBox());

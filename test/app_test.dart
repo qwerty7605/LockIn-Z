@@ -38,6 +38,7 @@ Future<void> _pumpApp(
         recordingStore: MemoryRecordingStore(),
         imageStore: MemoryImageStore(),
         coverStore: MemoryImageStore(),
+        schedulePhotoStore: MemoryImageStore(),
         fontStore: MemoryFontStore(),
         pictureDecoder: FakePictureDecoder(),
         googleAccount: googleAccount,

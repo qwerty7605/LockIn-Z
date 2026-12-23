@@ -1,9 +1,39 @@
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:lockin_z/data/repositories/font_repository.dart';
 import 'package:lockin_z/data/services/font_store.dart';
 import 'package:lockin_z/data/services/google_fonts.dart';
+
+/// Real letters and icons: the tests' own are all square, far wider than
+/// what people see.
+Future<void> loadRealFonts() async {
+  final fonts =
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/'
+      'material_fonts';
+  final roboto = FontLoader('Roboto');
+  for (final name in [
+    'Regular',
+    'Medium',
+    'Bold',
+    'Black',
+    'Light',
+    'Italic',
+  ]) {
+    final bytes = File('$fonts/Roboto-$name.ttf').readAsBytesSync();
+    roboto.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await roboto.load();
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json'));
+  for (final family in (manifest as List).cast<Map<String, Object?>>()) {
+    final loader = FontLoader(family['family']! as String);
+    for (final font in (family['fonts']! as List).cast<Map>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
 
 /// The app's own font file.
 Uint8List appFont() =>

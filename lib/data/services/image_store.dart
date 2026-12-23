@@ -23,6 +23,13 @@ class ImageStore {
   /// Keeps notebooks' cover pictures, apart from what's on their pages.
   ImageStore.covers() : _findDirectory = _coversDirectory;
 
+  /// Keeps the photos behind class schedules' pictures.
+  ImageStore.schedulePhotos() : _findDirectory = _schedulePhotosDirectory;
+
+  static Future<Directory> _schedulePhotosDirectory() async => Directory(
+    p.join((await getApplicationSupportDirectory()).path, 'schedule_photos'),
+  );
+
   static Future<Directory> _coversDirectory() async => Directory(
     p.join((await getApplicationSupportDirectory()).path, 'covers'),
   );

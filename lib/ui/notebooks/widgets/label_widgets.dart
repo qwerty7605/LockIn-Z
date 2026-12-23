@@ -258,7 +258,7 @@ class _CoverSheet extends StatelessWidget {
     Navigator.pop(context);
     try {
       await viewModel.setCoverPicture(notebook.id, file.path);
-    } on CoverPictureException {
+    } on NotAPictureException {
       messenger.showSnackBar(
         const SnackBar(content: Text("That file isn't a picture.")),
       );

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 
 /// [hour]:[minute] as minutes after midnight.
@@ -453,7 +454,7 @@ void main() {
           ],
         ),
       ],
-      look: const ScheduleLook(style: ScheduleStyle.night, showTeacher: true),
+      look: ScheduleLook(design: scheduleDesignOf('night')!, showTeacher: true),
       plannerItemIds: const ['p1', 'p2'],
       lastDay: DateTime(2027, 5, 28),
     );

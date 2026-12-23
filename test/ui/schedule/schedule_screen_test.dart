@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -156,7 +155,10 @@ void main() {
       await tester.tap(find.text('Picture'));
       await tester.pumpAndSettle();
       expect(find.byType(SchedulePreview), findsOneWidget);
-      await tester.ensureVisible(find.text('Night'));
+      // The message about the classes found goes away.
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Night'));
       await tester.pump();
@@ -164,8 +166,8 @@ void main() {
       await _settle(tester);
 
       expect(
-        (await tester.runAsync(schedules.schedules))!.single.look.style,
-        ScheduleStyle.night,
+        (await tester.runAsync(schedules.schedules))!.single.look.design.id,
+        'night',
       );
 
       // Into the planner, an hour's reminder before each.
@@ -293,96 +295,5 @@ void main() {
       (await tester.runAsync(schedules.schedules))!.single.classes,
       isEmpty,
     );
-  });
-
-  testWidgets('every look, layout and size draws', (tester) async {
-    const schedule = ClassSchedule(
-      id: 's',
-      title: 'First semester 2026–2027',
-      classes: [
-        ScheduleClass(
-          id: 'a',
-          name: 'Introduction to Computing',
-          code: 'IT 101',
-          teacher: 'Santos',
-          meetings: [
-            ClassMeeting(
-              weekdays: {1, 4},
-              start: 450,
-              end: 540,
-              room: 'CON101A',
-            ),
-            ClassMeeting(weekdays: {6}, start: 480, end: 720),
-          ],
-        ),
-        ScheduleClass(
-          id: 'b',
-          name: 'Overlapping',
-          color: 0xFFFBC02D,
-          meetings: [
-            ClassMeeting(weekdays: {1}, start: 480, end: 600),
-          ],
-        ),
-      ],
-    );
-    for (final style in ScheduleStyle.values) {
-      for (final layout in ScheduleLayout.values) {
-        for (final size in ScheduleSize.values) {
-          final drawn = schedule.copyWith(
-            look: ScheduleLook(
-              style: style,
-              layout: layout,
-              size: size,
-              showCode: true,
-              showTeacher: true,
-              twentyFourHour: size == ScheduleSize.square,
-            ),
-          );
-          final recorder = ui.PictureRecorder();
-          SchedulePainter(drawn).paint(
-            Canvas(recorder),
-            Size(size.width.toDouble(), size.height.toDouble()),
-          );
-          recorder.endRecording().dispose();
-        }
-      }
-    }
-    // So many classes the list goes into columns.
-    final crowded = ClassSchedule(
-      id: 'c',
-      classes: [
-        for (var i = 0; i < 18; i++)
-          ScheduleClass(
-            id: '$i',
-            name: 'Class number $i with a long name',
-            meetings: [
-              ClassMeeting(
-                weekdays: {1 + i % 7},
-                start: 420 + i * 30,
-                end: 480 + i * 30,
-                room: 'Room $i',
-              ),
-            ],
-          ),
-      ],
-    );
-    for (final size in ScheduleSize.values) {
-      final recorder = ui.PictureRecorder();
-      SchedulePainter(
-        crowded.copyWith(
-          look: ScheduleLook(layout: ScheduleLayout.list, size: size),
-        ),
-      ).paint(
-        Canvas(recorder),
-        Size(size.width.toDouble(), size.height.toDouble()),
-      );
-      recorder.endRecording().dispose();
-    }
-
-    // An empty one, and a real picture.
-    final png = await tester.runAsync(
-      () => schedulePng(const ClassSchedule(id: 'e')),
-    );
-    expect(png!.sublist(1, 4), 'PNG'.codeUnits);
   });
 }

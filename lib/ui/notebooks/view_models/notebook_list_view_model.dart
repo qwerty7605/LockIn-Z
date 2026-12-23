@@ -15,6 +15,7 @@ import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
+import '../../../data/repositories/schedule_photo_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
@@ -48,6 +49,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._phoneFolderRepository,
     this._searchRepository,
     this._coverRepository,
+    this._schedulePhotoRepository,
     this._designRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -104,6 +106,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final ImageRepository _imageRepository;
   final SearchRepository? _searchRepository;
   final CoverRepository? _coverRepository;
+  final SchedulePhotoRepository? _schedulePhotoRepository;
   final PageDesignRepository? _designRepository;
 
   /// Where each cover picture is kept, by picture ID, once known.
@@ -569,7 +572,7 @@ class NotebookListViewModel extends ChangeNotifier {
   );
 
   /// Puts the picture at [path] on notebook [notebookId]'s cover. Throws
-  /// [CoverPictureException] if it isn't a picture.
+  /// [NotAPictureException] if it isn't a picture.
   Future<void> setCoverPicture(String notebookId, String path) async {
     final covers = _coverRepository;
     if (covers == null) return;
@@ -771,6 +774,7 @@ class NotebookListViewModel extends ChangeNotifier {
       return await _notebookFileRepository.exportEverything(
         settings: await _settingsRepository.userSettings(
           covers: _coverRepository,
+          schedulePhotos: _schedulePhotoRepository,
         ),
       );
     } finally {
@@ -820,6 +824,7 @@ class NotebookListViewModel extends ChangeNotifier {
     await _driveBackupRepository.backUp(
       settings: await _settingsRepository.userSettings(
         covers: _coverRepository,
+        schedulePhotos: _schedulePhotoRepository,
       ),
     );
   }
@@ -869,6 +874,7 @@ class NotebookListViewModel extends ChangeNotifier {
       final mode = await _driveBackupRepository.mode();
       final settings = await _settingsRepository.userSettings(
         covers: _coverRepository,
+        schedulePhotos: _schedulePhotoRepository,
       );
       final changed =
           mode != DriveBackupMode.off &&
@@ -932,6 +938,7 @@ class NotebookListViewModel extends ChangeNotifier {
         await _settingsRepository.restoreUserSettings(
           settings,
           covers: _coverRepository,
+          schedulePhotos: _schedulePhotoRepository,
         );
         _reminderRepository.moveOn(_plannerRepository, restored: true);
       } else {

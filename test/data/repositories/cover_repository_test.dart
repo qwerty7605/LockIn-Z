@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/repositories/cover_repository.dart';
+import 'package:lockin_z/data/repositories/small_picture_repository.dart';
 
 import '../../helpers/images.dart';
 
@@ -19,7 +20,7 @@ void main() {
 
     final id = await covers.keepPicture(photo.path);
     final kept = img.decodeJpg(store.files.values.single)!;
-    expect((kept.width, kept.height), (CoverRepository.maxSide, 360));
+    expect((kept.width, kept.height), (CoverRepository.longestSide, 360));
 
     await covers.deleteUnused({id});
     expect(store.files, hasLength(1));
@@ -49,18 +50,31 @@ void main() {
 
   test("doesn't unpack a picture that would fill the memory", () {
     final time = Stopwatch()..start();
-    expect(CoverRepository.shrink(fakeImage(60000, 60000)), isNull);
+    expect(shrinkPicture(fakeImage(60000, 60000), 720), isNull);
     expect(time.elapsed, lessThan(const Duration(seconds: 1)));
   });
 
   test("won't keep a file that isn't a picture", () async {
     final folder = await Directory.systemTemp.createTemp('covers');
     addTearDown(() => folder.delete(recursive: true));
-    final text = File('${folder.path}/notes.txt')..writeAsStringSync('hi');
+    final store = MemoryImageStore();
+    final covers = CoverRepository(store);
+    for (final (i, bytes) in [
+      utf8.encode('hi'),
+      <int>[],
+      // These start like a picture, but nothing in them is one.
+      fakeImage(40, 30),
+      fakeImage(40, 30, format: 'jpeg'),
+      fakeImage(40, 30, format: 'gif'),
+    ].indexed) {
+      final file = File('${folder.path}/$i')..writeAsBytesSync(bytes);
 
-    await expectLater(
-      CoverRepository(MemoryImageStore()).keepPicture(text.path),
-      throwsA(isA<CoverPictureException>()),
-    );
+      await expectLater(
+        covers.keepPicture(file.path),
+        throwsA(isA<NotAPictureException>()),
+        reason: '$i',
+      );
+    }
+    expect(store.files, isEmpty);
   });
 }

@@ -60,6 +60,7 @@ GoRouter createRouter() => GoRouter(
           phoneFolderRepository: context.read(),
           searchRepository: context.read(),
           coverRepository: context.read(),
+          schedulePhotoRepository: context.read(),
           designRepository: context.read(),
         ),
         child: const NotebookListScreen(),
@@ -199,6 +200,8 @@ GoRouter createRouter() => GoRouter(
               scheduleRepository: context.read(),
               plannerRepository: context.read(),
               reminderRepository: context.read(),
+              photoRepository: context.read(),
+              fontRepository: context.read(),
             ),
             child: const ScheduleScreen(),
           ),
@@ -242,6 +245,7 @@ GoRouter createRouter() => GoRouter(
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => DriveBackupViewModel(
               coverRepository: context.read(),
+              schedulePhotoRepository: context.read(),
               driveBackupRepository: context.read(),
               settingsRepository: context.read(),
             ),
@@ -253,6 +257,7 @@ GoRouter createRouter() => GoRouter(
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) => DriveRestoreViewModel(
                   coverRepository: context.read(),
+                  schedulePhotoRepository: context.read(),
                   driveBackupRepository: context.read(),
                   settingsRepository: context.read(),
                   plannerRepository: context.read(),
