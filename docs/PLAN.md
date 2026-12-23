@@ -196,6 +196,9 @@ The owner asked to see friends by name only, to use codes just for adding someon
 4. Nobody can take a name and code that look like someone else's, such as with a letter of another alphabet, or that someone else had until lately (30 days).
 5. The app says so when the server is one from before this, which only gives numbers. Copies of the app from before this can only add people whose code is a number.
 
+## 25. The planner's calendar and alarms for classes, 2026-12-23
+1. The days of the months before and after, which fill up the calendar's first and last week, are dimmed on a gray shade, without dots, and can't be tapped, so only the month shown stands out. Branch `fix/calendar-other-months`. Done (2026-12-23)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
