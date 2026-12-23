@@ -62,7 +62,9 @@ abstract class SmallPictureRepository {
         header == null ||
         header.format != ImageFormat.jpeg ||
         header.width > maxSide ||
-        header.height > maxSide) {
+        header.height > maxSide ||
+        // More than the picture takes without being made smaller at all.
+        bytes.length > 3 * maxSide * maxSide) {
       return;
     }
     await _store.write(id, ImageFormat.jpeg, bytes);
@@ -82,7 +84,13 @@ Uint8List? shrinkPicture(Uint8List bytes, int maxSide) {
   if (headerOf(bytes) case final header? when !isOpenable(header)) {
     return null;
   }
-  final picture = img.decodeImage(bytes);
+  final img.Image? picture;
+  try {
+    picture = img.decodeImage(bytes);
+  } catch (_) {
+    // Damaged: it starts like a picture, but the rest isn't one.
+    return null;
+  }
   if (picture == null) return null;
   final oriented = img.bakeOrientation(picture);
   final longest = oriented.width > oriented.height

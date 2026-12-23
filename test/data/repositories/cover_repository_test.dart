@@ -57,11 +57,24 @@ void main() {
   test("won't keep a file that isn't a picture", () async {
     final folder = await Directory.systemTemp.createTemp('covers');
     addTearDown(() => folder.delete(recursive: true));
-    final text = File('${folder.path}/notes.txt')..writeAsStringSync('hi');
+    final store = MemoryImageStore();
+    final covers = CoverRepository(store);
+    for (final (i, bytes) in [
+      utf8.encode('hi'),
+      <int>[],
+      // These start like a picture, but nothing in them is one.
+      fakeImage(40, 30),
+      fakeImage(40, 30, format: 'jpeg'),
+      fakeImage(40, 30, format: 'gif'),
+    ].indexed) {
+      final file = File('${folder.path}/$i')..writeAsBytesSync(bytes);
 
-    await expectLater(
-      CoverRepository(MemoryImageStore()).keepPicture(text.path),
-      throwsA(isA<NotAPictureException>()),
-    );
+      await expectLater(
+        covers.keepPicture(file.path),
+        throwsA(isA<NotAPictureException>()),
+        reason: '$i',
+      );
+    }
+    expect(store.files, isEmpty);
   });
 }
