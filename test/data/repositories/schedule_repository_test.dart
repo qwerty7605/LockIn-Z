@@ -159,6 +159,53 @@ void main() {
     expect(taken.lastDay, isNull);
   });
 
+  test('its classes ring, and their reminders change in place', () async {
+    final planner = PlannerRepository(db);
+    final added = await schedules.addToPlanner(
+      await schedules.save(const ClassSchedule(id: '', classes: [math])),
+      firstDay: DateTime(2027, 1, 4),
+      lastDay: DateTime(2027, 5, 28),
+      remindBefore: const Duration(hours: 1),
+      alarm: true,
+    );
+    expect(added.alarm, isTrue);
+    expect((await schedules.schedules()).single.alarm, isTrue);
+    expect((await planner.items()).single.alarm, isTrue);
+
+    // What the user changed in the entry stays.
+    await planner.update(
+      (await planner.items()).single.copyWith(title: 'Math with Ana'),
+    );
+    final other = await planner.add(
+      (await planner.items()).single.copyWith(title: 'Not from here'),
+    );
+    final changed = await schedules.setReminder(
+      added,
+      remindBefore: const Duration(minutes: 15),
+      alarm: false,
+    );
+    expect(changed.alarm, isFalse);
+    expect(changed.remindBefore, const Duration(minutes: 15));
+    expect(changed.plannerItemIds, added.plannerItemIds);
+    final items = {for (final item in await planner.items()) item.id: item};
+    final entry = items[added.plannerItemIds.single]!;
+    expect(entry.title, 'Math with Ana');
+    expect(entry.remindBefore, const Duration(minutes: 15));
+    expect(entry.alarm, isFalse);
+    expect(items[other.id]!.alarm, isTrue);
+    expect(items[other.id]!.remindBefore, const Duration(hours: 1));
+
+    // Out of the planner, it says nothing about alarms any more.
+    final out = await schedules.removeFromPlanner(
+      await schedules.setReminder(
+        changed,
+        remindBefore: const Duration(hours: 1),
+        alarm: true,
+      ),
+    );
+    expect(out.alarm, isFalse);
+  });
+
   test('makes subjects when the user has none yet', () async {
     await schedules.addToPlanner(
       await schedules.save(const ClassSchedule(id: '', classes: [math])),

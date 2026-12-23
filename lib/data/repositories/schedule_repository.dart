@@ -66,6 +66,7 @@ class ScheduleRepository {
       firstDay: schedule.firstDay,
       lastDay: schedule.lastDay,
       remindBefore: schedule.remindBefore,
+      alarm: schedule.alarm,
     );
     final index = schedules.indexWhere((each) => each.id == saved.id);
     if (index < 0) {
@@ -100,15 +101,16 @@ class ScheduleRepository {
 
   /// Puts [schedule]'s classes in the planner, each time a class meets as
   /// an entry repeating every week from [firstDay] to [lastDay], with a
-  /// reminder [remindBefore] it starts. With [makeSubjects], each class is
-  /// also a subject, one of the user's if it has the same name or code.
-  /// What it put in before is taken out first. Returns the schedule as
-  /// saved.
+  /// reminder [remindBefore] it starts, an alarm if [alarm] says so. With
+  /// [makeSubjects], each class is also a subject, one of the user's if it
+  /// has the same name or code. What it put in before is taken out first.
+  /// Returns the schedule as saved.
   Future<ClassSchedule> addToPlanner(
     ClassSchedule schedule, {
     required DateTime firstDay,
     required DateTime lastDay,
     Duration? remindBefore,
+    bool alarm = false,
     bool makeSubjects = true,
   }) async {
     final planner = PlannerRepository(_db);
@@ -176,6 +178,7 @@ class ScheduleRepository {
                 if (each.teacher.isNotEmpty) each.teacher,
               ].join(' · '),
               remindBefore: remindBefore,
+              alarm: alarm,
               subjectId: subjectId,
               createdAt: DateTime.now().toUtc(),
               updatedAt: DateTime.now().toUtc(),
@@ -190,10 +193,31 @@ class ScheduleRepository {
           firstDay: first,
           lastDay: last,
           remindBefore: remindBefore,
+          alarm: alarm,
         ),
       );
     });
   }
+
+  /// Has the classes [schedule] put in the planner remind [remindBefore]
+  /// they start, with an alarm if [alarm] says so. The rest of them stays
+  /// as it is, also what the user changed. Returns the schedule as saved.
+  Future<ClassSchedule> setReminder(
+    ClassSchedule schedule, {
+    required Duration? remindBefore,
+    required bool alarm,
+  }) => _db.transaction(() async {
+    await (_db.update(
+      _db.planItems,
+    )..where((row) => row.id.isIn(schedule.plannerItemIds))).write(
+      PlanItemsCompanion(
+        remindBefore: Value(remindBefore?.inMinutes),
+        alarm: Value(alarm),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    return save(schedule.copyWith(remindBefore: remindBefore, alarm: alarm));
+  });
 
   /// Takes [schedule]'s classes out of the planner. Returns the schedule
   /// as saved.
@@ -206,6 +230,7 @@ class ScheduleRepository {
             firstDay: null,
             lastDay: null,
             remindBefore: null,
+            alarm: false,
           ),
         );
       });

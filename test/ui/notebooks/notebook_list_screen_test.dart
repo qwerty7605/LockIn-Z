@@ -16,6 +16,7 @@ import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
@@ -93,6 +94,8 @@ Future<void> _pumpScreen(
               decoder: FakePictureDecoder(),
             ),
             settingsRepository: SettingsRepository(db),
+            plannerRepository: PlannerRepository(db),
+            reminderRepository: ReminderRepository(FakeReminders()),
             driveBackupRepository:
                 backups ??
                 DriveBackupRepository(

@@ -1,11 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/reminders.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 
+import '../../helpers/alarms.dart';
 import '../../helpers/reminders.dart';
 
 void main() {
+  _alarms();
+
   final start = DateTime.utc(2026, 12, 22, 9);
   DateTime at(int minutes) => start.add(Duration(minutes: minutes));
 
@@ -83,4 +89,236 @@ void main() {
       expect(reminders.scheduled, hasLength(1));
     },
   );
+}
+
+void _alarms() {
+  group('alarms', () {
+    // A Monday morning.
+    final now = DateTime(2027, 1, 4, 6);
+    late FakeReminders reminders;
+    late FakeAlarms alarms;
+    late ReminderRepository repository;
+
+    setUp(() {
+      reminders = FakeReminders();
+      alarms = FakeAlarms();
+      repository = ReminderRepository(
+        reminders,
+        alarms: alarms,
+        clock: () => now.toUtc(),
+      );
+    });
+
+    PlanItem item(
+      String title,
+      DateTime start, {
+      PlanKind kind = PlanKind.lesson,
+      Duration? lasts,
+      Duration? before = const Duration(minutes: 30),
+      bool alarm = true,
+      bool allDay = false,
+      Repeat? repeat,
+    }) => PlanItem(
+      id: title,
+      title: title,
+      kind: kind,
+      startsAt: start.toUtc(),
+      endsAt: lasts == null ? null : start.add(lasts).toUtc(),
+      allDay: allDay,
+      repeat: repeat,
+      remindBefore: before,
+      alarm: alarm,
+      createdAt: now.toUtc(),
+      updatedAt: now.toUtc(),
+    );
+
+    /// When [title]'s alarms ring, in local time.
+    List<DateTime> rings(String title) => [
+      for (final alarm in alarms.ringing)
+        if (alarm.title.endsWith(title)) alarm.at.toLocal(),
+    ];
+    List<String> reminded() => [
+      for (final reminder in reminders.scheduled.values) reminder.title,
+    ];
+
+    test('ring for what the user wants them for, and the rest only '
+        'reminds', () async {
+      final math = item('Math', DateTime(2027, 1, 4, 8), repeat: Repeat.weekly);
+      final set = await repository.syncPlanner([
+        math,
+        item('Lab', DateTime(2027, 1, 4, 13), alarm: false),
+        item('No reminder', DateTime(2027, 1, 4, 15), before: null),
+      ]);
+      expect(set, alarms.ringing);
+      expect(set, hasLength(8));
+      expect(
+        set.first,
+        Alarm(
+          at: DateTime(2027, 1, 4, 7, 30).toUtc(),
+          title: 'Class: Math',
+          starts: DateTime(2027, 1, 4, 8).toUtc(),
+        ),
+      );
+      expect(set[1].at.toLocal(), DateTime(2027, 1, 11, 7, 30));
+      expect(reminded(), ['Class: Lab']);
+
+      // Taken back, it only reminds; deleted, it does neither.
+      expect(await repository.syncPlanner([math.copyWith(alarm: false)]), []);
+      expect(alarms.ringing, isEmpty);
+      expect(reminded(), hasLength(8));
+      await repository.syncPlanner([]);
+      expect(reminded(), isEmpty);
+    });
+
+    test('stay quiet when there is no class', () async {
+      await repository.syncPlanner([
+        item('Math', DateTime(2027, 1, 4, 8), repeat: Repeat.weekly),
+        item(
+          'Typhoon',
+          DateTime(2027, 1, 4),
+          kind: PlanKind.dayOff,
+          allDay: true,
+          before: null,
+        ),
+      ]);
+      expect(rings('Math').first, DateTime(2027, 1, 11, 7, 30));
+      expect(rings('Math'), hasLength(7));
+    });
+
+    test('only remind in the middle of another class', () async {
+      const hour = Duration(hours: 1);
+      await repository.syncPlanner([
+        item('First', DateTime(2027, 1, 4, 8), lasts: hour),
+        // Rings at 8:30, in the first one.
+        item('Second', DateTime(2027, 1, 4, 9), lasts: hour),
+        // At its own start, as the second one ends.
+        item(
+          'Third',
+          DateTime(2027, 1, 4, 10),
+          lasts: hour,
+          before: Duration.zero,
+        ),
+        item(
+          'Exam',
+          DateTime(2027, 1, 4, 13),
+          kind: PlanKind.exam,
+          lasts: hour * 2,
+        ),
+        // At 1:30, in the exam.
+        item('Meeting', DateTime(2027, 1, 4, 14), kind: PlanKind.event),
+        // At 7:30 PM, while studying, which is no class.
+        item(
+          'Study',
+          DateTime(2027, 1, 4, 19),
+          kind: PlanKind.study,
+          lasts: hour,
+          alarm: false,
+          before: null,
+        ),
+        item('Call', DateTime(2027, 1, 4, 20), kind: PlanKind.event),
+      ]);
+      expect(rings('First'), [DateTime(2027, 1, 4, 7, 30)]);
+      expect(rings('Third'), [DateTime(2027, 1, 4, 10)]);
+      expect(rings('Exam'), [DateTime(2027, 1, 4, 12, 30)]);
+      expect(rings('Call'), [DateTime(2027, 1, 4, 19, 30)]);
+      expect(alarms.ringing, hasLength(4));
+      expect(reminded(), ['Class: Second', 'Event: Meeting']);
+
+      // Without the first class, the second one's alarm rings.
+      await repository.syncPlanner([
+        item('First', DateTime(2027, 1, 4, 8), lasts: hour),
+        item('Second', DateTime(2027, 1, 4, 9), lasts: hour),
+        item(
+          'Nothing before 9',
+          DateTime(2027, 1, 4, 7),
+          kind: PlanKind.dayOff,
+          lasts: hour * 2 - const Duration(minutes: 1),
+          before: null,
+        ),
+      ]);
+      expect(rings('Second'), [DateTime(2027, 1, 4, 8, 30)]);
+      expect(rings('First'), isEmpty);
+    });
+
+    test('never ring at midnight for what lasts all day', () async {
+      await repository.syncPlanner([
+        item('Project', DateTime(2027, 1, 6), kind: PlanKind.due, allDay: true),
+      ]);
+      expect(alarms.ringing, isEmpty);
+      expect(reminded(), ['Due: Project']);
+    });
+
+    test('are reminders on devices that cannot ring', () async {
+      final math = item('Math', DateTime(2027, 1, 4, 8));
+      alarms
+        ..areSupported = false
+        ..phone = const AlarmState(canRing: false);
+      expect(await repository.syncPlanner([math]), isEmpty);
+      expect(alarms.ringing, isEmpty);
+      expect(reminded(), ['Class: Math']);
+      // Nothing's wrong with them there.
+      expect(await repository.alarmState(), const AlarmState());
+
+      reminders.scheduled.clear();
+      final without = ReminderRepository(reminders, clock: () => now.toUtc());
+      expect(await without.syncPlanner([math]), isEmpty);
+      expect(reminded(), ['Class: Math']);
+      expect(without.hasAlarms, isFalse);
+      expect(await without.pickAlarmSound(), SoundPick.none);
+    });
+
+    test(
+      'have a short name on one line, whatever the entry is called',
+      () async {
+        await repository.syncPlanner([
+          item('A\n\tB  C', DateTime(2027, 1, 4, 8), kind: PlanKind.event),
+          item('😀' * 5000, DateTime(2027, 1, 4, 9), kind: PlanKind.event),
+        ]);
+        expect(alarms.ringing.first.title, 'Event: A B C');
+        final long = alarms.ringing.last.title;
+        expect(
+          long.length,
+          lessThanOrEqualTo(ReminderRepository.maxAlarmTitle),
+        );
+        expect(long, endsWith('😀'));
+      },
+    );
+
+    test('are for the newest entries when these change quickly', () async {
+      final math = item('Math', DateTime(2027, 1, 4, 8));
+      await Future.wait([
+        for (var i = 1; i <= 20; i++)
+          repository.syncPlanner([
+            for (var j = 0; j < i; j++)
+              math.copyWith(title: 'Math $i', alarm: j.isEven),
+          ]),
+      ]);
+      expect(rings('Math 20'), hasLength(10));
+      expect(alarms.ringing, hasLength(10));
+      expect(reminded(), List.filled(10, 'Class: Math 20'));
+    });
+
+    test('go on being set after one time fails', () async {
+      final math = item('Math', DateTime(2027, 1, 4, 8));
+      alarms.failsOnce = true;
+      await expectLater(repository.syncPlanner([math]), throwsStateError);
+      expect(await repository.syncPlanner([math]), hasLength(1));
+    });
+
+    test('and reminders together are never too many for the phone', () async {
+      await repository.syncPlanner([
+        for (var i = 0; i < 300; i++)
+          item(
+            'Class $i',
+            DateTime(2027, 1, 4, 7, i % 60),
+            alarm: i.isEven,
+            repeat: const Repeat(every: RepeatEvery.day),
+          ),
+      ]);
+      expect(
+        alarms.ringing.length + reminders.scheduled.length,
+        ReminderRepository.maxPlanner,
+      );
+    });
+  });
 }

@@ -37,6 +37,7 @@ import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/study_repository.dart';
 import '../data/repositories/subject_repository.dart';
 import '../data/repositories/writing_sound_repository.dart';
+import '../data/services/alarms.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/friends_api.dart';
@@ -74,6 +75,7 @@ List<SingleChildWidget> appProviders(
   GoogleAccount? googleAccount,
   OpenAi? openAi,
   Reminders? reminders,
+  Alarms? alarms,
   StudySoundPlayer? studySoundPlayer,
   FriendsApi? friendsApi,
   HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
@@ -103,9 +105,10 @@ List<SingleChildWidget> appProviders(
       // Made at once: each start of the app sets the reminders of repeating
       // entries further ahead, even if the planner isn't opened.
       lazy: false,
-      create: (_) =>
-          ReminderRepository(reminders ?? Reminders())
-            ..moveOn(PlannerRepository(database)),
+      create: (_) => ReminderRepository(
+        reminders ?? Reminders(),
+        alarms: alarms ?? Alarms(),
+      )..moveOn(PlannerRepository(database)),
     ),
     Provider<VersionRepository>(
       create: (_) => VersionRepository(database, pdfs, images, recordings),

@@ -10,6 +10,7 @@ import '../../../data/repositories/schedule_repository.dart';
 import '../../../data/services/photo_picker.dart';
 import '../../../data/services/picture_gallery.dart';
 import '../../../domain/models/class_schedule.dart';
+import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/schedule_reading.dart';
 
 /// Colors given to classes in turn, each easy to tell from the last.
@@ -334,12 +335,13 @@ class ScheduleViewModel extends ChangeNotifier {
   }
 
   /// Puts the schedule shown's classes in the planner, as classes every
-  /// week from [firstDay] to [lastDay], reminding [remindBefore] each.
-  /// Returns how many planner entries it made.
+  /// week from [firstDay] to [lastDay], reminding [remindBefore] each, like
+  /// an alarm if [alarm] says so. Returns how many planner entries it made.
   Future<int> addToPlanner({
     required DateTime firstDay,
     required DateTime lastDay,
     Duration? remindBefore,
+    bool alarm = false,
     bool makeSubjects = true,
   }) async {
     _flush();
@@ -358,12 +360,34 @@ class ScheduleViewModel extends ChangeNotifier {
         firstDay: firstDay,
         lastDay: lastDay,
         remindBefore: remindBefore,
+        alarm: alarm,
         makeSubjects: makeSubjects,
       ),
     );
     _replace(saved);
     await _syncReminders();
     return saved.plannerItemIds.length;
+  }
+
+  /// Has an alarm ring before each class the schedule shown put in the
+  /// planner, or takes the alarms back to reminders.
+  Future<void> setAlarm(bool on) async {
+    _flush();
+    final schedule = this.schedule;
+    if (schedule == null) return;
+    try {
+      final saved = await _scheduleRepository.setReminder(
+        schedule,
+        remindBefore:
+            schedule.remindBefore ?? (on ? PlanItem.firstAlarmBefore : null),
+        alarm: on,
+      );
+      _replace(saved);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return;
+    }
+    await _syncReminders();
   }
 
   /// Puts the schedule shown in the planner again, after changes, with
@@ -376,6 +400,7 @@ class ScheduleViewModel extends ChangeNotifier {
       firstDay: first,
       lastDay: last,
       remindBefore: schedule.remindBefore,
+      alarm: schedule.alarm,
     );
   }
 

@@ -346,6 +346,7 @@ class ClassSchedule {
     this.firstDay,
     this.lastDay,
     this.remindBefore,
+    this.alarm = false,
   });
 
   final String id;
@@ -363,6 +364,9 @@ class ClassSchedule {
   final DateTime? firstDay;
   final DateTime? lastDay;
   final Duration? remindBefore;
+
+  /// Whether the reminder is an alarm.
+  final bool alarm;
 
   static const maxTitleLength = 60;
   static const maxClasses = 30;
@@ -409,6 +413,7 @@ class ClassSchedule {
     Object? firstDay = _keep,
     Object? lastDay = _keep,
     Object? remindBefore = _keep,
+    bool? alarm,
   }) => ClassSchedule(
     id: id,
     title: title ?? this.title,
@@ -420,6 +425,7 @@ class ClassSchedule {
     remindBefore: remindBefore == _keep
         ? this.remindBefore
         : remindBefore as Duration?,
+    alarm: alarm ?? this.alarm,
   );
 
   static const _keep = Object();
@@ -433,6 +439,7 @@ class ClassSchedule {
     if (firstDay case final day?) 'firstDay': _dateKey(day),
     if (lastDay case final day?) 'lastDay': _dateKey(day),
     if (remindBefore case final before?) 'remind': before.inMinutes,
+    if (alarm) 'alarm': true,
   };
 
   static String _dateKey(DateTime day) =>
@@ -468,6 +475,7 @@ class ClassSchedule {
             Duration(minutes: minutes),
           _ => null,
         },
+        alarm: json['alarm'] == true,
       );
     }
     return null;
@@ -483,7 +491,8 @@ class ClassSchedule {
       listEquals(other.plannerItemIds, plannerItemIds) &&
       other.firstDay == firstDay &&
       other.lastDay == lastDay &&
-      other.remindBefore == remindBefore;
+      other.remindBefore == remindBefore &&
+      other.alarm == alarm;
 
   @override
   int get hashCode => Object.hash(
@@ -495,5 +504,6 @@ class ClassSchedule {
     firstDay,
     lastDay,
     remindBefore,
+    alarm,
   );
 }

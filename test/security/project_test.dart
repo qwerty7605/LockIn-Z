@@ -124,6 +124,7 @@ void main() {
         'android.permission.POST_NOTIFICATIONS',
         'android.permission.RECEIVE_BOOT_COMPLETED',
         'android.permission.SCHEDULE_EXACT_ALARM',
+        'android.permission.USE_FULL_SCREEN_INTENT',
         'android.permission.READ_CALENDAR',
         'android.permission.WRITE_CALENDAR',
         'android.permission.WRITE_EXTERNAL_STORAGE',
@@ -161,6 +162,38 @@ void main() {
       );
       // Another app's screens can't be put in front of this one's.
       expect(open.single, contains('android:taskAffinity=""'));
+    });
+
+    test('shows only a ringing alarm over the lock screen', () {
+      final parts = RegExp('<activity\\s([^>]*)>')
+          .allMatches(manifest)
+          .map((match) => match[1]!)
+          .toList();
+      expect(
+        parts.where((part) => part.contains('showWhenLocked')).single,
+        contains('android:name=".AlarmActivity"'),
+      );
+      expect(
+        [
+          for (final MapEntry(key: path, value: text) in texts.entries)
+            if (path.endsWith('.kt') &&
+                RegExp(
+                  'setShowWhenLocked|FLAG_SHOW_WHEN_LOCKED|requestDismissKeyguard',
+                ).hasMatch(text))
+              path.split('/').last,
+        ],
+        [
+          // On Android 8.0 and older, which don't know the manifest's.
+          'AlarmActivity.kt',
+        ],
+      );
+      // It opens nothing, so nobody gets into the notes through it.
+      expect(
+        texts.entries
+            .singleWhere((file) => file.key.endsWith('/AlarmActivity.kt'))
+            .value,
+        isNot(matches(r'startActivity|Intent\(|FlutterActivity|MainActivity')),
+      );
     });
 
     test('keeps its data to itself, and what it sends secret', () {

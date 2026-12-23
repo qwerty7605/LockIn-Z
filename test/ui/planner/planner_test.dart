@@ -8,6 +8,7 @@ import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
@@ -19,6 +20,7 @@ import 'package:lockin_z/ui/planner/widgets/planner_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/alarms.dart';
 import '../../helpers/database.dart';
 import '../../helpers/phone_calendar.dart';
 import '../../helpers/reminders.dart';
@@ -27,6 +29,7 @@ Future<FakeReminders> _pumpPlanner(
   WidgetTester tester,
   AppDatabase db, {
   PhoneCalendarRepository? phoneCalendar,
+  FakeAlarms? alarms,
   DateTime? day,
 }) async {
   tester.view
@@ -34,6 +37,7 @@ Future<FakeReminders> _pumpPlanner(
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final reminders = FakeReminders();
+  final reminderRepository = ReminderRepository(reminders, alarms: alarms);
   final router = GoRouter(
     initialLocation: Routes.plannerPath,
     routes: [
@@ -47,7 +51,7 @@ Future<FakeReminders> _pumpPlanner(
               create: (_) => PlannerViewModel(
                 plannerRepository: PlannerRepository(db),
                 notebookRepository: NotebookRepository(db),
-                reminderRepository: ReminderRepository(reminders),
+                reminderRepository: reminderRepository,
                 subjectRepository: SubjectRepository(db),
                 phoneCalendarRepository: phoneCalendar,
                 day: day,
@@ -65,7 +69,12 @@ Future<FakeReminders> _pumpPlanner(
     ],
   );
   addTearDown(router.dispose);
-  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.pumpWidget(
+    Provider.value(
+      value: reminderRepository,
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
   await tester.pumpAndSettle();
   return reminders;
 }
@@ -333,6 +342,93 @@ void main() {
     expect(find.textContaining('Class · Math'), findsNothing);
     expect(find.textContaining('Class'), findsWidgets);
   });
+
+  testWidgetsWithDatabase(
+    'a class gets an alarm, and the next one shows with what it needs',
+    (tester, db) async {
+      final alarms = FakeAlarms();
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1, 9);
+      await PlannerRepository(db).add(
+        PlanItem(
+          id: '',
+          title: 'Biology',
+          kind: PlanKind.lesson,
+          startsAt: tomorrow.toUtc(),
+          remindBefore: const Duration(hours: 1),
+          createdAt: now.toUtc(),
+          updatedAt: now.toUtc(),
+        ),
+      );
+      final reminders = await _pumpPlanner(
+        tester,
+        db,
+        alarms: alarms,
+        day: tomorrow,
+      );
+      await _settle(tester);
+      expect(find.textContaining('Class · Reminder'), findsOneWidget);
+      expect(find.textContaining('Next alarm'), findsNothing);
+      expect(reminders.scheduled, hasLength(1));
+
+      await tester.tap(find.text('Biology'));
+      await _settle(tester);
+      await tester.ensureVisible(find.text('Ring like an alarm'));
+      await tester.tap(find.text('Ring like an alarm'));
+      await _settle(tester);
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      expect(find.textContaining('Class · Alarm'), findsOneWidget);
+      expect(find.text('Next alarm: tomorrow, 8:00 AM'), findsOneWidget);
+      expect(find.text('Class: Biology'), findsOneWidget);
+      expect(reminders.scheduled, isEmpty);
+      expect(
+        alarms.ringing.single.at,
+        tomorrow.subtract(const Duration(hours: 1)).toUtc(),
+      );
+
+      // The phone doesn't let it ring: said once the app comes back.
+      alarms.phone = const AlarmState(canRing: false);
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(tester);
+      await tester.tap(find.text("Alarms can't ring yet"));
+      await _settle(tester);
+      expect(find.text('Allow'), findsOneWidget);
+      alarms.phone = const AlarmState();
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.text("Alarms can't ring yet"), findsNothing);
+
+      // No class that day: no alarm.
+      await tester.tap(find.widgetWithText(TextButton, 'No class'));
+      await _settle(tester);
+      expect(alarms.ringing, isEmpty);
+      expect(find.textContaining('Next alarm'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgetsWithDatabase(
+    'an alarm the phone stopped is said until the user looks',
+    (tester, db) async {
+      final alarms = FakeAlarms()
+        ..phone = AlarmState(
+          silenced: (title: 'Class: Math', at: DateTime.utc(2026, 12, 21)),
+        );
+      await _pumpPlanner(tester, db, alarms: alarms);
+      await _settle(tester);
+      await tester.tap(find.text("An alarm didn't ring"));
+      await _settle(tester);
+      expect(find.textContaining('Class: Math'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.text("An alarm didn't ring"), findsNothing);
+    },
+  );
 
   test('reminders are set for what comes, weekly ones ahead too', () async {
     final now = DateTime.utc(2026, 12, 20, 8);

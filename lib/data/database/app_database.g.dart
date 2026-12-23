@@ -10152,6 +10152,18 @@ class $PlanItemsTable extends PlanItems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _alarmMeta = const VerificationMeta('alarm');
+  @override
+  late final GeneratedColumn<bool> alarm = GeneratedColumn<bool>(
+    'alarm',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("alarm" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _subjectIdMeta = const VerificationMeta(
     'subjectId',
   );
@@ -10199,6 +10211,7 @@ class $PlanItemsTable extends PlanItems
     done,
     note,
     remindBefore,
+    alarm,
     subjectId,
     createdAt,
     updatedAt,
@@ -10298,6 +10311,12 @@ class $PlanItemsTable extends PlanItems
         ),
       );
     }
+    if (data.containsKey('alarm')) {
+      context.handle(
+        _alarmMeta,
+        alarm.isAcceptableOrUnknown(data['alarm']!, _alarmMeta),
+      );
+    }
     if (data.containsKey('subject_id')) {
       context.handle(
         _subjectIdMeta,
@@ -10377,6 +10396,10 @@ class $PlanItemsTable extends PlanItems
         DriftSqlType.int,
         data['${effectivePrefix}remind_before'],
       ),
+      alarm: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}alarm'],
+      ),
       subjectId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}subject_id'],
@@ -10424,6 +10447,10 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
   /// Minutes before the start to remind; null for none.
   final int? remindBefore;
 
+  /// Whether the reminder is an alarm; null for no, as in entries and
+  /// backups from before there were alarms.
+  final bool? alarm;
+
   /// The `Subject.id` it's for, if any.
   final String? subjectId;
   final DateTime createdAt;
@@ -10441,6 +10468,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     required this.done,
     required this.note,
     this.remindBefore,
+    this.alarm,
     this.subjectId,
     required this.createdAt,
     required this.updatedAt,
@@ -10467,6 +10495,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     map['note'] = Variable<String>(note);
     if (!nullToAbsent || remindBefore != null) {
       map['remind_before'] = Variable<int>(remindBefore);
+    }
+    if (!nullToAbsent || alarm != null) {
+      map['alarm'] = Variable<bool>(alarm);
     }
     if (!nullToAbsent || subjectId != null) {
       map['subject_id'] = Variable<String>(subjectId);
@@ -10498,6 +10529,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       remindBefore: remindBefore == null && nullToAbsent
           ? const Value.absent()
           : Value(remindBefore),
+      alarm: alarm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(alarm),
       subjectId: subjectId == null && nullToAbsent
           ? const Value.absent()
           : Value(subjectId),
@@ -10524,6 +10558,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       done: serializer.fromJson<bool>(json['done']),
       note: serializer.fromJson<String>(json['note']),
       remindBefore: serializer.fromJson<int?>(json['remindBefore']),
+      alarm: serializer.fromJson<bool?>(json['alarm']),
       subjectId: serializer.fromJson<String?>(json['subjectId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -10545,6 +10580,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       'done': serializer.toJson<bool>(done),
       'note': serializer.toJson<String>(note),
       'remindBefore': serializer.toJson<int?>(remindBefore),
+      'alarm': serializer.toJson<bool?>(alarm),
       'subjectId': serializer.toJson<String?>(subjectId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -10564,6 +10600,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     bool? done,
     String? note,
     Value<int?> remindBefore = const Value.absent(),
+    Value<bool?> alarm = const Value.absent(),
     Value<String?> subjectId = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -10580,6 +10617,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     done: done ?? this.done,
     note: note ?? this.note,
     remindBefore: remindBefore.present ? remindBefore.value : this.remindBefore,
+    alarm: alarm.present ? alarm.value : this.alarm,
     subjectId: subjectId.present ? subjectId.value : this.subjectId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -10606,6 +10644,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       remindBefore: data.remindBefore.present
           ? data.remindBefore.value
           : this.remindBefore,
+      alarm: data.alarm.present ? data.alarm.value : this.alarm,
       subjectId: data.subjectId.present ? data.subjectId.value : this.subjectId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -10627,6 +10666,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           ..write('done: $done, ')
           ..write('note: $note, ')
           ..write('remindBefore: $remindBefore, ')
+          ..write('alarm: $alarm, ')
           ..write('subjectId: $subjectId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -10648,6 +10688,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     done,
     note,
     remindBefore,
+    alarm,
     subjectId,
     createdAt,
     updatedAt,
@@ -10668,6 +10709,7 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           other.done == this.done &&
           other.note == this.note &&
           other.remindBefore == this.remindBefore &&
+          other.alarm == this.alarm &&
           other.subjectId == this.subjectId &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -10686,6 +10728,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   final Value<bool> done;
   final Value<String> note;
   final Value<int?> remindBefore;
+  final Value<bool?> alarm;
   final Value<String?> subjectId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -10703,6 +10746,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     this.done = const Value.absent(),
     this.note = const Value.absent(),
     this.remindBefore = const Value.absent(),
+    this.alarm = const Value.absent(),
     this.subjectId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -10721,6 +10765,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     this.done = const Value.absent(),
     this.note = const Value.absent(),
     this.remindBefore = const Value.absent(),
+    this.alarm = const Value.absent(),
     this.subjectId = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -10744,6 +10789,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     Expression<bool>? done,
     Expression<String>? note,
     Expression<int>? remindBefore,
+    Expression<bool>? alarm,
     Expression<String>? subjectId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -10762,6 +10808,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       if (done != null) 'done': done,
       if (note != null) 'note': note,
       if (remindBefore != null) 'remind_before': remindBefore,
+      if (alarm != null) 'alarm': alarm,
       if (subjectId != null) 'subject_id': subjectId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -10782,6 +10829,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     Value<bool>? done,
     Value<String>? note,
     Value<int?>? remindBefore,
+    Value<bool?>? alarm,
     Value<String?>? subjectId,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -10800,6 +10848,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       done: done ?? this.done,
       note: note ?? this.note,
       remindBefore: remindBefore ?? this.remindBefore,
+      alarm: alarm ?? this.alarm,
       subjectId: subjectId ?? this.subjectId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -10846,6 +10895,9 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     if (remindBefore.present) {
       map['remind_before'] = Variable<int>(remindBefore.value);
     }
+    if (alarm.present) {
+      map['alarm'] = Variable<bool>(alarm.value);
+    }
     if (subjectId.present) {
       map['subject_id'] = Variable<String>(subjectId.value);
     }
@@ -10876,6 +10928,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
           ..write('done: $done, ')
           ..write('note: $note, ')
           ..write('remindBefore: $remindBefore, ')
+          ..write('alarm: $alarm, ')
           ..write('subjectId: $subjectId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -20315,6 +20368,7 @@ typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
   Value<bool> done,
   Value<String> note,
   Value<int?> remindBefore,
+  Value<bool?> alarm,
   Value<String?> subjectId,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -20333,6 +20387,7 @@ typedef $$PlanItemsTableUpdateCompanionBuilder = PlanItemsCompanion Function({
   Value<bool> done,
   Value<String> note,
   Value<int?> remindBefore,
+  Value<bool?> alarm,
   Value<String?> subjectId,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -20422,6 +20477,11 @@ class $$PlanItemsTableFilterComposer
 
   ColumnFilters<int> get remindBefore => $composableBuilder(
     column: $table.remindBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get alarm => $composableBuilder(
+    column: $table.alarm,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20528,6 +20588,11 @@ class $$PlanItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get alarm => $composableBuilder(
+    column: $table.alarm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get subjectId => $composableBuilder(
     column: $table.subjectId,
     builder: (column) => ColumnOrderings(column),
@@ -20615,6 +20680,9 @@ class $$PlanItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get alarm =>
+      $composableBuilder(column: $table.alarm, builder: (column) => column);
+
   GeneratedColumn<String> get subjectId =>
       $composableBuilder(column: $table.subjectId, builder: (column) => column);
 
@@ -20688,6 +20756,7 @@ class $$PlanItemsTableTableManager
                 Value<bool> done = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<int?> remindBefore = const Value.absent(),
+                Value<bool?> alarm = const Value.absent(),
                 Value<String?> subjectId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -20705,6 +20774,7 @@ class $$PlanItemsTableTableManager
                 done: done,
                 note: note,
                 remindBefore: remindBefore,
+                alarm: alarm,
                 subjectId: subjectId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -20724,6 +20794,7 @@ class $$PlanItemsTableTableManager
                 Value<bool> done = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<int?> remindBefore = const Value.absent(),
+                Value<bool?> alarm = const Value.absent(),
                 Value<String?> subjectId = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -20741,6 +20812,7 @@ class $$PlanItemsTableTableManager
                 done: done,
                 note: note,
                 remindBefore: remindBefore,
+                alarm: alarm,
                 subjectId: subjectId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,

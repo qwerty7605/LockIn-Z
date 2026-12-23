@@ -5,8 +5,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../data/services/alarms.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../routing/routes.dart';
+import '../../alarms/widgets/alarms_sheet.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/planner_view_model.dart';
@@ -25,11 +27,14 @@ class PlannerScreen extends StatefulWidget {
 }
 
 class _PlannerScreenState extends State<PlannerScreen> {
-  /// Reads the phone's calendar again when the app comes back, as it may
-  /// have changed meanwhile.
+  /// Reads the phone's calendar and settings again when the app comes back,
+  /// as they may have changed meanwhile.
   late final _lifecycle = AppLifecycleListener(
-    onResume: () =>
-        unawaited(context.read<PlannerViewModel>().refreshPhoneCalendar()),
+    onResume: () {
+      final viewModel = context.read<PlannerViewModel>();
+      unawaited(viewModel.refreshPhoneCalendar());
+      unawaited(viewModel.checkPhone());
+    },
   );
 
   @override
@@ -63,13 +68,18 @@ class _PlannerScreenState extends State<PlannerScreen> {
         onSelected: viewModel.selectDay,
         onMoveMonth: viewModel.moveMonth,
       );
+      final problems = [
+        if (viewModel.alarmSilenced || viewModel.alarmsBlocked)
+          _SilentAlarms(viewModel),
+        if (viewModel.remindersLate) _LateReminders(viewModel),
+      ];
       final comingUp = _ComingUp(viewModel: viewModel);
       final day = _DayPlan(viewModel: viewModel);
       body = isPhone
           ? ListView(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 96),
               children: [
-                if (viewModel.remindersLate) _LateReminders(viewModel),
+                ...problems,
                 calendar,
                 const Divider(height: 24),
                 day,
@@ -84,7 +94,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                     children: [
-                      if (viewModel.remindersLate) _LateReminders(viewModel),
+                      ...problems,
                       calendar,
                       const SizedBox(height: 16),
                       comingUp,
@@ -335,7 +345,8 @@ class _PlanTile extends StatelessWidget {
             '${localizations.formatShortMonthDay(last)}'
       else if (item.repeat case final repeat?)
         repeat.describe(item.firstDate),
-      if (item.remindBefore != null && !isOff) 'Reminder',
+      if (item.remindBefore != null && !isOff)
+        viewModel.rings(item) ? 'Alarm' : 'Reminder',
     ].join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -419,7 +430,16 @@ class _PlanTile extends StatelessWidget {
   }
 }
 
-/// Exams and due dates in the next two weeks.
+/// Opens the alarms' sheet, and looks at the phone again when it closes.
+Future<void> _openAlarms(
+  BuildContext context,
+  PlannerViewModel viewModel,
+) async {
+  await showAlarmsSheet(context);
+  await viewModel.checkPhone();
+}
+
+/// The next alarm, and exams and due dates in the next two weeks.
 class _ComingUp extends StatelessWidget {
   const _ComingUp({required this.viewModel});
 
@@ -436,6 +456,19 @@ class _ComingUp extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
           child: Text('Coming up', style: theme.textTheme.titleMedium),
         ),
+        if (viewModel.nextAlarm case final alarm?)
+          Semantics(
+            // Or a screen reader takes it for one with the words around it.
+            container: true,
+            child: ListTile(
+              dense: true,
+              leading: const Icon(LucideIcons.alarmClock, size: 20),
+              title: Text('Next alarm: ${_when(context, alarm)}'),
+              subtitle: Text(alarm.title),
+              trailing: const Icon(LucideIcons.chevronRight, size: 20),
+              onTap: () => _openAlarms(context, viewModel),
+            ),
+          ),
         if (soon.isEmpty)
           Padding(
             padding: const EdgeInsets.all(8),
@@ -465,6 +498,44 @@ class _ComingUp extends StatelessWidget {
       ],
     );
   }
+
+  String _when(BuildContext context, Alarm alarm) {
+    final localizations = MaterialLocalizations.of(context);
+    final at = alarm.at.toLocal();
+    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at));
+    return switch (viewModel.daysUntil(at)) {
+      0 => 'today, $time',
+      1 => 'tomorrow, $time',
+      _ => '${localizations.formatMediumDate(at)}, $time',
+    };
+  }
+}
+
+/// Says that alarms don't ring, and opens what to do about it.
+class _SilentAlarms extends StatelessWidget {
+  const _SilentAlarms(this.viewModel);
+
+  final PlannerViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      leading: Icon(
+        LucideIcons.alarmClockOff,
+        color: Theme.of(context).colorScheme.error,
+      ),
+      title: Text(
+        viewModel.alarmsBlocked
+            ? "Alarms can't ring yet"
+            : "An alarm didn't ring",
+      ),
+      subtitle: const Text('See what to do about it.'),
+      trailing: const Icon(LucideIcons.chevronRight),
+      onTap: () => _openAlarms(context, viewModel),
+    ),
+  );
 }
 
 class _LateReminders extends StatelessWidget {
@@ -477,7 +548,11 @@ class _LateReminders extends StatelessWidget {
     margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
     child: ListTile(
       leading: const Icon(LucideIcons.bellRing),
-      title: const Text('Reminders may come a few minutes late'),
+      title: Text(
+        viewModel.nextAlarm != null
+            ? 'Alarms may ring a few minutes late'
+            : 'Reminders may come a few minutes late',
+      ),
       subtitle: const Text('Allow exact times so they come on the minute.'),
       trailing: TextButton(
         onPressed: viewModel.allowExactReminders,

@@ -4,7 +4,9 @@ import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
 import '../../../domain/models/notebook_file.dart';
@@ -15,6 +17,8 @@ class DriveRestoreViewModel extends ChangeNotifier {
   DriveRestoreViewModel({
     required this._driveBackupRepository,
     required this._settingsRepository,
+    required this._plannerRepository,
+    required this._reminderRepository,
     this._coverRepository,
     required this._pdfRepository,
     required this._recordingRepository,
@@ -25,6 +29,8 @@ class DriveRestoreViewModel extends ChangeNotifier {
 
   final DriveBackupRepository _driveBackupRepository;
   final SettingsRepository _settingsRepository;
+  final PlannerRepository _plannerRepository;
+  final ReminderRepository _reminderRepository;
   final CoverRepository? _coverRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
@@ -156,6 +162,7 @@ class DriveRestoreViewModel extends ChangeNotifier {
           settings,
           covers: _coverRepository,
         );
+        _reminderRepository.moveOn(_plannerRepository, restored: true);
       }
       return (
         notebooks: restored.notebooks.length,

@@ -7,6 +7,7 @@ import '../../../data/repositories/phone_calendar_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
+import '../../../data/services/alarms.dart';
 import '../../../data/services/phone_calendar_service.dart';
 import '../../../domain/models/days_off.dart';
 import '../../../domain/models/notebook.dart';
@@ -110,6 +111,8 @@ class PlannerViewModel extends ChangeNotifier {
   bool _isLoading = true;
   bool _hasError = false;
   bool _remindersLate = false;
+  List<Alarm> _alarms = const [];
+  AlarmState _alarmState = const AlarmState();
   bool _isDisposed = false;
   late DateTime _day;
   late DateTime _month;
@@ -180,6 +183,21 @@ class PlannerViewModel extends ChangeNotifier {
   /// Whether reminders may come a few minutes late, because the phone
   /// hasn't allowed exact times.
   bool get remindersLate => _remindersLate;
+
+  /// The alarm that rings next; null when none is set.
+  Alarm? get nextAlarm {
+    final now = _clock();
+    return _alarms.where((alarm) => alarm.at.isAfter(now)).firstOrNull;
+  }
+
+  /// Whether [item]'s reminder is an alarm.
+  bool rings(PlanItem item) => item.rings && _reminderRepository.hasAlarms;
+
+  /// Whether alarms are set that can't ring, as the phone hasn't allowed it.
+  bool get alarmsBlocked => nextAlarm != null && !_alarmState.canRing;
+
+  /// Whether the phone kept an alarm from ringing since the user last looked.
+  bool get alarmSilenced => _alarmState.silenced != null;
 
   /// [day]'s entries, with the phone's events if it shows them: all-day
   /// ones first, then by time.
@@ -452,10 +470,27 @@ class PlannerViewModel extends ChangeNotifier {
 
   Future<void> _syncReminders() async {
     try {
-      await _reminderRepository.syncPlanner(await _plannerRepository.items());
-      await _checkExact();
+      _alarms = await _reminderRepository.syncPlanner(
+        await _plannerRepository.items(),
+      );
+      notifyListeners();
     } catch (error, stackTrace) {
       // Entries still save; their reminders are set the next time.
+      _report(error, stackTrace);
+    }
+    await checkPhone();
+  }
+
+  /// Asks the phone what it lets reminders and alarms do, as the user may
+  /// have changed that in its settings.
+  Future<void> checkPhone() async {
+    try {
+      await _checkExact();
+      final state = await _reminderRepository.alarmState();
+      if (_isDisposed || state == _alarmState) return;
+      _alarmState = state;
+      notifyListeners();
+    } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
   }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tablets have more of it, so the buttons aren't as wide as the screen. -->
+    <dimen name="alarm_side">120dp</dimen>
+</resources>

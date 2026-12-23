@@ -61,6 +61,8 @@ Future<Map<String, Object?>> goodSettings({
     repeat: repeat,
     done: false,
     note: 'Bring paper',
+    remindBefore: const Duration(hours: 1),
+    alarm: true,
     subjectId: subject.id,
     createdAt: now,
     updatedAt: now,
@@ -90,6 +92,8 @@ Future<Map<String, Object?>> goodSettings({
           ],
         ),
       ],
+      remindBefore: const Duration(hours: 1),
+      alarm: true,
     ),
   );
   await PageDesignRepository(db).save(

@@ -5,6 +5,7 @@ import '../../../domain/models/notebook.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/repeat.dart';
 import '../../../domain/models/subject.dart';
+import '../../alarms/widgets/reminder_fields.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -101,7 +102,8 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   Repeat? _repeat;
   String? _notebookId;
   String? _subjectId;
-  int? _remindBefore;
+  Duration? _remindBefore;
+  late bool _alarm;
 
   @override
   void initState() {
@@ -147,9 +149,8 @@ class _PlanItemFormState extends State<_PlanItemForm> {
         !widget.subjects.any((subject) => subject.id == _subjectId)) {
       _subjectId = null;
     }
-    _remindBefore = item == null
-        ? widget.remindBefore?.inMinutes
-        : item.remindBefore?.inMinutes;
+    _remindBefore = item == null ? widget.remindBefore : item.remindBefore;
+    _alarm = item?.alarm ?? false;
     if (_notebookId != null &&
         !widget.notebooks.any((notebook) => notebook.id == _notebookId)) {
       _notebookId = null;
@@ -235,9 +236,8 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           // Repeating entries aren't ticked off.
           done: _repeat != null ? false : null,
           note: _note.text,
-          remindBefore: _remindBefore == null || _kind.isDayOff
-              ? null
-              : Duration(minutes: _remindBefore!),
+          remindBefore: _kind.isDayOff ? null : _remindBefore,
+          alarm: _alarm && !_allDay && !_kind.isDayOff,
         ),
       ),
     );
@@ -351,14 +351,6 @@ class _PlanItemFormState extends State<_PlanItemForm> {
       }
     });
   }
-
-  static String _reminderLabel(int? minutes) => switch (minutes) {
-    null => 'No reminder',
-    0 => 'When it starts',
-    60 => '1 hour before',
-    1440 => '1 day before',
-    final m => '$m minutes before',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -515,20 +507,14 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               ),
             if (!isDayOff) ...[
               const SizedBox(height: 8),
-              DropdownButtonFormField<int?>(
-                initialValue: _remindBefore,
-                decoration: const InputDecoration(
-                  labelText: 'Reminder',
-                  prefixIcon: Icon(LucideIcons.bell),
-                ),
-                items: [
-                  for (final minutes in [null, ...PlanItem.reminderChoices])
-                    DropdownMenuItem(
-                      value: minutes,
-                      child: Text(_reminderLabel(minutes)),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _remindBefore = value),
+              ReminderFields(
+                before: _remindBefore,
+                alarm: _alarm,
+                canRing: !_allDay,
+                onChanged: (before, alarm) => setState(() {
+                  _remindBefore = before;
+                  _alarm = alarm;
+                }),
               ),
             ],
             if (widget.subjects.isNotEmpty) ...[
