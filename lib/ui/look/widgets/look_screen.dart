@@ -55,9 +55,8 @@ class LookScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              'Buttons, picked chips and soft fills take this color; words '
-              'stay gray, easy to read. Notebooks keep the covers you gave '
-              'them.',
+              "Buttons and what's picked take this color. Words stay plain, "
+              'easy to read, and notebooks keep the covers you gave them.',
               style: texts.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

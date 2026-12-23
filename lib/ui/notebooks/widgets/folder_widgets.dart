@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../core/color_labels.dart';
 import '../../core/menu_label.dart';
+import '../../core/readable_color.dart';
 import 'select_mark.dart';
 
 /// One folder in the grid: its color, name, and what's in it.
@@ -48,7 +49,12 @@ class FolderCard extends StatelessWidget {
   final VoidCallback onMove;
   final VoidCallback onDelete;
 
-  static const _ink = Color(0xFF3B2449);
+  /// A folder's icon in its [color]: a deeper shade, or in the dark look the
+  /// color itself, so it stands out from the soft fill behind it.
+  static Color iconColor(BuildContext context, Color color) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? color
+      : Color.lerp(color, textInk, 0.45)!;
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +81,7 @@ class FolderCard extends StatelessWidget {
                             ? LucideIcons.folderOpen
                             : LucideIcons.folder,
                         size: 64,
-                        color: Color.lerp(color, _ink, 0.35),
+                        color: iconColor(context, color),
                         fill: 1,
                       ),
                     ),

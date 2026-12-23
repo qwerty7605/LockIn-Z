@@ -255,8 +255,9 @@ String _editedText(BuildContext context, DateTime edited) {
 
 enum _CardAction { select, share, rename, move, pin, labels, cover, delete }
 
-/// A notebook's cover: a soft lilac and blush gradient, picked by the
-/// notebook so neighbors differ, with a spine and the title's first letter.
+/// A notebook's cover: its own color or picture, or a gradient of the app's
+/// colors, picked by the notebook so neighbors differ. It has a spine and
+/// the title's first letter.
 class NotebookCover extends StatelessWidget {
   const NotebookCover({
     super.key,
@@ -274,7 +275,7 @@ class NotebookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final covers = CoverColors.of(context);
-    final ink = covers.ink;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final (from, to) = switch (look.color) {
       final color? => (
         Color(color),
@@ -284,6 +285,7 @@ class NotebookCover extends StatelessWidget {
         covers.pairs[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
             covers.pairs.length],
     };
+    final ink = look.color == null ? covers.ink : textOn(from);
     final picture = look.pictureId == null ? null : picturePath;
     final title = notebook.title.trim();
     final letter = title.isEmpty ? '' : title.characters.first.toUpperCase();
@@ -312,14 +314,16 @@ class NotebookCover extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: 14,
-            child: ColoredBox(color: ink.withValues(alpha: 0.12)),
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.1)),
           ),
           Positioned(
             left: 18,
             top: 0,
             bottom: 0,
             width: 2,
-            child: ColoredBox(color: Colors.white.withValues(alpha: 0.5)),
+            child: ColoredBox(
+              color: Colors.white.withValues(alpha: isDark ? 0.2 : 0.5),
+            ),
           ),
           if (picture == null)
             Center(
@@ -329,10 +333,7 @@ class NotebookCover extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 56,
                     fontWeight: FontWeight.w300,
-                    // Dark on light covers, white on dark ones.
-                    color: textOn(from) == Colors.white
-                        ? Colors.white.withValues(alpha: 0.9)
-                        : ink.withValues(alpha: 0.75),
+                    color: ink.withValues(alpha: 0.85),
                   ),
                 ),
               ),
@@ -344,7 +345,7 @@ class NotebookCover extends StatelessWidget {
               child: Icon(
                 LucideIcons.sparkles,
                 size: 18,
-                color: Colors.white.withValues(alpha: 0.8),
+                color: Colors.white.withValues(alpha: isDark ? 0.5 : 0.8),
               ),
             ),
         ],

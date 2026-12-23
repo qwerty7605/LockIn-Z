@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#996DAA</color>
-    <color name="alarm_background">#17121A</color>
+    <color name="alarm_background">#121212</color>
+    <!-- Behind the app while it starts; dark in the dark look, see
+         start_screen.dart. -->
+    <color name="start_background">#FFFFFF</color>
 </resources>

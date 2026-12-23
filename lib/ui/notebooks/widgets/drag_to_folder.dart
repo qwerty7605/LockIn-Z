@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../view_models/notebook_list_view_model.dart';
+import 'folder_widgets.dart';
 import 'notebook_card.dart';
 
 /// What's dragged over the home screen: the notebooks and folders picked,
@@ -217,7 +218,7 @@ class DragPile extends StatelessWidget {
             children: [
               if (count > 2) card(0.16, null),
               if (count > 1) card(-0.1, null),
-              card(0, _front()),
+              card(0, _front(context)),
               if (count > 1)
                 Positioned(
                   top: -10,
@@ -241,7 +242,7 @@ class DragPile extends StatelessWidget {
     },
   );
 
-  Widget _front() {
+  Widget _front(BuildContext context) {
     if (notebook case final notebook?) {
       final look = viewModel.library.coverOf(notebook.id);
       return FittedBox(
@@ -265,7 +266,7 @@ class DragPile extends StatelessWidget {
       child: Icon(
         LucideIcons.folder,
         size: 40,
-        color: Color.lerp(color, const Color(0xFF3B2449), 0.35),
+        color: FolderCard.iconColor(context, color),
       ),
     );
   }

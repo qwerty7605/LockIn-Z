@@ -1,6 +1,7 @@
 package io.github.qwerty7605.lockin_z
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
@@ -143,6 +144,24 @@ class MainActivity : FlutterActivity() {
                 "keepOn" -> {
                     val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // For start_screen.dart. Android keeps it for the next start.
+        MethodChannel(messenger, "lockin_z/start_screen").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setDark" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                            when (call.arguments) {
+                                "always" -> UiModeManager.MODE_NIGHT_YES
+                                "withPhone" -> UiModeManager.MODE_NIGHT_AUTO
+                                else -> UiModeManager.MODE_NIGHT_NO
+                            },
+                        )
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()

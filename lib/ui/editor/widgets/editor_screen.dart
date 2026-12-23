@@ -2024,7 +2024,7 @@ class _PickColorHint extends StatelessWidget {
               onPressed: onCancel,
               child: Text(
                 'Cancel',
-                style: TextStyle(color: colors.inversePrimary),
+                style: TextStyle(color: colors.onInverseSurface),
               ),
             ),
           ],

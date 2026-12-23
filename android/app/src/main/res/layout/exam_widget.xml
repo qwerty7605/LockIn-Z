@@ -13,7 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Exam countdown"
-        android:textColor="#3B2449"
+        android:textColor="#1C1C1C"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -23,7 +23,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:text="3 days"
-        android:textColor="#3B2449"
+        android:textColor="#1C1C1C"
         android:textSize="30sp"
         android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
         android:ellipsize="end"
         android:maxLines="2"
         android:text="Your next exam"
-        android:textColor="#3B2449"
+        android:textColor="#1C1C1C"
         android:textSize="13sp" />
 
     <TextView
@@ -45,6 +45,6 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:lineSpacingExtra="2dp"
-        android:textColor="#3B2449"
+        android:textColor="#1C1C1C"
         android:textSize="12sp" />
 </LinearLayout>

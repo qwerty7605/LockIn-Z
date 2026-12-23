@@ -245,7 +245,12 @@ class StudyBars extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: bar.isNow
                                   ? colors.primary
-                                  : colors.primary.withValues(alpha: 0.45),
+                                  : colors.primary.withValues(
+                                      alpha:
+                                          colors.brightness == Brightness.dark
+                                          ? 0.6
+                                          : 0.45,
+                                    ),
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(4),
                               ),

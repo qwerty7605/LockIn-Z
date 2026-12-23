@@ -16,7 +16,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Focus"
-        android:textColor="#3B2449"
+        android:textColor="#1C1C1C"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -30,7 +30,7 @@
             android:layout_height="wrap_content"
             android:countDown="true"
             android:fontFeatureSettings="tnum"
-            android:textColor="#3B2449"
+            android:textColor="#1C1C1C"
             android:textSize="34sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -41,7 +41,7 @@
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
             android:text="25:00"
-            android:textColor="#3B2449"
+            android:textColor="#1C1C1C"
             android:textSize="34sp"
             android:textStyle="bold" />
     </FrameLayout>

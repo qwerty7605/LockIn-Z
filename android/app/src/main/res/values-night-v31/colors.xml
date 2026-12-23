@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only from Android 12 on: older ones can't be told that the app is light
+     on a dark phone, and would start it dark. -->
+<resources>
+    <color name="start_background">#121212</color>
+</resources>
