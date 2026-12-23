@@ -45,10 +45,21 @@ const efforts = ['none', 'low', 'medium'];
 const mostMessages = 4;
 const mostSchemaLetters = 20000;
 
-/** What OpenAI says is wrong that the app does something with. */
+/**
+ * What OpenAI says when the account has no credit left, or it or the key
+ * reached the hard limit set there. The app knows the first.
+ */
+const outOfCredit = [
+  'insufficient_quota',
+  'credit_balance_exhausted',
+  'organization_spend_limit_exceeded',
+  'project_spend_limit_exceeded',
+  'api_key_spend_limit_exceeded',
+];
+
+/** What else OpenAI says is wrong that the app does something with. */
 const knownCodes = [
   'context_length_exceeded',
-  'insufficient_quota',
   'model_not_found',
   'rate_limit_exceeded',
 ];
@@ -141,6 +152,9 @@ async function study(request, env) {
   if (!answer.ok) {
     // Not in OpenAI's words, which can name the account or part of its key.
     const code = json?.error?.code;
+    if (outOfCredit.includes(code)) {
+      return problem(429, 'insufficient_quota', 'The OpenAI account has no credit left for this.');
+    }
     return problem(
       answer.status,
       knownCodes.includes(code) ? code : 'openai_error',

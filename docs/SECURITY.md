@@ -42,5 +42,5 @@ Ask: **what could someone do with this who wants to do harm?** Then:
 - A PDF that takes all the memory still closes the app the first time it's read. Nothing is lost, and importing one leaves nothing behind.
 - Copies in the phone's Documents folder, and files the user shares, can be read by other apps with permission to. The notes themselves can't.
 - A phone that's unlocked shows its notes: there's no lock of the app's own.
-- Anyone can use up the server's free requests, or what the study tools may cost, for a day. That costs nothing more, and only the study tools and friends stop until the next.
+- Anyone can use up the server's free requests for a day, or what the study tools may cost. That costs no more than the limits on Cloudflare and OpenAI allow, and only the study tools and friends stop.
 - Until the first release, builds are signed with a debug key. A release needs its own, kept safe in two places.

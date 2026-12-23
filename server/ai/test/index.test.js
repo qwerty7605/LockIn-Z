@@ -97,6 +97,9 @@ test("says which of OpenAI's errors it was, not in OpenAI's words", async () => 
   const told = 'Incorrect API key provided: sk-pr***cret, of organization org-123.';
   for (const [status, code, passed] of [
     [429, 'insufficient_quota', 'insufficient_quota'],
+    [429, 'api_key_spend_limit_exceeded', 'insufficient_quota'],
+    [429, 'project_spend_limit_exceeded', 'insufficient_quota'],
+    [429, 'organization_spend_limit_exceeded', 'insufficient_quota'],
     [429, 'rate_limit_exceeded', 'rate_limit_exceeded'],
     [401, 'invalid_api_key', 'openai_error'],
     [500, undefined, 'openai_error'],
@@ -113,6 +116,15 @@ test("says which of OpenAI's errors it was, not in OpenAI's words", async () => 
   const { status, json } = await answerTo(chat(question));
   assert.equal(status, 502);
   assert.equal(json.error.code, 'openai_error');
+});
+
+test('no credit left reaches the app as it knows it, whatever the status', async () => {
+  openAiAnswers({ status: 402, json: { error: { code: 'credit_balance_exhausted' } } });
+
+  const { status, json } = await answerTo(chat(question));
+
+  assert.equal(status, 429);
+  assert.equal(json.error.code, 'insufficient_quota');
 });
 
 test('refuses anything else, without asking OpenAI', async () => {
