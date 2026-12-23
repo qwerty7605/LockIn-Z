@@ -21,7 +21,22 @@ Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const [
       'Noto Sans',
+      'Abril Fatface',
+      'Carrois Gothic SC',
+      'Cutive Mono',
+      'Dancing Script',
+      'Montserrat',
+      'Noto Serif Display',
+      'Oswald',
+      'Raleway',
+      'Rubik',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    yield LicenseEntryWithLineBreaks(const [
+      'Coming Soon',
+      'Homemade Apple',
+      'Roboto Mono',
+      'Roboto Slab',
+    ], await rootBundle.loadString('assets/fonts/Apache-2.0.txt'));
   });
   // The timer widget's button works with the app closed.
   unawaited(

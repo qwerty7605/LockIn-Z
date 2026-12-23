@@ -103,14 +103,63 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The app's own font for typed text. Its license is shown with the app's
-  # other licenses.
+  # Noto Sans is the app's own font for typed text; the others are for
+  # pictures of class schedules (lib/domain/models/schedule_font.dart). Their
+  # licenses are shown with the app's other licenses.
   assets:
     - assets/fonts/
   fonts:
     - family: Noto Sans
       fonts:
         - asset: assets/fonts/NotoSans-Regular.ttf
+    - family: Rubik
+      fonts:
+        - asset: assets/fonts/Rubik-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Rubik-Bold.ttf
+          weight: 700
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/Montserrat-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Montserrat-Bold.ttf
+          weight: 700
+    - family: Oswald
+      fonts:
+        - asset: assets/fonts/Oswald-SemiBold.ttf
+    - family: Raleway
+      fonts:
+        - asset: assets/fonts/Raleway-Light.ttf
+    - family: Abril Fatface
+      fonts:
+        - asset: assets/fonts/AbrilFatface-Regular.ttf
+    - family: Noto Serif Display
+      fonts:
+        - asset: assets/fonts/NotoSerifDisplay-Regular.ttf
+    - family: Noto Serif Display Italic
+      fonts:
+        - asset: assets/fonts/NotoSerifDisplay-Italic.ttf
+    - family: Dancing Script
+      fonts:
+        - asset: assets/fonts/DancingScript-Regular.ttf
+    - family: Homemade Apple
+      fonts:
+        - asset: assets/fonts/HomemadeApple.ttf
+    - family: Coming Soon
+      fonts:
+        - asset: assets/fonts/ComingSoon.ttf
+    - family: Cutive Mono
+      fonts:
+        - asset: assets/fonts/CutiveMono.ttf
+    - family: Roboto Mono
+      fonts:
+        - asset: assets/fonts/RobotoMono-Regular.ttf
+    - family: Roboto Slab
+      fonts:
+        - asset: assets/fonts/RobotoSlab-VariableFont_wght.ttf
+    - family: Carrois Gothic SC
+      fonts:
+        - asset: assets/fonts/CarroisGothicSC-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
