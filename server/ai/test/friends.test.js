@@ -7,10 +7,14 @@ import {
   FriendsStore,
   cleanName,
   cleanSubject,
+  cleanTag,
+  keptDays,
+  looksOf,
   maxAsksPerDay,
   maxCallsPerMinute,
   maxFriends,
   maxJoinsPerDay,
+  maxKept,
   maxRenamesPerDay,
   maxStatusesPerMinute,
   maxWaiting,
@@ -46,11 +50,15 @@ async function call(path, { token, body, method = body ? 'POST' : 'GET', address
   return { status: response.status, json: await response.json() };
 }
 
-async function join(name, address) {
-  const { status, json } = await call('/v1/friends/join', { body: { name }, address });
+async function join(name, address, tag) {
+  const { status, json } = await call('/v1/friends/join', { body: { name, tag }, address });
   assert.equal(status, 200);
   return json;
 }
+
+/** Changes [person]'s name and code to [name] and [tag]. */
+const rename = (person, name, tag) =>
+  call('/v1/friends/name', { token: person.token, body: { name, tag } });
 
 async function befriend(asker, asked) {
   await call('/v1/friends/request', {
@@ -77,12 +85,12 @@ function fakeLive(...ids) {
   };
 }
 
-test('people find each other by name and number, and see study time once accepted', async () => {
+test('people find each other by name and code, and see study time once accepted', async () => {
   const mia = await join('Mia');
   const leo = await join('Leo');
   assert.match(mia.tag, /^\d{4}$/);
 
-  // Unknown numbers aren't found.
+  // Unknown codes aren't found.
   const wrong = await call('/v1/friends/request', {
     token: mia.token,
     body: { name: 'Leo', tag: leo.tag === '1000' ? '1001' : '1000' },
@@ -132,6 +140,37 @@ test('asking someone who asked you first makes you friends', async () => {
     body: { name: 'Mia', tag: mia.tag },
   });
   assert.deepEqual(back.json, { friends: true });
+});
+
+test('people pick a code, and nobody else can have it with their name', async () => {
+  const mia = await join('Mia', 'home', 'ph1');
+  assert.equal(mia.tag, 'PH1');
+
+  // Not when joining, nor by changing to it.
+  const refused = await call('/v1/friends/join', { body: { name: 'mia', tag: 'PH1' } });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.error.code, 'tag_taken');
+  const other = await join('Mia', 'school', 'ph2');
+  assert.equal((await rename(other, 'MIA', 'pH1')).json.error.code, 'tag_taken');
+  assert.equal((await seen(other)).me.tag, 'PH2');
+
+  // The same code with another name is somebody else's to have.
+  const leo = await join('Leo', 'school', 'PH1');
+  assert.equal(leo.tag, 'PH1');
+
+  // Friends find them however they write it.
+  await call('/v1/friends/request', { token: leo.token, body: { name: 'mia', tag: ' ph1 ' } });
+  assert.equal((await seen(mia)).incoming[0].id, leo.id);
+
+  // Without a code they get a number, as copies of the app from before do,
+  // and keep what they have with a new name.
+  const ana = await join('Ana');
+  assert.match(ana.tag, /^[1-9]\d{3}$/);
+  assert.deepEqual((await rename(ana, 'Anna')).json, { name: 'Anna', tag: ana.tag });
+  assert.deepEqual((await rename(ana, 'Anna', 'cats')).json, { name: 'Anna', tag: 'CATS' });
+  assert.deepEqual((await rename(ana, 'ANNA')).json, { name: 'ANNA', tag: 'CATS' });
+  // Unless somebody has that already.
+  assert.match((await rename(leo, 'Mia')).json.tag, /^[1-9]\d{3}$/);
 });
 
 test('needs a token, a good name, and limits new names', async () => {
@@ -309,7 +348,7 @@ test('subject names are cleaned and kept short', () => {
   assert.equal(cleanSubject(undefined), null);
 });
 
-test('a database from before subjects gets the column', () => {
+test('a database from before subjects and codes gets the columns', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL,
@@ -318,11 +357,19 @@ test('a database from before subjects gets the column', () => {
     today INTEGER NOT NULL DEFAULT 0, week INTEGER NOT NULL DEFAULT 0,
     month INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
     day TEXT, updated_at INTEGER, UNIQUE (name_key, tag))`);
+  db.exec(`INSERT INTO users (id, name, name_key, tag, token_hash, created_at)
+    VALUES ('old', 'Mia', 'mia', '4821', 'made up', 1)`);
   const exec = (sql, ...params) => db.prepare(sql).all(...params);
   new FriendsStore(exec);
-  new FriendsStore(exec); // Twice is fine.
+  store = new FriendsStore(exec, { now: () => now }); // Twice is fine.
   const columns = exec('PRAGMA table_info(users)').map((column) => column.name);
   assert.ok(columns.includes('subject'));
+
+  // Who was there is found, and nobody can pass for them.
+  const leo = await join('Leo');
+  assert.equal((await ask(leo, { name: 'Mia', tag: '4821' })).status, 200);
+  const copy = await call('/v1/friends/join', { body: { name: 'M\u0456a', tag: '4821' } });
+  assert.equal(copy.json.error.code, 'tag_taken');
 });
 
 /** [count] new people, each from a network of their own. */
@@ -369,6 +416,148 @@ test('names that would break or fool others are refused', () => {
   // The same name however the keyboard writes it.
   assert.equal(cleanName('Andre\u0301s'), 'Andr\u00e9s');
   assert.equal(cleanSubject('Bio\ud83e'), 'Bio\ufffd');
+});
+
+test('codes are 3 to 5 letters or digits', async () => {
+  const mia = await join('Mia');
+  for (const tag of [
+    '',
+    'PH',
+    'PHILIP',
+    'PH 1',
+    'PH-1',
+    'PH#1',
+    '\u00e9t\u00e9',
+    // Digits and letters of other alphabets, and one that turns into an S.
+    '\uff11\uff12\uff13',
+    '\u0420\u041d1',
+    '\u017f\u017f\u017f',
+    '\ud83e\udd84\ud83e',
+    'PH\u200b1',
+    "'--",
+    1234,
+    ['PH1'],
+    { toString: () => 'PH1' },
+    true,
+  ]) {
+    assert.equal(cleanTag(tag), null, JSON.stringify(tag));
+    const joining = await call('/v1/friends/join', { body: { name: 'Leo', tag } });
+    assert.equal(joining.json.error.code, 'bad_tag', JSON.stringify(tag));
+    assert.equal((await rename(mia, 'Mia', tag)).json.error.code, 'bad_tag');
+  }
+  assert.equal((await seen(mia)).me.tag, mia.tag);
+  assert.equal(cleanTag(' zed '), 'ZED');
+  assert.equal(cleanTag('2Cool'), '2COOL');
+});
+
+test('nobody can pass for somebody with a name and code that look the same', async () => {
+  const julia = await join('Julia Rose', 'home', 'PHI0');
+  const eve = await join('Eve');
+  for (const [name, tag] of [
+    ['JULIA ROSE', 'PHI0'],
+    // A capital i for an l, and digits for letters.
+    ['JuIia Rose', 'PHI0'],
+    ['Ju1ia R0se', 'PHI0'],
+    ['Julia Rose', 'PH10'],
+    ['Julia Rose', 'PHIO'],
+    // Cyrillic and Greek letters.
+    ['Juli\u0430 R\u043ese', 'PHI0'],
+    ['\u0408ulia Rose', 'PHI0'],
+    ['Jul\u03b9a Rose', 'PHI0'],
+    // Wide and slanted letters, and what's easy to miss.
+    ['\uff2aulia Rose', 'PHI0'],
+    ['\ud835\udc71ulia Rose', 'PHI0'],
+    ['Julia Ros\u00e9', 'PHI0'],
+    ['Julia R\u00f8se', 'PHI0'],
+    ['Julia Rose.', 'PHI0'],
+    ['JuliaRose', 'PHI0'],
+    // Letters that can't be seen.
+    ['Julia Rose\u3164', 'PHI0'],
+    ['Julia\uffa0Rose', 'PHI0'],
+    ['Julia Rose\ufe0f', 'PHI0'],
+  ]) {
+    assert.equal((await rename(eve, name, tag)).json.error?.code, 'tag_taken', `${name}#${tag}`);
+    now += 86400000;
+    const joining = await call('/v1/friends/join', { body: { name, tag } });
+    assert.equal(joining.json.error?.code, 'tag_taken', `${name}#${tag}`);
+  }
+  // With a code of her own she can: Julia's friends see it isn't hers.
+  assert.equal((await rename(eve, 'Julia Rose', 'EVE')).status, 200);
+  assert.equal((await rename(julia, 'Julia Rose', 'PH10')).status, 200);
+
+  // Pictures are easy to miss beside letters, but not when they're all there is.
+  assert.equal(looksOf('\u2764', 'PH1'), looksOf('\u2764\ufe0f', 'PH1'));
+  // Names that only pictures or other alphabets tell apart stay apart.
+  const looks = ['\ud83e\udd84', '\ud83d\udc31', '\u0e21\u0e35', '\u0e21\u0e34', '\uc544', 'Leo'];
+  assert.equal(new Set(looks.map((name) => looksOf(name, 'PH1'))).size, looks.length);
+  // Letters that look different big and small are one name all the same.
+  await join('\u0397\u039d', 'greece', 'PH1');
+  const small = await call('/v1/friends/join', { body: { name: '\u03b7\u03bd', tag: 'PH1' } });
+  assert.equal(small.json.error.code, 'tag_taken');
+});
+
+test('a name and code somebody changed stay theirs for a while', async () => {
+  const mia = await join('Mia', 'home', 'PH1');
+  const eve = await join('Eve');
+  await rename(mia, 'Mia', 'CATS');
+
+  // Friends may still have the old one written down.
+  assert.equal((await rename(eve, 'Mia', 'PH1')).json.error.code, 'tag_taken');
+  assert.equal((await rename(eve, 'M\u0456a', 'PH1')).json.error.code, 'tag_taken');
+  const joining = await call('/v1/friends/join', { body: { name: 'Mia', tag: 'PH1' } });
+  assert.equal(joining.json.error.code, 'tag_taken');
+  // Mia can have it back, and then the other one is kept.
+  assert.equal((await rename(mia, 'Mia', 'PH1')).status, 200);
+  assert.equal((await rename(eve, 'Mia', 'CATS')).json.error.code, 'tag_taken');
+
+  now += keptDays * 86400000;
+  assert.equal((await rename(eve, 'Mia', 'CATS')).status, 200);
+  assert.equal((await rename(mia, 'Mia', 'CATS')).json.error.code, 'tag_taken');
+});
+
+test('what is only kept for a while is deleted after it', async () => {
+  const mia = await join('Mia', 'home', 'PH1');
+  const eve = await join('Eve');
+  await rename(mia, 'Mia', 'CATS');
+  await ask(eve, { name: 'Mia', tag: 'CATS' });
+  await call('/v1/friends/decline', { token: mia.token, body: { id: eve.id } });
+  const kept = () =>
+    ['former', 'declined'].map((table) => store.exec(`SELECT * FROM ${table}`).length);
+  assert.deepEqual(kept(), [1, 1]);
+
+  now += Math.max(keptDays, quietDays) * 86400000;
+  await join('Leo');
+  assert.deepEqual(kept(), [0, 0]);
+});
+
+test('nobody can keep many codes, and leaving gives up all of them', async () => {
+  const eve = await join('Mia', 'home', 'AAA');
+  const codes = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'];
+  for (const code of codes.slice(1)) {
+    now += 1000;
+    assert.equal((await rename(eve, 'Mia', code)).status, 200);
+  }
+  const free = () => codes.filter((code) => !store.isTaken('Mia', code));
+  assert.deepEqual(free(), codes.slice(0, codes.length - 1 - maxKept));
+
+  await call('/v1/friends/leave', { token: eve.token, body: {} });
+  assert.deepEqual(free(), codes);
+  assert.deepEqual(store.exec('SELECT * FROM former'), []);
+  await join('Mia', 'home', 'FFF');
+});
+
+test('codes cannot be tried one after the other to see who is here', async () => {
+  await join('Mia', 'home', 'PH1');
+  const eve = await join('Eve', 'away');
+  for (let i = 0; i < maxRenamesPerDay; i++) {
+    assert.equal((await rename(eve, 'Mia', 'PH1')).status, 409);
+  }
+  assert.equal((await rename(eve, 'Mia', 'PH1')).status, 429);
+
+  const joining = () =>
+    call('/v1/friends/join', { body: { name: 'Mia', tag: 'PH1' }, address: 'busy' });
+  for (let i = 0; i < maxJoinsPerDay; i++) assert.equal((await joining()).status, 409);
+  assert.equal((await joining()).status, 429);
 });
 
 test('what is sent is only ever a value', async () => {
@@ -449,7 +638,7 @@ test('strangers see nobody, and change nothing between others', async () => {
   assert.equal(mias.friends.length, 1);
 });
 
-test('numbers cannot be tried one after the other', async () => {
+test('somebody cannot be found by trying codes one after the other', async () => {
   const mia = await join('Mia', 'home');
   const eve = await join('Eve');
   const guess = (tag) =>
@@ -522,11 +711,10 @@ test('takes only so much from one person', async () => {
   now += 60000;
   assert.equal((await call('/v1/friends', { token: mia.token })).status, 200);
 
-  const rename = (name) => call('/v1/friends/name', { token: mia.token, body: { name } });
   for (let i = 0; i < maxRenamesPerDay; i++) {
-    assert.equal((await rename(`Mia ${i}`)).status, 200);
+    assert.equal((await rename(mia, `Mia ${i}`)).status, 200);
   }
-  assert.equal((await rename('Mia')).status, 429);
+  assert.equal((await rename(mia, 'Mia')).status, 429);
 
   // Down a live connection too, which is then closed.
   const text = JSON.stringify({ type: 'overview' });
