@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:lockin_z/data/services/pdf_reader.dart';
+import 'package:lockin_z/data/services/pdf_readings.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
 import 'package:lockin_z/data/services/pdf_writer.dart';
 import 'package:lockin_z/domain/models/page_export.dart';
@@ -30,7 +31,7 @@ Uint8List minimalPdf([
           '/Resources << /Font << /F1 $fontObject 0 R >> >> '
           '/Contents ${contentsStart + i} 0 R >>',
     for (var i = 0; i < count; i++)
-      _stream(switch (i < texts.length ? texts[i] : null) {
+      pdfStream(switch (i < texts.length ? texts[i] : null) {
         // Moves the origin without restoring it, as some PDFs do: ink added
         // later must not move with it.
         final text? => '1 0 0 1 100 100 cm BT /F1 24 Tf 0 0 Td ($text) Tj ET',
@@ -38,32 +39,54 @@ Uint8List minimalPdf([
       }),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   ];
-  final pdf = StringBuffer('%PDF-1.4\n');
+  return pdfOf(objects);
+}
+
+/// A PDF made of [objects], numbered from 1: each a text, or bytes. The
+/// first is the catalog. [more] goes in the trailer.
+Uint8List pdfOf(List<Object> objects, {String more = ''}) {
+  final pdf = BytesBuilder()..add(ascii.encode('%PDF-1.7\n'));
   final offsets = <int>[];
   for (final (index, object) in objects.indexed) {
     offsets.add(pdf.length);
-    pdf.write('${index + 1} 0 obj\n$object\nendobj\n');
+    pdf
+      ..add(ascii.encode('${index + 1} 0 obj\n'))
+      ..add(object is List<int> ? object : ascii.encode('$object'))
+      ..add(ascii.encode('\nendobj\n'));
   }
   final xref = pdf.length;
-  pdf.write('xref\n0 ${objects.length + 1}\n0000000000 65535 f \n');
+  final end = StringBuffer(
+    'xref\n0 ${objects.length + 1}\n0000000000 65535 f \n',
+  );
   for (final offset in offsets) {
-    pdf.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
+    end.write('${'$offset'.padLeft(10, '0')} 00000 n \n');
   }
-  pdf.write(
-    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n'
+  end.write(
+    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R $more>>\n'
     'startxref\n$xref\n%%EOF\n',
   );
-  // All ASCII, so the offsets above count bytes.
-  return ascii.encode(pdf.toString());
+  pdf.add(ascii.encode('$end'));
+  return pdf.takeBytes();
 }
 
-String _stream(String content) =>
-    '<< /Length ${content.length} >>\nstream\n$content\nendstream';
+/// What a page of a PDF made by [pdfOf] draws, or anything else that's
+/// [content] with [about] it.
+Uint8List pdfStream(Object content, {String about = ''}) {
+  final bytes = content is List<int> ? content : ascii.encode('$content');
+  return Uint8List.fromList([
+    ...ascii.encode('<< $about /Length ${bytes.length} >>\nstream\n'),
+    ...bytes,
+    ...ascii.encode('\nendstream'),
+  ]);
+}
 
 /// Keeps "copies" in memory, for tests that shouldn't touch files.
 class MemoryPdfStore implements PdfStore {
   /// The kept files' IDs, each with the path it was copied from.
   final files = <String, String>{};
+
+  @override
+  PdfReadings readings = PdfReadings(null);
 
   @override
   Future<String> pathOf(String fileId) async => '/pdfs/$fileId.pdf';
@@ -103,6 +126,9 @@ class FakePdfReader implements PdfReader {
   FakePdfReader([this.sizes = const [Size(612, 792)]]);
 
   final List<Size>? sizes;
+
+  @override
+  Duration get longestDrawing => const Duration(minutes: 2);
 
   /// Each page's text.
   List<String> texts = const [];

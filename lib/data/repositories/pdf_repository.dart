@@ -1,6 +1,6 @@
 import 'dart:math' show max;
 import 'dart:typed_data';
-import 'dart:ui' show Size;
+import 'dart:ui' show Rect, Size;
 
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -12,6 +12,7 @@ import '../../domain/models/page_export.dart';
 import '../database/app_database.dart';
 import '../services/file_names.dart';
 import '../services/pdf_reader.dart';
+import '../services/pdf_readings.dart';
 import '../services/pdf_store.dart';
 import '../services/pdf_writer.dart';
 
@@ -24,6 +25,15 @@ class PdfImportException implements Exception {
 
   @override
   String toString() => 'PdfImportException: $cause';
+}
+
+/// Thrown when a PDF is left out, as the app closed while it read it. See
+/// [PdfRepository.showAgain].
+class PdfLeftOutException implements Exception {
+  const PdfLeftOutException();
+
+  @override
+  String toString() => 'PdfLeftOutException';
 }
 
 /// Imports PDFs as notebooks and keeps the app's copies of them.
@@ -58,7 +68,10 @@ class PdfRepository {
         try {
           final List<Size> sizes;
           try {
-            sizes = await _reader.pageSizes(copy);
+            sizes = await _store.readings.during(
+              fileId,
+              () => _reader.pageSizes(copy),
+            );
           } catch (error) {
             throw PdfImportException(error);
           }
@@ -74,27 +87,77 @@ class PdfRepository {
   Future<String> pathOf(String fileId) => _store.pathOf(fileId);
 
   /// The text of each page of the kept PDF with [fileId]; see
-  /// [PdfReader.pageTexts].
-  Future<List<String>> pageTexts(String fileId) async =>
-      _reader.pageTexts(await _store.pathOf(fileId));
+  /// [PdfReader.pageTexts]. Throws [PdfLeftOutException] if it's left out.
+  Future<List<String>> pageTexts(String fileId) => _reading([
+    fileId,
+  ], () async => _reader.pageTexts(await _store.pathOf(fileId)));
 
   /// Opens the kept copy of the PDF with [fileId] to draw its pages. Close
-  /// it when done.
-  Future<OpenPdf> open(String fileId) async =>
-      _reader.open(await _store.pathOf(fileId));
+  /// it when done. Throws [PdfLeftOutException] if it's left out.
+  Future<OpenPdf> open(String fileId) async => _NotedPdf(
+    await _reading([
+      fileId,
+    ], () async => _reader.open(await _store.pathOf(fileId))),
+    <T>(read) => _store.readings.during(fileId, read),
+  );
+
+  /// Doesn't leave the PDF with [fileId] out any more, though the app
+  /// closed while it read it. The next search reads its words again.
+  Future<void> showAgain(String fileId) async {
+    await _store.readings.allow(fileId);
+    final pages = _db.selectOnly(_db.pages)
+      ..addColumns([_db.pages.id])
+      ..where(_db.pages.pdfFileId.equals(fileId));
+    await (_db.delete(
+      _db.pageWords,
+    )..where((words) => words.pageId.isInQuery(pages))).go();
+  }
+
+  /// Notes whether the user is in the app; see [PdfReadings.inFront].
+  set appInFront(bool value) => _store.readings.inFront = value;
+
+  /// Does [read], which reads the kept PDFs with [fileIds]. Throws
+  /// [PdfLeftOutException] if one is left out.
+  Future<T> _reading<T>(
+    Iterable<String> fileIds,
+    Future<T> Function() read,
+  ) async {
+    for (final fileId in fileIds) {
+      if (await _store.readings.isLeftOut(fileId)) {
+        throw const PdfLeftOutException();
+      }
+    }
+    var noted = read;
+    for (final fileId in fileIds) {
+      final inner = noted;
+      noted = () => _store.readings.during(fileId, inner);
+    }
+    return noted();
+  }
 
   /// Writes [pages] as a PDF named after [title], in a folder the system
   /// may clear, and returns its path. Pages from PDFs are copied as they
-  /// are, so their text stays selectable.
+  /// are, so their text stays selectable. Throws [PdfLeftOutException] if
+  /// one of those PDFs is left out.
   Future<String> exportPdf(List<PageExport> pages, {required String title}) =>
-      _writePdf(pages, exportFileName(title));
+      _reading({
+        for (final page in pages) ?page.pdf?.fileId,
+      }, () => _writePdf(pages, exportFileName(title)));
 
   /// Writes [page], page [pageNumber] of notebook [title], as a PNG image
   /// named after them, such as `Biology page 3.png`, in a folder the
   /// system may clear, and returns its path. The image is drawn from the
   /// page as a PDF, so it looks just like the PDF export. Its longer side
-  /// is [imageSize] pixels.
+  /// is [imageSize] pixels. Throws like [exportPdf].
   Future<String> exportPageImage(
+    PageExport page, {
+    required String title,
+    required int pageNumber,
+  }) => _reading([
+    ?page.pdf?.fileId,
+  ], () => _drawPageImage(page, title: title, pageNumber: pageNumber));
+
+  Future<String> _drawPageImage(
     PageExport page, {
     required String title,
     required int pageNumber,
@@ -209,4 +272,52 @@ class PdfRepository {
     _busy = result.then<void>((_) {}, onError: (_) {});
     return result;
   }
+}
+
+/// Notes that a PDF is being read while [_pdf] does.
+class _NotedPdf implements OpenPdf {
+  _NotedPdf(this._pdf, _During during)
+    : pages = [for (final page in _pdf.pages) _NotedPage(page, during)];
+
+  final OpenPdf _pdf;
+
+  @override
+  final List<OpenPdfPage> pages;
+
+  @override
+  Future<void> close() => _pdf.close();
+}
+
+/// Does what it's given, which reads a PDF.
+typedef _During = Future<T> Function<T>(Future<T> Function() read);
+
+class _NotedPage implements OpenPdfPage {
+  _NotedPage(this._page, this._during);
+
+  final OpenPdfPage _page;
+  final _During _during;
+
+  @override
+  Size get size => _page.size;
+
+  @override
+  PdfDrawing draw(Rect area, double scale) {
+    final drawing = _page.draw(area, scale);
+    return PdfDrawing(
+      area: drawing.area,
+      scale: drawing.scale,
+      image: _during(() => drawing.image),
+      onCancel: drawing.cancel,
+    );
+  }
+
+  @override
+  Future<Uint8List> drawPng(double scale) =>
+      _during(() => _page.drawPng(scale));
+
+  @override
+  Future<List<Rect>> letterBoxes() => _during(_page.letterBoxes);
+
+  @override
+  Future<List<PdfPageLink>> links() => _during(_page.links);
 }

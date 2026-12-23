@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/painting.dart';
@@ -7,6 +8,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_export.dart';
@@ -144,6 +146,127 @@ void main() {
     partImage.dispose();
   });
 
+  group('a PDF the app closed at', () {
+    late String fileId;
+    late PageExport page;
+
+    /// What the app has when it starts again.
+    PdfRepository restart() => PdfRepository(
+      db,
+      PdfStore(
+        directory: () async => Directory('${temp.path}/pdfs'),
+        exportDirectory: () async => Directory('${temp.path}/exports'),
+      ),
+    );
+
+    setUp(() async {
+      final original = File('${temp.path}/a.pdf')
+        ..writeAsBytesSync(minimalPdf(const [(612, 792)], const ['Cells']));
+      final notebook = await pdfs.importPdf(original.path, fileName: 'a.pdf');
+      fileId = (await PageRepository(db).getPages(notebook.id))
+          .single
+          .pdf!
+          .fileId;
+      page = PageExport(
+        width: 612,
+        height: 792,
+        pdf: PdfPageRef(fileId: fileId, index: 0),
+      );
+      File('${temp.path}/pdfs/reading').writeAsStringSync(fileId);
+    });
+
+    test('is read by nothing', () async {
+      final pdfs = restart();
+
+      for (final read in [
+        () => pdfs.open(fileId),
+        () => pdfs.pageTexts(fileId),
+        () => pdfs.exportPdf([page], title: 'a'),
+        () => pdfs.exportPageImage(page, title: 'a', pageNumber: 1),
+      ]) {
+        await expectLater(read(), throwsA(isA<PdfLeftOutException>()));
+      }
+    });
+
+    test('is read again once the user asks for it', () async {
+      final pdfs = restart();
+
+      await pdfs.showAgain(fileId);
+
+      for (final pdfs in [pdfs, restart()]) {
+        expect(await pdfs.pageTexts(fileId), ['Cells']);
+        final pdf = await pdfs.open(fileId);
+        final open = pdf.pages.single;
+        final image = await open
+            .draw(const Rect.fromLTWH(0, 0, 612, 792), 1)
+            .image;
+        image!.dispose();
+        expect(await open.letterBoxes(), hasLength(5));
+        expect(await open.links(), isEmpty);
+        await pdf.close();
+        final path = await pdfs.exportPageImage(
+          page,
+          title: 'a',
+          pageNumber: 1,
+        );
+        expect(File(path).existsSync(), isTrue);
+        expect(await pdfs.exportPdf([page], title: 'a'), endsWith('a.pdf'));
+      }
+    });
+
+    test('leaves nothing behind once deleted', () async {
+      final pdfs = restart();
+      await expectLater(pdfs.open(fileId), throwsException);
+      await db.delete(db.notebooks).go();
+
+      await pdfs.deleteUnusedFiles();
+
+      expect(Directory('${temp.path}/pdfs').listSync(), isEmpty);
+    });
+  });
+
+  test('notes which PDF it reads, whatever it reads it for', () async {
+    final noted = <String?>[];
+    void look() {
+      final file = File('${temp.path}/pdfs/reading');
+      noted.add(file.existsSync() ? file.readAsStringSync() : null);
+    }
+
+    final pdfs = PdfRepository(
+      db,
+      PdfStore(
+        directory: () async => Directory('${temp.path}/pdfs'),
+        exportDirectory: () async => Directory('${temp.path}/exports'),
+      ),
+      reader: _LookingReader(look),
+      writer: _LookingWriter(look),
+    );
+    final original = writePdf('a.pdf', [(612, 792)]);
+    final notebook = await pdfs.importPdf(original.path, fileName: 'a.pdf');
+    final fileId = (await PageRepository(db).getPages(notebook.id))
+        .single
+        .pdf!
+        .fileId;
+    await pdfs.pageTexts(fileId);
+    final page = (await pdfs.open(fileId)).pages.single;
+    await page.draw(Rect.zero, 1).image;
+    await page.drawPng(1);
+    await page.letterBoxes();
+    await page.links();
+    await pdfs.exportPdf([
+      PageExport(
+        width: 612,
+        height: 792,
+        pdf: PdfPageRef(fileId: fileId, index: 0),
+      ),
+    ], title: 'a');
+
+    // Import, texts, open, draw, picture, letters, links and export.
+    expect(noted, List.filled(8, fileId));
+    look();
+    expect(noted.last, isNull);
+  });
+
   test('names notebooks after the file without its extension', () async {
     final pdfs = PdfRepository(db, MemoryPdfStore(), reader: FakePdfReader());
 
@@ -214,4 +337,88 @@ void main() {
     expect(PdfRepository.exportFileName('a\\b*c?'), 'a-b-c-.pdf');
     expect(PdfRepository.exportFileName('x' * 150), '${'x' * 100}.pdf');
   });
+}
+
+/// Does [look] whenever a PDF is read.
+class _LookingReader extends FakePdfReader {
+  _LookingReader(this.look);
+
+  final void Function() look;
+
+  @override
+  Future<List<Size>> pageSizes(String path) {
+    look();
+    return super.pageSizes(path);
+  }
+
+  @override
+  Future<List<String>> pageTexts(String path) {
+    look();
+    return super.pageTexts(path);
+  }
+
+  @override
+  Future<OpenPdf> open(String path) async {
+    look();
+    return _LookingPdf(look);
+  }
+}
+
+class _LookingPdf implements OpenPdf {
+  _LookingPdf(void Function() look) : pages = [_LookingPage(look)];
+
+  @override
+  final List<OpenPdfPage> pages;
+
+  @override
+  Future<void> close() async {}
+}
+
+class _LookingPage implements OpenPdfPage {
+  _LookingPage(this.look);
+
+  final void Function() look;
+
+  @override
+  Size get size => const Size(612, 792);
+
+  Future<T> _looked<T>(T value) async {
+    // Drawings start before they're noted, but don't end before.
+    await Future<void>.delayed(Duration.zero);
+    look();
+    return value;
+  }
+
+  @override
+  PdfDrawing draw(Rect area, double scale) => PdfDrawing(
+    area: area,
+    scale: scale,
+    image: _looked(null),
+    onCancel: () {},
+  );
+
+  @override
+  Future<Uint8List> drawPng(double scale) => _looked(Uint8List(0));
+
+  @override
+  Future<List<Rect>> letterBoxes() => _looked(const []);
+
+  @override
+  Future<List<PdfPageLink>> links() => _looked(const []);
+}
+
+class _LookingWriter extends FakePdfWriter {
+  _LookingWriter(this.look);
+
+  final void Function() look;
+
+  @override
+  Future<void> write(
+    List<PageExport> pages, {
+    required Map<String, String> pdfPaths,
+    required String path,
+  }) {
+    look();
+    return super.write(pages, pdfPaths: pdfPaths, path: path);
+  }
 }

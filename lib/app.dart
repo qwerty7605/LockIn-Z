@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'data/repositories/home_widget_repository.dart';
+import 'data/repositories/pdf_repository.dart';
 import 'data/repositories/photo_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_look.dart';
@@ -38,6 +39,8 @@ class _LockInZAppState extends State<LockInZApp> {
     _lifecycle = AppLifecycleListener(
       // The timer widget's button may have changed the timer meanwhile.
       onResume: () => context.read<SettingsRepository>().reread(),
+      onStateChange: (state) => context.read<PdfRepository>().appInFront =
+          state == AppLifecycleState.resumed,
     );
     _widgetLinks = context.read<HomeWidgetRepository>().opened.listen(
       _openFromWidget,

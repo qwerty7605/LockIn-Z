@@ -78,7 +78,7 @@ class PageInk {
   /// The PDF page under the ink, for pages imported from a PDF: where it
   /// comes from, and the open page that draws it.
   final PdfPageRef? pdf;
-  final OpenPdfPage? pdfPage;
+  OpenPdfPage? pdfPage;
 
   /// The page's bookmark's name, empty if it has none; null when the page
   /// isn't bookmarked.
