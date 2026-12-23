@@ -24,12 +24,18 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Photos | `image_picker` takes them, our own code straightens them, `google_mlkit_text_recognition` reads study loads and the words in notes' pictures, on-device; `gal` saves pictures |
 | Phone's calendar | `device_calendar_plus`, read only, shown in the planner when the user turns it on |
 | Audio | `record` to record, `just_audio` to play |
-| Web search | `webview_flutter` showing a search engine's website; no API |
+| Web search | `webview_flutter` showing a search engine's website; no API. `WebPageGuard.kt` uses inner classes of `webview_flutter_android`: try web search on a phone after upgrading it |
 | Study tools | OpenAI Chat Completions (gpt-6-luna, `low` reasoning effort) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |
 | Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |
 
 ## Commands
-`flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation) · `npm test` in `server/ai`
+`flutter pub get` · `flutter analyze` · `flutter test` · `flutter run` · `dart run build_runner build -d` (drift code generation) · `npm test` in `server/ai` · `python3 tool/known_weaknesses.py` (packages with known weaknesses)
+
+## Security
+The owner wants the app to withstand common attacks, now and as it grows. What it's protected from, and the checklist for every change: `docs/SECURITY.md`. In short:
+- Before calling a change done, ask what someone could do with it who wants to do harm, and add a test that tries it (`test/security/`).
+- Whatever comes from outside (files, websites, other apps, friends, the AI, requests to the server) is checked where it comes in, with `outside_values.dart` and `outside_text.dart`.
+- The repo is public: fix a weakness before describing it.
 
 ## Saving tokens
 - Read `docs/PLAN.md` first instead of scanning the repo.
