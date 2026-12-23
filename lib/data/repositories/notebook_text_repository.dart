@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_text.dart';
+import '../../domain/models/outside_text.dart';
 import 'handwriting_repository.dart';
 import 'page_repository.dart';
 import 'pdf_repository.dart';
@@ -74,7 +75,7 @@ class NotebookTextRepository {
       start += parts[index].length + 2;
     }
     return NotebookText(
-      text.substring(0, maxLength),
+      firstPart(text, maxLength),
       pages: kept,
       cutShort: true,
       handwritingUnread: handwritingUnread,

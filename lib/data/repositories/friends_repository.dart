@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../domain/models/friend.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
 import '../services/friends_api.dart';
@@ -328,7 +329,7 @@ class _LiveFriends {
   void _received(String text) {
     final Object? json;
     try {
-      json = jsonDecode(text);
+      json = safeJson(jsonDecode(text));
     } on FormatException {
       return;
     }

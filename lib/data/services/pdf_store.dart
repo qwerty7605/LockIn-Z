@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'file_names.dart';
 import 'move_file.dart';
 
 /// The app's own copies of imported PDFs, each named by its ID, in storage
@@ -32,7 +33,7 @@ class PdfStore {
   late final Future<Directory> _exportDirectory = _findExportDirectory();
 
   Future<String> pathOf(String fileId) async =>
-      p.join((await _directory).path, '$fileId.pdf');
+      p.join((await _directory).path, '${safeFileId(fileId)}.pdf');
 
   /// Copies the file at [sourcePath] in as [fileId], and returns the copy's
   /// path.

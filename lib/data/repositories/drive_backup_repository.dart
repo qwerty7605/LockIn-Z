@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/drive_backup.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
@@ -562,7 +563,7 @@ class DriveBackupRepository {
         // Read first, so damaged settings stop the restore before it starts.
         final bytes = await drive.read(settingsFileId);
         settings = _parse(
-          () => switch (jsonDecode(utf8.decode(bytes))) {
+          () => switch (safeJson(jsonDecode(utf8.decode(bytes)))) {
             final Map<String, Object?> json => json,
             _ => throw const FormatException('Settings must be an object'),
           },
@@ -1123,7 +1124,7 @@ class _Manifest {
           for (final notebook in json.objects('notebooks'))
             _Entry(
               id: notebook.id('id'),
-              title: notebook.string('title'),
+              title: notebook.name('title'),
               updatedAt: notebook.time('updatedAt'),
               dataFileId: _driveId(notebook, 'dataFileId'),
               folderId: _driveId(notebook, 'folderId'),

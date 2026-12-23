@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-
+import 'outside_text.dart';
 import 'repeat.dart';
 
 /// What a planner entry is. The app starts with Class, Exam, Due, Study,
@@ -160,9 +159,7 @@ class PlanKind {
       final first = builtIn.where((kind) => kind.id == id).firstOrNull;
       return PlanKind(
         id: id,
-        label: name.isEmpty
-            ? 'Untitled'
-            : name.substring(0, math.min(name.length, maxLabelLength)),
+        label: name.isEmpty ? 'Untitled' : firstPart(name, maxLabelLength),
         color: color,
         canBeDone: json['done'] == true,
         isDeadline: json['deadline'] == true,

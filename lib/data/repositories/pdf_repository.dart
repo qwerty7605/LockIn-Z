@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_export.dart';
 import '../database/app_database.dart';
 import '../services/file_names.dart';
@@ -171,7 +172,10 @@ class PdfRepository {
           );
       await _db.batch(
         (batch) => batch.insertAll(_db.pages, [
-          for (final (index, size) in sizes.indexed)
+          for (final (index, size)
+              in sizes
+                  .map((size) => safePageSize(size.width, size.height))
+                  .indexed)
             PageRow(
               id: _uuid.v7(),
               notebookId: notebook.id,

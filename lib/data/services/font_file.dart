@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../domain/models/outside_text.dart';
+
 /// What the app needs to know about a .ttf or .otf file. Throws
 /// [FormatException] if the bytes aren't such a font.
 class FontFile {
@@ -33,20 +35,35 @@ class FontFile {
   /// The family's name, like "Caveat".
   late final String name;
 
-  /// The characters it has, as ranges of code points.
+  /// The characters it has, as ranges of code points in order, none of
+  /// which touch. Looked through for every character of a text.
   final _ranges = <(int, int)>[];
+
+  /// More ranges than any font has, and a longer name.
+  static const _mostRanges = 100000;
+  static const _longestName = 100;
 
   /// Whether its letters are drawn the TrueType way, which PDFs can hold.
   bool get isTrueType => _tables.containsKey(_glyfTable);
 
   /// Whether it has every character of [text]. Spaces and line breaks
   /// don't count.
-  bool covers(String text) => text.runes.every(
-    (rune) =>
-        rune <= 0x20 ||
-        rune == 0xA0 ||
-        _ranges.any((range) => range.$1 <= rune && rune <= range.$2),
-  );
+  bool covers(String text) =>
+      text.runes.every((rune) => rune <= 0x20 || rune == 0xA0 || _has(rune));
+
+  bool _has(int rune) {
+    var low = 0;
+    var high = _ranges.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (_ranges[middle].$2 < rune) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low < _ranges.length && _ranges[low].$1 <= rune;
+  }
 
   int _table(int tag) =>
       _tables[tag] ?? (throw const FormatException('The font is incomplete'));
@@ -70,13 +87,26 @@ class FontFile {
                 _data.getUint16(at),
             ]);
       if (name.trim().isEmpty) continue;
-      family = name.trim();
+      family = firstPart(wellFormed(name.trim()), _longestName);
       if (id == 16) break;
     }
     return family ?? (throw const FormatException('The font has no name'));
   }
 
   void _readCharacters() {
+    final ranges = _readRanges()..sort((a, b) => a.$1.compareTo(b.$1));
+    for (final (start, end) in ranges) {
+      if (start > end) continue;
+      if (_ranges.isEmpty || start > _ranges.last.$2 + 1) {
+        _ranges.add((start, end));
+      } else if (end > _ranges.last.$2) {
+        _ranges.last = (_ranges.last.$1, end);
+      }
+    }
+  }
+
+  /// The ranges as the font has them.
+  List<(int, int)> _readRanges() {
     final table = _table(_cmapTable);
     int? best;
     var bestFormat = 0;
@@ -97,19 +127,20 @@ class FontFile {
     }
     if (best == null) throw const FormatException('No characters');
     if (bestFormat == 12) {
-      for (var i = 0; i < _data.getUint32(best + 12); i++) {
-        final group = best + 16 + 12 * i;
-        _ranges.add((_data.getUint32(group), _data.getUint32(group + 4)));
-      }
-      return;
+      final count = _data.getUint32(best + 12);
+      if (count > _mostRanges) throw const FormatException('Too many ranges');
+      return [
+        for (var at = best + 16; at < best + 16 + 12 * count; at += 12)
+          (_data.getUint32(at), _data.getUint32(at + 4)),
+      ];
     }
     final doubled = _data.getUint16(best + 6);
-    for (var i = 0; i < doubled; i += 2) {
-      final end = _data.getUint16(best + 14 + i);
-      final start = _data.getUint16(best + 16 + doubled + i);
-      // The last segment is only a marker.
-      if (start == 0xFFFF || start > end) continue;
-      _ranges.add((start, end));
-    }
+    return [
+      for (var i = 0; i < doubled; i += 2)
+        // The last segment is only a marker.
+        if (_data.getUint16(best + 16 + doubled + i) case final start
+            when start != 0xFFFF)
+          (start, _data.getUint16(best + 14 + i)),
+    ];
   }
 }

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/notebook_text.dart';
+import '../../domain/models/outside_text.dart';
 import '../../domain/models/quiz.dart';
 import '../../domain/models/summary.dart';
 import '../database/app_database.dart';
@@ -97,11 +98,8 @@ class StudyRepository {
   /// [instructions] with the student's own request added, if they made
   /// one: a topic to focus on, a style, a level.
   static String _withFocus(String instructions, String? focus) {
-    var asked = focus?.trim() ?? '';
+    final asked = firstPart(focus?.trim() ?? '', maxFocusLength);
     if (asked.isEmpty) return instructions;
-    if (asked.length > maxFocusLength) {
-      asked = asked.substring(0, maxFocusLength);
-    }
     return '$instructions\n\nThe student asked for this, in their own '
         'words. Follow it as closely as the notes allow, within the rules '
         'above. If it names a topic, cover that topic and leave out the '

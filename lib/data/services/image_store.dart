@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/page_image.dart';
+import 'file_names.dart';
 import 'move_file.dart';
 
 /// The image files notebooks show, each named by its ID with its format's
@@ -44,7 +45,7 @@ class ImageStore {
 
   /// The name of the file kept for [fileId].
   static String fileName(String fileId, ImageFormat format) =>
-      '$fileId.${format.extension}';
+      '${safeFileId(fileId)}.${format.extension}';
 
   /// Keeps [bytes] as [fileId].
   Future<void> write(String fileId, ImageFormat format, Uint8List bytes) async {

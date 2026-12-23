@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/outside_text.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_design.dart';
 import '../../domain/models/page_image.dart';
@@ -260,10 +261,9 @@ class PageDesignRepository {
   /// blank.
   static String cleanName(String name) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'Design';
-    return trimmed.length <= PageDesign.longestName
-        ? trimmed
-        : trimmed.substring(0, PageDesign.longestName).trimRight();
+    return trimmed.isEmpty
+        ? 'Design'
+        : firstPart(trimmed, PageDesign.longestName).trimRight();
   }
 
   Future<Object?> _read(String key) async {

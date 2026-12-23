@@ -63,12 +63,20 @@ bool isDarkPaper(int color) => Color(color).computeLuminance() < 0.2;
   };
 }
 
+/// The most squares a page is ruled in: far more than on a poster. Drawing
+/// more would fill the phone's memory.
+const _mostSquares = 400000;
+
 /// The marks of [paper] on a page of [pageSize], in points. Spacing is in
-/// points too, so it scales with the page like real paper.
+/// points too, so it scales with the page like real paper; on a page as big
+/// as a wall it's wider.
 List<RulingMarks> paperRuling(PagePaper paper, Size pageSize) {
   final width = pageSize.width;
   final height = pageSize.height;
-  final spacing = paper.spacingPoints;
+  var spacing = paper.spacingPoints;
+  while (width / spacing * (height / spacing) > _mostSquares) {
+    spacing *= 2;
+  }
   final colors = _colorsOn(paper);
   return switch (paper.style) {
     PaperStyle.blank => const [],

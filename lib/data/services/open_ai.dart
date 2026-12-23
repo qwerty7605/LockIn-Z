@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../domain/models/ai_usage.dart';
+import '../../domain/models/outside_values.dart';
 
 /// Why the AI couldn't answer.
 enum AiProblem {
@@ -181,7 +182,7 @@ class OpenAi {
       throw AiException(AiProblem.tooLong, tokens: tokens);
     }
     try {
-      final json = jsonDecode(message['content'] as String);
+      final json = safeJson(jsonDecode(message['content'] as String));
       if (json is Map<String, Object?>) return AiAnswer(json, tokens);
     } on Object {
       // Below.

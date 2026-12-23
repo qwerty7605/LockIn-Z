@@ -249,16 +249,25 @@ class PlannerTemplate {
     'section': ?section,
   };
 
+  /// The local date [text] is; null for none, and for one no planner has.
+  static DateTime? _date(Object? text) {
+    if (text is! String) return null;
+    final date = DateTime.tryParse(text);
+    return date == null || date.year < 1900 || date.year > 2200
+        ? null
+        : DateTime(date.year, date.month, date.day);
+  }
+
   /// Reads a saved template; null if it's missing or from a newer app.
   static PlannerTemplate? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final kind = PlannerPageKind.values.asNameMap()[json['kind']];
-    final date = DateTime.tryParse('${json['date']}');
+    final date = _date(json['date']);
     if (kind == null || date == null) return null;
-    final start = DateTime.tryParse('${json['start']}');
+    final start = _date(json['start']);
     return PlannerTemplate(
       kind: kind,
-      date: DateTime(date.year, date.month, date.day),
+      date: date,
       weekStartsMonday: json['weekStartsMonday'] != false,
       accent: json['accent'] is int ? json['accent']! as int : defaultAccent,
       hasDays: json['hasDays'] == true,
@@ -270,7 +279,8 @@ class PlannerTemplate {
       clock24: json['clock24'] == true,
       tabs: switch (json['tabs']) {
         final List<Object?> tabs => [
-          for (final tab in tabs) ?PlannerTab.fromJson(tab),
+          for (final tab in tabs.take(PlannerTab.most))
+            ?PlannerTab.fromJson(tab),
         ],
         _ => const [],
       },

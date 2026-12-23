@@ -5,6 +5,7 @@ import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
 import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
@@ -254,12 +255,13 @@ class SettingsRepository {
     };
   }
 
-  /// Restores [settings] from [userSettings] in a backup. Leaves out
+  /// Restores [backedUp] from [userSettings] in a backup. Leaves out
   /// anything else, and keeps what's usable of damaged values.
   Future<void> restoreUserSettings(
-    Map<String, Object?> settings, {
+    Map<String, Object?> backedUp, {
     CoverRepository? covers,
   }) async {
+    final settings = safeJson(backedUp)! as Map<String, Object?>;
     if (settings.containsKey(_tools)) {
       await setToolPreferences(ToolPreferences.fromJson(settings[_tools]));
     }

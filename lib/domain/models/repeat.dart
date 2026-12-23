@@ -1,3 +1,5 @@
+import 'outside_values.dart';
+
 /// How far apart a repeating planner entry's times are.
 enum RepeatEvery {
   day('day', 'days'),
@@ -212,8 +214,8 @@ class Repeat {
 
   static DateTime? _parseDate(String text) {
     final parsed = DateTime.tryParse(text);
-    return parsed == null
-        ? null
-        : DateTime(parsed.year, parsed.month, parsed.day);
+    if (parsed == null) return null;
+    final date = safeTime(parsed);
+    return DateTime(date.year, date.month, date.day);
   }
 }

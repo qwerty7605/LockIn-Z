@@ -1,3 +1,6 @@
+import 'outside_text.dart';
+import 'outside_values.dart';
+
 /// Someone on study with friends: a name and a number, like Mia#4821.
 class FriendName {
   const FriendName({required this.id, required this.name, required this.tag});
@@ -13,8 +16,15 @@ class FriendName {
     if (json is! Map<String, Object?>) return null;
     final (id, name, tag) = (json['id'], json['name'], json['tag']);
     if (id is! String || name is! String || tag is! String) return null;
-    return FriendName(id: id, name: name, tag: tag);
+    return FriendName(
+      id: id,
+      name: firstPart(name, _longest),
+      tag: firstPart(tag, _longest),
+    );
   }
+
+  /// More than the server takes in a name or a subject.
+  static const _longest = 100;
 
   /// Reads `Name#1234`; null if it isn't that.
   static ({String name, String tag})? parse(String text) {
@@ -69,14 +79,20 @@ class FriendStudy {
       _ => 0,
     };
     DateTime? time(String key) => switch (json[key]) {
-      final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      // Past this, dates can't be counted.
+      final int ms when ms.abs() < 8640000000000000 => safeTime(
+        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      ),
       _ => null,
     };
     return FriendStudy(
       who: who,
       studyingUntil: time('studyingUntil'),
       subject: switch (json['subject']) {
-        final String name when name.trim().isNotEmpty => name.trim(),
+        final String name when name.trim().isNotEmpty => firstPart(
+          name.trim(),
+          FriendName._longest,
+        ),
         _ => null,
       },
       today: seconds('today'),

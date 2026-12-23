@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'file_names.dart';
 import 'move_file.dart';
 
 /// The app's recordings, each named by its ID, in storage only the app can
@@ -28,11 +29,11 @@ class RecordingStore {
 
   /// Where recording [id] is written while it records.
   Future<String> capturePath(String id) async =>
-      p.join((await _directory).path, '$id.aac');
+      p.join((await _directory).path, '${safeFileId(id)}.aac');
 
   /// The finished recording [id].
   Future<String> pathOf(String id) async =>
-      p.join((await _directory).path, '$id.m4a');
+      p.join((await _directory).path, '${safeFileId(id)}.m4a');
 
   /// [capturePath], once its folder exists.
   Future<String> newCapturePath(String id) async {

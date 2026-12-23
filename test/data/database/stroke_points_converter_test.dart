@@ -29,7 +29,8 @@ void main() {
     }
   });
 
-  test('rejects data in an unknown format', () {
+  test('rejects data in an unknown format, and none at all', () {
+    expect(() => converter.fromSql(Uint8List(0)), throwsFormatException);
     expect(
       () => converter.fromSql(Uint8List.fromList([99])),
       throwsFormatException,

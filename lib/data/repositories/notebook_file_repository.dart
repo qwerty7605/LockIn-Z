@@ -504,7 +504,7 @@ class NotebookFileRepository {
         for (final notebook in manifest.objects('notebooks'))
           (
             id: notebook.id('id'),
-            title: notebook.string('title'),
+            title: notebook.name('title'),
             updatedAt: notebook.time('updatedAt'),
           ),
       ];

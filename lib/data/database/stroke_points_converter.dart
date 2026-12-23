@@ -2,12 +2,16 @@ import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/stroke.dart';
 
 /// Stores a stroke's points as one compact blob: a format version byte, then
 /// 24 bytes per point. Each point is x, y, pressure, tilt and orientation as
 /// 32-bit floats, then its time offset as a 32-bit unsigned integer, all
 /// little-endian. A typical stroke takes a few kilobytes.
+///
+/// Every stroke the app reads comes through here, from the database, from
+/// files and from backups, so this leaves out points that can't be drawn.
 class StrokePointsConverter
     extends TypeConverter<List<StrokePoint>, Uint8List> {
   const StrokePointsConverter();
@@ -36,12 +40,12 @@ class StrokePointsConverter
   @override
   List<StrokePoint> fromSql(Uint8List fromDb) {
     final data = ByteData.sublistView(fromDb);
-    final version = data.getUint8(0);
+    final version = fromDb.firstOrNull;
     if (version != formatVersion) {
       throw FormatException('Unknown stroke point format: $version');
     }
     final count = (fromDb.length - 1) ~/ _bytesPerPoint;
-    return List.generate(count, (index) {
+    final points = List.generate(count, (index) {
       final offset = 1 + index * _bytesPerPoint;
       return StrokePoint(
         x: data.getFloat32(offset, Endian.little),
@@ -52,5 +56,6 @@ class StrokePointsConverter
         time: data.getUint32(offset + 20, Endian.little),
       );
     }, growable: false);
+    return safePoints(points);
   }
 }

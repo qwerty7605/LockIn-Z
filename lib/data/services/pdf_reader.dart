@@ -5,6 +5,8 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../domain/models/outside_text.dart';
+
 /// Reads PDF files with pdfrx.
 class PdfReader {
   const PdfReader();
@@ -28,7 +30,10 @@ class PdfReader {
     try {
       return [
         for (final page in document.pages)
-          (await page.loadSearchText(ensureLoaded: true))?.trim() ?? '',
+          // Some PDFs have half an emoji, which can't be shown.
+          wellFormed(
+            (await page.loadSearchText(ensureLoaded: true))?.trim() ?? '',
+          ),
       ];
     } finally {
       await document.dispose();

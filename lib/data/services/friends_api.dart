@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../../domain/models/outside_values.dart';
 import 'open_ai.dart';
 
 /// Why study with friends couldn't do something.
@@ -152,7 +153,7 @@ class FriendsApi {
     }
     Object? json;
     try {
-      json = jsonDecode(utf8.decode(response.bodyBytes));
+      json = safeJson(jsonDecode(utf8.decode(response.bodyBytes)));
     } on FormatException {
       throw const FriendsException(FriendsProblem.failed);
     }

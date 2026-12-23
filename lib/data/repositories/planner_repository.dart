@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/outside_text.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/repeat.dart';
 import '../database/app_database.dart';
@@ -141,10 +143,9 @@ class PlannerRepository {
 
   static String _cleanKindLabel(String label) {
     final trimmed = label.trim();
-    if (trimmed.isEmpty) return 'Untitled';
-    return trimmed.length > PlanKind.maxLabelLength
-        ? trimmed.substring(0, PlanKind.maxLabelLength)
-        : trimmed;
+    return trimmed.isEmpty
+        ? 'Untitled'
+        : firstPart(trimmed, PlanKind.maxLabelLength);
   }
 
   /// [first]'s and [second]'s latest values, as [combine] makes them, once
@@ -255,7 +256,7 @@ class PlannerRepository {
         if (entry is! Map<String, Object?>) continue;
         final PlanItemRow row;
         try {
-          row = PlanItemRow.fromJson(entry);
+          row = _withinReach(PlanItemRow.fromJson(entry));
         } on Object {
           continue;
         }
@@ -274,6 +275,29 @@ class PlannerRepository {
       }
     });
   }
+
+  /// The longest note kept from a backup, in characters.
+  static const _longestNote = 100000;
+
+  /// The longest before an entry a reminder can be, in minutes: a year.
+  static const _longestBefore = 366 * 24 * 60;
+
+  /// [row] from a backup, with times the phone can count with.
+  static PlanItemRow _withinReach(PlanItemRow row) => row.copyWith(
+    title: firstPart(row.title, longestName),
+    note: firstPart(row.note, _longestNote),
+    startsAt: safeTime(row.startsAt),
+    endsAt: Value(switch (row.endsAt) {
+      final end? => safeTime(end),
+      null => null,
+    }),
+    remindBefore: Value(switch (row.remindBefore) {
+      final minutes? => minutes.clamp(0, _longestBefore),
+      null => null,
+    }),
+    createdAt: safeTime(row.createdAt),
+    updatedAt: safeTime(row.updatedAt),
+  );
 
   static Repeat? _repeatOf(PlanItemRow row) {
     if (!row.repeatsWeekly) return null;

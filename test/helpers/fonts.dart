@@ -9,6 +9,35 @@ import 'package:lockin_z/data/services/google_fonts.dart';
 Uint8List appFont() =>
     File('assets/fonts/NotoSans-Regular.ttf').readAsBytesSync();
 
+/// The start of a font called "AB", with the characters in [ranges], and no
+/// shapes for them.
+Uint8List smallFont(List<(int, int)> ranges) {
+  const names = 44;
+  const characters = names + 22;
+  final data = ByteData(characters + 28 + 12 * ranges.length);
+  void put(int at, List<int> numbers) {
+    for (final (i, number) in numbers.indexed) {
+      data.setUint16(at + 2 * i, number);
+    }
+  }
+
+  put(0, [1, 0, 2]);
+  // The tables: "name" and "cmap", and where they are.
+  put(12, [0x6E61, 0x6D65, 0, 0, 0, names]);
+  put(28, [0x636D, 0x6170, 0, 0, 0, characters]);
+  // One name, the family's.
+  put(names, [0, 1, 18, 3, 1, 0, 1, 4, 0, 0x41, 0x42]);
+  // One list of characters, for all of Unicode.
+  put(characters, [0, 1, 3, 10, 0, 12, 12]);
+  data.setUint32(characters + 24, ranges.length);
+  for (final (i, (start, end)) in ranges.indexed) {
+    data
+      ..setUint32(characters + 28 + 12 * i, start)
+      ..setUint32(characters + 32 + 12 * i, end);
+  }
+  return data.buffer.asUint8List();
+}
+
 /// Keeps fonts in memory.
 class MemoryFontStore implements FontStore {
   final files = <String, Uint8List>{};
