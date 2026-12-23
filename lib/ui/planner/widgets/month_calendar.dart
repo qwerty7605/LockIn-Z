@@ -2,7 +2,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A month of days to pick from, with dots in the colors of each day's
-/// entries.
+/// entries. The days of the months before and after that share its weeks
+/// are shaded, and can't be picked.
 class MonthCalendar extends StatelessWidget {
   const MonthCalendar({
     super.key,
@@ -81,10 +82,18 @@ class MonthCalendar extends StatelessWidget {
             children: [
               for (var i = 0; i < 7; i++)
                 Expanded(
-                  child: _dayCell(
-                    context,
-                    DateTime(month.year, month.month, week * 7 + i - lead + 1),
-                  ),
+                  child: switch (week * 7 + i - lead + 1) {
+                    final day && >= 1 when day <= daysInMonth => _dayCell(
+                      context,
+                      DateTime(month.year, month.month, day),
+                    ),
+                    final day => _otherMonthDay(
+                      context,
+                      DateTime(month.year, month.month, day),
+                      isFirst: i == 0 || day == daysInMonth + 1,
+                      isLast: i == 6 || day == 0,
+                    ),
+                  },
                 ),
             ],
           ),
@@ -92,10 +101,50 @@ class MonthCalendar extends StatelessWidget {
     );
   }
 
+  /// How high a day is, with its number's circle and its dots.
+  static const _height = 48.0;
+  static const _circle = 32.0;
+  static const _dot = 5.0;
+
+  /// [day] of the month before or after: there to fill up the week, so it's
+  /// dimmed on a shade that days in a row share, from the one that
+  /// [isFirst] to the one that [isLast]. There's nothing to tap, and
+  /// nothing for a screen reader to say.
+  Widget _otherMonthDay(
+    BuildContext context,
+    DateTime day, {
+    required bool isFirst,
+    required bool isLast,
+  }) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    const corner = Radius.circular(12);
+    return ExcludeSemantics(
+      child: Container(
+        height: _height,
+        alignment: Alignment.center,
+        // As high up as the numbers with dots under them.
+        padding: const EdgeInsets.only(bottom: 2 + _dot),
+        decoration: BoxDecoration(
+          color: ink.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.horizontal(
+            left: isFirst ? corner : Radius.zero,
+            right: isLast ? corner : Radius.zero,
+          ),
+        ),
+        child: Text(
+          '${day.day}',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: ink.withValues(alpha: 0.38),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _dayCell(BuildContext context, DateTime day) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final inMonth = day.month == month.month;
     final isSelected = day == selected;
     final isToday = day == today;
     final dots = colorsOn(day);
@@ -112,13 +161,13 @@ class MonthCalendar extends StatelessWidget {
         onTap: () => onSelected(day),
         radius: 22,
         child: SizedBox(
-          height: 48,
+          height: _height,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: _circle,
+                height: _circle,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -134,29 +183,29 @@ class MonthCalendar extends StatelessWidget {
                 child: Text(
                   '${day.day}',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: isSelected
-                        ? colors.onPrimary
-                        : inMonth
-                        ? colors.onSurface
-                        : colors.onSurfaceVariant.withValues(alpha: 0.75),
+                    color: isSelected ? colors.onPrimary : colors.onSurface,
                   ),
                 ),
               ),
               const SizedBox(height: 2),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final color in dots)
-                    Container(
-                      width: 5,
-                      height: 5,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      decoration: BoxDecoration(
-                        color: Color(color),
-                        shape: BoxShape.circle,
+              // There without dots too, so the numbers of a week line up.
+              SizedBox(
+                height: _dot,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final color in dots)
+                      Container(
+                        width: _dot,
+                        height: _dot,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                          color: Color(color),
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
