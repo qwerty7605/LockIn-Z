@@ -56,6 +56,15 @@ class FolderCard extends StatelessWidget {
       ? color
       : Color.lerp(color, textInk, 0.45)!;
 
+  /// What's behind the icon of a folder in [color], stronger with something
+  /// held over it: soft, and nearly plain gray in the dark look.
+  static Color fill(BuildContext context, Color color, {bool strong = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return color.withValues(
+      alpha: strong ? (isDark ? 0.35 : 0.6) : (isDark ? 0.14 : 0.35),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -71,7 +80,7 @@ class FolderCard extends StatelessWidget {
           children: [
             Expanded(
               child: ColoredBox(
-                color: color.withValues(alpha: isUnderDrag ? 0.6 : 0.35),
+                color: fill(context, color, strong: isUnderDrag),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

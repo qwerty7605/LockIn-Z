@@ -262,7 +262,7 @@ class DragPile extends StatelessWidget {
     }
     final color = Color(folder?.shownColor ?? Folder.colors.first);
     return ColoredBox(
-      color: color.withValues(alpha: 0.35),
+      color: FolderCard.fill(context, color),
       child: Icon(
         LucideIcons.folder,
         size: 40,
