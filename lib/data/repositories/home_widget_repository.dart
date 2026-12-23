@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../domain/models/app_look.dart';
 import '../../domain/models/days_off.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/study_stats.dart';
@@ -27,8 +28,10 @@ class HomeWidgetRepository {
   final DateTime Function() _clock;
   StreamSubscription<List<PlanItem>>? _items;
   StreamSubscription<StudyTimer>? _timers;
+  StreamSubscription<AppLook>? _looks;
   List<PlanItem>? _lastItems;
   StudyTimer? _lastTimer;
+  AppLook? _lastLook;
   Timer? _timer;
 
   /// How many days ahead the widget is given.
@@ -57,10 +60,15 @@ class HomeWidgetRepository {
       (timer) => timer.toggledAt(_clock().toUtc()),
     );
     await reminders.syncTimer(result.after);
-    await _show(await _planner.items(), result.after);
+    await _show(
+      await _planner.items(),
+      result.after,
+      await _settings.appLook(),
+    );
   }
 
-  /// Redraws the widget whenever the planner or the study timer changes.
+  /// Redraws the widgets whenever the planner, the study timer or the app's
+  /// look changes.
   void startSyncing() {
     _items ??= _planner.watchItems().listen((items) {
       _lastItems = items;
@@ -70,18 +78,30 @@ class HomeWidgetRepository {
       _lastTimer = timer;
       _showSoon();
     });
+    _looks ??= _settings.watchAppLook().listen((look) {
+      _lastLook = look;
+      _showSoon();
+    });
   }
 
   void _showSoon() {
-    final (items, timer) = (_lastItems, _lastTimer);
-    if (items == null || timer == null) return;
+    final (items, timer, look) = (_lastItems, _lastTimer, _lastLook);
+    if (items == null || timer == null || look == null) return;
     _timer?.cancel();
-    _timer = Timer(delay, () => unawaited(_show(items, timer)));
+    _timer = Timer(delay, () => unawaited(_show(items, timer, look)));
   }
 
-  Future<void> _show(List<PlanItem> items, StudyTimer timer) async {
+  Future<void> _show(
+    List<PlanItem> items,
+    StudyTimer timer,
+    AppLook look,
+  ) async {
     try {
-      await _widget.show(valuesFor(items, timer, _clock()));
+      await _widget.show({
+        ...valuesFor(items, timer, _clock()),
+        // They're light or dark as the app is.
+        'look': look.dark.name,
+      });
     } on Object {
       // A launcher without widgets, or none placed: nothing to show.
     }
@@ -192,5 +212,6 @@ class HomeWidgetRepository {
     _timer?.cancel();
     unawaited(_items?.cancel());
     unawaited(_timers?.cancel());
+    unawaited(_looks?.cancel());
   }
 }

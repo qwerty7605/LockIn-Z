@@ -42,8 +42,15 @@ class TodayWidget : HomeWidgetProvider() {
             else -> "Studied $minutes min today"
         }
 
+        val look = WidgetLook(context, widgetData)
         for (id in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.today_widget).apply {
+                look.card(
+                    this,
+                    R.id.widget_root,
+                    words = listOf(R.id.widget_title, R.id.widget_plan),
+                    quiet = listOf(R.id.widget_study),
+                )
                 setTextViewText(R.id.widget_title, title)
                 setTextViewText(
                     R.id.widget_plan,

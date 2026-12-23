@@ -7,6 +7,7 @@ import 'package:lockin_z/data/repositories/home_widget_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
@@ -186,6 +187,33 @@ void main() {
       'k': 'Exam',
       'list': <Object?>[],
     });
+  });
+
+  test('the widgets are light or dark as the app is', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final widget = FakeHomeScreenWidget();
+    final settings = SettingsRepository(db);
+    final repository = HomeWidgetRepository(
+      PlannerRepository(db),
+      settings,
+      widget,
+    )..startSyncing();
+    addTearDown(repository.dispose);
+    Future<void> redraw() => Future<void>.delayed(
+      HomeWidgetRepository.delay + const Duration(milliseconds: 300),
+    );
+
+    await redraw();
+    expect(widget.values['look'], 'never');
+    await settings.setAppLook(const AppLook(dark: DarkLook.always));
+    await redraw();
+    expect(widget.values['look'], 'always');
+
+    // The timer's button redraws them too, with the app closed.
+    widget.values.clear();
+    await repository.toggleTimer(ReminderRepository(FakeReminders()));
+    expect(widget.values['look'], 'always');
   });
 
   test("the timer widget's button starts and pauses the timer, with "
