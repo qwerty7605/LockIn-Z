@@ -97,6 +97,9 @@ class PageScrollerState extends State<PageScroller>
   /// Space between pages at normal zoom, in logical pixels.
   static const gap = 8.0;
 
+  /// The narrowest pages get, side by side, to fit a low view.
+  static const _minSpreadWidth = 100.0;
+
   /// At zoom 1, pages are as wide as the view, less the margins.
   double _zoom = 1;
 
@@ -198,6 +201,18 @@ class PageScrollerState extends State<PageScroller>
                       _pageTop(index) - tops[from],
                     ) *
                     _zoom,
+    );
+  }
+
+  /// Where the view goes to keep the page at [index] in place as pages get
+  /// wider or narrower, or go side by side: its top-left corner was at
+  /// [corner] in the view, and it was [width] wide at zoom 1.
+  Offset _keeping(int index, Offset corner, double width) {
+    final scale = _pageWidth / width;
+    final margin = widget.margin * _zoom;
+    return Offset(
+      _lefts[index] * _zoom - corner.dx * scale,
+      _pageTop(index) * _zoom - margin - (corner.dy - margin) * scale,
     );
   }
 
@@ -355,6 +370,15 @@ class PageScrollerState extends State<PageScroller>
       return;
     }
     final oldWidth = _viewport.width;
+    // Where the page being viewed is, to keep it there.
+    final viewed = _currentPage;
+    final before =
+        aspects.length == _tops.length &&
+            viewed < _tops.length &&
+            _pageWidth > 0
+        ? (corner: _pageRect(viewed).topLeft, width: _pageWidth)
+        : null;
+    final wasSpread = _columns != null;
     _viewport = viewport;
     _aspects = List.of(aspects);
     _columns = columns == null || columns.length != aspects.length
@@ -372,13 +396,17 @@ class PageScrollerState extends State<PageScroller>
       }
     } else {
       // Two pages to a row, as wide as fits, and no taller than the view so
-      // a whole spread shows; the rows in the middle.
+      // a whole spread shows, unless the view is very low, such as over a
+      // keyboard; the rows in the middle.
       final tallest = _aspects.isEmpty ? 1.0 : 1 / _aspects.reduce(math.min);
       _spreadWidth = math.max(
         0,
         math.min(
           (viewport.width - 2 * widget.margin - gap) / 2,
-          (viewport.height - 2 * widget.margin) / tallest,
+          math.max(
+            _minSpreadWidth,
+            (viewport.height - 2 * widget.margin) / tallest,
+          ),
         ),
       );
       final start = (viewport.width - 2 * _spreadWidth - gap) / 2;
@@ -398,8 +426,22 @@ class PageScrollerState extends State<PageScroller>
     _tops = tops;
     _lefts = lefts;
     _columnHeight = tops.isEmpty ? 0 : top - gap + widget.margin;
-    // The column scales with the view's width, so keep the same spot in it.
-    if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
+    if (before == null) {
+      // The column scales with the view's width, so keep the same spot in it.
+      if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
+    } else {
+      final kept = _keeping(
+        viewed,
+        // A spread shows whole once pages go side by side.
+        !wasSpread && _columns != null && _zoom <= 1
+            ? Offset(before.corner.dx, widget.margin * _zoom)
+            : before.corner,
+        before.width,
+      );
+      // A glide goes on from there.
+      _flingStart += kept - _offset;
+      _offset = kept;
+    }
     _offset = _clamp(_offset);
     // A page just added that's waiting to be shown, in this same frame so
     // the view doesn't jump first. Any other change of pages drops it.

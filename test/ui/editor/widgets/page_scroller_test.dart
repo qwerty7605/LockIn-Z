@@ -33,12 +33,13 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
   Size view = const Size(400, 800),
   Set<QuickTouch> quickTouches = const {},
   ValueChanged<QuickTouch>? onQuickTouch,
+  GlobalKey<PageScrollerState>? shown,
 }) async {
   tester.view
     ..physicalSize = view
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final key = GlobalKey<PageScrollerState>();
+  final key = shown ?? GlobalKey<PageScrollerState>();
   await tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
@@ -98,6 +99,9 @@ Future<void> _touch(
 }
 
 void main() {
+  // Frames come every 16 ms, as on a phone.
+  const frame = Duration(milliseconds: 16);
+
   testWidgets('pages of other shapes keep their proportions', (tester) async {
     await _pumpScroller(tester, aspectRatios: const [4 / 3, _a4, 1]);
 
@@ -141,6 +145,159 @@ void main() {
     expect(point.index, 3);
     // The page on the left of the next row.
     expect(state.pointAt(Offset(left.center.dx, alone.bottom + 40))?.index, 4);
+  });
+
+  group('keeps the page being viewed in place', () {
+    const wide = Size(1280, 800);
+    final pages = List.filled(200, _a4);
+    final spreads = [for (var i = 0; i < 200; i++) i % 2];
+
+    testWidgets('when pages go side by side, and back', (tester) async {
+      final viewed = <int>[];
+      final key = await _pumpScroller(
+        tester,
+        aspectRatios: pages,
+        view: wide,
+        onCurrentPageChanged: viewed.add,
+      );
+      key.currentState!.showPage(150);
+      await tester.pump();
+      await tester.dragFrom(const Offset(640, 400), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(_page(tester, 150).top, lessThan(-200));
+
+      // The whole spread shows, not where in the page the view was.
+      await _pumpScroller(
+        tester,
+        aspectRatios: pages,
+        view: wide,
+        onCurrentPageChanged: viewed.add,
+        pageColumns: spreads,
+        shown: key,
+      );
+      await tester.pump();
+      expect(_page(tester, 150).top, closeTo(16, 1e-6));
+      expect(_page(tester, 151).top, closeTo(16, 1e-6));
+
+      await _pumpScroller(
+        tester,
+        aspectRatios: pages,
+        view: wide,
+        onCurrentPageChanged: viewed.add,
+        shown: key,
+      );
+      await tester.pump();
+      expect(_page(tester, 150).top, closeTo(16, 1e-6));
+      expect(viewed, [150]);
+    });
+
+    testWidgets('while the keyboard is open', (tester) async {
+      final viewed = <int>[];
+      Future<GlobalKey<PageScrollerState>> pump(
+        double height, [
+        GlobalKey<PageScrollerState>? shown,
+      ]) => _pumpScroller(
+        tester,
+        aspectRatios: pages,
+        view: Size(wide.width, height),
+        onCurrentPageChanged: viewed.add,
+        pageColumns: spreads,
+        shown: shown,
+      );
+      final key = await pump(800);
+      key.currentState!.showPage(150);
+      await tester.pump();
+      await tester.dragFrom(const Offset(640, 400), const Offset(0, -100));
+      await tester.pumpAndSettle();
+      final before = _page(tester, 150);
+      expect(before.top, lessThan(-50));
+
+      // As much of the page is above the view while it's lower, and very
+      // low.
+      await pump(400, key);
+      await tester.pump();
+      final low = _page(tester, 150);
+      expect(low.height, closeTo(400 - 32, 1e-6));
+      expect(
+        (low.top - 16) / low.height,
+        closeTo((before.top - 16) / before.height, 1e-6),
+      );
+      await pump(20, key);
+      await tester.pump();
+      await pump(800, key);
+      await tester.pump();
+      expect(_page(tester, 150).top, closeTo(before.top, 1e-6));
+      expect(viewed, [150]);
+    });
+
+    testWidgets('when the view gets wider', (tester) async {
+      final viewed = <int>[];
+      final key = await _pumpScroller(
+        tester,
+        aspectRatios: pages,
+        onCurrentPageChanged: viewed.add,
+      );
+      key.currentState!.showPage(150);
+      await tester.pump();
+
+      await _pumpScroller(
+        tester,
+        aspectRatios: pages,
+        onCurrentPageChanged: viewed.add,
+        view: wide,
+        shown: key,
+      );
+      await tester.pump();
+      expect(_page(tester, 150).top, closeTo(16, 1e-6));
+      expect(viewed, [150]);
+    });
+
+    testWidgets('and a glide goes on', (tester) async {
+      // Where a flick ends, with the view changing to [size] on the way.
+      Future<({double changed, double end})> glide(Size size) async {
+        final key = await _pumpScroller(tester, aspectRatios: pages);
+        // How many pages are above the view.
+        double above() {
+          final first = [
+            for (var i = 0; i < pages.length; i++)
+              if (find.byKey(ValueKey(i)).evaluate().isNotEmpty) i,
+          ].first;
+          final page = _page(tester, first);
+          return first - page.top / page.height;
+        }
+
+        await tester.flingFrom(
+          const Offset(200, 600),
+          const Offset(0, -300),
+          3000,
+        );
+        await tester.pump(frame);
+        await tester.pump(const Duration(milliseconds: 100));
+        await _pumpScroller(
+          tester,
+          aspectRatios: pages,
+          view: size,
+          shown: key,
+        );
+        await tester.pump();
+        final changed = above();
+        await tester.pumpAndSettle(frame);
+        return (changed: changed, end: above());
+      }
+
+      final same = await glide(const Size(400, 800));
+      expect(same.end, greaterThan(same.changed + 2));
+      // A keyboard opens or closes: the pages don't move, so the flick ends
+      // in the same place.
+      final lower = await glide(const Size(400, 500));
+      expect(lower.changed, closeTo(same.changed, 1e-6));
+      expect(lower.end, closeTo(same.end, 1e-6));
+      // The device is turned: pages twice as wide and tall, so half as many
+      // go by.
+      final turned = await glide(const Size(800, 400));
+      expect(turned.end, greaterThan(turned.changed + 1));
+      expect(turned.end, lessThan(same.end));
+    });
   });
 
   testWidgets('pages fill the width, and only those in view are built', (
@@ -291,10 +448,7 @@ void main() {
   });
 
   // A real finger never flicks straight up: it drifts sideways a bit, where
-  // pages that fit the width can't go. Frames come every 16 ms, as on a
-  // phone.
-  const frame = Duration(milliseconds: 16);
-
+  // pages that fit the width can't go.
   testWidgets('a slanted flick glides on, though pages fit the width', (
     tester,
   ) async {
