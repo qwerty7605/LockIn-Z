@@ -148,10 +148,10 @@ void main() {
 
     expect(find.text('Add text to page'), findsNothing);
 
-    pages.last
-      ..selectedText = 'The Krebs cycle\nmakes ATP.'
-      ..select(true);
-    await tester.pump();
+    // Holding the page selects.
+    pages.last.selectedText = 'The Krebs cycle\nmakes ATP.';
+    await tester.longPress(find.byKey(_webPage));
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('Add text to page'));
     await tester.pumpAndSettle();
 
@@ -181,17 +181,22 @@ void main() {
     );
     await _search(tester, 'cell');
 
-    // A page can't offer pictures by itself.
-    pages.last.hold(_pictureAddress());
-    await tester.pumpAndSettle();
+    // A page can't offer pictures by itself, or with a tap.
+    pages.last.held = HeldPicture(_pictureAddress());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(_webPage));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
     expect(find.text('Add this picture to your page?'), findsNothing);
+    expect(pages.last.held, isNotNull);
+    pages.last.held = null;
 
     final finger = await tester.startGesture(
       tester.getCenter(find.byKey(_webPage)),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    pages.last.hold(_pictureAddress(), name: 'A cell');
+    pages.last.held = HeldPicture(_pictureAddress(), name: 'A cell');
+    await tester.pump(const Duration(milliseconds: 200));
     await readFiles(tester);
     await finger.up();
     // The picture loads first, which takes longer on slow computers.
@@ -239,7 +244,8 @@ void main() {
       tester.getCenter(find.byKey(_webPage)),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    pages.last.hold(_pictureAddress());
+    pages.last.held = HeldPicture(_pictureAddress());
+    await tester.pump(const Duration(milliseconds: 200));
     await readFiles(tester);
     await finger.moveBy(const Offset(-100, 0));
     await tester.pump();
@@ -335,11 +341,46 @@ void main() {
     expect(pages.last.opened.last, url);
   });
 
+  testWidgetsWithDatabase('a page that ended says so, and opens again', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final pages = FakeWebPages();
+    await pumpEditor(tester, db, notebook.id, webPages: pages);
+    await _search(tester, 'example.org');
+
+    pages.last.end();
+    await tester.pumpAndSettle();
+
+    expect(find.text('This page stopped working'), findsOneWidget);
+    expect(find.byKey(_webPage), findsNothing);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This page stopped working'), findsNothing);
+    expect(find.byKey(_webPage), findsOneWidget);
+    expect(pages.made, hasLength(2));
+
+    // Ended while web search was closed, it's simply back.
+    await tester.tap(find.byTooltip('Close web search'));
+    await tester.pumpAndSettle();
+    pages.last.end();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Web search'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_webPage), findsOneWidget);
+    expect(pages.made, hasLength(3));
+    expect(pages.last.opened, [Uri.parse('https://example.org')]);
+  });
+
   testWidgetsWithDatabase('the address shows its start, which says the '
       'website', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    const long = 'en.wikipedia.org/wiki/Mitochondrion_and_the_other_organelles';
+    const long = 'cell.org/wiki/Mitochondrion_and_the_other_organelles';
 
     await _search(tester, long);
 
@@ -351,6 +392,96 @@ void main() {
     );
     expect(scroll.position.maxScrollExtent, greaterThan(0));
     expect(scroll.position.pixels, 0);
+  });
+
+  testWidgetsWithDatabase("a website's long name shows its end, which says "
+      'whose it is', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    const name = 'www.google.com.accounts.log-in.secure-check.evil.example';
+
+    await _search(tester, '$name/a/long/way/down/to/the/end/of/it');
+
+    final box = tester.getRect(find.byType(EditableText));
+    final field = tester.renderObject<RenderBox>(find.byType(EditableText));
+    final editable = tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .renderEditable;
+    final end = editable
+        .getLocalRectForCaret(const TextPosition(offset: name.length))
+        .left;
+    expect(field.size.width, box.width);
+    expect(end, closeTo(box.width, 6));
+  });
+
+  testWidgetsWithDatabase("a page's messages say whose they are, and stop", (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final pages = FakeWebPages();
+    await pumpEditor(tester, db, notebook.id, webPages: pages);
+    await _search(tester, 'example.org');
+    final site = Uri.parse('https://example.org/');
+    Future<bool> ask(String message, {bool asks = false}) =>
+        pages.last.listener.asked(site, message, asks: asks);
+
+    var asked = ask('Your phone has a virus!');
+    await tester.pumpAndSettle();
+    expect(find.text('example.org says'), findsOneWidget);
+    expect(find.text('Your phone has a virus!'), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
+    expect(find.text('Stop its messages'), findsNothing);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(await asked, isTrue);
+
+    asked = ask('Call us?', asks: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await asked, isFalse);
+
+    asked = ask('Call us now!');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop its messages'));
+    await tester.pumpAndSettle();
+    expect(await asked, isFalse);
+
+    expect(await ask('Call us now!'), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgetsWithDatabase('a page that follows links by itself gets quiet', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final pages = FakeWebPages();
+    await pumpEditor(tester, db, notebook.id, webPages: pages);
+    await _search(tester, 'example.org');
+    final explained = find.textContaining('That link opens another app');
+    Future<void> follow(int times) async {
+      for (var i = 0; i < times; i++) {
+        pages.last.listener.mayOpen(Uri.parse('intent://pay$i'));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await follow(20);
+    expect(explained, findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(explained, findsNothing);
+    await follow(20);
+    expect(explained, findsNothing);
+
+    // The user follows one.
+    await tester.tap(find.byKey(_webPage));
+    await follow(1);
+    expect(explained, findsOneWidget);
   });
 
   testWidgetsWithDatabase('the line between the pages and web search '

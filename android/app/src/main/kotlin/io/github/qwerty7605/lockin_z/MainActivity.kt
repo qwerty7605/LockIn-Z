@@ -77,6 +77,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.plugins.add(WebPageGuard())
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         // Runs RecordingService for background_recording.dart.
         MethodChannel(messenger, "lockin_z/background_recording").setMethodCallHandler { call, result ->

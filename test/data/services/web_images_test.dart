@@ -93,10 +93,23 @@ void main() {
       web.download('data:text/plain;base64,aGk='),
       throwsA(isA<WebImageException>()),
     );
-    await expectLater(
-      web.download('file:///data/secret.png'),
-      throwsA(isA<WebImageException>()),
-    );
+    for (final source in [
+      'file:///data/secret.png',
+      'content://io.github.qwerty7605.lockin_z/secret.png',
+      // Anyone on the same Wi-Fi could change it.
+      'http://example.org/x.png',
+      'data:image/png;base64,not base64!',
+      'data:image/png;base64',
+      'data:,',
+      '',
+      'https://[',
+    ]) {
+      await expectLater(
+        web.download(source),
+        throwsA(isA<WebImageException>()),
+        reason: source,
+      );
+    }
   });
 
   test('says when the website refuses', () async {
@@ -149,5 +162,22 @@ void main() {
       'Web picture.gif',
     );
     expect(WebImages.nameFor(Uri.parse('https://x.org/'), null), 'Web picture');
+    // "photoexe.png" as it would show.
+    expect(
+      WebImages.nameFor(
+        Uri.parse('https://x.org/photo%E2%80%AEgnp.exe'),
+        'image/png',
+      ),
+      'Web picture.png',
+    );
+    expect(
+      WebImages.nameFor(Uri.parse('https://x.org/a%00%E2%80%AEb.png'), null),
+      'ab.png',
+    );
+    // Its name in letters of another kind.
+    expect(
+      WebImages.nameFor(Uri.parse('https://x.org/caf%E9.png'), 'image/png'),
+      'Web picture.png',
+    );
   });
 }
