@@ -1,16 +1,22 @@
 import 'outside_text.dart';
 import 'outside_values.dart';
 
-/// Someone on study with friends: a name and a number, like Mia#4821.
+/// Someone on study with friends: a name, and a code that tells them from
+/// others with that name, like Mia#PH1.
 class FriendName {
   const FriendName({required this.id, required this.name, required this.tag});
 
   final String id;
   final String name;
+
+  /// The code: 3 to 5 capital letters or digits.
   final String tag;
 
-  /// Like `Mia#4821`.
+  /// What friends add them by, like `Mia#PH1`.
   String get handle => '$name#$tag';
+
+  /// Whether the code is a number, as the server gives who picks none.
+  bool get hasGivenTag => RegExp(r'^\d{4}$').hasMatch(tag);
 
   static FriendName? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
@@ -26,14 +32,12 @@ class FriendName {
   /// More than the server takes in a name or a subject.
   static const _longest = 100;
 
-  /// Reads `Name#1234`; null if it isn't that.
-  static ({String name, String tag})? parse(String text) {
-    final at = text.lastIndexOf('#');
-    if (at < 0) return null;
-    final name = text.substring(0, at).trim();
-    final tag = text.substring(at + 1).trim();
-    if (name.isEmpty || !RegExp(r'^\d{4}$').hasMatch(tag)) return null;
-    return (name: name, tag: tag);
+  /// [text] as a code, in capitals; null if it can't be one.
+  static String? cleanTag(String text) {
+    final tag = text.trim();
+    return RegExp(r'^[A-Za-z0-9]{3,5}$').hasMatch(tag)
+        ? tag.toUpperCase()
+        : null;
   }
 }
 

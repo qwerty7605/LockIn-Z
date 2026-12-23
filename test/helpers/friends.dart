@@ -39,6 +39,13 @@ class FakeFriendsServer {
 
   Map<String, Object?> me = {'id': 'me', 'name': '', 'tag': '4821'};
 
+  /// Names and codes others have, such as `mia#PH1`.
+  final taken = <String>{};
+
+  /// When true, it gives everyone a number, like servers from before codes
+  /// could be picked.
+  bool ignoresCodes = false;
+
   /// When true, every call says the user is unknown.
   bool forgetsUser = false;
 
@@ -83,10 +90,19 @@ class FakeFriendsServer {
     http.Response json(Object? value, [int status = 200]) =>
         http.Response(jsonEncode(value), status);
     final path = request.url.path;
-    if (path == '/v1/friends/join') {
-      me = {...me, 'name': body['name']};
-      return json({...me, 'token': 'secret'});
+    http.Response setName(Map<String, Object?> answer) {
+      final name = '${body['name']}'.trim();
+      final tag = ignoresCodes ? me['tag'] : body['tag'] ?? me['tag'];
+      if (taken.contains('${name.toLowerCase()}#$tag')) {
+        return json({
+          'error': {'code': 'tag_taken'},
+        }, 409);
+      }
+      me = {...me, 'name': name, 'tag': tag};
+      return json({...me, ...answer});
     }
+
+    if (path == '/v1/friends/join') return setName({'token': 'secret'});
     if (forgetsUser || request.headers['Authorization'] != 'Bearer secret') {
       return json({
         'error': {'code': 'signed_out'},
@@ -95,6 +111,8 @@ class FakeFriendsServer {
     switch (path) {
       case '/v1/friends':
         return json(_overview);
+      case '/v1/friends/name':
+        return setName(const {});
       case '/v1/friends/status':
         statuses.add(body);
         return json({'saved': true});

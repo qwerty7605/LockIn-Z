@@ -34,6 +34,6 @@ In `server/ai`:
 - To try it on this computer: `npx wrangler dev --var OPENAI_API_KEY:made-up` runs it at `http://127.0.0.1:8787` in Cloudflare's own engine. OpenAI refuses the made-up key, so nothing is spent.
 
 ## Study with friends
-The same Worker serves study with friends under `/v1/friends` (see `src/friends.js`). Its data lives in a Durable Object with SQLite storage, which the free plan includes. People are known only by the name and number they pick and a random token their app keeps, of which the server only has a fingerprint. How often each may ask, rename and look is limited, and so is how many new people one network may add in a day.
+The same Worker serves study with friends under `/v1/friends` (see `src/friends.js`). Its data lives in a Durable Object with SQLite storage, which the free plan includes. People are known only by the name and code they pick, which together only one can have, and a random token their app keeps, of which the server only has a fingerprint. How often each may ask, rename and look is limited, and so is how many new people one network may add in a day.
 
 While its friends screen is open, the app keeps a live connection, a WebSocket at `/v1/friends/live` opened with the same token, and the server sends changes down it as they happen. Quiet connections cost nothing, thanks to Cloudflare's hibernation API.

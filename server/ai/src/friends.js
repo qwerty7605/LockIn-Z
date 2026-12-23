@@ -1,7 +1,9 @@
-// Study with friends: people pick a name and get a number, like Mia#4821,
-// send friend requests by name and number, and see their friends' study
-// time and who's studying now once a request is accepted. Everything lives
-// in one Durable Object with SQLite storage, on Cloudflare's free plan.
+// Study with friends: people pick a name and a code, like Mia#PH1, or get a
+// number for a code. They send friend requests by name and code, and see
+// their friends' study time and who's studying now once a request is
+// accepted. Many can have the same name, or the same code, but only one
+// both. Everything lives in one Durable Object with SQLite storage, on
+// Cloudflare's free plan.
 //
 // The app keeps a random token from joining and sends it as
 // `Authorization: Bearer <token>`; the server keeps only its SHA-256.
@@ -31,11 +33,17 @@ export const maxWaiting = 100;
 /** Most people made from one network in a day. */
 export const maxJoinsPerDay = 20;
 
-/** Most times one person can look for someone by name and number in a day. */
+/** Most times one person can look for someone by name and code in a day. */
 export const maxAsksPerDay = 50;
 
-/** Most times one person can change their name in a day. */
+/** Most times one person can change their name or code in a day. */
 export const maxRenamesPerDay = 20;
+
+/** How long a name and code somebody changed stay theirs, in days. */
+export const keptDays = 30;
+
+/** Most of those kept for one person: the last ones. */
+export const maxKept = 3;
 
 /** Most study times one person can send in a minute. */
 export const maxStatusesPerMinute = 30;
@@ -82,7 +90,15 @@ const schema = [
     day TEXT,
     updated_at INTEGER,
     subject TEXT,
+    looks TEXT,
     UNIQUE (name_key, tag)
+  )`,
+  // The names and codes people had before, as `looksOf` has them. Somebody
+  // else with one would be taken for them.
+  `CREATE TABLE IF NOT EXISTS former (
+    looks TEXT PRIMARY KEY,
+    who TEXT NOT NULL,
+    at INTEGER NOT NULL
   )`,
   // A request from `a` to `b`, or friends when accepted.
   `CREATE TABLE IF NOT EXISTS links (
@@ -128,6 +144,11 @@ export class FriendsStore {
     // Columns added after the first people joined.
     const columns = exec('PRAGMA table_info(users)').map((column) => column.name);
     if (!columns.includes('subject')) exec('ALTER TABLE users ADD COLUMN subject TEXT');
+    if (!columns.includes('looks')) exec('ALTER TABLE users ADD COLUMN looks TEXT');
+    exec('CREATE INDEX IF NOT EXISTS users_by_looks ON users (looks)');
+    for (const { id, name, tag } of exec('SELECT * FROM users WHERE looks IS NULL')) {
+      exec('UPDATE users SET looks = ? WHERE id = ?', looksOf(name, tag), id);
+    }
   }
 
   one(sql, ...params) {
@@ -180,23 +201,27 @@ export class FriendsStore {
   async join(body, address) {
     const name = cleanName(body.name);
     if (!name) return problem(400, 'bad_name', 'Pick a name of 1 to 24 letters.');
+    const picked = body.tag == null ? null : cleanTag(body.tag);
+    if (body.tag != null && !picked) return badTag();
     const token = randomHex(32);
     const tokenHash = await sha256(token);
     const network = await sha256(address);
-    // Nothing else runs from here on, so the number stays free.
+    // Nothing else runs from here on, so the code stays free.
     if (!this.countToday('join', network, maxJoinsPerDay)) {
       return problem(429, 'too_many', 'Too many new names today.');
     }
-    const tag = this.freeTag(name);
+    if (picked && this.isTaken(name, picked)) return tagTaken();
+    const tag = picked ?? this.freeTag(name);
     if (!tag) return problem(409, 'name_full', 'That name is taken; try another.');
     const id = randomHex(12);
     this.exec(
-      `INSERT INTO users (id, name, name_key, tag, token_hash, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (id, name, name_key, tag, looks, token_hash, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       id,
       name,
       name.toLowerCase(),
       tag,
+      looksOf(name, tag),
       tokenHash,
       this.now(),
     );
@@ -213,7 +238,7 @@ export class FriendsStore {
       day,
     );
     if ((counted?.count ?? 0) >= most) return false;
-    this.exec('DELETE FROM counts WHERE day < ?', day);
+    if (this.forgotOn !== day) this.forgetOld(day);
     this.exec(
       `INSERT INTO counts (what, who, day, count) VALUES (?, ?, ?, 1)
        ON CONFLICT (what, who, day) DO UPDATE SET count = count + 1`,
@@ -237,16 +262,60 @@ export class FriendsStore {
     return true;
   }
 
-  /** A number from 1000 to 9999 nobody with [name] has yet. */
-  freeTag(name) {
-    const key = name.toLowerCase();
+  /** Deletes what's only kept for a while, once it's older; it's [day] now. */
+  forgetOld(day) {
+    this.forgotOn = day;
+    const before = (days) => this.now() - days * 86400000;
+    this.exec('DELETE FROM counts WHERE day < ?', day);
+    this.exec('DELETE FROM former WHERE at <= ?', before(keptDays));
+    this.exec('DELETE FROM declined WHERE at <= ?', before(quietDays));
+  }
+
+  /** A number from 1000 to 9999 nobody but [id] has with [name] yet. */
+  freeTag(name, id) {
     for (let i = 0; i < 40; i++) {
       const tag = String(1000 + Math.floor(randomUnit() * 9000));
-      if (!this.one('SELECT 1 AS x FROM users WHERE name_key = ? AND tag = ?', key, tag)) {
-        return tag;
-      }
+      if (!this.isTaken(name, tag, id)) return tag;
     }
     return null;
+  }
+
+  /**
+   * Whether somebody but [id] has [name] and [tag], had them until lately,
+   * or has ones that look the same.
+   */
+  isTaken(name, tag, id = '') {
+    const looks = looksOf(name, tag);
+    const has = this.one(
+      `SELECT 1 AS x FROM users
+       WHERE (looks = ? OR (name_key = ? AND tag = ?)) AND id <> ?`,
+      looks,
+      name.toLowerCase(),
+      tag,
+      id,
+    );
+    const had = this.one('SELECT 1 AS x FROM former WHERE looks = ? AND who <> ?', looks, id);
+    return Boolean(has ?? had);
+  }
+
+  /** Keeps what [me] is called theirs for a while, before it's [looks]. */
+  keepFormer(me, looks) {
+    if (me.looks === looks) return;
+    this.exec(
+      `INSERT INTO former (looks, who, at) VALUES (?, ?, ?)
+       ON CONFLICT (looks) DO UPDATE SET who = excluded.who, at = excluded.at`,
+      me.looks,
+      me.id,
+      this.now(),
+    );
+    // Not all of them, or one person could keep every good code of a name.
+    this.exec(
+      `DELETE FROM former WHERE who = ? AND looks NOT IN
+       (SELECT looks FROM former WHERE who = ? ORDER BY at DESC, rowid DESC LIMIT ?)`,
+      me.id,
+      me.id,
+      maxKept,
+    );
   }
 
   async signedIn(request) {
@@ -259,24 +328,27 @@ export class FriendsStore {
   rename(me, body) {
     const name = cleanName(body.name);
     if (!name) return problem(400, 'bad_name', 'Pick a name of 1 to 24 letters.');
+    const picked = body.tag == null ? null : cleanTag(body.tag);
+    if (body.tag != null && !picked) return badTag();
+    // Or every code could be tried, to find who's here.
     if (!this.countToday('rename', me.id, maxRenamesPerDay)) {
       return problem(429, 'too_many', 'Too many new names today.');
     }
-    let tag = me.tag;
-    if (name.toLowerCase() !== me.name_key) {
-      const taken = this.one(
-        'SELECT 1 AS x FROM users WHERE name_key = ? AND tag = ?',
-        name.toLowerCase(),
-        tag,
-      );
-      if (taken) tag = this.freeTag(name);
+    let tag = picked ?? me.tag;
+    if (this.isTaken(name, tag, me.id)) {
+      if (picked) return tagTaken();
+      // Copies of the app from before codes could be picked send none.
+      tag = this.freeTag(name, me.id);
       if (!tag) return problem(409, 'name_full', 'That name is taken; try another.');
     }
+    const looks = looksOf(name, tag);
+    this.keepFormer(me, looks);
     this.exec(
-      'UPDATE users SET name = ?, name_key = ?, tag = ? WHERE id = ?',
+      'UPDATE users SET name = ?, name_key = ?, tag = ?, looks = ? WHERE id = ?',
       name,
       name.toLowerCase(),
       tag,
+      looks,
       me.id,
     );
     this.pushOverviews([me.id, ...this.linkedIds(me.id)]);
@@ -327,20 +399,20 @@ export class FriendsStore {
   }
 
   request(me, body) {
-    // Or every number of a name could be tried, to find or bother people.
+    // Or every code of a name could be tried, to find or bother people.
     if (!this.countToday('ask', me.id, maxAsksPerDay)) {
       return problem(429, 'too_many', 'Too many requests today.');
     }
     const name = cleanName(body.name);
-    const tag = typeof body.tag === 'string' ? body.tag.trim() : String(body.tag ?? '');
-    const them = name
+    const tag = cleanTag(body.tag);
+    const them = name && tag
       ? this.one(
           'SELECT * FROM users WHERE name_key = ? AND tag = ?',
           name.toLowerCase(),
           tag,
         )
       : null;
-    if (!them) return problem(404, 'no_one', 'No one has that name and number.');
+    if (!them) return problem(404, 'no_one', 'No one has that name and code.');
     if (them.id === me.id) return problem(400, 'yourself', "That's you.");
     // Not those waiting for [me]: strangers could fill it with them.
     const mine = this.one(
@@ -418,12 +490,16 @@ export class FriendsStore {
     return Response.json({ removed: true });
   }
 
-  /** Deletes [me]'s name and friends, and tells the people they knew. */
+  /**
+   * Deletes [me]'s name, code and friends, and tells the people they knew.
+   * Nothing of theirs is kept, so their code is free at once.
+   */
   leave(me) {
     const others = this.linkedIds(me.id);
     this.exec('DELETE FROM links WHERE a = ? OR b = ?', me.id, me.id);
     this.exec('DELETE FROM declined WHERE a = ? OR b = ?', me.id, me.id);
     this.exec('DELETE FROM counts WHERE who = ?', me.id);
+    this.exec('DELETE FROM former WHERE who = ?', me.id);
     this.exec('DELETE FROM users WHERE id = ?', me.id);
     this.live.close(me.id);
     this.pushOverviews(others);
@@ -644,9 +720,77 @@ export function cleanName(name) {
   const clean = name.normalize('NFC').trim().replace(/\s+/g, ' ');
   if (clean.length < 1 || [...clean].length > 24) return null;
   if (/^[\p{Default_Ignorable_Code_Point}\p{White_Space}\u2800]*$/u.test(clean)) return null;
-  // No control characters, and no # since it comes before the number.
+  // No control characters, and no # since it comes before the code.
   if (/[\p{Cc}\p{Cf}#]/u.test(clean)) return null;
   return clean;
+}
+
+/** [tag] as a code: 3 to 5 letters or digits, in capitals; null if it isn't. */
+export function cleanTag(tag) {
+  if (typeof tag !== 'string') return null;
+  const clean = tag.trim();
+  return /^[A-Za-z0-9]{3,5}$/.test(clean) ? clean.toUpperCase() : null;
+}
+
+function badTag() {
+  return problem(400, 'bad_tag', 'Pick a code of 3 to 5 letters or digits.');
+}
+
+function tagTaken() {
+  return problem(409, 'tag_taken', 'Somebody has that name and code; try another code.');
+}
+
+/** Letters easily taken for another, by the plain one each looks like. */
+const lookalikes = new Map(
+  Object.entries({
+    a: 'АаΑαɑ',
+    b: 'ВвЬьΒβ',
+    c: 'СсϹϲ',
+    d: 'ԀԁĐđ',
+    e: 'ЕеΕε',
+    g: 'ɡց',
+    h: 'НнҺһΗհĦħ',
+    i: 'ІіӀӏΙιıɪ',
+    j: 'ЈјϳͿ',
+    k: 'КкΚκ',
+    l: 'Łłǀ',
+    m: 'МмΜ',
+    n: 'пΝηո',
+    o: 'ОоΟοσՕօØø',
+    p: 'РрΡρ',
+    q: 'Ԛԛզ',
+    r: 'г',
+    s: 'Ѕѕ',
+    t: 'ТтΤτ',
+    u: 'υμս',
+    v: 'Ѵѵν',
+    w: 'Ԝԝω',
+    x: 'ХхΧχ',
+    y: 'УуΥγ',
+    z: 'Ζ',
+  }).flatMap(([latin, others]) => [...others].map((other) => [other, latin])),
+);
+
+/**
+ * How [name] and [tag] look at a glance: the same for all that are easily
+ * taken for each other, as when a name is written with letters of another
+ * alphabet, so nobody can pass for somebody else.
+ */
+export function looksOf(name, tag) {
+  const seen = [...name.normalize('NFKD')]
+    .map((letter) => lookalikes.get(letter) ?? letter)
+    .join('')
+    .toLowerCase()
+    .replace(/[i1|]/g, 'l')
+    .replace(/0/g, 'o')
+    .replace(/rn/g, 'm')
+    .replace(/vv/g, 'w')
+    // Accents are easy to miss, and some letters can't be seen at all.
+    .replace(/[\p{Script=Inherited}\p{Default_Ignorable_Code_Point}]/gu, '');
+  // So are spaces, dots and pictures beside letters.
+  const letters = seen.replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+  const code = tag.replaceAll('O', '0').replaceAll('I', '1');
+  return `${letters || seen}#${code}`;
 }
 
 /**
