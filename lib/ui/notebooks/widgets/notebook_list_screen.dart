@@ -19,6 +19,7 @@ import '../../backup/widgets/drive_backup_problem.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
+import 'drag_to_folder.dart';
 import 'folder_widgets.dart';
 import 'new_notebook_sheet.dart';
 import 'notebook_card.dart';
@@ -168,6 +169,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         folders: viewModel.folders,
         notebooks: viewModel.shownNotebooks,
         isPhone: isPhone,
+        showsPath: folder != null && !_searching,
       );
     }
 
@@ -498,7 +500,7 @@ class _BackupOffer extends StatelessWidget {
 }
 
 /// Where the folder being shown is, from the home screen down. Tapping a
-/// step goes there.
+/// step goes there, and cards dragged onto one move there.
 class _FolderPath extends StatelessWidget {
   const _FolderPath({required this.viewModel});
 
@@ -527,12 +529,23 @@ class _FolderPath extends StatelessWidget {
                   size: 16,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-              TextButton(
-                onPressed: index == steps.length - 1
-                    ? null
-                    : () => viewModel.openFolder(id),
-                child: Text(name),
-              ),
+              if (index == steps.length - 1)
+                TextButton(onPressed: null, child: Text(name))
+              else
+                DropPlace(
+                  onDrop: () => _moveSelectedTo(context, id),
+                  builder: (context, isOver) => TextButton(
+                    style: isOver
+                        ? TextButton.styleFrom(
+                            backgroundColor: theme.colorScheme.primaryContainer,
+                            foregroundColor:
+                                theme.colorScheme.onPrimaryContainer,
+                          )
+                        : null,
+                    onPressed: () => viewModel.openFolder(id),
+                    child: Text(name),
+                  ),
+                ),
             ],
           ],
         ),
@@ -542,11 +555,13 @@ class _FolderPath extends StatelessWidget {
 }
 
 /// Folders first, then notebooks, in a grid sized for phone or tablet.
-class _LibraryGrid extends StatelessWidget {
+/// Holding one picks it, and dragging it on takes what's picked to a folder.
+class _LibraryGrid extends StatefulWidget {
   const _LibraryGrid({
     required this.folders,
     required this.notebooks,
     required this.isPhone,
+    this.showsPath = false,
     this.after = const [],
   });
 
@@ -554,14 +569,55 @@ class _LibraryGrid extends StatelessWidget {
   final List<Notebook> notebooks;
   final bool isPhone;
 
+  /// Whether the way back to the home screen shows above it.
+  final bool showsPath;
+
   /// What comes below the grid, as slivers.
   final List<Widget> after;
 
   @override
+  State<_LibraryGrid> createState() => _LibraryGridState();
+}
+
+class _LibraryGridState extends State<_LibraryGrid> {
+  bool _dragging = false;
+
+  void _setDragging(bool value) {
+    if (mounted) setState(() => _dragging = value);
+  }
+
+  /// [card], to hold and drag if there's a folder to drop it on. What's
+  /// dragged is faint where it was.
+  Widget _draggable({
+    required Key key,
+    required bool canDrag,
+    required bool selected,
+    required VoidCallback onHeld,
+    required Widget pile,
+    required Widget card,
+  }) {
+    if (!canDrag) return KeyedSubtree(key: key, child: card);
+    return HoldToDrag(
+      key: key,
+      onHeld: onHeld,
+      onDragging: _setDragging,
+      pile: pile,
+      child: AnimatedOpacity(
+        opacity: _dragging && selected ? 0.4 : 1,
+        duration: const Duration(milliseconds: 150),
+        child: card,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _LibraryGrid(:folders, :notebooks, :isPhone, :showsPath, :after) =
+        widget;
     final viewModel = context.read<NotebookListViewModel>();
     final library = viewModel.library;
     final selecting = viewModel.isSelecting;
+    final canDrag = folders.isNotEmpty || showsPath;
     final spacing = isPhone ? 12.0 : 24.0;
     const cardRatio = 0.72;
     final itemCount = folders.length + notebooks.length;
@@ -588,57 +644,79 @@ class _LibraryGrid extends StatelessWidget {
               itemBuilder: (context, index) {
                 if (index < folders.length) {
                   final folder = folders[index];
-                  return FolderCard(
+                  final selected = viewModel.isFolderSelected(folder.id);
+                  return _draggable(
                     key: ValueKey('folder ${folder.id}'),
-                    folder: folder,
-                    notebookCount: viewModel.notebookCountIn(folder.id),
-                    folderCount: library.foldersIn(folder.id).length,
-                    onOpen: selecting
-                        ? () => viewModel.toggleFolder(folder.id)
-                        : () => viewModel.openFolder(folder.id),
-                    onRename: () => _renameFolder(context, folder),
-                    onColor: () => _recolorFolder(context, folder),
-                    onMove: () => _moveFolder(context, folder),
-                    onDelete: () => _deleteFolder(context, folder),
-                    onSelect: () => viewModel.toggleFolder(folder.id),
-                    selecting: selecting,
-                    selected: viewModel.isFolderSelected(folder.id),
+                    canDrag: canDrag,
+                    selected: selected,
+                    onHeld: () => viewModel.pickFolder(folder.id),
+                    pile: DragPile(viewModel: viewModel, folder: folder),
+                    card: DropPlace(
+                      // A folder doesn't go in itself.
+                      takes: !selected,
+                      onDrop: () => _moveSelectedTo(context, folder.id),
+                      builder: (context, isOver) => FolderCard(
+                        folder: folder,
+                        notebookCount: viewModel.notebookCountIn(folder.id),
+                        folderCount: library.foldersIn(folder.id).length,
+                        onOpen: selecting
+                            ? () => viewModel.toggleFolder(folder.id)
+                            : () => viewModel.openFolder(folder.id),
+                        onRename: () => _renameFolder(context, folder),
+                        onColor: () => _recolorFolder(context, folder),
+                        onMove: () => _moveFolder(context, folder),
+                        onDelete: () => _deleteFolder(context, folder),
+                        onSelect: () => viewModel.toggleFolder(folder.id),
+                        canDrag: canDrag,
+                        isUnderDrag: isOver,
+                        selecting: selecting,
+                        selected: selected,
+                      ),
+                    ),
                   );
                 }
                 final notebook = notebooks[index - folders.length];
-                return NotebookCard(
+                final selected = viewModel.isNotebookSelected(notebook.id);
+                return _draggable(
                   key: ValueKey(notebook.id),
-                  notebook: notebook,
-                  pinned: library.isPinned(notebook.id),
-                  onOpen: selecting
-                      ? () => viewModel.toggleNotebook(notebook.id)
-                      : () => context.go(Routes.notebook(notebook.id)),
-                  onSelect: () => viewModel.toggleNotebook(notebook.id),
-                  selecting: selecting,
-                  selected: viewModel.isNotebookSelected(notebook.id),
-                  onShare: (origin) =>
-                      _shareNotebook(context, notebook, origin),
-                  onRename: () => _renameNotebook(context, notebook),
-                  onMove: () => _moveNotebook(context, notebook),
-                  onPin: () => _tryOrTell(
-                    context,
-                    () => viewModel.setPinned(
-                      notebook.id,
-                      !library.isPinned(notebook.id),
+                  canDrag: canDrag,
+                  selected: selected,
+                  onHeld: () => viewModel.pickNotebook(notebook.id),
+                  pile: DragPile(viewModel: viewModel, notebook: notebook),
+                  card: NotebookCard(
+                    notebook: notebook,
+                    pinned: library.isPinned(notebook.id),
+                    onOpen: selecting
+                        ? () => viewModel.toggleNotebook(notebook.id)
+                        : () => context.go(Routes.notebook(notebook.id)),
+                    onSelect: () => viewModel.toggleNotebook(notebook.id),
+                    canDrag: canDrag,
+                    selecting: selecting,
+                    selected: selected,
+                    onShare: (origin) =>
+                        _shareNotebook(context, notebook, origin),
+                    onRename: () => _renameNotebook(context, notebook),
+                    onMove: () => _moveNotebook(context, notebook),
+                    onPin: () => _tryOrTell(
+                      context,
+                      () => viewModel.setPinned(
+                        notebook.id,
+                        !library.isPinned(notebook.id),
+                      ),
+                      "Couldn't pin the notebook.",
                     ),
-                    "Couldn't pin the notebook.",
+                    onDelete: () => _deleteNotebook(context, notebook),
+                    onLabels: () => showNotebookLabels(context, notebook),
+                    onCover: () => showCoverSheet(context, notebook),
+                    labels: library.labelsOf(notebook.id),
+                    cover: library.coverOf(notebook.id),
+                    coverPicturePath: switch (library
+                        .coverOf(notebook.id)
+                        .pictureId) {
+                      final id? => viewModel.coverPath(id),
+                      null => null,
+                    },
                   ),
-                  onDelete: () => _deleteNotebook(context, notebook),
-                  onLabels: () => showNotebookLabels(context, notebook),
-                  onCover: () => showCoverSheet(context, notebook),
-                  labels: library.labelsOf(notebook.id),
-                  cover: library.coverOf(notebook.id),
-                  coverPicturePath: switch (library
-                      .coverOf(notebook.id)
-                      .pictureId) {
-                    final id? => viewModel.coverPath(id),
-                    null => null,
-                  },
                 );
               },
             ),
@@ -1020,12 +1098,42 @@ Future<void> _moveSelected(BuildContext context) async {
     moving: viewModel.selectedFolders,
   );
   if (target == null || !context.mounted) return;
+  await _moveSelectedTo(context, target.folderId);
+}
+
+/// Moves the notebooks and folders picked into [folderId], or to the home
+/// screen for null, with Undo.
+Future<void> _moveSelectedTo(BuildContext context, String? folderId) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final messenger = ScaffoldMessenger.of(context);
   final count = viewModel.selectedCount;
-  await _tryOrTell(
+  final place = viewModel.library.folders[folderId]?.name ?? 'Home';
+  final were = await _tryOrTell(
     context,
-    () => viewModel.moveSelected(target.folderId),
+    () => viewModel.moveSelected(folderId),
     count == 1 ? "Couldn't move it." : "Couldn't move them.",
   );
+  if (were == null) return;
+  String some(int count, String one) =>
+      count == 1 ? '1 $one' : '$count ${one}s';
+  final what = [
+    if (were.folders.length case final folders when folders > 0)
+      some(folders, 'folder'),
+    if (were.notebooks.length case final notebooks when notebooks > 0)
+      some(notebooks, 'notebook'),
+  ].join(' and ');
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text('Moved $what to $place.'),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => viewModel.putBack(were),
+        ),
+      ),
+    );
 }
 
 /// Deletes the notebooks and folders picked: notebooks go to Recently

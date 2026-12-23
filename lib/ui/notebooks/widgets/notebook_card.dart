@@ -29,12 +29,16 @@ class NotebookCard extends StatelessWidget {
     this.cover = const CoverLook(),
     this.coverPicturePath,
     this.onSelect,
+    this.canDrag = false,
     this.selecting = false,
     this.selected = false,
   });
 
   /// Picks it, to act on it with others; or lets it go while picking.
   final VoidCallback? onSelect;
+
+  /// Whether holding it drags it, rather than only picking it.
+  final bool canDrag;
 
   /// Whether cards are being picked: a tap then picks this one or lets it
   /// go, as [onOpen] is told to, and its menu is off.
@@ -79,7 +83,7 @@ class NotebookCard extends StatelessWidget {
       shape: selectedCardShape(context, selected: selected),
       child: InkWell(
         onTap: onOpen,
-        onLongPress: onSelect,
+        onLongPress: canDrag ? null : onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

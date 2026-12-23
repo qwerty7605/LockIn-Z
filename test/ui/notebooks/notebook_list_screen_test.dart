@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -32,6 +33,8 @@ import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
+import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
+import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
 import 'package:lockin_z/ui/notebooks/widgets/select_mark.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
@@ -1068,6 +1071,175 @@ void main() {
       expect(find.text('Cells'), findsNothing);
       expect(find.textContaining('selected'), findsNothing);
       expect(find.byTooltip('Create'), findsOneWidget);
+    });
+
+    /// Holds [held], drags it to [to], and doesn't let go yet.
+    Future<TestGesture> drag(
+      WidgetTester tester,
+      Finder held,
+      Offset to,
+    ) async {
+      final gesture = await tester.startGesture(tester.getCenter(held));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 20));
+      await gesture.moveTo(Offset.lerp(tester.getCenter(held), to, 0.5)!);
+      await tester.pump();
+      await gesture.moveTo(to);
+      await tester.pump(const Duration(milliseconds: 200));
+      return gesture;
+    }
+
+    testWidgetsWithDatabase(
+      'what is picked can be held and dragged into a folder, with Undo',
+      (tester, db) async {
+        final notebooks = NotebookRepository(db);
+        for (final title in ['Cells', 'Genes', 'Wars']) {
+          await notebooks.createNotebook(title);
+        }
+        await folderWith(db, 'Biology');
+        await folderWith(db, 'Lab');
+        await _pumpScreen(tester, db);
+
+        await tester.longPress(find.text('Cells'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lab'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 selected'), findsOneWidget);
+
+        final biology = find.widgetWithText(FolderCard, 'Biology');
+        final gesture = await drag(
+          tester,
+          find.text('Cells'),
+          tester.getCenter(biology),
+        );
+        // Both under the finger, and the folder open for them.
+        expect(
+          find.descendant(of: find.byType(DragPile), matching: find.text('2')),
+          findsOneWidget,
+        );
+        expect(tester.widget<FolderCard>(biology).isUnderDrag, isTrue);
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DragPile), findsNothing);
+        expect(find.text('1 notebook, 1 folder'), findsOneWidget);
+        expect(find.text('Cells'), findsNothing);
+        expect(find.text('Lab'), findsNothing);
+        expect(find.text('Genes'), findsOneWidget);
+        expect(find.textContaining('selected'), findsNothing);
+        expect(
+          find.text('Moved 1 folder and 1 notebook to Biology.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Cells'), findsOneWidget);
+        expect(find.text('Lab'), findsOneWidget);
+        expect(find.text('Empty'), findsNWidgets(2));
+      },
+    );
+
+    testWidgetsWithDatabase(
+      'holding a card that is not picked drags it too, also out of a folder',
+      (tester, db) async {
+        final notebooks = NotebookRepository(db);
+        final cells = await notebooks.createNotebook('Cells');
+        final genes = await notebooks.createNotebook('Genes');
+        await folderWith(db, 'Biology', [cells.id, genes.id]);
+        await _pumpScreen(tester, db);
+        await tester.tap(find.text('Biology'));
+        await tester.pumpAndSettle();
+
+        final gesture = await drag(
+          tester,
+          find.text('Cells'),
+          tester.getCenter(find.text('Home')),
+        );
+        expect(find.text('1 selected'), findsOneWidget);
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Moved 1 notebook to Home.'), findsOneWidget);
+        expect(find.text('Genes'), findsOneWidget);
+        final library = await SettingsRepository(db).library();
+        expect(library.folderOf(cells.id), isNull);
+        expect(library.folderOf(genes.id), isNotNull);
+      },
+    );
+
+    testWidgetsWithDatabase(
+      'letting go elsewhere, or on what is dragged, moves nothing',
+      (tester, db) async {
+        await NotebookRepository(db).createNotebook('Cells');
+        await folderWith(db, 'Biology');
+        await _pumpScreen(tester, db);
+        final biology = find.widgetWithText(FolderCard, 'Biology');
+
+        // On the bar at the top.
+        var gesture = await drag(
+          tester,
+          find.text('Cells'),
+          tester.getCenter(find.byType(AppBar)),
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+        // Still picked, so it can be tried again.
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+
+        // A folder and a notebook, on that folder itself.
+        gesture = await drag(
+          tester,
+          biology,
+          tester.getCenter(biology) + const Offset(10, 20),
+        );
+        expect(find.text('2 selected'), findsOneWidget);
+        expect(tester.widget<FolderCard>(biology).isUnderDrag, isFalse);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(find.text('2 selected'), findsOneWidget);
+        final library = await SettingsRepository(db).library();
+        expect(library.placements, isEmpty);
+        expect(library.folders.values.single.parentId, isNull);
+      },
+    );
+
+    testWidgetsWithDatabase('the list scrolls to the folders while dragging', (
+      tester,
+      db,
+    ) async {
+      final notebooks = NotebookRepository(db);
+      for (var i = 0; i < 30; i++) {
+        await notebooks.createNotebook('Note ${100 + i}');
+      }
+      await folderWith(db, 'Biology');
+      await _pumpScreen(tester, db);
+      final list = find.byType(CustomScrollView);
+      await tester.drag(list, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(find.text('Biology'), findsNothing);
+      final held = find.textContaining('Note 1').hitTestable().first;
+      final title = tester.widget<Text>(held).data!;
+
+      final top = tester.getRect(list).topCenter;
+      final gesture = await drag(tester, held, top + const Offset(-90, 30));
+      // Held still near the top, until the folder's there.
+      for (var i = 0; i < 80; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final biology = find.widgetWithText(FolderCard, 'Biology');
+      expect(biology, findsOneWidget);
+      await gesture.moveTo(tester.getCenter(biology));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.widget<FolderCard>(biology).isUnderDrag, isTrue);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Moved 1 notebook to Biology.'), findsOneWidget);
+      final library = await SettingsRepository(db).library();
+      final moved = library.placements.keys.single;
+      final all = await db.select(db.notebooks).get();
+      expect(all.singleWhere((row) => row.id == moved).title, title);
     });
 
     testWidgetsWithDatabase('picks everything to delete, with Undo for the '
