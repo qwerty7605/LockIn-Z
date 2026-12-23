@@ -8,6 +8,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/picture_files.dart';
 import '../../core/readable_color.dart';
+import '../../core/themes/app_theme.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_dialogs.dart';
@@ -273,6 +274,7 @@ class _CoverSheet extends StatelessWidget {
     final viewModel = context.watch<NotebookListViewModel>();
     final look = viewModel.library.coverOf(notebook.id);
     final scheme = Theme.of(context).colorScheme;
+    final (from, to) = CoverColors.of(context).pairs.first;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
@@ -298,12 +300,7 @@ class _CoverSheet extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: color == null ? null : Color(color),
                           gradient: color == null
-                              ? const LinearGradient(
-                                  colors: [
-                                    Color(0xFFC8B0D4),
-                                    Color(0xFFF8CBDC),
-                                  ],
-                                )
+                              ? LinearGradient(colors: [from, to])
                               : null,
                           shape: BoxShape.circle,
                           border: Border.all(

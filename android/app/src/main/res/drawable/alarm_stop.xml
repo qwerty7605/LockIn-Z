@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The button that stops an alarm: the app's lilac, round at the ends. -->
+<!-- The button that stops an alarm: the purple of the app's dark look. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#40000000">
+    android:color="#40FFFFFF">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#C8B0D4" />
+            <solid android:color="#8E63AB" />
             <corners android:radius="999dp" />
         </shape>
     </item>

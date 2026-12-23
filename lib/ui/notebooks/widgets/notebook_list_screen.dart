@@ -530,18 +530,25 @@ class _FolderPath extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               if (index == steps.length - 1)
-                TextButton(onPressed: null, child: Text(name))
+                TextButton(
+                  style: TextButton.styleFrom(
+                    disabledForegroundColor: theme.colorScheme.onSurface,
+                  ),
+                  onPressed: null,
+                  child: Text(name),
+                )
               else
                 DropPlace(
                   onDrop: () => _moveSelectedTo(context, id),
                   builder: (context, isOver) => TextButton(
-                    style: isOver
-                        ? TextButton.styleFrom(
-                            backgroundColor: theme.colorScheme.primaryContainer,
-                            foregroundColor:
-                                theme.colorScheme.onPrimaryContainer,
-                          )
-                        : null,
+                    style: TextButton.styleFrom(
+                      backgroundColor: isOver
+                          ? theme.colorScheme.primaryContainer
+                          : null,
+                      foregroundColor: isOver
+                          ? theme.colorScheme.onPrimaryContainer
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
                     onPressed: () => viewModel.openFolder(id),
                     child: Text(name),
                   ),

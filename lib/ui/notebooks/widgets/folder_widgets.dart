@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../core/color_labels.dart';
 import '../../core/menu_label.dart';
+import '../../core/readable_color.dart';
 import 'select_mark.dart';
 
 /// One folder in the grid: its color, name, and what's in it.
@@ -48,7 +49,21 @@ class FolderCard extends StatelessWidget {
   final VoidCallback onMove;
   final VoidCallback onDelete;
 
-  static const _ink = Color(0xFF3B2449);
+  /// A folder's icon in its [color]: a deeper shade, or in the dark look the
+  /// color itself, so it stands out from the soft fill behind it.
+  static Color iconColor(BuildContext context, Color color) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? color
+      : Color.lerp(color, textInk, 0.45)!;
+
+  /// What's behind the icon of a folder in [color], stronger with something
+  /// held over it: soft, and nearly plain gray in the dark look.
+  static Color fill(BuildContext context, Color color, {bool strong = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return color.withValues(
+      alpha: strong ? (isDark ? 0.35 : 0.6) : (isDark ? 0.14 : 0.35),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +80,7 @@ class FolderCard extends StatelessWidget {
           children: [
             Expanded(
               child: ColoredBox(
-                color: color.withValues(alpha: isUnderDrag ? 0.6 : 0.35),
+                color: fill(context, color, strong: isUnderDrag),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -75,7 +90,7 @@ class FolderCard extends StatelessWidget {
                             ? LucideIcons.folderOpen
                             : LucideIcons.folder,
                         size: 64,
-                        color: Color.lerp(color, _ink, 0.35),
+                        color: iconColor(context, color),
                         fill: 1,
                       ),
                     ),

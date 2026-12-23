@@ -13,7 +13,7 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:windowBackground">@color/start_background</item>
     </style>
     <!-- A ringing alarm: always dark, as many ring in the dark. -->
     <style name="AlarmTheme" parent="@android:style/Theme.Material.NoActionBar">
