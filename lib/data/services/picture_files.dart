@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../domain/models/page_image.dart';
+import 'picture_bytes.dart';
 import 'picture_decoder.dart';
 
 /// Thrown when a file can't be kept as a picture: it isn't one the device
@@ -25,9 +26,10 @@ typedef KeptPicture = ({
 });
 
 /// Reads picture files the way the app keeps them, for notebooks and
-/// stickers alike. PNG and JPEG files are kept byte for byte, so
-/// see-through parts stay see-through; other formats, and PNG pictures over
-/// [maxKeptPixels], become PNG within it.
+/// stickers alike. The pictures in PNG and JPEG files are kept as they are,
+/// so see-through parts stay see-through, but not what the files tell
+/// besides, such as where a photo was taken: notebooks are shared. Other
+/// formats, and PNG pictures over [maxKeptPixels], become PNG within it.
 class PictureFiles {
   const PictureFiles([this._decoder = const PictureDecoder()]);
 
@@ -62,9 +64,12 @@ class PictureFiles {
   /// [ImageImportException] if they aren't a picture the device can show.
   Future<KeptPicture> keep(Uint8List bytes) async {
     var format = formatOf(bytes);
-    var kept = bytes;
     try {
       var size = await _decoder.sizeOf(bytes);
+      if (!_opens(bytes, size)) {
+        throw const ImageImportException('The picture is too big');
+      }
+      var kept = withoutDetails(bytes);
       if (format == null ||
           format == ImageFormat.png &&
               size.width * size.height > maxKeptPixels) {
@@ -85,17 +90,28 @@ class PictureFiles {
     }
   }
 
-  /// How [bytes] are stored if they're kept as they are: PNG or JPEG, and
-  /// null for other formats.
-  static ImageFormat? formatOf(Uint8List bytes) {
-    bool startsWith(List<int> signature) =>
-        bytes.length >= signature.length &&
-        Iterable<int>.generate(signature.length)
-            .every((i) => bytes[i] == signature[i]);
-    if (startsWith(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
-      return ImageFormat.png;
+  /// Whether the picture in the file at [path] would fill the phone's
+  /// memory, to know before showing it. One the device can't show won't.
+  Future<bool> isTooBig(String path) async {
+    final bytes = await File(path).readAsBytes();
+    try {
+      return !_opens(bytes, await _decoder.sizeOf(bytes));
+    } catch (_) {
+      return false;
     }
-    if (startsWith(const [0xFF, 0xD8, 0xFF])) return ImageFormat.jpeg;
-    return null;
+  }
+
+  static bool _opens(Uint8List bytes, ({int width, int height}) size) =>
+      switch (headerOf(bytes)) {
+        final header? => isOpenable(header),
+        null => size.width * size.height <= mostWholePixels,
+      };
+
+  /// Whether the file at [path], from a notebook file or a backup, is a
+  /// picture in [format] as the app keeps them. One that isn't is better
+  /// missing than opened.
+  static bool isKept(String path, ImageFormat format) {
+    final header = headerOfFile(path);
+    return header != null && header.format == format && isOpenable(header);
   }
 }

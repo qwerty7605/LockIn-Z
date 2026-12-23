@@ -88,13 +88,24 @@ class ImageRepository {
     String source, {
     Uri? page,
     String? userAgent,
-  }) => _web.download(source, page: page, userAgent: userAgent);
+  }) async {
+    final picture = await _web.download(
+      source,
+      page: page,
+      userAgent: userAgent,
+    );
+    // It's shown before it's kept.
+    if (await _pictures.isTooBig(picture.path)) {
+      throw const WebImageException('Too big');
+    }
+    return picture;
+  }
 
   /// Keeps a copy of the image file at [path], called [name] where it came
-  /// from, for notebook [notebookId], and returns it. PNG and JPEG files
-  /// are kept byte for byte, so see-through parts stay see-through; other
-  /// formats, and PNG images over [PictureFiles.maxKeptPixels], become PNG
-  /// within it.
+  /// from, for notebook [notebookId], and returns it. The pictures in PNG
+  /// and JPEG files are kept as they are, so see-through parts stay
+  /// see-through; other formats, and PNG images over
+  /// [PictureFiles.maxKeptPixels], become PNG within it.
   /// Throws [ImageImportException] if the file isn't an image the device
   /// can show.
   Future<ImageFile> importImage(

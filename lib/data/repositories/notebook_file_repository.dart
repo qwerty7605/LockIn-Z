@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -20,11 +21,18 @@ import '../services/image_store.dart';
 import '../services/notebook_archive.dart';
 import '../services/opened_files.dart';
 import '../services/pdf_store.dart';
+import '../services/picture_bytes.dart';
+import '../services/picture_files.dart';
 import '../services/recording_store.dart';
 
 /// Moves notebooks in and out of the app as notebook files, which the app
 /// on another phone can open. Nothing is lost on the way: ink stays ink,
-/// and PDFs, images and recordings are copied byte for byte.
+/// and PDFs, images and recordings are copied as they are. Only what photos
+/// tell besides the picture, such as where they were taken, is left out of
+/// files made to share.
+///
+/// A notebook file can come from anyone, so none of it is trusted: see
+/// docs/SECURITY.md.
 ///
 /// A notebook file is a ZIP archive holding:
 /// - `manifest.json`: `type` "lockinz"; `version`, the format the file is
@@ -103,6 +111,9 @@ class NotebookFileRepository {
   static const _maxNotebookSize = 512 << 20;
   static const _maxFontSize = 64 << 20;
 
+  /// The most fonts taken from one file.
+  static const _maxFonts = 100;
+
   final AppDatabase _db;
   final PdfStore _pdfStore;
   final RecordingStore _recordingStore;
@@ -121,9 +132,11 @@ class NotebookFileRepository {
     final notebook = await (_db.select(
       _db.notebooks,
     )..where((row) => row.id.equals(notebookId))).getSingle();
-    return _export([
-      notebook,
-    ], fileNameFor(notebook.title, NotebookFile.extension));
+    return _export(
+      [notebook],
+      fileNameFor(notebook.title, NotebookFile.extension),
+      toShare: true,
+    );
   }
 
   /// Writes every notebook, the stickers and [settings] to a backup file
@@ -172,6 +185,7 @@ class NotebookFileRepository {
     Map<String, Object?>? settings,
     StickerData stickers = const StickerData(),
     bool allFonts = false,
+    bool toShare = false,
   }) async {
     final path = await _archive.newExportPath(fileName);
     final files = <String, String>{};
@@ -197,6 +211,7 @@ class NotebookFileRepository {
           await _notebookJson(notebook, files, fonts),
         );
       }
+      if (toShare) await _takeOutDetails(files);
       final ownFonts = <String>[];
       for (final key in fonts) {
         if (TextFont.fromKey(key) case final font? when !font.isGoogle) {
@@ -235,6 +250,19 @@ class NotebookFileRepository {
       await _archive.deleteStaged();
     }
     return path;
+  }
+
+  /// Puts a clean copy in place of each photo in [files] that tells more
+  /// than its picture, such as where it was taken. New photos are kept
+  /// without; those kept before may still have it.
+  Future<void> _takeOutDetails(Map<String, String> files) async {
+    for (final MapEntry(key: entry, value: path) in files.entries.toList()) {
+      if (!entry.startsWith('images/')) continue;
+      final bytes = await File(path).readAsBytes();
+      final clean = withoutDetails(bytes);
+      if (identical(clean, bytes)) continue;
+      files[entry] = await _archive.stage(p.basename(path), clean);
+    }
   }
 
   /// [notebook] as JSON, with all that's in it. Adds the paths of its PDFs,
@@ -389,7 +417,8 @@ class NotebookFileRepository {
           }
           for (final image in notebook.imageFiles) {
             final staged = stagedImage(image);
-            if (extracted.contains(staged)) {
+            if (extracted.contains(staged) &&
+                PictureFiles.isKept(staged, image.format)) {
               images[image.id] = (format: image.format, path: staged);
             }
           }
@@ -426,7 +455,8 @@ class NotebookFileRepository {
             throw NotebookFileException(NotebookFileProblem.unreadable, error);
           }
           for (final image in added.images) {
-            if (extracted.contains(staged(image))) {
+            if (extracted.contains(staged(image)) &&
+                PictureFiles.isKept(staged(image), image.format)) {
               stickerImages[image.id] = (
                 format: image.format,
                 path: staged(image),
@@ -533,28 +563,27 @@ class NotebookFileRepository {
       return;
     }
     final here = (await _fontStore.keys()).toSet();
-    final wanted = {
+    final wanted = [
       for (final key in keys)
-        if (!here.contains(key)) _fontEntry(key): key,
-    };
-    if (wanted.isEmpty) return;
-    final Map<String, Uint8List> entries;
-    try {
-      entries = await _archive.read(
-        path,
-        wanted.keys.toSet(),
-        maxSize: _maxFontSize,
-      );
-    } on FormatException {
-      return;
-    }
-    for (final MapEntry(key: entry, value: bytes) in entries.entries) {
+        if (!here.contains(key)) key,
+    ];
+    for (final key in wanted.take(_maxFonts)) {
+      final entry = _fontEntry(key);
       try {
+        // One at a time, so only one is in memory.
+        final entries = await _archive.read(path, {
+          entry,
+        }, maxSize: _maxFontSize);
+        final bytes = entries[entry];
+        if (bytes == null) continue;
         FontFile(bytes);
+        await _fontStore.write(key, bytes);
       } on FormatException {
         continue;
+      } on FileSystemException {
+        // Such as a name too long for a file's.
+        continue;
       }
-      await _fontStore.write(wanted[entry]!, bytes);
     }
   }
 

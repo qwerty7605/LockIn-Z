@@ -51,6 +51,8 @@ class _Phone {
       stickerStore: stickerStore,
       fontStore: MemoryFontStore(),
       staging: staging,
+      // What's downloaded is only noted.
+      isPicture: (_, _) => true,
       clock: clock,
     );
   }
@@ -851,6 +853,33 @@ void main() {
         db2.pageImages,
       )..where((row) => row.imageFileId.equals(copied.id))).getSingle();
       expect(copiedImage.id, isNot(_id(8)));
+    });
+
+    test("keeps no picture that isn't one", () async {
+      await addImage(db, imageStore);
+      await addSticker(db, stickerStore, picture: 'Star.png');
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1));
+      await backups.backUp(settings: _settings);
+      final careful = DriveBackupRepository(
+        phone.db,
+        phone.pdfStore,
+        phone.recordingStore,
+        account: phone.account,
+        imageStore: phone.imageStore,
+        stickerStore: phone.stickerStore,
+        fontStore: MemoryFontStore(),
+        staging: phone.staging,
+        isPicture: (_, _) => false,
+      );
+
+      final restored = await careful.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+
+      expect(restored.notebooks, hasLength(1));
+      expect(phone.imageStore.moved, isEmpty);
+      expect(phone.stickerStore.moved, isEmpty);
     });
 
     test("adds the backup's stickers that aren't here", () async {

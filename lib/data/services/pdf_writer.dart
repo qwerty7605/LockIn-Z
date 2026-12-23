@@ -11,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../domain/models/page_export.dart';
 import '../../domain/models/page_image.dart';
+import 'picture_bytes.dart';
 
 /// Thrown when a PDF can't be written.
 class PdfWriteException implements Exception {
@@ -28,8 +29,8 @@ class PdfWriter {
 
   /// Writes [pages] as a PDF at [path]. Pages from PDFs are copied from the
   /// files at [pdfPaths], by file ID, so their text stays text. Images are
-  /// read from their files: JPEG photos go in as they are, PNG images as
-  /// their pixels.
+  /// read from their files: JPEG photos go in as they are, without what
+  /// their files tell besides, and PNG images as their pixels.
   Future<void> write(
     List<PageExport> pages, {
     required Map<String, String> pdfPaths,
@@ -265,7 +266,8 @@ void _addImage(
 ) {
   final Uint8List bytes;
   try {
-    bytes = image.bytes ?? File(image.path!).readAsBytesSync();
+    // The PDF would keep where the photo was taken, for anyone to find.
+    bytes = withoutDetails(image.bytes ?? File(image.path!).readAsBytesSync());
   } on FileSystemException catch (error) {
     throw PdfWriteException("Couldn't read an image: ${error.message}");
   }

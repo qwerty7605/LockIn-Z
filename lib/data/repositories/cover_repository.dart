@@ -5,8 +5,10 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../services/image_store.dart';
+import '../services/picture_bytes.dart';
 
 /// A file that isn't a picture the app can read.
 class CoverPictureException implements Exception {
@@ -38,6 +40,9 @@ class CoverRepository {
   /// [bytes]' picture made at most [maxSide] on its longest side, as JPEG;
   /// null if it isn't a picture.
   static Uint8List? shrink(Uint8List bytes) {
+    if (headerOf(bytes) case final header? when !isOpenable(header)) {
+      return null;
+    }
     final picture = img.decodeImage(bytes);
     if (picture == null) return null;
     final oriented = img.bakeOrientation(picture);
@@ -52,7 +57,8 @@ class CoverRepository {
             height: oriented.height > oriented.width ? maxSide : null,
             interpolation: img.Interpolation.average,
           );
-    return img.encodeJpg(small, quality: 85);
+    // Without where and when a photo was taken.
+    return img.encodeJpg(small..exif = img.ExifData(), quality: 85);
   }
 
   /// Where cover picture [id] is kept.
@@ -67,9 +73,20 @@ class CoverRepository {
     }
   }
 
-  /// Keeps [bytes] from a backup as cover picture [id].
-  Future<void> restore(String id, Uint8List bytes) =>
-      _store.write(id, ImageFormat.jpeg, bytes);
+  /// Keeps [bytes] from a backup as cover picture [id], if they're one as
+  /// [keepPicture] makes them. The home screen shows covers, so one that
+  /// can't be opened would keep the whole app from opening.
+  Future<void> restore(String id, Uint8List bytes) async {
+    final header = headerOf(bytes);
+    if (!isId(id) ||
+        header == null ||
+        header.format != ImageFormat.jpeg ||
+        header.width > maxSide ||
+        header.height > maxSide) {
+      return;
+    }
+    await _store.write(id, ImageFormat.jpeg, bytes);
+  }
 
   /// Deletes the kept pictures not in [keep].
   Future<void> deleteUnused(Set<String> keep) async {

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'picture_bytes.dart';
+
 /// Reads images with the engine's own decoders, which know every format
 /// the device can show and turn photos the right way up. They run only on
 /// the main isolate.
@@ -60,6 +62,9 @@ class PictureDecoder {
   }) async {
     final width = descriptor.width;
     final height = descriptor.height;
+    if (width * height > mostPixels) {
+      throw StateError('The picture is too big: $width x $height');
+    }
     final scale = math.min(1.0, math.sqrt(maxPixels / (width * height)));
     final smaller = scale < 1;
     final codec = await descriptor.instantiateCodec(

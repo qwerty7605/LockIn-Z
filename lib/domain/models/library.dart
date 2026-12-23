@@ -1,3 +1,5 @@
+import 'outside_values.dart' show isId;
+
 /// A folder that notebooks and other folders are kept in.
 class Folder {
   const Folder({
@@ -148,7 +150,7 @@ class CoverLook {
     final pictureId = json['pictureId'];
     final look = CoverLook(
       color: color is int ? color : null,
-      pictureId: pictureId is String && pictureId.isNotEmpty ? pictureId : null,
+      pictureId: pictureId is String && isId(pictureId) ? pictureId : null,
     );
     return look.isDefault ? null : look;
   }
