@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/note_match.dart';
+import '../../domain/models/outside_text.dart';
 import '../database/app_database.dart';
 import 'notebook_repository.dart';
 import 'notebook_text_repository.dart';
@@ -220,19 +221,29 @@ class SearchRepository {
     required String notebookTitle,
     required int pageIndex,
   }) {
-    final at = text.toLowerCase().indexOf(words.toLowerCase());
-    if (at < 0) return null;
-    final start = (at - _around).clamp(0, text.length);
-    final end = (at + words.length + _around).clamp(0, text.length);
-    String flat(String part) => part.replaceAll(RegExp(r'\s+'), ' ');
+    // Not by lower-casing the text, which makes some letters two and moves
+    // the rest along.
+    final found = RegExp(
+      RegExp.escape(words),
+      caseSensitive: false,
+      unicode: true,
+    ).firstMatch(text);
+    if (found == null) return null;
+    final start = (found.start - _around).clamp(0, text.length);
+    final end = (found.end + _around).clamp(0, text.length);
+    // An emoji at either end may be cut in two there.
+    String flat(String part) =>
+        wellFormed(part.replaceAll(RegExp(r'\s+'), ' '));
     return NoteMatch(
       notebookId: notebookId,
       notebookTitle: notebookTitle,
       pageIndex: pageIndex,
-      before: '${start > 0 ? '…' : ''}${flat(text.substring(start, at))}',
-      match: flat(text.substring(at, at + words.length)),
+      before:
+          '${start > 0 ? '…' : ''}'
+          '${flat(text.substring(start, found.start))}',
+      match: flat(text.substring(found.start, found.end)),
       after:
-          '${flat(text.substring(at + words.length, end))}'
+          '${flat(text.substring(found.end, end))}'
           '${end < text.length ? '…' : ''}',
     );
   }
