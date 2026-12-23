@@ -569,7 +569,7 @@ class NotebookListViewModel extends ChangeNotifier {
   );
 
   /// Puts the picture at [path] on notebook [notebookId]'s cover. Throws
-  /// [CoverPictureException] if it isn't a picture.
+  /// [NotAPictureException] if it isn't a picture.
   Future<void> setCoverPicture(String notebookId, String path) async {
     final covers = _coverRepository;
     if (covers == null) return;

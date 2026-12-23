@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/repositories/cover_repository.dart';
+import 'package:lockin_z/data/repositories/small_picture_repository.dart';
 
 import '../../helpers/images.dart';
 
@@ -19,7 +20,7 @@ void main() {
 
     final id = await covers.keepPicture(photo.path);
     final kept = img.decodeJpg(store.files.values.single)!;
-    expect((kept.width, kept.height), (CoverRepository.maxSide, 360));
+    expect((kept.width, kept.height), (CoverRepository.longestSide, 360));
 
     await covers.deleteUnused({id});
     expect(store.files, hasLength(1));
@@ -49,7 +50,7 @@ void main() {
 
   test("doesn't unpack a picture that would fill the memory", () {
     final time = Stopwatch()..start();
-    expect(CoverRepository.shrink(fakeImage(60000, 60000)), isNull);
+    expect(shrinkPicture(fakeImage(60000, 60000), 720), isNull);
     expect(time.elapsed, lessThan(const Duration(seconds: 1)));
   });
 
@@ -60,7 +61,7 @@ void main() {
 
     await expectLater(
       CoverRepository(MemoryImageStore()).keepPicture(text.path),
-      throwsA(isA<CoverPictureException>()),
+      throwsA(isA<NotAPictureException>()),
     );
   });
 }
