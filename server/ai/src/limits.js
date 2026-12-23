@@ -6,10 +6,14 @@
 // Each request first sets aside the most it can cost, and then pays what it
 // did, so many at once can't slip through together.
 
+/** Instead of an amount, for a limit that isn't there. */
+export const none = 'none';
+
 /**
  * The most the study tools may cost, in US dollars: everyone together in a
  * month and in a day, and one home or phone in a day. A variable of the
- * same name on Cloudflare goes before these; 0 turns the study tools off.
+ * same name on Cloudflare goes before these: another amount, 0 to turn the
+ * study tools off, or [none].
  */
 export const dollars = {
   AI_DOLLARS_A_MONTH: 5,
@@ -61,9 +65,11 @@ export class SpendingStore {
       ['each', network, day, limits.each],
     ];
     if (range && range !== network) {
-      checks.push(['each', range, day, limits.each * homesInRange]);
+      const most = limits.each === none ? none : limits.each * homesInRange;
+      checks.push(['each', range, day, most]);
     }
     for (const [name, who, period, most] of checks) {
+      if (most === none) continue;
       // As not a number is never more, so this can't be left open by mistake.
       if (!(this.spent(who, period) + micros <= most)) return { reached: name };
     }

@@ -13,7 +13,7 @@ The server counts what each answer costs and refuses once a limit is reached, un
 | `AI_DOLLARS_A_DAY` | for everyone together, in a day | 0.5 |
 | `AI_DOLLARS_A_DAY_EACH` | for one home or phone, in a day | 0.2 |
 
-To change one, add it on Cloudflare's website: Workers → lockin-z-ai → Settings → Variables and secrets. It counts at once, and stays when the server is deployed again. 0 turns the study tools off.
+To change one, add it on Cloudflare's website: Workers → lockin-z-ai → Settings → Variables and secrets. It counts at once, and stays when the server is deployed again. 0 turns the study tools off, and `none` takes that limit away.
 
 A home or phone is told by its internet address, as there are no accounts: everyone on one Wi-Fi counts as one. Of IPv6, all addresses that start with the same 56 bits count as one, since most homes have all of those, and all that start with the same 48 as five at most.
 

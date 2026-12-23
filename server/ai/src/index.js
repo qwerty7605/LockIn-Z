@@ -8,14 +8,14 @@
 // it's sent for an attacker's. Only requests like the app's pass, with only
 // the fields the app sends, so the key can't be used for anything else; and
 // they stop once they've cost what AI_DOLLARS_A_MONTH, AI_DOLLARS_A_DAY and
-// AI_DOLLARS_A_DAY_EACH allow (see limits.js).
+// AI_DOLLARS_A_DAY_EACH allow, unless one is `none` (see limits.js).
 //
 // It also holds study with friends, under /v1/friends (see friends.js).
 //
 // Cloudflare takes nothing from this file but what answers requests, so
 // what tests need too is in the others.
 
-import { dollars, mostBytes, mostLetters } from './limits.js';
+import { dollars, mostBytes, mostLetters, none } from './limits.js';
 import { networkOf, problem, readText, sha256 } from './requests.js';
 
 export { FriendsHub } from './friends.js';
@@ -223,9 +223,11 @@ function costOf(usage, price) {
   return Math.ceil(read * price.read + written * price.written);
 }
 
-/** The limit called [name], in millionths of a dollar. */
+/** The limit called [name], in millionths of a dollar, or [none]. */
 function micros(env, name) {
-  return Math.round(Number(env[name] ?? dollars[name]) * 1e6);
+  const amount = env[name] ?? dollars[name];
+  if (String(amount).trim().toLowerCase() === none) return none;
+  return Math.round(Number(amount) * 1e6);
 }
 
 /** Has the one AiSpending do what [path] says with [body]. */

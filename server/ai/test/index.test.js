@@ -252,6 +252,36 @@ test('who has a whole range of networks to come from counts as five homes', asyn
   assert.equal(await ask('2001:db8:8::1'), 200);
 });
 
+test('without a limit for everyone together, each home still has its own', async () => {
+  // $0.10 each.
+  const asked = openAiAnswers({ read: 400000, written: 100000 });
+  const open = { ...env, AI_DOLLARS_A_MONTH: 'none', AI_DOLLARS_A_DAY: ' None ' };
+  const ask = async (address) => (await server.fetch(chat(question, { address }), open)).status;
+
+  // $20 together, four times a month's limit.
+  for (let i = 1; i <= 100; i++) {
+    const home = `203.0.113.${i}`;
+    assert.deepEqual([await ask(home), await ask(home), await ask(home)], [200, 200, 429]);
+  }
+  assert.equal(asked.length, 200);
+});
+
+test('each limit can be taken away on Cloudflare by itself', async () => {
+  openAiAnswers({ read: 400000, written: 100000 });
+  const ask = async (limits, address) =>
+    (await server.fetch(chat(question, { address }), { ...env, ...limits })).status;
+
+  // Without one for each, only the one for everyone together counts.
+  const home = '2001:db8::1';
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await ask({ AI_DOLLARS_A_DAY_EACH: 'none' }, home), 200);
+  }
+  assert.equal(await ask({ AI_DOLLARS_A_DAY_EACH: 'none' }, home), 429);
+  // What it cost was counted all along, so a limit that's back counts at once.
+  assert.equal(await ask({ AI_DOLLARS_A_DAY: 'none' }, home), 429);
+  assert.equal(await ask({ AI_DOLLARS_A_DAY: 'none' }, '203.0.113.9'), 200);
+});
+
 test('many at once cannot slip through together', async () => {
   const asked = openAiAnswers({ read: 10, written: 10 });
   const answering = globalThis.fetch;
@@ -290,7 +320,7 @@ test('limits can be changed on Cloudflare, down to nothing', async () => {
     ['AI_DOLLARS_A_DAY_EACH', 'daily_limit'],
   ]) {
     // A slip of the finger closes it, rather than leaving it open.
-    for (const amount of ['0', '', 'five', '-1']) {
+    for (const amount of ['0', '', 'five', '-1', 'null', 'non', 'Infinity']) {
       const response = await server.fetch(chat(question), { ...env, [name]: amount });
       assert.equal(response.status, 429, `${name}: ${amount}`);
       assert.equal((await response.json()).error.code, code);
