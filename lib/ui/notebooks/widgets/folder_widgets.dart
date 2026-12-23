@@ -19,12 +19,20 @@ class FolderCard extends StatelessWidget {
     required this.onMove,
     required this.onDelete,
     this.onSelect,
+    this.canDrag = false,
+    this.isUnderDrag = false,
     this.selecting = false,
     this.selected = false,
   });
 
   /// Picks it, to act on it with others; or lets it go while picking.
   final VoidCallback? onSelect;
+
+  /// Whether holding it drags it, rather than only picking it.
+  final bool canDrag;
+
+  /// Whether cards are being dragged over it, to go in it.
+  final bool isUnderDrag;
 
   /// Whether cards are being picked: a tap then picks this one or lets it
   /// go, as [onOpen] is told to, and its menu is off.
@@ -48,22 +56,24 @@ class FolderCard extends StatelessWidget {
     final color = Color(folder.shownColor);
     return Card(
       clipBehavior: Clip.antiAlias,
-      shape: selectedCardShape(context, selected: selected),
+      shape: selectedCardShape(context, selected: selected || isUnderDrag),
       child: InkWell(
         onTap: onOpen,
-        onLongPress: onSelect,
+        onLongPress: canDrag ? null : onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: ColoredBox(
-                color: color.withValues(alpha: 0.35),
+                color: color.withValues(alpha: isUnderDrag ? 0.6 : 0.35),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     Center(
                       child: Icon(
-                        LucideIcons.folder,
+                        isUnderDrag
+                            ? LucideIcons.folderOpen
+                            : LucideIcons.folder,
                         size: 64,
                         color: Color.lerp(color, _ink, 0.35),
                         fill: 1,

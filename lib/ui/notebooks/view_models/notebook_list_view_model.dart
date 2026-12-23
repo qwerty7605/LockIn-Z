@@ -25,6 +25,13 @@ import '../../../domain/models/notebook_start.dart';
 import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
 
+/// The folder each of some notebooks and folders is in, by their IDs; null
+/// for the home screen.
+typedef Places = ({
+  Map<String, String?> notebooks,
+  Map<String, String?> folders,
+});
+
 /// State and actions for the notebook list. Follows the database, so the list
 /// updates by itself after every change.
 class NotebookListViewModel extends ChangeNotifier {
@@ -325,6 +332,16 @@ class NotebookListViewModel extends ChangeNotifier {
 
   bool isFolderSelected(String id) => _selectedFolders.contains(id);
 
+  /// Picks notebook [id], if it isn't yet, to drag it with the others.
+  void pickNotebook(String id) {
+    if (_selectedNotebooks.add(id)) notifyListeners();
+  }
+
+  /// Picks folder [id], if it isn't yet, to drag it with the others.
+  void pickFolder(String id) {
+    if (_selectedFolders.add(id)) notifyListeners();
+  }
+
   /// Picks notebook [id], or lets it go if it's picked.
   void toggleNotebook(String id) {
     if (!_selectedNotebooks.remove(id)) _selectedNotebooks.add(id);
@@ -384,22 +401,39 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Moves what's picked into [folderId], or to the home screen for null,
   /// then lets go of it. A folder can't go inside itself, so a folder
-  /// picked is left where it is when [folderId] is in it.
-  Future<void> moveSelected(String? folderId) {
-    final notebooks = [..._selectedNotebooks];
-    final folders = [..._selectedFolders];
+  /// picked is left where it is when [folderId] is in it. Returns where
+  /// each was, to bring them back with [putBack].
+  Future<Places> moveSelected(String? folderId) async {
+    final were = (
+      notebooks: {
+        for (final id in _selectedNotebooks) id: _library.folderOf(id),
+      },
+      folders: {
+        for (final id in _selectedFolders) id: _library.folders[id]?.parentId,
+      },
+    );
     clearSelection();
-    return _changeLibrary((library) {
-      var moved = library;
-      for (final id in folders) {
-        moved = moved.withFolderMoved(id, folderId);
-      }
-      for (final id in notebooks) {
-        moved = moved.withNotebookIn(id, folderId);
-      }
-      return moved;
-    });
+    await _place((
+      notebooks: {for (final id in were.notebooks.keys) id: folderId},
+      folders: {for (final id in were.folders.keys) id: folderId},
+    ));
+    return were;
   }
+
+  /// Puts notebooks and folders back where they [were] before
+  /// [moveSelected].
+  Future<void> putBack(Places were) => _place(were);
+
+  Future<void> _place(Places places) => _changeLibrary((library) {
+    var moved = library;
+    for (final MapEntry(key: id, value: parent) in places.folders.entries) {
+      moved = moved.withFolderMoved(id, parent);
+    }
+    for (final MapEntry(key: id, value: folder) in places.notebooks.entries) {
+      moved = moved.withNotebookIn(id, folder);
+    }
+    return moved;
+  });
 
   /// Puts the notebooks picked in Recently deleted, and deletes the folders
   /// picked, whose notebooks and folders move to the folder they were in.

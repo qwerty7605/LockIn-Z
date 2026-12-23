@@ -479,6 +479,29 @@ void main() {
       expect(viewModel.selectedFrom, isNull);
     });
 
+    test('puts back what was moved, each where it was', () async {
+      await viewModel.moveNotebook(genes.id, history.id);
+      await pumpEventQueue();
+      viewModel
+        ..pickNotebook(cells.id)
+        ..pickNotebook(cells.id)
+        ..pickNotebook(genes.id)
+        ..pickFolder(history.id);
+      expect(viewModel.selectedCount, 3);
+
+      final were = await viewModel.moveSelected(biology.id);
+      await pumpEventQueue();
+      expect(viewModel.library.folderOf(cells.id), biology.id);
+      expect(viewModel.library.folderOf(genes.id), biology.id);
+      expect(viewModel.library.folders[history.id]?.parentId, biology.id);
+
+      await viewModel.putBack(were);
+      await pumpEventQueue();
+      expect(viewModel.library.folderOf(cells.id), isNull);
+      expect(viewModel.library.folderOf(genes.id), history.id);
+      expect(viewModel.library.folders[history.id]?.parentId, isNull);
+    });
+
     test("a folder isn't moved inside itself", () async {
       viewModel
         ..toggleFolder(biology.id)
