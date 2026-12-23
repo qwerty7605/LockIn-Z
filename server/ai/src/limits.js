@@ -31,6 +31,9 @@ const schema = `CREATE TABLE IF NOT EXISTS spent (
 /** Whose count is everybody's together. */
 const everyone = 'everyone';
 
+/** How many homes or phones all of one range of networks counts as. */
+const homesInRange = 5;
+
 /**
  * What was spent, on any SQLite that runs `exec(sql, ...params)` and returns
  * the rows as objects.
@@ -45,32 +48,35 @@ export class SpendingStore {
   /**
    * Sets [micros] aside for a request from [network], if [limits] leave room
    * for it: the most `month` and `day` may cost for everyone together, and
-   * `each` day for one network. Returns `{period}` to settle it with, or
-   * `{reached}` with the limit there's no room under.
+   * `each` day for one network. [range] is the wider one it's in, if any:
+   * some have thousands of networks that start the same. Returns `{counts}`
+   * to settle it with, or `{reached}` with the limit there's no room under.
    */
-  reserve({ network, micros, limits }) {
+  reserve({ network, range, micros, limits }) {
     const at = new Date(this.now()).toISOString();
-    const period = { day: at.slice(0, 10), month: at.slice(0, 7) };
-    const counts = [
-      ['month', everyone, period.month, limits.month],
-      ['day', everyone, period.day, limits.day],
-      ['each', network, period.day, limits.each],
+    const [day, month] = [at.slice(0, 10), at.slice(0, 7)];
+    const checks = [
+      ['month', everyone, month, limits.month],
+      ['day', everyone, day, limits.day],
+      ['each', network, day, limits.each],
     ];
-    for (const [name, who, when, most] of counts) {
+    if (range && range !== network) {
+      checks.push(['each', range, day, limits.each * homesInRange]);
+    }
+    for (const [name, who, period, most] of checks) {
       // As not a number is never more, so this can't be left open by mistake.
-      if (!(this.spent(who, when) + micros <= most)) return { reached: name };
+      if (!(this.spent(who, period) + micros <= most)) return { reached: name };
     }
     // Only this day's and month's counts are needed.
-    this.exec('DELETE FROM spent WHERE period NOT IN (?, ?)', period.day, period.month);
-    for (const [, who, when] of counts) this.add(who, when, micros);
-    return { period };
+    this.exec('DELETE FROM spent WHERE period NOT IN (?, ?)', day, month);
+    const counts = checks.map(([, who, period]) => ({ who, period }));
+    this.settle({ counts, micros });
+    return { counts };
   }
 
-  /** Changes what [network]'s request in [period] cost by [micros]. */
-  settle({ network, micros, period }) {
-    this.add(everyone, period.month, micros);
-    this.add(everyone, period.day, micros);
-    this.add(network, period.day, micros);
+  /** Changes what's in [counts] by [micros]. */
+  settle({ counts, micros }) {
+    for (const { who, period } of counts) this.add(who, period, micros);
   }
 
   spent(who, period) {

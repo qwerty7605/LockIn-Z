@@ -223,18 +223,33 @@ test('stops one network, then everyone, at what they may cost in a day', async (
   assert.deepEqual(answers.map(({ status }) => status), [200, 200, 429, 429]);
   assert.equal(answers[2].json.error.code, 'daily_limit');
 
-  // Others go on, until it's everyone's limit. All of one IPv6 network
+  // Others go on, until it's everyone's limit. All a home has of IPv6
   // counts as one.
-  const address = (i) => `2001:db8:0:${i}::${i}`;
+  const address = (i) => `2001:db8:0:${i}00::${i}`;
   assert.equal((await answerTo(chat(question, { address: address(1) }))).status, 200);
-  assert.equal((await answerTo(chat(question, { address: '2001:db8:0:1:9::' }))).status, 200);
+  assert.equal((await answerTo(chat(question, { address: '2001:db8:0:1ab:9::' }))).status, 200);
   assert.equal(
-    (await answerTo(chat(question, { address: '2001:DB8::1:8:0:0:1' }))).status,
+    (await answerTo(chat(question, { address: '2001:DB8::1FF:8:0:0:1' }))).status,
     429,
   );
   assert.equal((await answerTo(chat(question, { address: address(2) }))).status, 200);
   assert.equal((await answerTo(chat(question, { address: address(3) }))).status, 429);
   assert.equal(asked.length, 5);
+});
+
+test('who has a whole range of networks to come from counts as five homes', async () => {
+  // $0.10 each.
+  openAiAnswers({ read: 400000, written: 100000 });
+  const plenty = { ...env, AI_DOLLARS_A_MONTH: '100', AI_DOLLARS_A_DAY: '100' };
+  const ask = async (address) => (await server.fetch(chat(question, { address }), plenty)).status;
+
+  let answered = 0;
+  for (let i = 0; i < 256; i++) {
+    if ((await ask(`2001:db8:7:${i.toString(16)}00::1`)) === 200) answered++;
+  }
+  assert.equal(answered, 10);
+  // The next range isn't theirs.
+  assert.equal(await ask('2001:db8:8::1'), 200);
 });
 
 test('many at once cannot slip through together', async () => {
@@ -388,5 +403,5 @@ test('passes on to friends only what is short, and from where it came', async ()
   );
   assert.deepEqual(await forwarded[0].json(), { name: 'Mia' });
   assert.equal(forwarded[0].headers.get('Authorization'), 'Bearer token');
-  assert.equal(forwarded[0].headers.get('X-Friends-Address'), '2001:db8:0:0::/64');
+  assert.equal(forwarded[0].headers.get('X-Friends-Address'), '2001:db8:0:0::/56');
 });

@@ -111,11 +111,10 @@ async function study(request, env) {
   // A token is some 4 letters of English, and 1 of Chinese. What the answer
   // took is counted afterwards.
   const aside = Math.ceil((letters / 3) * price.read + price.longest * price.written);
-  const network = await sha256(
-    networkOf(request.headers.get('CF-Connecting-IP') ?? 'unknown'),
-  );
-  const { period, reached } = await count(env, '/reserve', {
-    network,
+  const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const { counts, reached } = await count(env, '/reserve', {
+    network: await sha256(networkOf(address)),
+    range: await sha256(networkOf(address, 48)),
     micros: aside,
     limits: {
       month: micros(env, 'AI_DOLLARS_A_MONTH'),
@@ -147,7 +146,7 @@ async function study(request, env) {
   }
   // OpenAI charges nothing for errors.
   const cost = answer.ok ? costOf(json?.usage, price) ?? aside : 0;
-  await count(env, '/settle', { network, micros: cost - aside, period });
+  await count(env, '/settle', { counts, micros: cost - aside });
 
   if (!answer.ok) {
     // Not in OpenAI's words, which can name the account or part of its key.
