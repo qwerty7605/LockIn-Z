@@ -532,6 +532,10 @@ class PlanItems extends Table {
   /// Minutes before the start to remind; null for none.
   IntColumn get remindBefore => integer().nullable()();
 
+  /// Whether the reminder is an alarm; null for no, as in entries and
+  /// backups from before there were alarms.
+  BoolColumn get alarm => boolean().nullable()();
+
   /// The `Subject.id` it's for, if any.
   TextColumn get subjectId => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
@@ -684,7 +688,11 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS strokes_tape ON strokes (page_id) '
       'WHERE $isTapeSql',
     );
-    await addColumns(planItems, [planItems.repeatRule, planItems.subjectId]);
+    await addColumns(planItems, [
+      planItems.repeatRule,
+      planItems.subjectId,
+      planItems.alarm,
+    ]);
     await addColumns(stickerStrokes, [
       stickerStrokes.pattern,
       stickerStrokes.roundEnds,

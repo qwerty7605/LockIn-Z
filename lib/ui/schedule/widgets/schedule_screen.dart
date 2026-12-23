@@ -5,6 +5,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../data/services/picture_gallery.dart';
 import '../../../domain/models/class_schedule.dart';
+import '../../alarms/widgets/alarm_switch.dart';
+import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
@@ -439,11 +441,24 @@ class _PlannerCard extends StatelessWidget {
                 ),
               ],
             ),
+            AlarmSwitch(
+              title: 'Alarm before each class',
+              subtitle: schedule.alarm
+                  ? '${reminderText(schedule.remindBefore)}, until you stop '
+                        'it. During another class it\'s a normal reminder.'
+                  : 'Rings until you stop it, even with the app closed.',
+              value: schedule.alarm,
+              onChanged: viewModel.setAlarm,
+            ),
             if (remindersLate)
               ListTile(
                 contentPadding: const EdgeInsets.only(right: 8),
                 leading: const Icon(LucideIcons.bellRing),
-                title: const Text('Reminders may come a few minutes late'),
+                title: Text(
+                  schedule.alarm
+                      ? 'Alarms may ring a few minutes late'
+                      : 'Reminders may come a few minutes late',
+                ),
                 subtitle: const Text(
                   'Allow exact times so they come on the minute.',
                 ),
@@ -810,6 +825,7 @@ Future<void> _addToPlanner(
       firstDay: choice.first,
       lastDay: choice.last,
       remindBefore: choice.remindBefore,
+      alarm: choice.alarm,
       makeSubjects: choice.makeSubjects,
     );
     return 'Put $count ${count == 1 ? 'class time' : 'class times'} in '
@@ -852,6 +868,7 @@ typedef _PlannerChoice = ({
   DateTime first,
   DateTime last,
   Duration? remindBefore,
+  bool alarm,
   bool makeSubjects,
 });
 
@@ -870,15 +887,8 @@ class _PlannerDialogState extends State<_PlannerDialog> {
   late DateTime _last = widget.viewModel.suggestedDays.$2;
   late Duration? _remind =
       widget.viewModel.schedule?.remindBefore ?? const Duration(hours: 1);
+  late bool _alarm = widget.viewModel.schedule?.alarm ?? false;
   bool _makeSubjects = true;
-
-  static const _reminders = <Duration?>[
-    null,
-    Duration(minutes: 10),
-    Duration(minutes: 30),
-    Duration(hours: 1),
-    Duration(hours: 2),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -922,27 +932,14 @@ class _PlannerDialogState extends State<_PlannerDialog> {
                 setState(() => _last = day);
               },
             ),
-            DropdownButtonFormField<Duration?>(
-              initialValue: _remind,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Remind me',
-                prefixIcon: Icon(LucideIcons.bellRing),
-              ),
-              items: [
-                for (final before in _reminders)
-                  DropdownMenuItem(
-                    value: before,
-                    child: Text(switch (before) {
-                      null => 'No reminder',
-                      Duration(inMinutes: final m) when m < 60 =>
-                        '$m minutes before',
-                      Duration(inHours: 1) => '1 hour before',
-                      Duration(:final inHours) => '$inHours hours before',
-                    }, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _remind = value),
+            ReminderFields(
+              label: 'Remind me',
+              before: _remind,
+              alarm: _alarm,
+              onChanged: (before, alarm) => setState(() {
+                _remind = before;
+                _alarm = alarm;
+              }),
             ),
             const SizedBox(height: 8),
             SwitchListTile(
@@ -965,6 +962,7 @@ class _PlannerDialogState extends State<_PlannerDialog> {
             first: _first,
             last: _last,
             remindBefore: _remind,
+            alarm: _alarm,
             makeSubjects: _makeSubjects,
           )),
           child: const Text('Put in'),

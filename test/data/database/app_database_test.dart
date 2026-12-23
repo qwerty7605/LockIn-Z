@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -34,6 +36,48 @@ void main() {
       expect((await db.select(db.pages).getSingle()).paperColor, isNull);
     },
   );
+
+  test('planner entries from before alarms stay, and can get one', () async {
+    final temp = await Directory.systemTemp.createTemp('database');
+    addTearDown(() => temp.delete(recursive: true));
+    final file = File(p.join(temp.path, 'lockin_z.sqlite'));
+    final older = AppDatabase(NativeDatabase(file));
+    final now = DateTime.utc(2026, 12, 20);
+    final exam = PlanItem(
+      id: '',
+      title: 'Midterm',
+      kind: PlanKind.exam,
+      startsAt: now,
+      remindBefore: const Duration(hours: 1),
+      createdAt: now,
+      updatedAt: now,
+    );
+    await PlannerRepository(older).add(exam);
+    // As it's in a backup from then too.
+    final backup = [
+      for (final entry in await PlannerRepository(older).toJson() as List)
+        {...(entry as Map<String, Object?>)}..remove('alarm'),
+    ];
+    await older.customStatement('ALTER TABLE plan_items DROP COLUMN alarm');
+    await older.close();
+
+    for (final alarm in [false, true]) {
+      final db = AppDatabase(NativeDatabase(file));
+      final planner = PlannerRepository(db);
+      final item = (await planner.items()).single;
+      expect(item.title, 'Midterm');
+      expect(item.remindBefore, const Duration(hours: 1));
+      expect(item.alarm, alarm);
+      await planner.update(item.copyWith(alarm: true));
+      await db.close();
+    }
+
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await PlannerRepository(db).restore(backup);
+    final restored = (await PlannerRepository(db).items()).single;
+    expect((restored.title, restored.alarm), ('Midterm', false));
+  });
 
   test('an older database gains the index of tape, and opens again', () async {
     final temp = await Directory.systemTemp.createTemp('database');

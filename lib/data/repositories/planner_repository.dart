@@ -206,6 +206,7 @@ class PlannerRepository {
       done: item.done,
       note: item.note.trim(),
       remindBefore: item.remindBefore,
+      alarm: item.alarm,
       subjectId: item.subjectId,
       createdAt: now,
       updatedAt: now,
@@ -331,6 +332,7 @@ class PlannerRepository {
     done: item.done,
     note: item.note,
     remindBefore: item.remindBefore?.inMinutes,
+    alarm: item.alarm,
     subjectId: item.subjectId,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -361,6 +363,7 @@ class PlannerRepository {
     remindBefore: row.remindBefore == null
         ? null
         : Duration(minutes: row.remindBefore!),
+    alarm: row.alarm ?? false,
     subjectId: row.subjectId,
     createdAt: row.createdAt.toUtc(),
     updatedAt: row.updatedAt.toUtc(),

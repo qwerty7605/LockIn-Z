@@ -12,14 +12,18 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 
+import '../../helpers/alarms.dart';
 import '../../helpers/fonts.dart';
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
@@ -27,6 +31,7 @@ import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 
 void main() {
   late AppDatabase db;
@@ -39,6 +44,7 @@ void main() {
   late FakeNetworkStatus network;
   late DriveBackupRepository backups;
   late FakePhoneFolder phoneFolder;
+  late FakeAlarms alarms;
   late NotebookListViewModel viewModel;
 
   NotebookListViewModel open({PdfRepository? pdfRepository}) =>
@@ -54,6 +60,8 @@ void main() {
           decoder: FakePictureDecoder(),
         ),
         settingsRepository: SettingsRepository(db),
+        plannerRepository: PlannerRepository(db),
+        reminderRepository: ReminderRepository(FakeReminders(), alarms: alarms),
         driveBackupRepository: backups,
         phoneFolderRepository: PhoneFolderRepository(
           db,
@@ -90,6 +98,7 @@ void main() {
       network: network,
     );
     phoneFolder = FakePhoneFolder();
+    alarms = FakeAlarms();
     viewModel = open();
   });
 
@@ -248,6 +257,33 @@ void main() {
 
     expect(imported.single.id, notebook.id);
     expect((await settings.toolPreferences()).tool, EditorTool.pencil);
+  });
+
+  test("a backup's alarms ring without opening the planner", () async {
+    final planner = PlannerRepository(db);
+    final now = DateTime.now().toUtc();
+    final lesson = await planner.add(
+      PlanItem(
+        id: '',
+        title: 'Biology',
+        kind: PlanKind.lesson,
+        startsAt: now.add(const Duration(days: 1)),
+        remindBefore: const Duration(minutes: 30),
+        alarm: true,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final withAlarm = (await viewModel.backUpEverything())!;
+    await planner.delete(lesson.id);
+
+    await viewModel.importNotebookFile(
+      withAlarm,
+      existing: ExistingNotebooks.replace,
+    );
+    await pumpEventQueue();
+
+    expect(alarms.ringing.single.title, 'Class: Biology');
   });
 
   test('backs up to Google Drive by itself, on Wi-Fi only', () async {

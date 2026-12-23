@@ -22,6 +22,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
+import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
@@ -45,6 +46,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../helpers/ai.dart';
+import '../helpers/alarms.dart';
 import '../helpers/app_files.dart';
 import '../helpers/database.dart';
 import '../helpers/drive.dart';
@@ -204,6 +206,7 @@ class _Walk {
   late GoRouter _router;
   late String _notes;
   late String _planner;
+  final _alarms = FakeAlarms();
   var _count = 0;
 
   /// Adds what [details] says went wrong to [problems].
@@ -246,6 +249,7 @@ class _Walk {
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
               reminders: FakeReminders(),
+              alarms: _alarms,
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
@@ -470,6 +474,14 @@ class _Walk {
     }
   }
 
+  /// Scrolls the screen's first list down to [finder], which isn't built
+  /// while it's far off.
+  Future<void> downTo(Finder finder) => tester.scrollUntilVisible(
+    finder,
+    120,
+    scrollable: find.byType(Scrollable).first,
+  );
+
   /// Opens [label] from the ⋮ menu of the notebook showing.
   Future<bool> more(String label) async {
     if (!await tap(find.byTooltip('More options'))) return false;
@@ -559,6 +571,32 @@ class _Walk {
     await see('planner');
     await toEnd();
     await see('planner, end');
+    await downTo(find.textContaining('Next alarm'));
+    await tap(find.textContaining('Next alarm'));
+    await see('alarms');
+    await toEnd();
+    await see('alarms, end');
+    await back();
+    // All that can be wrong with them at once.
+    _alarms.phone = AlarmState(
+      canRing: false,
+      onTime: false,
+      fullScreen: false,
+      sound: 'Default (Morning in the mountains, with birds and a brook)',
+      maker: 'xiaomi',
+      silenced: (
+        title: 'Class: ${List.filled(7, 'Mathematics').join(' ')}',
+        at: DateTime(2026, 12),
+      ),
+    );
+    await go(Routes.notebooks);
+    await go(Routes.plannerPath);
+    await see('planner, alarms blocked');
+    await tap(find.text("Alarms can't ring yet"));
+    await see('alarms, blocked');
+    await toEnd();
+    await see('alarms, blocked, end');
+    await back();
     await tap(find.byTooltip('Kinds and colors'));
     await see('kinds');
     await tap(find.text('New kind'));
@@ -576,6 +614,11 @@ class _Walk {
     await see('new entry');
     await toEnd();
     await see('new entry, end');
+    await tap(find.text('Ring like an alarm'));
+    await see('let alarms ring on time');
+    await tap(find.text('Not now'));
+    _alarms.phone = const AlarmState(sound: 'Default (Argon)');
+    await see('new entry, alarm');
     await tap(find.widgetWithText(ChoiceChip, 'No class'));
     await see('new day off');
     await toEnd();
@@ -591,6 +634,17 @@ class _Walk {
     await see('class schedule');
     await toEnd();
     await see('class schedule, end');
+    await tap(find.text('Put the classes in your planner'));
+    await see('classes in the planner');
+    await toEnd();
+    await see('classes in the planner, end');
+    await tap(find.text('Put in'));
+    await see('class schedule, in the planner');
+    await tap(find.text('Alarm before each class'));
+    await see('class schedule, with alarms');
+    await go(Routes.notebooks);
+    await go(Routes.schedulePath);
+    await downTo(find.byTooltip('Add a class'));
     await tap(find.byTooltip('Add a class'));
     await see('new class');
     await toEnd();
@@ -910,6 +964,7 @@ class _Walk {
       bool allDay = false,
       Repeat? repeat,
       bool done = false,
+      bool alarm = false,
       String note = '',
     }) => PlanItem(
       id: '',
@@ -921,6 +976,8 @@ class _Walk {
       repeat: repeat,
       done: done,
       note: note,
+      remindBefore: alarm ? const Duration(minutes: 30) : null,
+      alarm: alarm,
       subjectId: kind.isDayOff ? null : subjects.first.id,
       createdAt: now,
       updatedAt: now,
@@ -931,6 +988,7 @@ class _Walk {
         PlanKind.lesson,
         const Duration(hours: 9),
         repeat: Repeat.weekly,
+        alarm: true,
         note: 'Bring graphing paper and the problem set from last week',
       ),
       item('Lab report', PlanKind.due, const Duration(hours: 13)),

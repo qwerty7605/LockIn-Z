@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
@@ -15,6 +16,7 @@ import 'package:lockin_z/ui/schedule/widgets/schedule_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/alarms.dart';
 import '../../helpers/database.dart';
 import '../../helpers/photos.dart';
 import '../../helpers/reminders.dart';
@@ -28,6 +30,32 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.pumpAndSettle();
   }
 }
+
+/// [ScheduleScreen] as the app shows it, with [reminders] above it for what
+/// opens over it too.
+Widget _app(
+  AppDatabase db,
+  ScheduleRepository schedules, {
+  FakeReminders? reminders,
+  FakeAlarms? alarms,
+  FakePhotoPicker? photoPicker,
+  DateTime Function()? clock,
+}) => Provider(
+  create: (_) =>
+      ReminderRepository(reminders ?? FakeReminders(), alarms: alarms),
+  child: MaterialApp(
+    home: ChangeNotifierProvider(
+      create: (context) => ScheduleViewModel(
+        scheduleRepository: schedules,
+        plannerRepository: PlannerRepository(db),
+        reminderRepository: context.read(),
+        photoPicker: photoPicker,
+        clock: clock,
+      ),
+      child: const ScheduleScreen(),
+    ),
+  ),
+);
 
 /// Reads a photo when the test says so.
 class _SlowScanner implements TextScanner {
@@ -48,17 +76,7 @@ void main() {
       final scanner = _SlowScanner();
       final photos = FakePhotoPicker();
       await tester.pumpWidget(
-        MaterialApp(
-          home: ChangeNotifierProvider(
-            create: (_) => ScheduleViewModel(
-              scheduleRepository: ScheduleRepository(db, scanner: scanner),
-              plannerRepository: PlannerRepository(db),
-              reminderRepository: ReminderRepository(FakeReminders()),
-              photoPicker: photos,
-            ),
-            child: const ScheduleScreen(),
-          ),
-        ),
+        _app(db, ScheduleRepository(db, scanner: scanner), photoPicker: photos),
       );
       await _settle(tester);
 
@@ -101,17 +119,14 @@ void main() {
       addTearDown(tester.view.reset);
       final reminders = FakeReminders();
       final schedules = ScheduleRepository(db);
+      final alarms = FakeAlarms();
       await tester.pumpWidget(
-        MaterialApp(
-          home: ChangeNotifierProvider(
-            create: (_) => ScheduleViewModel(
-              scheduleRepository: schedules,
-              plannerRepository: PlannerRepository(db),
-              reminderRepository: ReminderRepository(reminders),
-              clock: () => DateTime(2026, 8, 10),
-            ),
-            child: const ScheduleScreen(),
-          ),
+        _app(
+          db,
+          schedules,
+          reminders: reminders,
+          alarms: alarms,
+          clock: () => DateTime(2026, 8, 10),
         ),
       );
       await _settle(tester);
@@ -170,6 +185,27 @@ void main() {
       expect(items.first.remindBefore, const Duration(hours: 1));
       expect(reminders.askedToNotify, 1);
       expect(find.textContaining('In your planner'), findsOneWidget);
+
+      // An alarm instead, with one switch, which the dialog has too.
+      await tester.tap(find.text('Alarm before each class'));
+      await _settle(tester);
+      expect(find.textContaining('1 hour before, until you'), findsOneWidget);
+      expect(find.text('Alarm sound and test'), findsOneWidget);
+      final ringing = (await tester.runAsync(PlannerRepository(db).items))!;
+      expect(ringing.every((item) => item.alarm), isTrue);
+      expect(
+        ringing.map((item) => item.id),
+        unorderedEquals(items.map((item) => item.id)),
+      );
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ring like an alarm'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Put in'));
+      await _settle(tester);
+      final quiet = (await tester.runAsync(PlannerRepository(db).items))!;
+      expect(quiet.any((item) => item.alarm), isFalse);
+      expect(find.textContaining('Rings until you stop it'), findsOneWidget);
     },
   );
 
@@ -226,18 +262,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final schedules = ScheduleRepository(db);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ChangeNotifierProvider(
-          create: (_) => ScheduleViewModel(
-            scheduleRepository: schedules,
-            plannerRepository: PlannerRepository(db),
-            reminderRepository: ReminderRepository(FakeReminders()),
-          ),
-          child: const ScheduleScreen(),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(db, schedules));
     await _settle(tester);
 
     await tester.tap(find.text('Type it in'));

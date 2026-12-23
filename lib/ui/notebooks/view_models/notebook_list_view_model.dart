@@ -11,8 +11,10 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
+import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/cover_repository.dart';
+import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
@@ -33,6 +35,8 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._imageRepository,
     required this._notebookFileRepository,
     required this._settingsRepository,
+    required this._plannerRepository,
+    required this._reminderRepository,
     required this._driveBackupRepository,
     required this._phoneFolderRepository,
     this._searchRepository,
@@ -102,6 +106,8 @@ class NotebookListViewModel extends ChangeNotifier {
   String? _labelId;
   final NotebookFileRepository _notebookFileRepository;
   final SettingsRepository _settingsRepository;
+  final PlannerRepository _plannerRepository;
+  final ReminderRepository _reminderRepository;
   final DriveBackupRepository _driveBackupRepository;
   final PhoneFolderRepository _phoneFolderRepository;
   final Uuid _uuid;
@@ -893,6 +899,7 @@ class NotebookListViewModel extends ChangeNotifier {
           settings,
           covers: _coverRepository,
         );
+        _reminderRepository.moveOn(_plannerRepository, restored: true);
       } else {
         await _placeHere(notebooks);
       }

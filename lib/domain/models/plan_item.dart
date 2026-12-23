@@ -219,13 +219,17 @@ class PlanItem {
     this.done = false,
     this.note = '',
     this.remindBefore,
+    this.alarm = false,
     this.subjectId,
     required this.createdAt,
     required this.updatedAt,
   });
 
   /// Reminder choices, in minutes before the start.
-  static const reminderChoices = [0, 10, 30, 60, 24 * 60];
+  static const reminderChoices = [0, 5, 10, 15, 30, 45, 60, 120, 24 * 60];
+
+  /// When an alarm rings for something that had no reminder.
+  static const firstAlarmBefore = Duration(minutes: 30);
 
   /// How the IDs of entries showing the phone's calendar events start.
   /// They're never saved; the phone keeps the events.
@@ -270,6 +274,13 @@ class PlanItem {
 
   /// How long before it starts to remind; null for no reminder.
   final Duration? remindBefore;
+
+  /// Whether the user wants the reminder to be an alarm. See [rings].
+  final bool alarm;
+
+  /// Whether its reminder is an alarm, which rings until it's stopped. What
+  /// lasts all day starts at midnight, when nobody wants one.
+  bool get rings => alarm && remindBefore != null && !allDay;
 
   /// The subject it's for, a `Subject.id`; null if none. A day off for a
   /// subject is only for that subject's classes.
@@ -351,6 +362,7 @@ class PlanItem {
     bool? done,
     String? note,
     Object? remindBefore = _keep,
+    bool? alarm,
     Object? subjectId = _keep,
     DateTime? updatedAt,
   }) => PlanItem(
@@ -367,6 +379,7 @@ class PlanItem {
     remindBefore: remindBefore == _keep
         ? this.remindBefore
         : remindBefore as Duration?,
+    alarm: alarm ?? this.alarm,
     subjectId: subjectId == _keep ? this.subjectId : subjectId as String?,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,

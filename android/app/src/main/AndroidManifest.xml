@@ -12,6 +12,9 @@
          restart, and at the exact minute once the user allows it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- An alarm the user set in the planner fills the screen of a locked
+         phone, as the phone's own alarms do. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- The phone's calendar in the planner, once the user turns it on.
          The app only reads it; the calendar plugin asks for both at once,
          which the phone shows as one question. -->
@@ -98,6 +101,30 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <!-- The planner's alarms: see Alarms.kt. They ring before the phone
+             is unlocked for the first time after a restart too. -->
+        <receiver
+            android:name=".AlarmReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- Shows over the lock screen, so it shows only the alarm. -->
+        <activity
+            android:name=".AlarmActivity"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/AlarmTheme"
+            android:turnScreenOn="true" />
         <!-- The home screen widget: today's plan and study time. -->
         <receiver
             android:name=".TodayWidget"

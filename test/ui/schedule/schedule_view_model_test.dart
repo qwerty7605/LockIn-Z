@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/services/picture_gallery.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
 
+import '../../helpers/alarms.dart';
 import '../../helpers/reminders.dart';
 
 class _FakeGallery implements PictureGallery {
@@ -25,6 +26,7 @@ void main() {
   late ScheduleRepository schedules;
   late _FakeGallery gallery;
   late FakeReminders reminders;
+  late FakeAlarms alarms;
   late ScheduleViewModel viewModel;
 
   setUp(() async {
@@ -32,10 +34,15 @@ void main() {
     schedules = ScheduleRepository(db);
     gallery = _FakeGallery();
     reminders = FakeReminders();
+    alarms = FakeAlarms();
     viewModel = ScheduleViewModel(
       scheduleRepository: schedules,
       plannerRepository: PlannerRepository(db),
-      reminderRepository: ReminderRepository(reminders),
+      reminderRepository: ReminderRepository(
+        reminders,
+        alarms: alarms,
+        clock: () => DateTime(2026, 8, 10, 9).toUtc(),
+      ),
       gallery: gallery,
       clock: () => DateTime(2026, 8, 10, 9, 5, 3),
     );
@@ -84,5 +91,33 @@ void main() {
     expect(viewModel.remindersLate, isTrue);
     await viewModel.allowExactReminders();
     expect(viewModel.remindersLate, isFalse);
+  });
+
+  test('an alarm before each class is one switch, and stays through '
+      'changes', () async {
+    await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+    await viewModel.addToPlanner(
+      firstDay: DateTime(2026, 8, 10),
+      lastDay: DateTime(2026, 12, 4),
+    );
+    expect(alarms.ringing, isEmpty);
+    expect(reminders.scheduled, isEmpty);
+
+    // There was no reminder, so half an hour before.
+    await viewModel.setAlarm(true);
+    expect(viewModel.schedule!.alarm, isTrue);
+    expect(alarms.ringing.first.at.toLocal(), DateTime(2026, 8, 13, 7));
+    expect(alarms.ringing.first.title, 'Class: Intro to Computing');
+    expect(reminders.scheduled, isEmpty);
+
+    await viewModel.updatePlanner();
+    expect(viewModel.schedule!.alarm, isTrue);
+    expect(alarms.ringing, isNotEmpty);
+
+    await viewModel.setAlarm(false);
+    expect(alarms.ringing, isEmpty);
+    expect(reminders.scheduled, isNotEmpty);
+    await viewModel.removeFromPlanner();
+    expect(reminders.scheduled, isEmpty);
   });
 }

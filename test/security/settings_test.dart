@@ -9,12 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 
+import '../helpers/alarms.dart';
 import '../helpers/hostile_notebook.dart';
 import '../helpers/hostile_settings.dart';
+import '../helpers/reminders.dart';
 
 /// Settings come back from a backup, which may be damaged or changed. If one
 /// bad value kept them from being read, the app would never start again.
@@ -51,6 +54,11 @@ void main() {
           if (item.occursOn(date)) item.endOn(date);
         }
       }
+      await ReminderRepository(
+        FakeReminders(),
+        alarms: FakeAlarms(),
+        clock: () => now,
+      ).syncPlanner(await planner.items());
       // And backs it up again.
       jsonEncode(await settings.userSettings());
     } finally {
