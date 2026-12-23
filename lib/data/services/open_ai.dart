@@ -21,6 +21,16 @@ enum AiProblem {
   /// helps.
   busy,
 
+  /// The study tools were used as much as the server lets them be in a day,
+  /// by this home or by everyone together.
+  dayLimit,
+
+  /// As [dayLimit], in a month.
+  monthLimit,
+
+  /// The notes sent are longer than the server takes.
+  notesTooLong,
+
   /// OpenAI has no model by the name asked for, or the server doesn't
   /// allow it.
   unknownModel,
@@ -221,7 +231,10 @@ class OpenAi {
       401 => AiProblem.serverKey,
       _ when code == 'no_server_key' => AiProblem.serverKey,
       429 when code == 'insufficient_quota' => AiProblem.noCredit,
+      429 when code == 'daily_limit' => AiProblem.dayLimit,
+      429 when code == 'monthly_limit' => AiProblem.monthLimit,
       429 || >= 500 => AiProblem.busy,
+      413 => AiProblem.notesTooLong,
       404 => AiProblem.unknownModel,
       _ when code == 'model_not_found' => AiProblem.unknownModel,
       _ => AiProblem.failed,

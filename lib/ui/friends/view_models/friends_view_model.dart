@@ -283,7 +283,7 @@ String friendsProblemText(FriendsProblem problem) => switch (problem) {
   FriendsProblem.noOne =>
     'No one has that name and number. Write it like Mia#4821.',
   FriendsProblem.yourself => "That's you!",
-  FriendsProblem.tooMany => 'Too many for now. Try again tomorrow.',
+  FriendsProblem.tooMany => 'Too many for now. Try again later.',
   FriendsProblem.signedOut =>
     'The server forgot your name. Join again to pick one.',
   FriendsProblem.failed => 'Something went wrong. Try again.',

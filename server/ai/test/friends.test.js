@@ -7,9 +7,16 @@ import {
   FriendsStore,
   cleanName,
   cleanSubject,
+  maxAsksPerDay,
+  maxCallsPerMinute,
+  maxFriends,
   maxJoinsPerDay,
+  maxRenamesPerDay,
   maxStatusesPerMinute,
+  maxWaiting,
+  quietDays,
   signedOutCode,
+  tooManyCode,
 } from '../src/friends.js';
 
 let store;
@@ -316,4 +323,247 @@ test('a database from before subjects gets the column', () => {
   new FriendsStore(exec); // Twice is fine.
   const columns = exec('PRAGMA table_info(users)').map((column) => column.name);
   assert.ok(columns.includes('subject'));
+});
+
+/** [count] new people, each from a network of their own. */
+async function strangers(count) {
+  const made = [];
+  for (let i = 0; i < count; i++) made.push(await join(`S${i}`, `network ${i}`));
+  return made;
+}
+
+const ask = (from, to) =>
+  call('/v1/friends/request', { token: from.token, body: { name: to.name, tag: to.tag } });
+
+const seen = async (person) => (await call('/v1/friends', { token: person.token })).json;
+
+test('names that would break or fool others are refused', () => {
+  for (const name of [
+    // Half an emoji, which phones can't show.
+    'Mia\ud83e',
+    '\udd84Mia',
+    // Nothing to see.
+    '',
+    '   ',
+    '\u3164',
+    '\u115f \u2800',
+    '\ufe0f',
+    // Turned around, or hiding something.
+    '\u202eaiM',
+    'Mi\u200ba',
+    'Mia\u0000',
+    'Mia\n',
+    'Mia#1234',
+    'x'.repeat(25),
+    ['Mia'],
+    { toString: () => 'Mia' },
+    5,
+    null,
+  ]) {
+    // Trimmed, that one's fine.
+    if (name === 'Mia\n') assert.equal(cleanName(name), 'Mia');
+    else assert.equal(cleanName(name), null, JSON.stringify(name));
+  }
+  assert.equal(cleanName('Mia \ud83e\udd84'), 'Mia \ud83e\udd84');
+  assert.equal(cleanName('\u2764\ufe0f'), '\u2764\ufe0f');
+  // The same name however the keyboard writes it.
+  assert.equal(cleanName('Andre\u0301s'), 'Andr\u00e9s');
+  assert.equal(cleanSubject('Bio\ud83e'), 'Bio\ufffd');
+});
+
+test('what is sent is only ever a value', async () => {
+  const mia = await join("'); DROP TABLE users--");
+  assert.equal((await seen(mia)).me.name, "'); DROP TABLE users--");
+  const leo = await join('Leo');
+  for (const tag of ["' OR '1'='1", { $ne: null }, ['1'], 1e999, null]) {
+    const { status } = await call('/v1/friends/request', {
+      token: mia.token,
+      body: { name: 'Leo', tag },
+    });
+    assert.equal(status, 404);
+  }
+  for (const id of ["' OR 1=1--", '%', null, { a: 1 }]) {
+    assert.equal(
+      (await call('/v1/friends/accept', { token: mia.token, body: { id } })).status,
+      404,
+    );
+  }
+  assert.equal((await seen(leo)).incoming.length, 0);
+
+  // Bodies that aren't what they should be.
+  for (const body of ['[]', '5', '"Mia"', 'null', '{"__proto__": {"name": "Mia"}}', '{', '']) {
+    const response = await store.handle(
+      new Request('https://ai.example.test/v1/friends/join', { method: 'POST', body }),
+    );
+    assert.equal(response.status, 400, body);
+  }
+});
+
+test('nobody gets in without their own token', async () => {
+  const mia = await join('Mia');
+  const [row] = store.exec('SELECT token_hash FROM users');
+  for (const token of [
+    '',
+    'x',
+    mia.id,
+    // Not even somebody who read the server's database.
+    row.token_hash,
+    mia.token.toUpperCase(),
+    mia.token.slice(0, -1),
+    "' OR '1'='1",
+  ]) {
+    assert.equal((await call('/v1/friends', { token: token || ' ' })).status, 401, token);
+  }
+  assert.equal((await call('/v1/friends')).status, 401);
+});
+
+test('strangers see nobody, and change nothing between others', async () => {
+  const mia = await join('Mia');
+  const leo = await join('Leo');
+  const eve = await join('Eve');
+  await call('/v1/friends/status', {
+    token: mia.token,
+    body: { today: 60, day: '2026-12-20', studyingUntil: now + 60000, subject: 'Math' },
+  });
+  await ask(mia, leo);
+
+  // Eve can't accept, cancel or end what's between Mia and Leo.
+  for (const path of ['accept', 'decline', 'remove']) {
+    for (const id of [mia.id, leo.id]) {
+      await call(`/v1/friends/${path}`, { token: eve.token, body: { id } });
+    }
+  }
+  assert.equal((await seen(leo)).incoming.length, 1);
+  await call('/v1/friends/accept', { token: leo.token, body: { id: mia.id } });
+  await call('/v1/friends/remove', { token: eve.token, body: { id: mia.id } });
+  assert.equal((await seen(leo)).friends.length, 1);
+
+  // Nor can Mia accept for Eve, or Eve see more than names before she does.
+  await ask(eve, mia);
+  await call('/v1/friends/accept', { token: eve.token, body: { id: mia.id } });
+  const eves = await seen(eve);
+  assert.deepEqual(eves.friends, []);
+  assert.deepEqual(eves.outgoing, [{ id: mia.id, name: 'Mia', tag: mia.tag }]);
+  const mias = await seen(mia);
+  assert.deepEqual(mias.incoming, [{ id: eve.id, name: 'Eve', tag: eve.tag }]);
+  assert.equal(mias.friends.length, 1);
+});
+
+test('numbers cannot be tried one after the other', async () => {
+  const mia = await join('Mia', 'home');
+  const eve = await join('Eve');
+  const guess = (tag) =>
+    call('/v1/friends/request', { token: eve.token, body: { name: 'Mia', tag } });
+  const wrong = String(mia.tag === '1000' ? 1001 : 1000);
+  for (let i = 0; i < maxAsksPerDay; i++) {
+    assert.equal((await guess(wrong)).status, 404);
+    now += 1000;
+  }
+  // Not even the right one.
+  assert.equal((await guess(mia.tag)).status, 429);
+  assert.equal((await seen(mia)).incoming.length, 0);
+
+  now += 86400000;
+  assert.equal((await guess(mia.tag)).status, 200);
+});
+
+test('many strangers cannot keep somebody from making friends', async () => {
+  const mia = await join('Mia');
+  const leo = await join('Leo');
+  const others = await strangers(maxWaiting + 5);
+  const answers = [];
+  for (const other of others) answers.push((await ask(other, mia)).status);
+
+  assert.equal(answers.filter((status) => status === 200).length, maxWaiting);
+  assert.equal((await seen(mia)).incoming.length, maxWaiting);
+  assert.ok(maxWaiting < maxFriends);
+  // Mia still can.
+  assert.equal((await ask(mia, leo)).status, 200);
+});
+
+test('somebody turned down is not heard again for a while', async () => {
+  const mia = await join('Mia');
+  const eve = await join('Eve');
+  await ask(eve, mia);
+  await call('/v1/friends/decline', { token: mia.token, body: { id: eve.id } });
+
+  // Eve isn't told, and Mia isn't bothered.
+  assert.deepEqual(await ask(eve, mia), { status: 200, json: { sent: true } });
+  assert.deepEqual((await seen(mia)).incoming, []);
+
+  now += (quietDays + 1) * 86400000;
+  await ask(eve, mia);
+  assert.equal((await seen(mia)).incoming.length, 1);
+
+  // Mia may change her mind at any time.
+  await call('/v1/friends/decline', { token: mia.token, body: { id: eve.id } });
+  await ask(mia, eve);
+  assert.equal((await seen(eve)).incoming.length, 1);
+  assert.deepEqual((await ask(eve, mia)).json, { friends: true });
+
+  // Taking back one's own request turns nobody down, nor does unfriending.
+  const leo = await join('Leo');
+  await ask(leo, mia);
+  await call('/v1/friends/decline', { token: leo.token, body: { id: mia.id } });
+  await ask(leo, mia);
+  assert.equal((await seen(mia)).incoming.length, 1);
+  await call('/v1/friends/accept', { token: mia.token, body: { id: leo.id } });
+  await call('/v1/friends/remove', { token: mia.token, body: { id: leo.id } });
+  await ask(leo, mia);
+  assert.equal((await seen(mia)).incoming.length, 1);
+});
+
+test('takes only so much from one person', async () => {
+  const mia = await join('Mia');
+  for (let i = 0; i < maxCallsPerMinute; i++) {
+    assert.equal((await call('/v1/friends', { token: mia.token })).status, 200);
+  }
+  assert.equal((await call('/v1/friends', { token: mia.token })).status, 429);
+  now += 60000;
+  assert.equal((await call('/v1/friends', { token: mia.token })).status, 200);
+
+  const rename = (name) => call('/v1/friends/name', { token: mia.token, body: { name } });
+  for (let i = 0; i < maxRenamesPerDay; i++) {
+    assert.equal((await rename(`Mia ${i}`)).status, 200);
+  }
+  assert.equal((await rename('Mia')).status, 429);
+
+  // Down a live connection too, which is then closed.
+  const text = JSON.stringify({ type: 'overview' });
+  for (let i = 0; i < maxCallsPerMinute; i++) {
+    assert.ok(store.liveMessage(mia.id, text).answer);
+  }
+  assert.deepEqual(store.liveMessage(mia.id, text), { close: tooManyCode });
+});
+
+test('study times friends get are ones there can be', async () => {
+  const mia = await join('Mia');
+  const send = async (body) => {
+    await call('/v1/friends/status', { token: mia.token, body });
+    now += 60000;
+    return (await seen(mia)).me;
+  };
+
+  assert.deepEqual(
+    Object.entries(
+      await send({
+        studyingUntil: 1e300,
+        subject: ['Math'],
+        today: 1e300,
+        week: -5,
+        month: '60',
+        total: 1e300,
+        day: '2026-02-31',
+      }),
+    )
+      .filter(([key]) => ['subject', 'today', 'week', 'month', 'total', 'day'].includes(key))
+      .map(([, value]) => value),
+    [null, 86400, 0, 0, 100 * 365 * 86400, null],
+  );
+  // At most 4 hours ahead, however long the app says.
+  assert.ok((await send({ studyingUntil: 1e300 })).studyingUntil <= now + 4 * 3600 * 1000);
+  for (const day of ['9999-99-99', '2026-13-01', '0000-00-00', '2026-1-1', 20261220, '']) {
+    assert.equal((await send({ day })).day, null, String(day));
+  }
+  assert.equal((await send({ day: '2028-02-29' })).day, '2028-02-29');
 });

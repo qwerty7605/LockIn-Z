@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, test } from 'node:test';
 
-import { FriendsHub, signedOutCode } from '../src/friends.js';
+import {
+  FriendsHub,
+  maxCallsPerMinute,
+  signedOutCode,
+  tooManyCode,
+} from '../src/friends.js';
 
 /** A pretend Durable Object state: SQLite in memory, and live connections. */
 function fakeState() {
@@ -113,6 +118,19 @@ test('answers live connections and sends study times to friends', async () => {
   await post('/v1/friends/leave', {}, mia.token);
   assert.equal(mias.closed.code, signedOutCode);
   assert.deepEqual(leos.sent.at(-1).friends, []);
+});
+
+test('closes live connections that send without end', async () => {
+  const mia = await post('/v1/friends/join', { name: 'Mia' });
+  const mias = new FakeSocket();
+  state.acceptWebSocket(mias, [mia.id]);
+
+  // Even what isn't read counts.
+  for (let i = 0; i < 2 * maxCallsPerMinute && !mias.closed; i++) {
+    hub.webSocketMessage(mias, i % 2 ? 'x'.repeat(5000) : new ArrayBuffer(8));
+  }
+
+  assert.equal(mias.closed.code, tooManyCode);
 });
 
 test('closes live connections of people it no longer knows', () => {

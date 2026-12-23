@@ -16,15 +16,35 @@
 // The app sends its own study time up it as `{"type": "status", ...}`, like
 // POST /v1/friends/status. Connections use Cloudflare's hibernation API, so
 // quiet ones cost nothing.
+//
+// Anyone can find the server's address in the app and talk to it without
+// the app, so everything sent is checked here and everything has a limit.
 
-/** Most friends and requests one person can have. */
+import { problem, sha256 } from './requests.js';
+
+/** Most friends, and requests sent, one person can have. */
 export const maxFriends = 200;
 
-/** Most people one network address can make in a day. */
+/** Most requests that can wait for one person's answer. */
+export const maxWaiting = 100;
+
+/** Most people made from one network in a day. */
 export const maxJoinsPerDay = 20;
+
+/** Most times one person can look for someone by name and number in a day. */
+export const maxAsksPerDay = 50;
+
+/** Most times one person can change their name in a day. */
+export const maxRenamesPerDay = 20;
 
 /** Most study times one person can send in a minute. */
 export const maxStatusesPerMinute = 30;
+
+/** Most requests, or live messages, one person can send in a minute. */
+export const maxCallsPerMinute = 90;
+
+/** How long someone who was turned down isn't heard again, in days. */
+export const quietDays = 30;
 
 /** Most live connections one person can have open at once. */
 export const maxLivePerPerson = 5;
@@ -34,6 +54,9 @@ export const maxLiveMessage = 4096;
 
 /** How the server closes a live connection when it doesn't know the person. */
 export const signedOutCode = 4001;
+
+/** How it closes one that's sent too much. */
+export const tooManyCode = 4003;
 
 /** Live connections, for a store that has none. */
 const noLive = {
@@ -70,12 +93,23 @@ const schema = [
     PRIMARY KEY (a, b)
   )`,
   'CREATE INDEX IF NOT EXISTS links_by_b ON links (b)',
-  `CREATE TABLE IF NOT EXISTS joins (
-    address TEXT NOT NULL,
+  // Who turned whom down, so they don't have to again and again.
+  `CREATE TABLE IF NOT EXISTS declined (
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (a, b)
+  )`,
+  // How often someone did something today.
+  `CREATE TABLE IF NOT EXISTS counts (
+    what TEXT NOT NULL,
+    who TEXT NOT NULL,
     day TEXT NOT NULL,
     count INTEGER NOT NULL,
-    PRIMARY KEY (address, day)
+    PRIMARY KEY (what, who, day)
   )`,
+  // Counted new people before `counts`.
+  'DROP TABLE IF EXISTS joins',
 ];
 
 /**
@@ -88,8 +122,8 @@ export class FriendsStore {
     this.exec = exec;
     this.now = now;
     this.live = live;
-    // Study times sent this minute, by person.
-    this.statuses = new Map();
+    // What was sent this minute, by kind and person.
+    this.sent = new Map();
     for (const statement of schema) exec(statement);
     // Columns added after the first people joined.
     const columns = exec('PRAGMA table_info(users)').map((column) => column.name);
@@ -116,6 +150,9 @@ export class FriendsStore {
     }
     const me = await this.signedIn(request);
     if (!me) return problem(401, 'signed_out', 'Unknown or missing token.');
+    if (!this.countNow('calls', me.id, maxCallsPerMinute)) {
+      return problem(429, 'too_many', 'Too many requests this minute.');
+    }
     switch (`${request.method} ${path}`) {
       case 'GET /v1/friends':
         return Response.json(this.overview(me));
@@ -143,26 +180,15 @@ export class FriendsStore {
   async join(body, address) {
     const name = cleanName(body.name);
     if (!name) return problem(400, 'bad_name', 'Pick a name of 1 to 24 letters.');
-    const day = new Date(this.now()).toISOString().slice(0, 10);
-    const addressKey = await sha256(address);
-    const joined = this.one(
-      'SELECT count FROM joins WHERE address = ? AND day = ?',
-      addressKey,
-      day,
-    );
-    if ((joined?.count ?? 0) >= maxJoinsPerDay) {
+    const token = randomHex(32);
+    const tokenHash = await sha256(token);
+    const network = await sha256(address);
+    // Nothing else runs from here on, so the number stays free.
+    if (!this.countToday('join', network, maxJoinsPerDay)) {
       return problem(429, 'too_many', 'Too many new names today.');
     }
-    this.exec('DELETE FROM joins WHERE day < ?', day);
-    this.exec(
-      `INSERT INTO joins (address, day, count) VALUES (?, ?, 1)
-       ON CONFLICT (address, day) DO UPDATE SET count = count + 1`,
-      addressKey,
-      day,
-    );
     const tag = this.freeTag(name);
     if (!tag) return problem(409, 'name_full', 'That name is taken; try another.');
-    const token = randomHex(32);
     const id = randomHex(12);
     this.exec(
       `INSERT INTO users (id, name, name_key, tag, token_hash, created_at)
@@ -171,10 +197,44 @@ export class FriendsStore {
       name,
       name.toLowerCase(),
       tag,
-      await sha256(token),
+      tokenHash,
       this.now(),
     );
     return Response.json({ id, name, tag, token });
+  }
+
+  /** Counts [what] by [who] today; false if they did it [most] times. */
+  countToday(what, who, most) {
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    const counted = this.one(
+      'SELECT count FROM counts WHERE what = ? AND who = ? AND day = ?',
+      what,
+      who,
+      day,
+    );
+    if ((counted?.count ?? 0) >= most) return false;
+    this.exec('DELETE FROM counts WHERE day < ?', day);
+    this.exec(
+      `INSERT INTO counts (what, who, day, count) VALUES (?, ?, ?, 1)
+       ON CONFLICT (what, who, day) DO UPDATE SET count = count + 1`,
+      what,
+      who,
+      day,
+    );
+    return true;
+  }
+
+  /** Counts [what] by [who] this minute; false if they did it [most] times. */
+  countNow(what, who, most) {
+    const minute = Math.floor(this.now() / 60000);
+    const key = `${what} ${who}`;
+    const sent = this.sent.get(key);
+    const count = sent?.minute === minute ? sent.count : 0;
+    if (count >= most) return false;
+    // Forget old minutes now and then, so this stays small.
+    if (this.sent.size > 10000) this.sent.clear();
+    this.sent.set(key, { minute, count: count + 1 });
+    return true;
   }
 
   /** A number from 1000 to 9999 nobody with [name] has yet. */
@@ -199,6 +259,9 @@ export class FriendsStore {
   rename(me, body) {
     const name = cleanName(body.name);
     if (!name) return problem(400, 'bad_name', 'Pick a name of 1 to 24 letters.');
+    if (!this.countToday('rename', me.id, maxRenamesPerDay)) {
+      return problem(429, 'too_many', 'Too many new names today.');
+    }
     let tag = me.tag;
     if (name.toLowerCase() !== me.name_key) {
       const taken = this.one(
@@ -226,7 +289,7 @@ export class FriendsStore {
    */
   saveStatus(me, body) {
     const now = this.now();
-    if (!this.countStatus(me.id, now)) return false;
+    if (!this.countNow('status', me.id, maxStatusesPerMinute)) return false;
     const seconds = (value, most) =>
       Number.isFinite(value) ? Math.max(0, Math.min(Math.round(value), most)) : 0;
     const until = Number.isFinite(body.studyingUntil)
@@ -238,9 +301,7 @@ export class FriendsStore {
       week: seconds(body.week, 7 * 86400),
       month: seconds(body.month, 31 * 86400),
       total: seconds(body.total, 100 * 365 * 86400),
-      day: typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day)
-        ? body.day
-        : null,
+      day: isDay(body.day) ? body.day : null,
       // What they're studying, only while they are.
       subject: until && until > now ? cleanSubject(body.subject) : null,
     };
@@ -265,19 +326,11 @@ export class FriendsStore {
     return true;
   }
 
-  /** Counts a study time from [id]; false if they've sent too many this minute. */
-  countStatus(id, now) {
-    const minute = Math.floor(now / 60000);
-    const sent = this.statuses.get(id);
-    const count = sent?.minute === minute ? sent.count : 0;
-    if (count >= maxStatusesPerMinute) return false;
-    // Forget old minutes now and then, so this stays small.
-    if (this.statuses.size > 10000) this.statuses.clear();
-    this.statuses.set(id, { minute, count: count + 1 });
-    return true;
-  }
-
   request(me, body) {
+    // Or every number of a name could be tried, to find or bother people.
+    if (!this.countToday('ask', me.id, maxAsksPerDay)) {
+      return problem(429, 'too_many', 'Too many requests today.');
+    }
     const name = cleanName(body.name);
     const tag = typeof body.tag === 'string' ? body.tag.trim() : String(body.tag ?? '');
     const them = name
@@ -289,7 +342,13 @@ export class FriendsStore {
       : null;
     if (!them) return problem(404, 'no_one', 'No one has that name and number.');
     if (them.id === me.id) return problem(400, 'yourself', "That's you.");
-    if (this.links(me.id).length >= maxFriends) {
+    // Not those waiting for [me]: strangers could fill it with them.
+    const mine = this.one(
+      'SELECT COUNT(*) AS n FROM links WHERE a = ? OR (b = ? AND accepted = 1)',
+      me.id,
+      me.id,
+    );
+    if (mine.n >= maxFriends) {
       return problem(429, 'too_many', 'You have the most friends and requests allowed.');
     }
     const theirs = this.one('SELECT * FROM links WHERE a = ? AND b = ?', them.id, me.id);
@@ -299,6 +358,20 @@ export class FriendsStore {
       this.pushOverviews([me.id, them.id]);
       return Response.json({ friends: true });
     }
+    const declined = this.one('SELECT at FROM declined WHERE a = ? AND b = ?', me.id, them.id);
+    if (declined && declined.at > this.now() - quietDays * 86400000) {
+      // They said no lately. It isn't said, and they aren't asked again.
+      return Response.json({ sent: true });
+    }
+    const waiting = this.one(
+      'SELECT COUNT(*) AS n FROM links WHERE b = ? AND accepted = 0',
+      them.id,
+    );
+    if (waiting.n >= maxWaiting) {
+      return problem(429, 'too_many', 'Too many requests wait for their answer.');
+    }
+    // Asking is a change of mind.
+    this.exec('DELETE FROM declined WHERE a = ? AND b = ?', them.id, me.id);
     this.exec(
       'INSERT OR IGNORE INTO links (a, b, accepted, created_at) VALUES (?, ?, 0, ?)',
       me.id,
@@ -325,12 +398,22 @@ export class FriendsStore {
   unlink(me, body) {
     const id = String(body.id ?? '');
     const removed = this.exec(
-      'DELETE FROM links WHERE (a = ? AND b = ?) OR (a = ? AND b = ?) RETURNING a',
+      `DELETE FROM links WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)
+       RETURNING a, accepted`,
       me.id,
       id,
       id,
       me.id,
     );
+    if (removed.some((link) => link.a === id && !link.accepted)) {
+      this.exec(
+        `INSERT INTO declined (a, b, at) VALUES (?, ?, ?)
+         ON CONFLICT (a, b) DO UPDATE SET at = excluded.at`,
+        id,
+        me.id,
+        this.now(),
+      );
+    }
     if (removed.length > 0) this.pushOverviews([me.id, id]);
     return Response.json({ removed: true });
   }
@@ -339,8 +422,9 @@ export class FriendsStore {
   leave(me) {
     const others = this.linkedIds(me.id);
     this.exec('DELETE FROM links WHERE a = ? OR b = ?', me.id, me.id);
+    this.exec('DELETE FROM declined WHERE a = ? OR b = ?', me.id, me.id);
+    this.exec('DELETE FROM counts WHERE who = ?', me.id);
     this.exec('DELETE FROM users WHERE id = ?', me.id);
-    this.statuses.delete(me.id);
     this.live.close(me.id);
     this.pushOverviews(others);
   }
@@ -425,6 +509,7 @@ export class FriendsStore {
    * `{}` for nothing.
    */
   liveMessage(id, text) {
+    if (!this.countNow('live', id, maxCallsPerMinute)) return { close: tooManyCode };
     const me = this.one('SELECT * FROM users WHERE id = ?', id);
     if (!me) return { close: signedOutCode };
     let body;
@@ -487,10 +572,11 @@ export class FriendsHub {
   }
 
   webSocketMessage(ws, message) {
-    if (typeof message !== 'string' || message.length > maxLiveMessage) return;
     const [id] = this.ctx.getTags(ws);
-    const { answer, close } = this.store.liveMessage(id, message);
-    if (close) closeQuietly(ws, close, 'Unknown person.');
+    // One that's too long counts, but isn't read.
+    const readable = typeof message === 'string' && message.length <= maxLiveMessage;
+    const { answer, close } = this.store.liveMessage(id, readable ? message : '');
+    if (close) closeQuietly(ws, close, 'Unknown person, or too many messages.');
     else if (answer) sendQuietly(ws, JSON.stringify(answer));
   }
 
@@ -542,11 +628,22 @@ function closeQuietly(ws, code, reason) {
   }
 }
 
-/** [name] trimmed, if it's 1 to 24 characters with no control characters. */
+/** Whether [day] is a day of the calendar, like 2026-12-23. */
+function isDay(day) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const time = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
+}
+
+/**
+ * [name] trimmed, if it's 1 to 24 characters with no control characters or
+ * halves of emoji, which friends' phones couldn't show, and not all blank.
+ */
 export function cleanName(name) {
-  if (typeof name !== 'string') return null;
-  const clean = name.trim().replace(/\s+/g, ' ');
+  if (typeof name !== 'string' || !name.isWellFormed()) return null;
+  const clean = name.normalize('NFC').trim().replace(/\s+/g, ' ');
   if (clean.length < 1 || [...clean].length > 24) return null;
+  if (/^[\p{Default_Ignorable_Code_Point}\p{White_Space}\u2800]*$/u.test(clean)) return null;
   // No control characters, and no # since it comes before the number.
   if (/[\p{Cc}\p{Cf}#]/u.test(clean)) return null;
   return clean;
@@ -558,7 +655,7 @@ export function cleanName(name) {
  */
 export function cleanSubject(subject) {
   if (typeof subject !== 'string') return null;
-  const clean = subject.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/\s+/g, ' ');
+  const clean = subject.toWellFormed().replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/\s+/g, ' ');
   if (!clean) return null;
   const characters = [...clean];
   return characters.length > 40 ? characters.slice(0, 40).join('').trimEnd() : clean;
@@ -571,13 +668,4 @@ function randomHex(bytes) {
 
 function randomUnit() {
   return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-}
-
-async function sha256(text) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function problem(status, code, message) {
-  return Response.json({ error: { message, code } }, { status });
 }
