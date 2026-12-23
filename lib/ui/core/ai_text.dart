@@ -11,6 +11,13 @@ String aiProblemText(AiException error) => switch (error.problem) {
     'The study tools have run out of OpenAI credit for now. Try again '
         'later.',
   AiProblem.busy => 'OpenAI is busy right now. Try again in a minute.',
+  AiProblem.dayLimit =>
+    "The study tools have reached today's limit. Try again tomorrow.",
+  AiProblem.monthLimit =>
+    "The study tools have reached this month's limit. They'll work again "
+        'next month.',
+  AiProblem.notesTooLong =>
+    'These notes are too long for the AI. Pick fewer pages.',
   AiProblem.unknownModel =>
     "The study tools' AI model isn't available right now. Try again later.",
   AiProblem.offline =>

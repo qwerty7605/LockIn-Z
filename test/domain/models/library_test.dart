@@ -4,6 +4,8 @@ import 'package:lockin_z/domain/models/library.dart';
 Folder _folder(String id, {String? parentId}) =>
     Folder(id: id, name: id, createdAt: DateTime.utc(2026), parentId: parentId);
 
+const _picture = '00000000-0000-4000-8000-0000000000c1';
+
 void main() {
   final library = const Library()
       .withFolder(_folder('school'))
@@ -84,11 +86,11 @@ void main() {
         .withNotebookLabel('n1', 'm', true)
         .withNotebookLabel('n1', 'l', true)
         .withNotebookLabel('n2', 'm', true)
-        .withCover('n1', const CoverLook(color: 5, pictureId: 'p'));
+        .withCover('n1', const CoverLook(color: 5, pictureId: _picture));
 
     final read = Library.fromJson(library.toJson());
     expect([for (final l in read.labelsOf('n1')) l.name], ['Lab', 'Midterms']);
-    expect(read.coverOf('n1').pictureId, 'p');
+    expect(read.coverOf('n1').pictureId, _picture);
     expect(read.coverOf('n1').color, 5);
     expect(read.coverOf('n2').isDefault, isTrue);
 

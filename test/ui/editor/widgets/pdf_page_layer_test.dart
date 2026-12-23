@@ -106,4 +106,56 @@ void main() {
     expect(shown.image!.debugDisposed, isTrue);
     expect(pending.cancelled, isTrue);
   });
+
+  testWidgets("says so when the page can't be drawn", (tester) async {
+    final page = FakeOpenPdfPage(_letter)..holdDrawings = true;
+    await _show(tester, page, const Rect.fromLTWH(0, 0, 306, 396));
+    expect(find.byType(Text), findsNothing);
+
+    // As when it's given up.
+    page.drawings.single
+      ..cancelled = true
+      ..finish();
+    await tester.pump();
+    await tester.pump(PdfPageLayer.settleDelay);
+
+    expect(find.text("This page of the PDF can't be shown."), findsOneWidget);
+    expect(page.drawings, hasLength(1));
+
+    // It fits the small pictures of the pages too.
+    await _show(tester, page, const Rect.fromLTWH(0, 0, 40, 50));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stays blank for pages of impossible sizes', (tester) async {
+    for (final size in const [
+      Size.zero,
+      Size(0, 792),
+      Size(612, 0),
+      Size(double.nan, 792),
+      Size(612, double.infinity),
+      Size(1e-30, 1e-30),
+      Size(4e9, 4e9),
+      Size(4e9, 1e-9),
+      Size(1e-9, 4e9),
+    ]) {
+      final page = FakeOpenPdfPage(size);
+      await _show(tester, page, const Rect.fromLTWH(-100, -200, 1224, 1584));
+      await tester.pump(PdfPageLayer.settleDelay);
+
+      expect(tester.takeException(), isNull, reason: '$size');
+      for (final drawing in page.drawings) {
+        final pixels =
+            drawing.area.width *
+            drawing.area.height *
+            drawing.scale *
+            drawing.scale;
+        expect(
+          pixels,
+          lessThanOrEqualTo(PdfPageLayer.maxDetailPixels),
+          reason: '$size',
+        );
+      }
+    }
+  });
 }

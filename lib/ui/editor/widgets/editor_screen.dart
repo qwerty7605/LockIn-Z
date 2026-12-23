@@ -137,7 +137,40 @@ class _EditorScreenState extends State<EditorScreen> {
     _planEntries = viewModel.entriesToAdd.listen(
       (add) => unawaited(_addPlanEntry(viewModel, add)),
     );
-    unawaited(viewModel.ready.then((_) => _addLostPhoto(viewModel)));
+    unawaited(
+      viewModel.ready.then((_) {
+        if (viewModel.leavesOutPdf) unawaited(_offerLeftOutPdf(viewModel));
+        return _addLostPhoto(viewModel);
+      }),
+    );
+  }
+
+  /// Says why the pages of a PDF are blank, and asks whether to show it.
+  Future<void> _offerLeftOutPdf(EditorViewModel viewModel) async {
+    if (!mounted) return;
+    final show = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Show the PDF?'),
+        content: const Text(
+          'LockIn Z closed by itself while it was reading the PDF in this '
+          'notebook, so the PDF is left out for now. If it closes again when '
+          'you show it, something is wrong with the PDF.\n\n'
+          'Your writing is safe either way.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Show it'),
+          ),
+        ],
+      ),
+    );
+    if (show == true && mounted) await viewModel.showLeftOutPdfs();
   }
 
   /// Web addresses that PDF links tapped go to.

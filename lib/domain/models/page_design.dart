@@ -1,3 +1,5 @@
+import 'outside_text.dart';
+import 'outside_values.dart' show safePageSize, safeTime;
 import 'page_image.dart';
 import 'page_paper.dart';
 import 'page_text.dart';
@@ -65,12 +67,13 @@ class PageDesign {
         when id.isNotEmpty && width > 0 && height > 0) {
       final saved = DateTime.tryParse(savedAt);
       if (saved == null) return null;
+      final size = safePageSize(width.toDouble(), height.toDouble());
       final spacing = json['spacing'];
       final color = json['color'];
       final lineColor = json['lineColor'];
       return PageDesign(
         id: id,
-        name: name,
+        name: firstPart(name, longestName),
         paper: PagePaper(
           style:
               PaperStyle.values.asNameMap()[json['style']] ?? PaperStyle.blank,
@@ -83,9 +86,9 @@ class PageDesign {
           color: color is int ? 0xFF000000 | color : PagePaper.white,
           lineColor: lineColor is int ? 0xFF000000 | lineColor : null,
         ),
-        width: width.toDouble(),
-        height: height.toDouble(),
-        savedAt: saved.toUtc(),
+        width: size.width,
+        height: size.height,
+        savedAt: safeTime(saved.toUtc()),
       );
     }
     return null;

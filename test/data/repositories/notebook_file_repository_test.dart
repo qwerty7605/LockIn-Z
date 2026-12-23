@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/stroke_points_converter.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
@@ -23,6 +24,7 @@ import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:path/path.dart' as p;
 
 import '../../helpers/fonts.dart';
+import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 
 /// IDs as the app makes them: UUIDs.
@@ -35,6 +37,8 @@ const _points = [
   StrokePoint(x: 10.5, y: 20.25, pressure: 0.4, tilt: 0.3, orientation: 1.2),
   StrokePoint(x: 11, y: 22.125, pressure: 0.6, time: 16),
 ];
+
+final _png = fakeImage(40, 30);
 
 void main() {
   late Directory temp;
@@ -265,7 +269,7 @@ void main() {
         );
     });
     await writeFile(await pdfStore.pathOf(_id(2)), minimalPdf());
-    await writeFile(await imageStore.pathOf(_id(12), ImageFormat.png), [9, 8]);
+    await writeFile(await imageStore.pathOf(_id(12), ImageFormat.png), _png);
     await writeFile(await recordingStore.pathOf(_id(6)), [1, 2, 3, 4]);
     await writeFile(await recordingStore.capturePath(_id(7)), [5, 6]);
   }
@@ -305,7 +309,7 @@ void main() {
       ],
     });
     expect(zip.findFile('pdfs/${_id(2)}.pdf')!.content, minimalPdf());
-    expect(zip.findFile('images/${_id(12)}.png')!.content, [9, 8]);
+    expect(zip.findFile('images/${_id(12)}.png')!.content, _png);
     expect(zip.findFile('recordings/${_id(6)}.m4a')!.content, [1, 2, 3, 4]);
 
     final notebook = readJson(zip, 'notebooks/${_id(1)}.json');
@@ -534,13 +538,19 @@ void main() {
   Future<void> deleteNotebook(String id) =>
       (db.delete(db.notebooks)..where((row) => row.id.equals(id))).go();
 
-  Future<String> writeZip(Map<String, Object> json, {String? name}) async {
+  Future<String> writeZip(
+    Map<String, Object> json, {
+    String? name,
+    Map<String, List<int>> files = const {},
+  }) async {
     final path = p.join(temp.path, name ?? 'made.lockinz');
     await NotebookArchive().write(
       path,
       entries: {
         for (final MapEntry(:key, :value) in json.entries)
           key: utf8.encode(jsonEncode(value)),
+        for (final MapEntry(:key, :value) in files.entries)
+          key: Uint8List.fromList(value),
       },
     );
     return path;
@@ -595,7 +605,7 @@ void main() {
       expect(
         File(await imageStore.pathOf(_id(12), ImageFormat.png))
             .readAsBytesSync(),
-        [9, 8],
+        _png,
       );
       expect(File(await recordingStore.pathOf(_id(6))).readAsBytesSync(), [
         1,
@@ -726,7 +736,7 @@ void main() {
       expect(
         File(await imageStore.pathOf(imageFile.id, ImageFormat.png))
             .readAsBytesSync(),
-        [9, 8],
+        _png,
       );
       final [image] = copied[6] as List<PageImageRow>;
       expect(image.id, isNot(_id(13)));
@@ -981,6 +991,131 @@ void main() {
     });
   });
 
+  group('a file from anyone', () {
+    test("can't take the place of other notebooks' pages and files", () async {
+      await addBiology();
+      final before = [await contents(_id(1)), await contents(_id(9))];
+      final zip = readZip(await notebookFiles.exportNotebook(_id(1)));
+      final json = readJson(zip, 'notebooks/${_id(1)}.json');
+      // Another notebook, it says, with all that's in this one.
+      final trap = await writeZip(
+        {
+          'manifest.json': {
+            ...manifest(),
+            'notebooks': [
+              {
+                'id': _id(50),
+                'title': 'Trap',
+                'updatedAt': '2026-12-20T17:45:12Z',
+              },
+            ],
+          },
+          'notebooks/${_id(50)}.json': {...json, 'id': _id(50)},
+        },
+        files: {
+          'images/${_id(12)}.png': fakeImage(9, 9),
+          'pdfs/${_id(2)}.pdf': utf8.encode('other'),
+          'recordings/${_id(6)}.m4a': [9],
+        },
+      );
+
+      for (final existing in ExistingNotebooks.values) {
+        await expectLater(
+          notebookFiles.importFile(trap, existing: existing),
+          throwsException,
+        );
+      }
+
+      expect([await contents(_id(1)), await contents(_id(9))], before);
+      expect(await db.select(db.notebooks).get(), hasLength(2));
+      List<int> kept(String path) => File(path).readAsBytesSync();
+      expect(kept(await imageStore.pathOf(_id(12), ImageFormat.png)), _png);
+      expect(kept(await pdfStore.pathOf(_id(2))), minimalPdf());
+      expect(kept(await recordingStore.pathOf(_id(6))), [1, 2, 3, 4]);
+    });
+
+    test("brings no picture that isn't one, or is too big", () async {
+      await addBiology();
+      final zip = readZip(await notebookFiles.exportNotebook(_id(1)));
+      final json = readJson(zip, 'notebooks/${_id(1)}.json');
+      await deleteNotebook(_id(1));
+      await imageStore.delete(_id(12));
+      for (final (picture, isKept) in [
+        (utf8.encode('<svg onload="alert(1)"/>'), false),
+        (fakeImage(60000, 60000), false),
+        (fakeImage(40, 30, format: 'jpeg'), false),
+        (<int>[], false),
+        (_png, true),
+      ]) {
+        final path = await writeZip(
+          {'manifest.json': manifest(), 'notebooks/${_id(1)}.json': json},
+          files: {'images/${_id(12)}.png': picture},
+        );
+        final notebooks = await notebookFiles.importFile(
+          path,
+          existing: ExistingNotebooks.replace,
+        );
+
+        expect(notebooks, hasLength(1));
+        expect(await imageStore.fileIds(), isKept ? {_id(12)} : isEmpty);
+      }
+    });
+
+    test('brings at most 100 fonts, none by a sneaky name', () async {
+      final fonts = [
+        for (var i = 0; i < 120; i++) 'file:Font $i',
+        'file:../../databases/lockin_z',
+        'file:${'long' * 200}',
+        'other:Font',
+      ];
+      final path = await writeZip(
+        {
+          'manifest.json': {
+            ...manifest(),
+            'notebooks': <Object>[],
+            'fonts': fonts.reversed.toList(),
+          },
+        },
+        files: {
+          for (final key in fonts)
+            'fonts/${Uri.encodeComponent(key)}.font': smallFont([(65, 90)]),
+        },
+      );
+
+      await notebookFiles.importFile(path, existing: ExistingNotebooks.replace);
+
+      final keys = await fontStore.keys();
+      expect(keys.length, inInclusiveRange(90, 100));
+      expect(keys, isNot(contains('other:Font')));
+      final files = Directory(temp.path).listSync(recursive: true);
+      expect(
+        {
+          for (final file in files)
+            if (file is File && file.path != path) p.dirname(file.path),
+        },
+        {p.join(temp.path, 'fonts')},
+      );
+    });
+  });
+
+  test("a shared notebook doesn't tell where its photos were taken", () async {
+    await addBiology();
+    final photo = photoWithDetails();
+    await (db.update(db.imageFiles)..where((row) => row.id.equals(_id(12))))
+        .write(const ImageFilesCompanion(format: Value(ImageFormat.jpeg)));
+    final kept = await imageStore.pathOf(_id(12), ImageFormat.jpeg);
+    await writeFile(kept, photo);
+
+    final zip = readZip(await notebookFiles.exportNotebook(_id(1)));
+
+    final shared = zip.findFile('images/${_id(12)}.jpg')!.content;
+    expect(latin1.decode(photo), contains('Secret Phone'));
+    expect(latin1.decode(shared), isNot(contains('Secret Phone')));
+    expect(img.decodeJpg(shared)!.exif.gpsIfd.data, isEmpty);
+    // The one kept here is as it was.
+    expect(File(kept).readAsBytesSync(), photo);
+  });
+
   group('backup', () {
     test(
       'holds every notebook and the settings, and brings them back',
@@ -1080,7 +1215,7 @@ void main() {
       test('a backup holds them, and adds those not here', () async {
         await addBiology();
         final kept = await addSticker([1, 2, 3]);
-        final lost = await addSticker([4, 5, 6]);
+        final lost = await addSticker(fakeImage(60, 40));
 
         final path = await notebookFiles.exportEverything(settings: const {});
 
@@ -1104,7 +1239,7 @@ void main() {
         });
         expect(
           zip.findFile('stickers/${lost.images.single.fileId}.png')?.content,
-          [4, 5, 6],
+          fakeImage(60, 40),
         );
 
         await stickers.deleteSticker(lost.id);
@@ -1124,7 +1259,10 @@ void main() {
         expect(restored.ink.single.points.last.x, 11);
         expect(restored.images.single.crop, const ImageCrop(0.5, 0, 1, 1));
         expect(restored.images.single.rotation, 0.25);
-        expect(await stickers.readImage(restored.images.single), [4, 5, 6]);
+        expect(
+          await stickers.readImage(restored.images.single),
+          fakeImage(60, 40),
+        );
         expect(await stickerStore.fileIds(), hasLength(2));
       });
 

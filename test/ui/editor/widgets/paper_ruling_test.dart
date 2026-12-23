@@ -15,6 +15,20 @@ void main() {
       point.dy >= 0 &&
       point.dy <= a4.height;
 
+  test('a page as big as a wall is ruled in no time', () {
+    const wall = Size(14400, 14400);
+    final time = Stopwatch()..start();
+    for (final style in PaperStyle.values) {
+      final groups = paperRuling(PagePaper(style: style, spacing: 0.01), wall);
+      expect(
+        groups.fold(0, (sum, group) => sum + group.points.length),
+        lessThan(3000000),
+        reason: style.name,
+      );
+    }
+    expect(time.elapsed, lessThan(const Duration(seconds: 5)));
+  });
+
   test('every style stays on the page', () {
     for (final style in PaperStyle.values) {
       for (final group in marks(style)) {

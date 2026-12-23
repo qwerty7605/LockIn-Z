@@ -24,6 +24,7 @@ import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/repositories/undo_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/data/repositories/writing_sound_repository.dart';
+import 'package:lockin_z/data/services/pdf_readings.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
@@ -133,6 +134,7 @@ void main() {
     String? notebook,
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
+    MemoryPdfStore? pdfStore,
     DateTime Function()? clock,
     WritingSoundRepository? writingSound,
     PlannerRepository? plannerRepository,
@@ -143,7 +145,7 @@ void main() {
     pageRepository: pages,
     pdfRepository: PdfRepository(
       db,
-      MemoryPdfStore(),
+      pdfStore ?? MemoryPdfStore(),
       reader: pdfReader ?? FakePdfReader(),
       writer: pdfWriter ?? FakePdfWriter(),
     ),
@@ -167,6 +169,7 @@ void main() {
     String? notebook,
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
+    MemoryPdfStore? pdfStore,
     DateTime Function()? clock,
     PlannerRepository? plannerRepository,
     PhoneCalendarRepository? phoneCalendarRepository,
@@ -176,6 +179,7 @@ void main() {
       notebook: notebook,
       pdfReader: pdfReader,
       pdfWriter: pdfWriter,
+      pdfStore: pdfStore,
       clock: clock,
       plannerRepository: plannerRepository,
       phoneCalendarRepository: phoneCalendarRepository,
@@ -3555,7 +3559,7 @@ void main() {
     test('highlighting snaps to the words, unless switched off', () async {
       final viewModel = await openEditor(notebook: slides, pdfReader: reader);
       final page = viewModel.pages.first;
-      (page.pdfPage! as FakeOpenPdfPage).letters = [
+      reader.opened.single.pages.first.letters = [
         for (var i = 0; i < 10; i++) Rect.fromLTWH(100.0 + i * 8, 100, 8, 12),
       ];
       viewModel.setTool(EditorTool.highlighter);
@@ -3626,7 +3630,16 @@ void main() {
       await viewModel.ready;
 
       final pdf = reader.opened.single;
-      expect([for (final page in viewModel.pages) page.pdfPage], pdf.pages);
+      for (final page in viewModel.pages) {
+        await page.pdfPage!.drawPng(2);
+      }
+      expect(
+        [for (final page in pdf.pages) page.pngScales],
+        [
+          [2],
+          [2],
+        ],
+      );
       expect(pdf.closed, isFalse);
 
       viewModel.dispose();
@@ -3647,6 +3660,38 @@ void main() {
       expect(viewModel.pages, hasLength(2));
       expect(viewModel.pages.map((page) => page.pdfPage), everyElement(isNull));
       expect(errors, hasLength(1));
+    });
+
+    test('are blank after the app closed while it read their PDF, until the '
+        'user asks for them', () async {
+      final folder = await Directory.systemTemp.createTemp('left_out');
+      addTearDown(() => folder.delete(recursive: true));
+      final fileId = (await pages.getPages(slides)).first.pdf!.fileId;
+      File('${folder.path}/$fileId.pdf').createSync();
+      File('${folder.path}/reading').writeAsStringSync(fileId);
+      final viewModel = newEditor(
+        notebook: slides,
+        pdfReader: reader,
+        pdfStore: MemoryPdfStore()..readings = PdfReadings(() async => folder),
+      );
+      await viewModel.ready;
+
+      expect(viewModel.leavesOutPdf, isTrue);
+      expect(reader.opened, isEmpty);
+      expect(viewModel.pages.map((page) => page.pdfPage), everyElement(isNull));
+
+      await viewModel.showLeftOutPdfs();
+
+      expect(viewModel.leavesOutPdf, isFalse);
+      expect(reader.opened, hasLength(1));
+      expect(
+        viewModel.pages.map((page) => page.pdfPage),
+        everyElement(isNotNull),
+      );
+      await pumpEventQueue();
+      expect(File('${folder.path}/reading').existsSync(), isFalse);
+      viewModel.dispose();
+      expect(reader.opened.single.closed, isTrue);
     });
 
     test('are exported as the PDF pages they are', () async {

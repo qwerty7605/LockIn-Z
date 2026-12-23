@@ -1,3 +1,5 @@
+import 'outside_text.dart';
+
 /// A tab of the user's own in a binder planner, such as "Thesis" or "Org":
 /// a section with pages of its own, as the notes section has.
 class PlannerTab {
@@ -28,7 +30,7 @@ class PlannerTab {
     if (id is! String || id.isEmpty || name is! String || color is! int) {
       return null;
     }
-    return PlannerTab(id: id, name: name, color: color);
+    return PlannerTab(id: id, name: firstPart(name, longestName), color: color);
   }
 
   @override

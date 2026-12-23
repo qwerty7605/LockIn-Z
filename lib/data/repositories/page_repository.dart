@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/page_text.dart';
@@ -22,31 +23,33 @@ class PageRepository {
     final query = _db.select(_db.pages)
       ..where((p) => p.notebookId.equals(notebookId))
       ..orderBy([(p) => OrderingTerm.asc(p.position)]);
-    return [
-      for (final row in await query.get())
-        NotebookPage(
-          id: row.id,
-          notebookId: row.notebookId,
-          position: row.position,
-          paper: PagePaper(
-            style: row.paper,
-            spacing: row.paperSpacing,
-            color: row.paperColor ?? PagePaper.white,
-            lineColor: row.paperLineColor,
-            template: templateFromSql(row.paperTemplate),
-          ),
-          width: row.width,
-          height: row.height,
-          pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
-            (final fileId?, final index?) => PdfPageRef(
-              fileId: fileId,
-              index: index,
-            ),
-            _ => null,
-          },
-          bookmark: row.bookmark,
+    return [for (final row in await query.get()) _pageFrom(row)];
+  }
+
+  static NotebookPage _pageFrom(PageRow row) {
+    final (:width, :height) = safePageSize(row.width, row.height);
+    return NotebookPage(
+      id: row.id,
+      notebookId: row.notebookId,
+      position: row.position,
+      paper: PagePaper(
+        style: row.paper,
+        spacing: row.paperSpacing,
+        color: row.paperColor ?? PagePaper.white,
+        lineColor: row.paperLineColor,
+        template: templateFromSql(row.paperTemplate),
+      ),
+      width: width,
+      height: height,
+      pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
+        (final fileId?, final index?) => PdfPageRef(
+          fileId: fileId,
+          index: index,
         ),
-    ];
+        _ => null,
+      },
+      bookmark: row.bookmark,
+    );
   }
 
   /// Adds [page] at its position, moving the pages from there on down one.
@@ -142,7 +145,7 @@ class PageRepository {
   static PlannerTemplate? templateFromSql(String? json) {
     if (json == null) return null;
     try {
-      return PlannerTemplate.fromJson(jsonDecode(json));
+      return PlannerTemplate.fromJson(safeJson(jsonDecode(json)));
     } on FormatException {
       return null;
     }

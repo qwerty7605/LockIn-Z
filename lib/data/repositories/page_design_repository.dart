@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/outside_text.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_design.dart';
 import '../../domain/models/page_image.dart';
@@ -11,6 +12,7 @@ import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
 import '../services/page_content_json.dart';
+import '../services/picture_bytes.dart';
 import 'image_repository.dart';
 import 'page_repository.dart';
 
@@ -247,23 +249,50 @@ class PageDesignRepository {
     if (content is! Map<String, Object?>) return;
     final added = [
       for (final design in _listFrom(json['designs']))
-        if (!ids.contains(design.id) && content[design.id] is Map) design,
+        if (!ids.contains(design.id) &&
+            content[design.id] is Map<String, Object?>)
+          design,
     ];
     final kept = added.take(PageDesign.most - here.length).toList();
     for (final design in kept) {
-      await _write(contentKey(design.id), content[design.id]);
+      await _write(
+        contentKey(design.id),
+        _withSafePictures(content[design.id]! as Map<String, Object?>),
+      );
     }
     if (kept.isNotEmpty) await _writeList([...here, ...kept]);
   });
+
+  /// What's on a design in a backup, without pictures' files that aren't as
+  /// the app keeps them. The list of designs shows them all.
+  static Map<String, Object?> _withSafePictures(
+    Map<String, Object?> content,
+  ) => {
+    ...content,
+    if (content['files'] case final Map<String, Object?> files)
+      'files': {
+        for (final MapEntry(:key, :value) in files.entries)
+          if (value case {'bytes': final String bytes} when _isPicture(bytes))
+            key: value,
+      },
+  };
+
+  static bool _isPicture(String base64) {
+    try {
+      final header = headerOf(base64Decode(base64));
+      return header != null && isOpenable(header);
+    } on FormatException {
+      return false;
+    }
+  }
 
   /// [name] trimmed and cut to [PageDesign.longestName], or "Design" if
   /// blank.
   static String cleanName(String name) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'Design';
-    return trimmed.length <= PageDesign.longestName
-        ? trimmed
-        : trimmed.substring(0, PageDesign.longestName).trimRight();
+    return trimmed.isEmpty
+        ? 'Design'
+        : firstPart(trimmed, PageDesign.longestName).trimRight();
   }
 
   Future<Object?> _read(String key) async {

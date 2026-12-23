@@ -858,8 +858,8 @@ class NotebookListViewModel extends ChangeNotifier {
   /// with [takeOpenedFile].
   bool get hasOpenedFile => _fileWaiting;
 
-  /// Copies the file another app opened with this one into the app, and
-  /// returns it; null if there's none.
+  /// The copy of the file another app opened with this one; null if there's
+  /// none.
   Future<OpenedFile?> takeOpenedFile() {
     _fileWaiting = false;
     return _notebookFileRepository.takeOpenedFile();

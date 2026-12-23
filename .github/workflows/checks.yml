@@ -1,11 +1,19 @@
 # The checks AGENTS.md asks for before every commit, run again on GitHub for
 # every push, so each commit and branch shows whether they passed. Free for
 # public repositories. Nothing here needs a secret.
+#
+# Steps others wrote are pinned to one commit: a version's name can be moved
+# to other code by whoever takes over its account. To upgrade one, look up
+# its new version's commit, a week or more after it came out.
 name: Checks
 
 on:
   push:
   workflow_dispatch:
+  # Weaknesses in packages get found without anything here changing. GitHub
+  # runs this only on the main branch, on Mondays, and emails if it fails.
+  schedule:
+    - cron: '17 1 * * 1'
 
 permissions:
   contents: read
@@ -18,17 +26,21 @@ concurrency:
 jobs:
   app:
     name: App (analyze and test)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           # The version in AGENTS.md; change both when upgrading.
           flutter-version: 3.50.3
           cache: true
-      - run: flutter pub get
+      # Stops if a package isn't the one pubspec.lock has the fingerprint of.
+      - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test --file-reporter json:test-results.json
       # Names each failed test, with its error, in the run's annotations,
@@ -62,16 +74,29 @@ jobs:
               print(f"::error title={title}::{message}")
           PY
 
+  packages:
+    name: Packages (known weaknesses)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: python3 tool/known_weaknesses.py
+
   ai-server:
     name: AI server (test)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
         working-directory: server/ai
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
       # No dependencies to install: the tests use Node's own test runner.

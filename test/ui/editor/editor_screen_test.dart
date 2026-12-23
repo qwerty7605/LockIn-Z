@@ -13,6 +13,7 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/services/pdf_readings.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
@@ -425,6 +426,65 @@ void main() {
       findsOneWidget,
     );
     expect(reader.opened.single.pages.single.drawings, isNotEmpty);
+  });
+
+  testWidgetsWithDatabase('asks before showing a PDF the app closed at', (
+    tester,
+    db,
+  ) async {
+    final reader = FakePdfReader();
+    final notebook = await PdfRepository(
+      db,
+      MemoryPdfStore(),
+      reader: reader,
+    ).importPdf('/Slides.pdf', fileName: 'Slides.pdf');
+    final fileId = (await PageRepository(db).getPages(notebook.id))
+        .single
+        .pdf!
+        .fileId;
+    final folder = Directory.systemTemp.createTempSync('left_out');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/$fileId.pdf').createSync();
+    File('${folder.path}/reading').writeAsStringSync(fileId);
+    MemoryPdfStore store() =>
+        MemoryPdfStore()..readings = PdfReadings(() async => folder);
+
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      pdfReader: reader,
+      pdfStore: store(),
+    );
+    expect(find.text('Show the PDF?'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfPageLayer), findsNothing);
+
+    // It asks each time the notebook opens.
+    await tester.pumpWidget(const SizedBox());
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      pdfReader: reader,
+      pdfStore: store(),
+    );
+    expect(reader.opened, isEmpty);
+    await tester.tap(find.text('Show it'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfPageLayer), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      pdfReader: reader,
+      pdfStore: store(),
+    );
+    expect(find.text('Show the PDF?'), findsNothing);
+    expect(find.byType(PdfPageLayer), findsOneWidget);
   });
 
   testWidgetsWithDatabase('exports the notebook as a PDF to share', (

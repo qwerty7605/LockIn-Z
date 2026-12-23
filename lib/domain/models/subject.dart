@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'outside_text.dart';
 
 /// Something the user studies, like Math or Biology, with a color that
 /// marks it in the study timer, study time, planner and class schedule.
@@ -89,7 +89,7 @@ class Subject {
   static String clean(String text, int max, {String fallback = ''}) {
     final trimmed = text.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (trimmed.isEmpty) return fallback;
-    return trimmed.substring(0, math.min(trimmed.length, max));
+    return firstPart(trimmed, max);
   }
 
   @override

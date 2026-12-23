@@ -8,7 +8,6 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/cover_repository.dart';
 
-import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -239,9 +238,11 @@ void main() {
     );
     final coverStore = MemoryImageStore();
     final covers = CoverRepository(coverStore);
-    await covers.restore('pic', Uint8List.fromList([1, 2, 3]));
+    const pic = '00000000-0000-4000-8000-0000000000c1';
+    final picture = fakeImage(720, 360, format: 'jpeg');
+    await covers.restore(pic, picture);
     await settings.setLibrary(
-      const Library().withCover(notebook.id, const CoverLook(pictureId: 'pic')),
+      const Library().withCover(notebook.id, const CoverLook(pictureId: pic)),
     );
 
     final backup = jsonDecode(
@@ -263,8 +264,8 @@ void main() {
     expect(items.single.notebookId, isNull);
     final timer = await other.watchStudyTimer().first;
     expect(timer.focusLog, {'2026-12-19': 600, '2026-12-20': 900});
-    expect(await otherCovers.read('pic'), [1, 2, 3]);
-    expect((await other.library()).coverOf(notebook.id).pictureId, 'pic');
+    expect(await otherCovers.read(pic), picture);
+    expect((await other.library()).coverOf(notebook.id).pictureId, pic);
   });
 
   test('backups carry the kinds of entry the user made', () async {

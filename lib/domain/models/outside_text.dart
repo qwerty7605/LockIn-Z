@@ -30,11 +30,55 @@ String copiedText(String text) {
   return said.contains('\n') ? said : said.trim();
 }
 
+/// [text] with a mark in place of each half of an emoji that lost its other
+/// half. Trying to draw one stops the whole screen from being drawn.
+String wellFormed(String text) {
+  // A pattern would take many times as long, on every text of a backup.
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) & 0xF800 == 0xD800) {
+      // Whole emoji are two halves too, and come out as they were.
+      return utf8.decode(utf8.encode(text));
+    }
+  }
+  return text;
+}
+
+/// What can't be seen in a text, or turns the letters after it around, so
+/// that one name looks like another: `photo\u202Egnp.exe` shows as
+/// `photoexe.png`.
+final hiddenCharacters = RegExp(
+  '[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F'
+  '\u2028-\u202E\u2060-\u206F\uFEFF]',
+);
+
+/// At most the first [max] characters of [text], with no emoji cut in two.
+String firstPart(String text, int max) => text.length <= max
+    ? text
+    : text.substring(0, _isInsideEmoji(text, max) ? max - 1 : max);
+
+/// Whether [at] is between the two halves of an emoji in [text].
+bool _isInsideEmoji(String text, int at) =>
+    at > 0 &&
+    at < text.length &&
+    text.codeUnitAt(at - 1) & 0xFC00 == 0xD800 &&
+    text.codeUnitAt(at) & 0xFC00 == 0xDC00;
+
+/// The longest word laid out in one go, in characters. The time it takes
+/// grows with the square of the length: seconds for one of 200,000.
+const _longestWord = 5000;
+
+final _endlessWord = RegExp('\\S{$_longestWord}', unicode: true);
+
+/// [text], with places where a line may end, which can't be seen, in words
+/// far longer than any there are.
+String breakable(String text) => text.length <= _longestWord
+    ? text
+    : text.replaceAllMapped(_endlessWord, (word) => '${word[0]}\u200B');
+
 /// [text] with one kind of line end, and without what can't be seen or
-/// drawn: half an emoji, which stops text from being drawn at all, and
-/// characters meant for machines. What joins emoji into one stays.
-String _drawable(String text) => utf8
-    .decode(utf8.encode(text))
+/// drawn: half an emoji, and characters meant for machines. What joins
+/// emoji into one stays.
+String _drawable(String text) => wellFormed(text)
     .replaceAll('\r\n', '\n')
     .replaceAll(RegExp('[\r\u000B\u000C\u0085\u2028\u2029]'), '\n')
     .replaceAll(
@@ -47,8 +91,6 @@ String _drawable(String text) => utf8
 ({String text, bool cut}) shortened(String text, int max) {
   if (text.length <= max) return (text: text, cut: false);
   final space = text.lastIndexOf(RegExp(r'\s'), max);
-  var end = math.min(space > max ~/ 2 ? space : max, max);
-  // Not between the two halves of an emoji.
-  if (text.codeUnitAt(end) & 0xFC00 == 0xDC00) end--;
-  return (text: '${text.substring(0, end).trimRight()}…', cut: true);
+  final end = math.min(space > max ~/ 2 ? space : max, max);
+  return (text: '${firstPart(text, end).trimRight()}…', cut: true);
 }

@@ -44,13 +44,20 @@ class BrowserView extends StatefulWidget {
 }
 
 class _BrowserViewState extends State<BrowserView> {
-  /// How long a finger stays on a picture before its hold counts. The page
-  /// says it's held a little after: Android's hold takes 400 ms.
+  /// How long a finger stays on the page before it's asked whether a
+  /// picture is held, and how often from then on. Android's hold takes
+  /// 400 ms.
   static const _holdTime = Duration(milliseconds: 300);
+  static const _holdCheck = Duration(milliseconds: 100);
 
   /// How long after the finger lifts the page may still say a picture was
-  /// held, as messages take a moment.
+  /// held, as reading one takes a moment.
   static const _lateHold = Duration(milliseconds: 800);
+
+  /// How often the page is asked whether text is selected, and how many
+  /// times after it was touched. While some is, it's asked on.
+  static const _selectionCheck = Duration(milliseconds: 400);
+  static const _selectionChecks = 8;
 
   /// How far a held picture must be dragged to be dropped rather than
   /// offered.
@@ -60,8 +67,13 @@ class _BrowserViewState extends State<BrowserView> {
   final _address = TextEditingController();
   final _addressScroll = ScrollController();
   final _addressFocus = FocusNode();
-  late final StreamSubscription<HeldPicture> _held;
   late final StreamSubscription<({LinkNotice notice, Uri url})> _notices;
+  late final StreamSubscription<PageDialog> _dialogs;
+
+  /// The most links explained without the user touching the page. Pages can
+  /// follow links by themselves, over and over.
+  static const _mostNotices = 3;
+  var _noticesShown = 0;
 
   /// The finger or pen on the page, if any, and whether it's been there
   /// long enough to hold a picture.
@@ -70,6 +82,8 @@ class _BrowserViewState extends State<BrowserView> {
   bool _holding = false;
   Timer? _holdTimer;
   Timer? _lateHoldTimer;
+  Timer? _selectionTimer;
+  var _selectionChecksLeft = 0;
   _PictureDrag? _drag;
 
   @override
@@ -78,13 +92,17 @@ class _BrowserViewState extends State<BrowserView> {
     _browser = context.read<BrowserViewModel>()..addListener(_showAddress);
     _address.text = _browser.address;
     _addressFocus.addListener(_focusChanged);
-    _held = _browser.onPictureHeld.listen(_pictureHeld);
     _notices = _browser.onLinkNotice.listen(_explainLink);
+    _dialogs = _browser.onPageDialog.listen(_showDialog);
     // Ready for a search. Beside the pages, which have the keys, the box
     // can't take them by itself.
     if (!_browser.started) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _addressFocus.requestFocus();
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_browser.show());
       });
     }
   }
@@ -92,10 +110,11 @@ class _BrowserViewState extends State<BrowserView> {
   @override
   void dispose() {
     _browser.removeListener(_showAddress);
-    _held.cancel();
     _notices.cancel();
+    _dialogs.cancel();
     _holdTimer?.cancel();
     _lateHoldTimer?.cancel();
+    _selectionTimer?.cancel();
     _drag?.remove();
     _address.dispose();
     _addressScroll.dispose();
@@ -110,13 +129,36 @@ class _BrowserViewState extends State<BrowserView> {
     _showSite();
   }
 
-  /// Scrolls the address back to its start, which says the website.
+  /// Scrolls the address back to its start, which says the website. Of a
+  /// name too long to show, the end counts: `my-bank.com.log-in.site` is
+  /// log-in.site's.
   void _showSite() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_addressFocus.hasFocus && _addressScroll.hasClients) {
-        _addressScroll.jumpTo(0);
+      if (!mounted || _addressFocus.hasFocus || !_addressScroll.hasClients) {
+        return;
       }
+      final position = _addressScroll.position;
+      _addressScroll.jumpTo(
+        (_siteWidth() - position.viewportDimension).clamp(
+          0,
+          position.maxScrollExtent,
+        ),
+      );
     });
+  }
+
+  /// How wide the website's name is in the address box.
+  double _siteWidth() {
+    final site = _browser.site;
+    if (site == null) return 0;
+    final painter = TextPainter(
+      text: TextSpan(text: site, style: Theme.of(context).textTheme.bodyLarge),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 
   void _focusChanged() {
@@ -136,6 +178,7 @@ class _BrowserViewState extends State<BrowserView> {
   void _submit(String typed) {
     if (typed.trim().isEmpty) return;
     _addressFocus.unfocus();
+    _noticesShown = 0;
     unawaited(_browser.submit(typed));
   }
 
@@ -154,8 +197,43 @@ class _BrowserViewState extends State<BrowserView> {
         .showSnackBar(const SnackBar(content: Text('Link copied.')));
   }
 
+  /// Shows a page's own message, with whose it is, so it can't pass for the
+  /// app's or the device's.
+  Future<void> _showDialog(PageDialog dialog) async {
+    if (!mounted) return dialog.answer(false);
+    final agrees = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          dialog.site.isEmpty ? 'This page says' : '${dialog.site} says',
+        ),
+        content: SingleChildScrollView(child: Text(dialog.message)),
+        actions: [
+          if (dialog.again)
+            TextButton(
+              onPressed: () {
+                _browser.silence();
+                Navigator.pop(context, false);
+              },
+              child: const Text('Stop its messages'),
+            ),
+          if (dialog.asks)
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    dialog.answer(agrees ?? false);
+  }
+
   void _explainLink(({LinkNotice notice, Uri url}) link) {
-    if (!mounted) return;
+    if (!mounted || _noticesShown++ >= _mostNotices) return;
     final explained = switch (link.notice) {
       LinkNotice.otherApp =>
         "That link opens another app, which web search can't do.",
@@ -184,6 +262,8 @@ class _BrowserViewState extends State<BrowserView> {
   }
 
   void _pointerDown(PointerDownEvent event) {
+    _noticesShown = 0;
+    _watchSelection();
     // A second finger zooms.
     if (_pointer != null) return;
     _pointer = event.pointer;
@@ -191,7 +271,33 @@ class _BrowserViewState extends State<BrowserView> {
     _holding = false;
     _lateHoldTimer?.cancel();
     _holdTimer?.cancel();
-    _holdTimer = Timer(_holdTime, () => _holding = true);
+    _holdTimer = Timer(_holdTime, () {
+      _holding = true;
+      _lookForPicture();
+    });
+  }
+
+  /// Asks the page which picture is held, until it says or the hold is over.
+  Future<void> _lookForPicture() async {
+    while (mounted && _holding) {
+      final held = await _browser.heldPicture();
+      if (held != null) return _pictureHeld(held);
+      await Future<void>.delayed(_holdCheck);
+    }
+  }
+
+  /// Keeps an eye on whether text is selected, as touching the page may do.
+  void _watchSelection() {
+    _selectionChecksLeft = _selectionChecks;
+    _selectionTimer ??= Timer.periodic(_selectionCheck, (timer) {
+      if (_pointer == null && !_browser.hasSelectedText) _selectionChecksLeft--;
+      if (_selectionChecksLeft < 0) {
+        timer.cancel();
+        _selectionTimer = null;
+      } else {
+        unawaited(_browser.checkSelection());
+      }
+    });
   }
 
   void _pointerMove(PointerMoveEvent event) {
@@ -208,6 +314,7 @@ class _BrowserViewState extends State<BrowserView> {
   void _pointerGone(PointerEvent event, {required bool lifted}) {
     if (event.pointer != _pointer) return;
     _pointer = null;
+    _watchSelection();
     _holdTimer?.cancel();
     _lateHoldTimer = Timer(_lateHold, () => _holding = false);
     final drag = _drag;
@@ -222,8 +329,7 @@ class _BrowserViewState extends State<BrowserView> {
     }
   }
 
-  /// A picture on the page was held. Pages could say so by themselves, so
-  /// it counts only while a finger holds the page, or just after.
+  /// A picture on the page was held.
   void _pictureHeld(HeldPicture held) {
     if (!_holding || !mounted) return;
     // One picture for each hold.
@@ -293,11 +399,13 @@ class _BrowserViewState extends State<BrowserView> {
         ),
         Expanded(
           child: page == null
-              ? _StartHint(
-                  engine: browser.engine,
-                  canDrag: widget.onDrop != null,
-                  onPickEngine: _pickEngine,
-                )
+              ? error == null
+                    ? _StartHint(
+                        engine: browser.engine,
+                        canDrag: widget.onDrop != null,
+                        onPickEngine: _pickEngine,
+                      )
+                    : _ErrorMessage(error: error, onRetry: browser.retry)
               : Stack(
                   children: [
                     // First, so it stays the same page as the rest changes.
@@ -315,6 +423,13 @@ class _BrowserViewState extends State<BrowserView> {
                         child: _ErrorMessage(
                           error: error,
                           onRetry: browser.retry,
+                        ),
+                      ),
+                    // Instead of the browser engine's own error.
+                    if (browser.isBlank)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: Theme.of(context).colorScheme.surface,
                         ),
                       ),
                     if (browser.hasSelectedText && error == null)
@@ -555,6 +670,24 @@ class _ErrorMessage extends StatelessWidget {
         "Can't find this website",
         'Check the web address, or search for it instead.',
       ),
+      WebPageProblem.notSecure => (
+        LucideIcons.lockOpen,
+        "This website isn't secure",
+        'It has no https, so others on the same Wi-Fi could read or change '
+            'what it shows. Look for another website.',
+      ),
+      WebPageProblem.notProven => (
+        LucideIcons.shieldAlert,
+        'This may not be the real website',
+        "It can't prove that it is, so web search won't open it. Somebody "
+            'on the same Wi-Fi may be pretending to be it.',
+      ),
+      WebPageProblem.ended => (
+        LucideIcons.triangleAlert,
+        'This page stopped working',
+        "It may have needed more memory than there is. Your notes aren't "
+            'affected.',
+      ),
       WebPageProblem.other => (
         LucideIcons.triangleAlert,
         "Can't open this page",
@@ -677,6 +810,7 @@ class _DraggedPicture extends StatelessWidget {
                 AsyncSnapshot(hasData: true, :final data?) => Image.file(
                   File(data.path),
                   fit: BoxFit.cover,
+                  cacheWidth: 400,
                   errorBuilder: (_, _, _) =>
                       const Icon(LucideIcons.image, size: 36),
                 ),
@@ -768,6 +902,7 @@ class _PictureSheet extends StatelessWidget {
                         _ when downloaded != null => Image.file(
                           File(downloaded.path),
                           fit: BoxFit.contain,
+                          cacheHeight: 800,
                           errorBuilder: (_, _, _) => const _SheetNote(
                             icon: LucideIcons.image,
                             text: "Can't show this picture here.",

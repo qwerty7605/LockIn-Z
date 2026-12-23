@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -10,6 +13,7 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/services/pdf_readings.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
@@ -29,6 +33,7 @@ void main() {
   late NotebookRepository notebooks;
   late PageRepository pages;
   late FakePdfReader pdfReader;
+  late MemoryPdfStore pdfStore;
   late PdfRepository pdfs;
   late FakeHandwritingReader handwriting;
   late SearchRepository search;
@@ -38,7 +43,8 @@ void main() {
     notebooks = NotebookRepository(db);
     pages = PageRepository(db);
     pdfReader = FakePdfReader(const [Size(612, 792), Size(612, 792)]);
-    pdfs = PdfRepository(db, MemoryPdfStore(), reader: pdfReader);
+    pdfStore = MemoryPdfStore();
+    pdfs = PdfRepository(db, pdfStore, reader: pdfReader);
     handwriting = FakeHandwritingReader();
     search = SearchRepository(
       db,
@@ -114,6 +120,32 @@ void main() {
     expect(matches[1].after, ' makes energy.');
     expect(await search.search('nothing like this'), isEmpty);
     expect(await search.search('100%'), isEmpty);
+  });
+
+  test('finds words near emoji, and letters that grow in lower case', () async {
+    final notebook = await notebooks.createNotebook('Biology');
+    final page = (await pages.getPages(notebook.id)).single;
+    // What's shown around a match ends in the middle of an emoji.
+    for (final (text, before, after) in [
+      ('${'🙂' * 30}x cell', '…', ''),
+      ('cell x${'🙂' * 30}', '', '…'),
+      ('İİİİ cell', 'İİİİ ', ''),
+    ]) {
+      final box = typed(page.id, text);
+      await pages.applyChange(PageChange(addedTexts: [box]));
+      await search.readChangedPages();
+
+      final match = (await search.search('CELL')).single;
+
+      expect(match.match, 'cell');
+      expect(match.before, startsWith(before));
+      expect(match.after, endsWith(after));
+      for (final part in [match.before, match.after]) {
+        // Half an emoji can't be shown.
+        expect(utf8.decode(utf8.encode(part)), part);
+      }
+      await pages.applyChange(PageChange(removedTexts: [box]));
+    }
   });
 
   test('finds the words in pictures, on pages read before too', () async {
@@ -200,6 +232,36 @@ void main() {
     await search.readChangedPages(onProgress: (_, total) => reads = total);
     expect(reads, 1);
     expect(await search.search('bases'), hasLength(1));
+  });
+
+  test('goes on without a PDF that is left out, and reads it once it is '
+      'back', () async {
+    pdfReader.texts = ['Mitosis', ''];
+    final notebook = await pdfs.importPdf('/a.pdf', fileName: 'a.pdf');
+    final other = await notebooks.createNotebook('Other');
+    final otherPage = (await pages.getPages(other.id)).single.id;
+    await pages.applyChange(
+      PageChange(addedTexts: [typed(otherPage, 'Mitosis too')]),
+    );
+    final fileId = (await pages.getPages(notebook.id)).first.pdf!.fileId;
+    final folder = await Directory.systemTemp.createTemp('left_out');
+    addTearDown(() => folder.delete(recursive: true));
+    File('${folder.path}/$fileId.pdf').createSync();
+    File('${folder.path}/reading').writeAsStringSync(fileId);
+    pdfStore.readings = PdfReadings(() async => folder);
+
+    await search.readChangedPages();
+    expect(
+      [for (final match in await search.search('mitosis')) match.notebookTitle],
+      ['Other'],
+    );
+
+    await pdfs.showAgain(fileId);
+    await search.readChangedPages();
+    expect(
+      {for (final match in await search.search('mitosis')) match.notebookTitle},
+      {'a', 'Other'},
+    );
   });
 
   test('leaves out notebooks in Recently deleted', () async {

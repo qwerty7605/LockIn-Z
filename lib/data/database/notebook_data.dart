@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/outside_text.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/stroke.dart';
 import 'app_database.dart';
@@ -143,7 +145,7 @@ class NotebookData {
         PdfFileRow(
           id: pdf.id('id'),
           notebookId: id,
-          name: pdf.string('name'),
+          name: pdf.name('name'),
           pageCount: pdf.count('pageCount'),
           createdAt: pdf.time('createdAt'),
           updatedAt: pdf.time('updatedAt'),
@@ -155,7 +157,7 @@ class NotebookData {
         ImageFileRow(
           id: image.id('id'),
           notebookId: id,
-          name: image.string('name'),
+          name: image.name('name'),
           format: _byName(ImageFormat.values, image.string('format')),
           createdAt: image.time('createdAt'),
           updatedAt: image.time('updatedAt'),
@@ -178,7 +180,7 @@ class NotebookData {
     return NotebookData(
       notebook: NotebookRow(
         id: id,
-        title: json.string('title'),
+        title: json.name('title'),
         createdAt: json.time('createdAt'),
         updatedAt: json.time('updatedAt'),
       ),
@@ -194,8 +196,8 @@ class NotebookData {
           FlashcardRow(
             id: card.id('id'),
             notebookId: id,
-            front: card.string('front'),
-            back: card.string('back'),
+            front: card.text('front'),
+            back: card.text('back'),
             due: card.time('due'),
             schedule: switch (card.objectOrNull('schedule')) {
               final schedule? => jsonEncode(schedule.map),
@@ -506,6 +508,10 @@ class PageData {
         throw FormatException('Page $id shows no PDF page');
       }
     }
+    final (:width, :height) = safePageSize(
+      json.size('width', double.maxFinite),
+      json.size('height', double.maxFinite),
+    );
     return PageData(
       PageRow(
         id: id,
@@ -516,9 +522,9 @@ class PageData {
         paperColor: json.colorOrNull('paperColor'),
         paperLineColor: json.colorOrNull('paperLineColor'),
         paperTemplate: json.stringOrNull('paperTemplate'),
-        bookmark: json.stringOrNull('bookmark'),
-        width: json.size('width'),
-        height: json.size('height'),
+        bookmark: json.nameOrNull('bookmark'),
+        width: width,
+        height: height,
         pdfFileId: pdfFileId,
         pdfPageIndex: pdfPageIndex,
         createdAt: json.time('createdAt'),
@@ -531,11 +537,11 @@ class PageData {
             pageId: id,
             tool: _byName(StrokeTool.values, stroke.string('tool')),
             color: stroke.color('color'),
-            width: stroke.size('width'),
+            width: stroke.size('width', thickestInk),
             points: const StrokePointsConverter().fromSql(
-              base64Decode(stroke.string('points')),
+              stroke.bytes('points'),
             ),
-            pattern: stroke.stringOrNull('pattern'),
+            pattern: stroke.nameOrNull('pattern'),
             roundEnds: stroke.fraction('roundEnds'),
             startedAt: stroke.time('startedAt'),
             createdAt: stroke.time('createdAt'),
@@ -553,12 +559,12 @@ class PageData {
           PageTextRow(
             id: text.id('id'),
             pageId: id,
-            content: text.string('content'),
-            font: text.stringOrNull('font'),
-            fontSize: text.size('fontSize'),
+            content: text.text('content'),
+            font: text.nameOrNull('font'),
+            fontSize: text.size('fontSize', thickestInk),
             color: text.color('color'),
-            x: text.number('x'),
-            y: text.number('y'),
+            x: text.place('x'),
+            y: text.place('y'),
             width: text.size('width'),
             height: text.size('height'),
             // Text not turned has none.
@@ -587,8 +593,8 @@ class PageData {
       id: id,
       pageId: pageId,
       imageFileId: fileId,
-      x: json.number('x'),
-      y: json.number('y'),
+      x: json.place('x'),
+      y: json.place('y'),
       width: json.size('width'),
       height: json.size('height'),
       cropLeft: crop.left,
@@ -739,13 +745,9 @@ class PageData {
   );
 }
 
-/// IDs are also file names, so only UUIDs as the app makes them pass.
-final _uuidPattern = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-);
-
 /// A JSON object from a notebook file or a backup. Its getters check each
-/// value and throw [FormatException] for anything unexpected.
+/// value and throw [FormatException] for anything unexpected. Values the
+/// app can't show come out as the nearest it can.
 extension type const CheckedJson(Map<String, Object?> _map) {
   static CheckedJson decode(Uint8List bytes) =>
       switch (jsonDecode(utf8.decode(bytes))) {
@@ -755,12 +757,26 @@ extension type const CheckedJson(Map<String, Object?> _map) {
 
   T _value<T>(String key) => switch (_map[key]) {
     final T value => value,
-    final other => throw FormatException('$key: $other'),
+    final other => throw FormatException('$key is a ${other.runtimeType}'),
   };
 
-  String string(String key) => _value<String>(key);
+  String string(String key) => wellFormed(_value<String>(key));
 
-  String? stringOrNull(String key) => _value<String?>(key);
+  String? stringOrNull(String key) => switch (_value<String?>(key)) {
+    final text? => wellFormed(text),
+    null => null,
+  };
+
+  /// Bytes, written in base64.
+  Uint8List bytes(String key) => base64Decode(_value<String>(key));
+
+  /// A short text, such as a title.
+  String name(String key) => firstPart(string(key), longestName);
+
+  String? nameOrNull(String key) => _map[key] == null ? null : name(key);
+
+  /// A long text, to lay out on a page.
+  String text(String key) => breakable(string(key));
 
   int integer(String key) => _value<int>(key);
 
@@ -784,27 +800,30 @@ extension type const CheckedJson(Map<String, Object?> _map) {
           (value) => value >= 0 && value <= 1,
         );
 
-  /// A finite number above 0.
-  double size(String key) => _check(
-    key,
-    _value<num>(key).toDouble(),
-    (value) => value > 0 && value.isFinite,
+  /// A finite number above 0, and no more than [most].
+  double size(String key, [double most = farthestPlace]) => safeSize(
+    _check(
+      key,
+      _value<num>(key).toDouble(),
+      (value) => value > 0 && value.isFinite,
+    ),
+    most,
   );
 
   /// A 32-bit ARGB color.
   int color(String key) =>
       _check(key, integer(key), (value) => value >= 0 && value <= 0xFFFFFFFF);
 
-  DateTime time(String key) => DateTime.parse(string(key)).toUtc();
+  DateTime time(String key) => safeTime(DateTime.parse(string(key)).toUtc());
 
-  String id(String key) =>
-      _check(key, string(key), (value) => _uuidPattern.hasMatch(value));
+  String id(String key) => _check(key, string(key), isId);
 
   String? idOrNull(String key) => _map[key] == null ? null : id(key);
 
-  /// A finite number.
-  double number(String key) =>
-      _check(key, _value<num>(key).toDouble(), (value) => value.isFinite);
+  /// How far across or down a page something is.
+  double place(String key) => safePlace(
+    _check(key, _value<num>(key).toDouble(), (value) => value.isFinite),
+  );
 
   /// The part of a picture an image shows: its left, top, right and bottom
   /// as shares of the whole picture, or all of it if [key] is missing.
@@ -814,7 +833,7 @@ extension type const CheckedJson(Map<String, Object?> _map) {
       for (final side in _value<List<Object?>>(key))
         switch (side) {
           final num side when side.isFinite => side.toDouble(),
-          _ => throw FormatException('$key: $side'),
+          _ => throw FormatException('$key: not a number'),
         },
     ];
     return switch (sides) {
@@ -845,22 +864,23 @@ extension type const CheckedJson(Map<String, Object?> _map) {
     if (_map[key] != null)
       for (final item in _value<List<Object?>>(key))
         switch (item) {
-          final String text => text,
-          _ => throw FormatException('$key: $item'),
+          final String text => wellFormed(text),
+          _ => throw FormatException('$key: not text'),
         },
   ];
 
-  /// This object's values, to keep as they are.
-  Map<String, Object?> get map => _map;
+  /// This object's values, to keep; see [safeJson].
+  Map<String, Object?> get map => safeJson(_map)! as Map<String, Object?>;
 
-  /// The list at [key], as it is.
-  List<Object?> list(String key) => _value<List<Object?>>(key);
+  /// The list at [key], to keep; see [safeJson].
+  List<Object?> list(String key) =>
+      safeJson(_value<List<Object?>>(key))! as List<Object?>;
 
   /// The object at [key], or null if it's missing.
   CheckedJson? objectOrNull(String key) => switch (_map[key]) {
     null => null,
     final Map<String, Object?> map => CheckedJson(map),
-    final other => throw FormatException('$key: $other'),
+    _ => throw FormatException('$key: not an object'),
   };
 
   /// The objects listed at [key], or none if it's missing.
@@ -871,7 +891,7 @@ extension type const CheckedJson(Map<String, Object?> _map) {
     for (final item in _value<List<Object?>>(key))
       switch (item) {
         final Map<String, Object?> map => CheckedJson(map),
-        _ => throw FormatException('$key: $item'),
+        _ => throw FormatException('$key: not an object'),
       },
   ];
 

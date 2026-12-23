@@ -53,6 +53,21 @@ void main() {
     }
   });
 
+  test('a strip without end has only so many pictures', () {
+    final time = Stopwatch()..start();
+    final shapes = tapeMotifs(
+      tape(
+        points: [
+          for (var i = 0; i < 2000; i++)
+            StrokePoint(x: i.isEven ? -20000 : 20000, y: i.toDouble()),
+        ],
+      ),
+    );
+
+    expect(shapes.length, inInclusiveRange(3000, 30000));
+    expect(time.elapsed, lessThan(const Duration(seconds: 5)));
+  });
+
   test('pictures follow the strip around corners', () {
     final shapes = tapeMotifs(
       tape(

@@ -239,29 +239,32 @@ void main() {
     expect(await SettingsRepository(db).searchEngine(), SearchEngine.bing);
   });
 
-  test('passes held pictures on, with their page', () async {
+  test('passes held pictures on once, with their page', () async {
+    expect(await browser.heldPicture(), isNull);
     await browser.submit('example.com/cells');
     await pumpEventQueue();
-    final held = <HeldPicture>[];
-    browser.onPictureHeld.listen(held.add);
+    expect(await browser.heldPicture(), isNull);
+    pages.last.held = const HeldPicture(
+      'https://example.com/cell.png',
+      name: ' A cell \u{1F9EB} ',
+    );
 
-    pages.last.hold('https://example.com/cell.png', name: ' A cell ');
-    pages.last.listener.messaged('{"type": "unknown"}');
-    pages.last.listener.messaged('not JSON');
-    await pumpEventQueue();
+    final held = (await browser.heldPicture())!;
 
-    expect(held, hasLength(1));
-    expect(held.single.source, 'https://example.com/cell.png');
-    expect(held.single.name, 'A cell');
-    expect(held.single.page, Uri.parse('https://example.com/cells'));
+    expect(held.source, 'https://example.com/cell.png');
+    expect(held.name, 'A cell \u{1F9EB}');
+    expect(held.page, Uri.parse('https://example.com/cells'));
+    expect(await browser.heldPicture(), isNull);
   });
 
   test('takes selected text, tidied', () async {
     await browser.submit('cell');
     await pumpEventQueue();
-    final page = pages.last
-      ..select(true)
-      ..selectedText = '  The Krebs\u00A0  cycle \r\n\n\n\n makes ATP.\u200B ';
+    pages.last.selectedText =
+        '  The Krebs\u00A0  cycle \r\n\n\n\n makes ATP.\u200B ';
+    expect(browser.hasSelectedText, isFalse);
+
+    await browser.checkSelection();
 
     expect(browser.hasSelectedText, isTrue);
 
@@ -270,7 +273,7 @@ void main() {
     expect(taken.text, 'The Krebs cycle\n\nmakes ATP.');
     expect(taken.cut, isFalse);
     expect(browser.hasSelectedText, isFalse);
-    expect(page.scripts.last, contains('removeAllRanges'));
+    expect(pages.last.selectedText, isEmpty);
   });
 
   test('cuts long selected text', () async {
@@ -297,12 +300,395 @@ void main() {
     addTearDown(browser.dispose);
     await browser.submit('cell');
     await tester.pump();
-    pages.last.answersText = false;
+    pages.last.answers = false;
 
     final taken = browser.takeSelectedText();
     await tester.pump(const Duration(seconds: 3));
 
     expect((await taken).text, isEmpty);
+  });
+
+  group("a page's own messages", () {
+    late List<PageDialog> shown;
+    final site = Uri.parse('https://user@example.org/a');
+
+    setUp(() async {
+      await browser.submit('example.org');
+      shown = [];
+      final showing = browser.onPageDialog.listen(shown.add);
+      addTearDown(showing.cancel);
+    });
+
+    test('say whose they are, and wait for an answer', () async {
+      final asked = pages.last.listener.asked(site, 'Leave?', asks: true);
+      await pumpEventQueue();
+
+      expect(shown.single.site, 'example.org');
+      expect(shown.single.message, 'Leave?');
+      expect(shown.single.asks, isTrue);
+      expect(shown.single.again, isFalse);
+      shown.single
+        ..answer(true)
+        ..answer(false);
+      expect(await asked, isTrue);
+    });
+
+    test('stop once the user has had enough, until another page', () async {
+      for (var i = 0; i < 3; i++) {
+        final asked = pages.last.listener.asked(site, 'Virus!', asks: false);
+        await pumpEventQueue();
+        shown.last.answer(true);
+        await asked;
+      }
+      expect([for (final one in shown) one.again], [false, true, true]);
+
+      browser.silence();
+      // Also when the page opens itself again.
+      pages.last.load(Uri.parse('https://example.org/again'));
+      expect(
+        await pages.last.listener.asked(site, 'Virus!', asks: true),
+        isFalse,
+      );
+      expect(shown, hasLength(3));
+
+      await browser.submit('example.com');
+      final asked = pages.last.listener.asked(site, 'Welcome', asks: false);
+      await pumpEventQueue();
+      expect(shown.last.message, 'Welcome');
+      expect(shown.last.again, isFalse);
+      shown.last.answer(false);
+      await asked;
+    });
+
+    test('are cut, and get no answer once web search is gone', () async {
+      final other = newBrowser(db);
+      await other.submit('example.org');
+      final long = <PageDialog>[];
+      final showing = other.onPageDialog.listen(long.add);
+      final asked = pages.last.listener.asked(site, 'a ' * 1000000, asks: true);
+      await pumpEventQueue();
+      expect(long.single.message.length, lessThan(1100));
+
+      await showing.cancel();
+      other.dispose();
+      expect(await asked, isFalse);
+      expect(await pages.last.listener.asked(site, 'a', asks: true), isFalse);
+    });
+  });
+
+  test("takes what a page answers for what it is", () async {
+    await browser.submit('example.org');
+    await pumpEventQueue();
+    for (final answer in [
+      ' ',
+      '%',
+      '% %',
+      '%FF',
+      '%ED%A0%BD',
+      ' name',
+      'null',
+      '{"source": "https://example.org/a.png"}',
+      'a b c d',
+      'x' * 1000000,
+    ]) {
+      pages.last.answer = answer;
+      // Not a picture's address, or nothing at all: downloading says so.
+      final held = await browser.heldPicture();
+      if (held != null) {
+        await expectLater(
+          browser.download(held),
+          throwsA(isA<WebImageException>()),
+          reason: answer.substring(0, 1),
+        );
+      }
+      await browser.checkSelection();
+      expect((await browser.takeSelectedText()).text, isNot(contains('%')));
+      expect(browser.hasSelectedText, isFalse);
+    }
+  });
+
+  group('a page that ended', () {
+    setUp(() async {
+      await browser.submit('example.org/a');
+      await pumpEventQueue();
+      await browser.submit('example.org/b');
+      await pumpEventQueue();
+      pages.last.selectedText = 'cell';
+      await browser.checkSelection();
+      expect(browser.canGoBack, isTrue);
+      pages.last.end();
+      await pumpEventQueue();
+    });
+
+    test('leaves nothing of itself, and says so', () {
+      expect(browser.started, isTrue);
+      expect(browser.page, isNull);
+      expect(browser.error?.problem, WebPageProblem.ended);
+      expect(browser.canGoBack, isFalse);
+      expect(browser.hasSelectedText, isFalse);
+      expect(browser.isLoading, isFalse);
+      expect(browser.address, 'example.org/b');
+    });
+
+    test('is opened again, as a new one', () async {
+      await browser.retry();
+      await pumpEventQueue();
+
+      expect(pages.made, hasLength(2));
+      expect(pages.last.opened, [Uri.parse('https://example.org/b')]);
+      expect(browser.page, pages.last);
+      expect(browser.error, isNull);
+
+      // As does Reload, and showing web search again.
+      pages.last.end();
+      await browser.reload();
+      await pumpEventQueue();
+      expect(pages.made, hasLength(3));
+      pages.last.end();
+      await browser.show();
+      await pumpEventQueue();
+      expect(pages.made, hasLength(4));
+      expect(browser.error, isNull);
+
+      // Nothing to do for the others.
+      pages.last.fail(pages.last.opened.last, WebPageProblem.offline);
+      await browser.show();
+      await pumpEventQueue();
+      expect(pages.made, hasLength(4));
+      expect(pages.last.opened, hasLength(1));
+      expect(browser.error?.problem, WebPageProblem.offline);
+    });
+  });
+
+  test('opens what was asked for once a page that hung has ended', () async {
+    await browser.submit('example.org/hangs');
+    await pumpEventQueue();
+    pages
+      ..loads = false
+      ..last.loads = false;
+    final wanted = Uri.parse('https://example.com');
+    await browser.submit('example.com');
+
+    pages.last.end();
+    await pumpEventQueue();
+
+    expect(pages.made, hasLength(2));
+    expect(pages.last.opened, [wanted]);
+    expect(browser.error, isNull);
+    expect(browser.isLoading, isTrue);
+
+    // Not over and over: then it's this one.
+    pages.last.end();
+    await pumpEventQueue();
+
+    expect(pages.made, hasLength(2));
+    expect(browser.error?.problem, WebPageProblem.ended);
+    expect(browser.url, wanted);
+
+    // Nor one that ends as it opens.
+    await browser.retry();
+    pages.last.listener.started(wanted);
+    pages.last.end();
+    await pumpEventQueue();
+
+    expect(pages.made, hasLength(3));
+    expect(browser.error?.problem, WebPageProblem.ended);
+  });
+
+  testWidgetsWithDatabase("a page that doesn't answer makes way for the next", (
+    tester,
+    db,
+  ) async {
+    pages = FakeWebPages();
+    final browser = newBrowser(db);
+    addTearDown(browser.dispose);
+    final wanted = Uri.parse('https://example.com');
+    await browser.submit('example.org');
+    await tester.pump();
+
+    // One that does answer is left alone, however slow the next is.
+    pages.last.loads = false;
+    await browser.submit('example.com');
+    await tester.pump(const Duration(minutes: 1));
+    expect(pages.made, hasLength(1));
+    pages.last.load(wanted);
+
+    // Whatever it's asked to do.
+    for (final (index, ask) in <Future<void> Function()>[
+      () => browser.submit('example.com'),
+      browser.reload,
+      browser.goBack,
+    ].indexed) {
+      pages.last
+        ..loads = false
+        ..answers = false;
+      await ask();
+      await tester.pump(const Duration(seconds: 4));
+      expect(browser.page, isNotNull);
+      expect(pages.made, hasLength(index + 1));
+      pages.loads = true;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      if (browser.page == null) await browser.retry();
+      await tester.pump();
+
+      expect(pages.made, hasLength(index + 2));
+      expect(pages.last.opened, [wanted]);
+      expect(browser.error, isNull);
+    }
+  });
+
+  group("a website that can't prove it's the real one", () {
+    final real = Uri.parse('https://example.com/');
+    final fake = Uri.parse('https://bank.example/');
+
+    test("isn't opened, and the page before stays", () async {
+      await browser.submit('$real');
+      await pumpEventQueue();
+      for (final ask in <Future<void> Function()>[
+        () => browser.submit('$fake'),
+        () async => expect(pages.last.listener.mayOpen(fake), isTrue),
+      ]) {
+        pages.last.loads = false;
+        await ask();
+        pages.last.listener.progressed(10);
+        pages.last.refuse(fake);
+
+        expect(browser.error?.problem, WebPageProblem.notProven);
+        expect(browser.address, 'bank.example');
+        expect(browser.isLoading, isFalse);
+        // Its page is never seen under the other's address.
+        expect(browser.canGoBack, isTrue);
+        await browser.goBack();
+        await pumpEventQueue();
+
+        expect(browser.error, isNull);
+        expect(browser.url, real);
+        expect(browser.title, 'A page');
+        expect(browser.isBlank, isFalse);
+      }
+    });
+
+    test('can be tried again', () async {
+      pages.loads = false;
+      await browser.submit('$fake');
+      pages.last.refuse(fake);
+      expect(browser.canGoBack, isFalse);
+      pages.last.loads = true;
+      await browser.retry();
+      await pumpEventQueue();
+
+      expect(pages.last.opened, [fake, fake]);
+      expect(browser.error, isNull);
+      expect(browser.url, fake);
+      expect(browser.canGoBack, isFalse);
+    });
+
+    test("isn't opened however its address was typed", () async {
+      pages.loads = false;
+      for (final (typed, opened) in [
+        ('bank.example', '$fake'),
+        ('https://b\u00e4nk.example/', 'https://xn--bnk-qla.example/'),
+      ]) {
+        await browser.submit(typed);
+        pages.last.refuse(Uri.parse(opened));
+
+        expect(browser.error?.problem, WebPageProblem.notProven);
+        expect(browser.url, Uri.parse(opened));
+      }
+    });
+  });
+
+  test("the browser engine's own error isn't shown", () async {
+    await browser.submit('example.com');
+    await pumpEventQueue();
+    expect(browser.isBlank, isFalse);
+    pages.last.loads = false;
+    await browser.submit('example.org');
+    // The page before stays until the next starts.
+    expect(browser.isBlank, isFalse);
+    pages.last.fail(Uri.parse('https://example.org'), WebPageProblem.offline);
+    expect(browser.isBlank, isFalse);
+    await browser.retry();
+    expect(browser.isBlank, isTrue);
+    pages.last.load(Uri.parse('https://example.org'));
+    expect(browser.isBlank, isFalse);
+  });
+
+  test('is closed for good with its notebook', () async {
+    final other = newBrowser(db);
+    await other.submit('example.org');
+    await pumpEventQueue();
+    final page = pages.last;
+    expect(page.closed, isFalse);
+
+    other.dispose();
+
+    expect(page.closed, isTrue);
+    // It may still say something before it's gone.
+    expect(page.listener.mayOpen(Uri.parse('market://details')), isFalse);
+    page
+      ..end()
+      ..load(Uri.parse('https://example.org/b'));
+  });
+
+  group('opens nothing without https', () {
+    final plain = Uri.parse('http://example.org/a?b=c#d');
+    final secure = Uri.parse('https://example.org/a?b=c#d');
+
+    test('and so what was typed and links with it instead', () async {
+      await browser.submit('$plain');
+      await pumpEventQueue();
+      expect(pages.last.opened, [secure]);
+      expect(browser.url, secure);
+
+      await browser.submit('example.com');
+      await pumpEventQueue();
+      for (var i = 0; i < 2; i++) {
+        expect(pages.last.listener.mayOpen(plain), isFalse);
+        await pumpEventQueue();
+        expect(pages.last.opened.last, secure);
+        expect(browser.error, isNull);
+      }
+      expect(pages.last.opened, hasLength(4));
+      // Another door of the website stays that one.
+      pages.last.listener.mayOpen(Uri.parse('http://example.org:8080/'));
+      expect(pages.last.opened.last, Uri.parse('https://example.org:8080/'));
+    });
+
+    test('and says when a website has none', () async {
+      pages.loads = false;
+      await browser.submit('$plain');
+      pages.last.fail(secure, WebPageProblem.other);
+      expect(browser.error?.problem, WebPageProblem.notSecure);
+      // Or somebody else's website answers there.
+      await browser.submit('$plain');
+      pages.last.refuse(secure);
+      expect(browser.error?.problem, WebPageProblem.notSecure);
+
+      // Being offline has nothing to do with it.
+      await browser.submit('$plain');
+      pages.last.fail(secure, WebPageProblem.offline);
+      expect(browser.error?.problem, WebPageProblem.offline);
+
+      // Nor does it have with a website asked for with https.
+      await browser.submit('$secure');
+      pages.last.refuse(secure);
+      expect(browser.error?.problem, WebPageProblem.notProven);
+    });
+
+    test('and gives up on websites whose https leads back', () async {
+      pages.loads = false;
+      await browser.submit('example.com');
+      expect(pages.last.listener.mayOpen(plain), isFalse);
+      expect(pages.last.opened.last, secure);
+
+      expect(pages.last.listener.mayOpen(plain), isFalse);
+
+      expect(pages.last.opened, hasLength(2));
+      expect(browser.error?.problem, WebPageProblem.notSecure);
+      expect(browser.isLoading, isFalse);
+    });
   });
 
   test('downloads held pictures as the browser', () async {
@@ -346,6 +732,36 @@ void main() {
       expect(
         shortAddress(Uri.parse('http://example.com/x/')),
         'example.com/x/',
+      );
+      expect(
+        shortAddress(Uri.parse('https://example.com:8443/a//b?c=//d')),
+        'example.com:8443/a//b?c=//d',
+      );
+    });
+
+    test('shortAddress shows whose page it is, whatever the address does', () {
+      expect(
+        {
+          for (final address in [
+            // What's before the @ is a user's name, not the website's.
+            'https://www.google.com@evil.example/log-in',
+            'https://www.google.com%2Flog-in%3F@evil.example/',
+            'https://www.google.com%2F.evil.example/',
+            // Turned around, what follows reads "bank.com".
+            'https://evil.example/%E2%80%AEmoc.knab',
+            'https://evil.example/a%E2%80%8Bb%0Ac',
+            'https://evil.example/caf%C3%A9%20%FF%20x',
+          ])
+            shortAddress(Uri.parse(address)),
+        },
+        {
+          'evil.example/log-in',
+          'evil.example',
+          'www.google.com%2F.evil.example',
+          'evil.example/%E2%80%AEmoc.knab',
+          'evil.example/a%E2%80%8Bb%0Ac',
+          'evil.example/caf%C3%A9%20%FF%20x',
+        },
       );
     });
   });

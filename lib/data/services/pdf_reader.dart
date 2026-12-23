@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -5,9 +6,16 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../domain/models/outside_text.dart';
+
 /// Reads PDF files with pdfrx.
 class PdfReader {
-  const PdfReader();
+  const PdfReader({this.longestDrawing = const Duration(minutes: 2)});
+
+  /// How long it may take until one of the drawings asked for is done. All
+  /// are given up then: a PDF can be made so that a page never ends, which
+  /// keeps the others waiting. Up to four are drawn at once, by turns.
+  final Duration longestDrawing;
 
   /// The size of each page of the PDF at [path] in points, as the page shows:
   /// rotated pages come back rotated. Throws if the file isn't a PDF that can
@@ -28,7 +36,10 @@ class PdfReader {
     try {
       return [
         for (final page in document.pages)
-          (await page.loadSearchText(ensureLoaded: true))?.trim() ?? '',
+          // Some PDFs have half an emoji, which can't be shown.
+          wellFormed(
+            (await page.loadSearchText(ensureLoaded: true))?.trim() ?? '',
+          ),
       ];
     } finally {
       await document.dispose();
@@ -38,7 +49,7 @@ class PdfReader {
   /// Opens the PDF at [path] to draw its pages. Close it when done. Throws
   /// like [pageSizes].
   Future<OpenPdf> open(String path) async =>
-      _PdfrxDocument(await _openDocument(path));
+      _PdfrxDocument(await _openDocument(path), longestDrawing);
 
   static Future<PdfDocument> _openDocument(String path) async {
     // Sets pdfrx up the first time; does nothing after that.
@@ -99,7 +110,8 @@ class PdfDrawing {
   /// Pixels per point.
   final double scale;
 
-  /// The drawing; null if it was cancelled or the page couldn't be drawn.
+  /// The drawing; null if it was cancelled, took too long, or the page
+  /// couldn't be drawn.
   /// Whoever awaits it owns the image and must dispose it.
   final Future<ui.Image?> image;
 
@@ -110,8 +122,11 @@ class PdfDrawing {
 }
 
 class _PdfrxDocument implements OpenPdf {
-  _PdfrxDocument(this._document)
-    : pages = [for (final page in _document.pages) _PdfrxPage(page)];
+  _PdfrxDocument(PdfDocument document, Duration longestDrawing)
+    : this._(document, _DrawingLimit(longestDrawing));
+
+  _PdfrxDocument._(this._document, _DrawingLimit limit)
+    : pages = [for (final page in _document.pages) _PdfrxPage(page, limit)];
 
   final PdfDocument _document;
 
@@ -123,9 +138,10 @@ class _PdfrxDocument implements OpenPdf {
 }
 
 class _PdfrxPage implements OpenPdfPage {
-  _PdfrxPage(this._page);
+  _PdfrxPage(this._page, this._limit);
 
   final PdfPage _page;
+  final _DrawingLimit _limit;
 
   @override
   Size get size => Size(_page.width, _page.height);
@@ -197,16 +213,61 @@ class _PdfrxPage implements OpenPdfPage {
     return PdfDrawing(
       area: drawn,
       scale: scale,
-      image: _page.renderForDisplay(
-        x: left,
-        y: top,
-        width: right - left,
-        height: bottom - top,
-        fullWidth: fullWidth,
-        fullHeight: fullHeight,
-        cancellationToken: cancellation,
+      image: _limit.during(
+        cancellation,
+        () => _page.renderForDisplay(
+          x: left,
+          y: top,
+          width: right - left,
+          height: bottom - top,
+          fullWidth: fullWidth,
+          fullHeight: fullHeight,
+          cancellationToken: cancellation,
+        ),
       ),
       onCancel: cancellation.cancel,
     );
+  }
+}
+
+/// Gives up a PDF's drawings once none has been done for [longest].
+class _DrawingLimit {
+  _DrawingLimit(this.longest);
+
+  final Duration longest;
+
+  /// The drawings under way or waiting for their turn.
+  final _drawings = <PdfPageRenderCancellationToken>{};
+  Timer? _timer;
+
+  Future<T> during<T>(
+    PdfPageRenderCancellationToken drawing,
+    Future<T> Function() draw,
+  ) async {
+    _drawings.add(drawing);
+    if (_timer == null) _start();
+    try {
+      return await draw();
+    } finally {
+      _drawings.remove(drawing);
+      _start();
+    }
+  }
+
+  void _start() {
+    _timer?.cancel();
+    _timer = null;
+    if (_drawings.isEmpty) return;
+    // Counted in steps, as time also passes while the device has the app
+    // stand still in the background: that's one step, however long.
+    const steps = 10;
+    var passed = 0;
+    _timer = Timer.periodic(longest ~/ steps, (timer) {
+      if (++passed < steps) return;
+      timer.cancel();
+      for (final drawing in _drawings) {
+        drawing.cancel();
+      }
+    });
   }
 }

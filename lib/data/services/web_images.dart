@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../domain/models/outside_text.dart';
 import 'picture_files.dart';
 
 /// Thrown when a picture on a web page can't be brought in: it can't be
@@ -64,7 +65,9 @@ class WebImages {
     final ({Uint8List bytes, String? type}) picture;
     if (url.isScheme('data')) {
       picture = _decode(url);
-    } else if (url.isScheme('https') || url.isScheme('http')) {
+    } else if (url.isScheme('https')) {
+      // Not http, which anyone on the same Wi-Fi can read and change.
+      // Android shows no pages from there either.
       picture = await _fetch(url, page: page, userAgent: userAgent);
     } else {
       throw WebImageException("Can't download ${url.scheme} addresses");
@@ -81,18 +84,17 @@ class WebImages {
   }
 
   ({Uint8List bytes, String? type}) _decode(Uri url) {
-    final UriData data;
     try {
-      data = UriData.fromUri(url);
+      final data = UriData.fromUri(url);
+      if (!data.mimeType.startsWith('image/')) {
+        throw WebImageException('Not a picture: ${data.mimeType}');
+      }
+      final bytes = data.contentAsBytes();
+      if (bytes.length > maxBytes) throw const WebImageException('Too big');
+      return (bytes: bytes, type: data.mimeType);
     } on FormatException {
       throw const WebImageException('Not a picture');
     }
-    if (!data.mimeType.startsWith('image/')) {
-      throw WebImageException('Not a picture: ${data.mimeType}');
-    }
-    final bytes = data.contentAsBytes();
-    if (bytes.length > maxBytes) throw const WebImageException('Too big');
-    return (bytes: bytes, type: data.mimeType);
   }
 
   Future<({Uint8List bytes, String? type})> _fetch(
@@ -147,16 +149,14 @@ class WebImages {
   /// A file name for the picture at [url] of [type]: its own if it has a
   /// picture's, or else "Web picture" with the type's extension.
   static String nameFor(Uri url, String? type) {
-    if (!url.isScheme('data') && url.pathSegments.isNotEmpty) {
-      final own = url.pathSegments.last
-          .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '-')
-          .trim();
-      final extension = p.extension(own).toLowerCase();
-      if (_extensions.contains(extension) &&
-          own.length <= 100 &&
-          !own.startsWith('.')) {
-        return own;
-      }
+    final own = _ownName(url)
+        .replaceAll(hiddenCharacters, '')
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '-')
+        .trim();
+    if (_extensions.contains(p.extension(own).toLowerCase()) &&
+        own.length <= 100 &&
+        !own.startsWith('.')) {
+      return own;
     }
     final subtype = type?.split(';').first.trim().split('/').last;
     final extension = switch (subtype) {
@@ -170,6 +170,18 @@ class WebImages {
       _ => '',
     };
     return 'Web picture$extension';
+  }
+
+  /// What the end of [url] calls the picture; empty if it doesn't.
+  static String _ownName(Uri url) {
+    try {
+      return url.isScheme('data') ? '' : url.pathSegments.lastOrNull ?? '';
+    } on FormatException {
+      // In letters of another kind than addresses have.
+      return '';
+    } on ArgumentError {
+      return '';
+    }
   }
 
   static const _extensions = {

@@ -1,0 +1,96 @@
+// Trying this much takes a while, and longer beside other tests.
+@Timeout(Duration(minutes: 5))
+library;
+
+import 'dart:convert';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
+
+import '../helpers/hostile_notebook.dart';
+import '../helpers/hostile_settings.dart';
+
+/// Settings come back from a backup, which may be damaged or changed. If one
+/// bad value kept them from being read, the app would never start again.
+void main() {
+  final now = DateTime.utc(2026, 12, 20, 8);
+
+  /// Restores [json] on a new phone, and reads all of it as the app does.
+  Future<void> use(Map<String, Object?> json) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    try {
+      final settings = SettingsRepository(db);
+      await settings.restoreUserSettings(json);
+      await settings.toolPreferences();
+      await settings.colorPreferences();
+      await settings.textPreferences();
+      await settings.toolBarPreferences();
+      await settings.notebookStart();
+      await settings.appLook();
+      await settings.library();
+      await settings.searchEngine();
+      await settings.watchStudyTimer().first;
+      await settings.watchLibrary().first;
+      await settings.watchAppLook().first;
+      await SubjectRepository(db).toJson();
+      await ScheduleRepository(db).toJson();
+      await PageDesignRepository(db).toJson();
+      final planner = PlannerRepository(db);
+      await planner.toJson();
+      await planner.kindsToJson();
+      for (final item in await planner.items()) {
+        item.lastDate;
+        for (var day = 1; day <= 42; day++) {
+          final date = DateTime(2026, 12, day);
+          if (item.occursOn(date)) item.endOn(date);
+        }
+      }
+      // And backs it up again.
+      jsonEncode(await settings.userSettings());
+    } finally {
+      await db.close();
+    }
+  }
+
+  Map<String, Object?> copyOf(Map<String, Object?> json) =>
+      jsonDecode(jsonEncode(json)) as Map<String, Object?>;
+
+  test('restoring them takes any value anywhere', () async {
+    final good = await goodSettings(notebookId: hostileId(1), now: now);
+    await use(good);
+    final places = placesIn(good).toList();
+    // Or it wouldn't be all the settings.
+    expect(places.length, greaterThan(150));
+
+    final values = hostileValues.entries.toList();
+    for (final (at, place) in places.indexed) {
+      // Four of the values each, others at the next place.
+      for (var i = 0; i < 4; i++) {
+        final MapEntry(key: name, :value) =
+            values[(at + i * 5) % values.length];
+        final json = copyOf(good);
+        spoil(json, place, value);
+        try {
+          await use(json);
+        } on Object catch (error) {
+          fail('${place.join('.')} with $name: $error');
+        }
+      }
+    }
+  });
+
+  for (final MapEntry(key: name, :value) in hostileValues.entries) {
+    test('restoring them takes $name everywhere', () async {
+      final json = await goodSettings(notebookId: hostileId(1), now: now);
+      leavesIn(json).toList().forEach((place) => spoil(json, place, value));
+
+      await use(json);
+    });
+  }
+}

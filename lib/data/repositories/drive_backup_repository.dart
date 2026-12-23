@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/drive_backup.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
@@ -24,6 +25,7 @@ import '../services/google_account.dart';
 import '../services/image_store.dart';
 import '../services/network_status.dart';
 import '../services/pdf_store.dart';
+import '../services/picture_files.dart';
 import '../services/recording_store.dart';
 import '../services/staging_folder.dart';
 
@@ -89,6 +91,7 @@ class DriveBackupRepository {
     this._notesPdf,
     this._network = const NetworkStatus(),
     StagingFolder? staging,
+    this._isPicture = PictureFiles.isKept,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _imageStore = imageStore ?? ImageStore(),
@@ -132,6 +135,9 @@ class DriveBackupRepository {
   final GoogleAccount _account;
   final NetworkStatus _network;
   final StagingFolder _staging;
+
+  /// Whether a downloaded file is a picture as the app keeps them.
+  final bool Function(String path, ImageFormat format) _isPicture;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
@@ -562,7 +568,7 @@ class DriveBackupRepository {
         // Read first, so damaged settings stop the restore before it starts.
         final bytes = await drive.read(settingsFileId);
         settings = _parse(
-          () => switch (jsonDecode(utf8.decode(bytes))) {
+          () => switch (safeJson(jsonDecode(utf8.decode(bytes)))) {
             final Map<String, Object?> json => json,
             _ => throw const FormatException('Settings must be an object'),
           },
@@ -634,7 +640,8 @@ class DriveBackupRepository {
         staging,
         'sticker-${ImageStore.fileName(image.id, image.format)}',
       );
-      if (await drive.download(uploaded, staged)) {
+      if (await drive.download(uploaded, staged) &&
+          _isPicture(staged, image.format)) {
         pictures[image.id] = (format: image.format, path: staged);
       }
     }
@@ -706,7 +713,8 @@ class DriveBackupRepository {
         staging,
         ImageStore.fileName(image.id, image.format),
       );
-      if (await drive.download(fileId, staged)) {
+      if (await drive.download(fileId, staged) &&
+          _isPicture(staged, image.format)) {
         images[image.id] = (format: image.format, path: staged);
       }
     }
@@ -1123,7 +1131,7 @@ class _Manifest {
           for (final notebook in json.objects('notebooks'))
             _Entry(
               id: notebook.id('id'),
-              title: notebook.string('title'),
+              title: notebook.name('title'),
               updatedAt: notebook.time('updatedAt'),
               dataFileId: _driveId(notebook, 'dataFileId'),
               folderId: _driveId(notebook, 'folderId'),

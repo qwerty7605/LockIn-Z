@@ -40,6 +40,7 @@ Future<void> pumpEditor(
   Size size = const Size(412, 915),
   double pixelRatio = 1,
   FakePdfReader? pdfReader,
+  MemoryPdfStore? pdfStore,
   FakeRecordingParts? recordingParts,
   FakeDroppedImages? droppedImages,
   FakePhoneClipboard? phoneClipboard,
@@ -126,7 +127,7 @@ Future<void> pumpEditor(
               pageRepository: PageRepository(db),
               pdfRepository: PdfRepository(
                 db,
-                MemoryPdfStore(),
+                pdfStore ?? MemoryPdfStore(),
                 reader: pdfReader ?? FakePdfReader(),
                 writer: FakePdfWriter(),
               ),

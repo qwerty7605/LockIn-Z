@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:lockin_z/ui/browser/web_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A web page that loads nothing: it reports loading what it's asked to at
-/// once, keeps a history, and answers for selected text with
+/// once, keeps a history, and answers for [held] pictures and
 /// [selectedText].
 class FakeWebPage implements WebPage {
   FakeWebPage(this.listener);
@@ -15,20 +14,27 @@ class FakeWebPage implements WebPage {
   /// Every address opened, in order.
   final opened = <Uri>[];
 
-  /// Every script run, in order.
-  final scripts = <String>[];
-
   /// Whether pages finish loading by themselves; otherwise use [load].
   bool loads = true;
 
   /// The title pages get.
   String titles = 'A page';
 
-  /// The text selected on the page, sent when asked for.
+  /// The picture held on the page, until asked for.
+  HeldPicture? held;
+
+  /// The text selected on the page, until it's taken.
   String selectedText = '';
 
-  /// Whether the page sends its selected text when asked.
-  bool answersText = true;
+  /// Whether the page answers when asked something: it doesn't while its
+  /// scripts are stuck.
+  bool answers = true;
+
+  /// What it answers to everything instead, if anything.
+  String? answer;
+
+  /// Whether it was closed for good.
+  bool closed = false;
 
   final _history = <Uri>[];
   var _at = -1;
@@ -66,15 +72,21 @@ class FakeWebPage implements WebPage {
     listener.finished(url);
   }
 
-  /// Sends what [pageScript] sends when [source] is held.
-  void hold(String source, {String name = ''}) => listener.messaged(
-    jsonEncode({'type': 'picture', 'source': source, 'name': name}),
-  );
+  /// Reports that [url] wasn't opened, as it couldn't prove it's the real
+  /// website: the page before stays.
+  void refuse(Uri url) {
+    if (_at >= 0 && _history[_at] == url) _history.removeAt(_at--);
+    listener.failed(WebPageError(WebPageProblem.notProven, url: url));
+  }
 
-  /// Sends what [pageScript] sends when text is selected or unselected.
-  void select(bool selected) => listener.messaged(
-    jsonEncode({'type': 'selection', 'selected': selected}),
-  );
+  /// Also for a process that ends by itself, as when it takes too much
+  /// memory.
+  @override
+  Future<void> end() async =>
+      listener.failed(const WebPageError(WebPageProblem.ended));
+
+  @override
+  Future<void> close() async => closed = true;
 
   @override
   Future<void> goBack() async {
@@ -108,16 +120,19 @@ class FakeWebPage implements WebPage {
   Future<String?> title() async => _title;
 
   @override
-  Future<void> run(String script) async {
-    scripts.add(script);
-    final asked = RegExp(r'id: (\d+)').firstMatch(script);
-    if (asked == null || !answersText) return;
-    final id = int.parse(asked.group(1)!);
-    scheduleMicrotask(
-      () => listener.messaged(
-        jsonEncode({'type': 'text', 'id': id, 'text': selectedText}),
-      ),
-    );
+  Future<String> ask(String script) async {
+    if (!answers) return Completer<String>().future;
+    if (answer case final answer?) return answer;
+    if (script == heldPictureScript) {
+      final picture = held;
+      held = null;
+      if (picture == null) return '';
+      return [picture.source, picture.name].map(Uri.encodeComponent).join(' ');
+    }
+    if (script == textSelectedScript) return selectedText.isEmpty ? '' : 'yes';
+    final text = selectedText;
+    selectedText = '';
+    return Uri.encodeComponent(text);
   }
 
   @override

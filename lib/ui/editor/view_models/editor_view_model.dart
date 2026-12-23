@@ -20,6 +20,7 @@ import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/phone_calendar_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
+import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_timer.dart';
 import '../widgets/planner_print.dart';
@@ -285,6 +286,10 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The PDFs the pages show, open while the editor is.
   final _pdfs = <OpenPdf>[];
+
+  /// The notebook's PDFs that are left out, as the app closed while it read
+  /// them.
+  final _leftOutPdfs = <String>{};
   List<PageInk> _pages = const [];
   bool _drawWithFinger = true;
   bool _penDetected = false;
@@ -491,7 +496,7 @@ class EditorViewModel extends ChangeNotifier {
   ]);
 
   static String _tabName(String name) => name.length > PlannerTab.longestName
-      ? name.substring(0, PlannerTab.longestName).trimRight()
+      ? firstPart(name, PlannerTab.longestName).trimRight()
       : name;
 
   /// Gives the planner [tabs] of the user's own, on every page. The pages
@@ -2010,11 +2015,7 @@ class EditorViewModel extends ChangeNotifier {
     if (index < 0 || index >= _pages.length) return;
     final page = _pages[index];
     final kept = name?.trim();
-    final saved = kept == null
-        ? null
-        : kept.length > maxBookmarkLength
-        ? kept.substring(0, maxBookmarkLength)
-        : kept;
+    final saved = kept == null ? null : firstPart(kept, maxBookmarkLength);
     if (page.bookmark.value == saved) return;
     page.bookmark.value = saved;
     notifyListeners();
@@ -4310,6 +4311,9 @@ class EditorViewModel extends ChangeNotifier {
     if (!open.containsKey(ref.fileId)) {
       try {
         open[ref.fileId] = await _pdfRepository.open(ref.fileId);
+      } on PdfLeftOutException {
+        _leftOutPdfs.add(ref.fileId);
+        open[ref.fileId] = null;
       } catch (error, stackTrace) {
         // The pages still open, without their PDF.
         _report(error, stackTrace);
@@ -4317,6 +4321,29 @@ class EditorViewModel extends ChangeNotifier {
       }
     }
     return open[ref.fileId]?.pages.elementAtOrNull(ref.index);
+  }
+
+  /// Whether a PDF of the notebook is left out, so its pages are blank: the
+  /// app closed while it read that PDF. See [showLeftOutPdfs].
+  bool get leavesOutPdf => _leftOutPdfs.isNotEmpty;
+
+  /// Shows the PDFs left out after all.
+  Future<void> showLeftOutPdfs() async {
+    final leftOut = {..._leftOutPdfs};
+    _leftOutPdfs.clear();
+    for (final fileId in leftOut) {
+      await _pdfRepository.showAgain(fileId);
+    }
+    final open = <String, OpenPdf?>{};
+    for (final page in _pages) {
+      if (page.pdf case final pdf? when leftOut.contains(pdf.fileId)) {
+        page.pdfPage = await _pdfPage(pdf, open);
+      }
+    }
+    _pdfs.addAll(open.values.nonNulls);
+    if (_disposed) return _closePdfs();
+    notifyListeners();
+    _readLinksNear(_currentPage);
   }
 
   void _closePdfs() {

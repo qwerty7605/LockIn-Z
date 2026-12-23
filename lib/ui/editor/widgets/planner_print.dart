@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/days_off.dart';
+import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/plan_item.dart';
@@ -156,7 +157,7 @@ PageText _label(
 String _fit(String text, double width, double size) {
   final most = (width / (size * 0.52)).floor();
   if (text.length <= most) return text;
-  return most < 2 ? '' : '${text.substring(0, most - 1).trimRight()}…';
+  return most < 2 ? '' : '${firstPart(text, most - 1).trimRight()}…';
 }
 
 /// The planner's color, deep enough for headings to read on its light

@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'file_names.dart';
 import 'move_file.dart';
+import 'pdf_readings.dart';
 
 /// The app's own copies of imported PDFs, each named by its ID, in storage
 /// only the app can change. The user's originals can then be moved or
@@ -31,8 +33,11 @@ class PdfStore {
   late final Future<Directory> _directory = _findDirectory();
   late final Future<Directory> _exportDirectory = _findExportDirectory();
 
+  /// Which of the PDFs are being read, and which are left out.
+  late final readings = PdfReadings(() => _directory);
+
   Future<String> pathOf(String fileId) async =>
-      p.join((await _directory).path, '$fileId.pdf');
+      p.join((await _directory).path, '${safeFileId(fileId)}.pdf');
 
   /// Copies the file at [sourcePath] in as [fileId], and returns the copy's
   /// path.
@@ -50,6 +55,7 @@ class PdfStore {
   Future<void> delete(String fileId) async {
     final file = File(await pathOf(fileId));
     if (await file.exists()) await file.delete();
+    await readings.allow(fileId);
   }
 
   /// Where to write an exported PDF called [fileName]. Earlier exports are

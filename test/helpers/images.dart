@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/services/phone_clipboard.dart';
 import 'package:lockin_z/data/services/dropped_images.dart';
 import 'package:lockin_z/data/services/image_store.dart';
@@ -12,19 +13,52 @@ import 'package:lockin_z/data/services/picture_decoder.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 
-const _signatures = {
-  'png': [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
-  'jpeg': [0xFF, 0xD8, 0xFF],
-  'gif': [0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
-};
-
 /// Bytes that [FakePictureDecoder] reads as an image [width] by [height]
-/// pixels, starting like a file in [format]: 'png', 'jpeg' or 'gif'.
-Uint8List fakeImage(int width, int height, {String format = 'png'}) =>
-    Uint8List.fromList([
-      ..._signatures[format] ?? (throw ArgumentError.value(format)),
-      ...ascii.encode(' $width x $height'),
-    ]);
+/// pixels, starting like a file in [format]: 'png', 'jpeg' or 'gif'. PNG
+/// and JPEG ones say that size as real files do.
+Uint8List fakeImage(int width, int height, {String format = 'png'}) {
+  final size = ByteData(12)
+    ..setUint32(0, width)
+    ..setUint32(4, height)
+    ..setUint16(8, height)
+    ..setUint16(10, width);
+  final sizes = size.buffer.asUint8List();
+  return Uint8List.fromList([
+    ...switch (format) {
+      'png' => [
+        ...[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+        ...[0, 0, 0, 13, ...ascii.encode('IHDR'), ...sizes.take(8)],
+        ...[8, 6, 0, 0, 0, 0, 0, 0, 0],
+      ],
+      'jpeg' => [
+        ...[0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, ...sizes.skip(8)],
+        ...[1, 1, 0x11, 0],
+      ],
+      'gif' => ascii.encode('GIF89a'),
+      _ => throw ArgumentError.value(format),
+    },
+    ...ascii.encode(' $width x $height'),
+  ]);
+}
+
+/// A real JPEG photo as phones take them: where, when and with what it was
+/// taken, and which way up it goes.
+Uint8List photoWithDetails({int orientation = 6}) {
+  final photo = img.Image(width: 40, height: 30);
+  for (final pixel in photo) {
+    pixel
+      ..r = pixel.x * 6
+      ..g = pixel.y * 8
+      ..b = 120;
+  }
+  photo.exif.imageIfd
+    ..orientation = orientation
+    ..make = 'Secret Phone';
+  photo.exif.gpsIfd
+    ..gpsLatitude = 10.7202
+    ..gpsLongitude = 122.5621;
+  return img.encodeJpg(photo);
+}
 
 /// Reads only [fakeImage]s, so tests need no real images. Drawing never
 /// reads the file, which widget tests can't.

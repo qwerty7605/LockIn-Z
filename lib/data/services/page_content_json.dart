@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../domain/models/outside_text.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/page_text.dart';
@@ -8,7 +10,8 @@ import '../database/stroke_points_converter.dart';
 
 // Strokes, images and text boxes in JSON, for saved undo steps and page
 // designs. Strokes' `points` are in the database's format (see
-// [StrokePointsConverter]), in base64.
+// [StrokePointsConverter]), in base64. Designs come in backups too, so
+// what's read is brought within what the app can show.
 
 const _points = StrokePointsConverter();
 
@@ -64,9 +67,9 @@ Stroke strokeFromJson(Map<String, Object?> json) => Stroke(
   pageId: json['pageId']! as String,
   tool: StrokeTool.values.byName(json['tool']! as String),
   color: json['color']! as int,
-  width: (json['width']! as num).toDouble(),
+  width: safeSize((json['width']! as num).toDouble(), thickestInk),
   points: _points.fromSql(base64.decode(json['points']! as String)),
-  startedAt: DateTime.parse(json['startedAt']! as String).toUtc(),
+  startedAt: _time(json['startedAt']),
   pattern: json['pattern'] as String?,
   roundEnds: (json['roundEnds'] as num?)?.toDouble() ?? 0,
 );
@@ -92,19 +95,22 @@ Map<String, Object?> pageImageToJson(PageImage image) => {
 PageImage pageImageFromJson(Map<String, Object?> json) {
   final crop = [
     for (final side in json['crop']! as List<Object?>)
-      (side! as num).toDouble(),
+      (side! as num).toDouble().clamp(0.0, 1.0),
   ];
+  if (!(crop[0] < crop[2] && crop[1] < crop[3])) {
+    throw const FormatException('The crop shows nothing');
+  }
   return PageImage(
     id: json['id']! as String,
     pageId: json['pageId']! as String,
     fileId: json['fileId']! as String,
-    x: (json['x']! as num).toDouble(),
-    y: (json['y']! as num).toDouble(),
-    width: (json['width']! as num).toDouble(),
-    height: (json['height']! as num).toDouble(),
+    x: _place(json['x']),
+    y: _place(json['y']),
+    width: _size(json['width']),
+    height: _size(json['height']),
     crop: ImageCrop(crop[0], crop[1], crop[2], crop[3]),
-    rotation: (json['rotation']! as num).toDouble(),
-    addedAt: DateTime.parse(json['addedAt']! as String).toUtc(),
+    rotation: _place(json['rotation']),
+    addedAt: _time(json['addedAt']),
   );
 }
 
@@ -126,14 +132,21 @@ Map<String, Object?> pageTextToJson(PageText text) => {
 PageText pageTextFromJson(Map<String, Object?> json) => PageText(
   id: json['id']! as String,
   pageId: json['pageId']! as String,
-  content: json['content']! as String,
+  content: breakable(json['content']! as String),
   font: json['font'] as String?,
-  fontSize: (json['fontSize']! as num).toDouble(),
+  fontSize: safeSize((json['fontSize']! as num).toDouble(), thickestInk),
   color: json['color']! as int,
-  x: (json['x']! as num).toDouble(),
-  y: (json['y']! as num).toDouble(),
-  width: (json['width']! as num).toDouble(),
-  height: (json['height']! as num).toDouble(),
-  rotation: (json['rotation']! as num).toDouble(),
-  addedAt: DateTime.parse(json['addedAt']! as String).toUtc(),
+  x: _place(json['x']),
+  y: _place(json['y']),
+  width: _size(json['width']),
+  height: _size(json['height']),
+  rotation: _place(json['rotation']),
+  addedAt: _time(json['addedAt']),
 );
+
+double _place(Object? value) => safePlace((value! as num).toDouble());
+
+double _size(Object? value) => safeSize((value! as num).toDouble());
+
+DateTime _time(Object? value) =>
+    safeTime(DateTime.parse(value! as String).toUtc());

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -224,6 +226,30 @@ void main() {
     ]);
     expect((await designs.content(design.id)).images, hasLength(1));
     expect((await designs.content(kept.id)).strokes, isEmpty);
+  });
+
+  test("leaves out a backup's pictures that can't be shown", () async {
+    final design = await saveCornell();
+    final backup =
+        jsonDecode(jsonEncode(await designs.toJson())) as Map<String, Object?>;
+    final content = (backup['content']! as Map)[design.id] as Map;
+    final files = content['files'] as Map<String, Object?>;
+    final file = files.values.single! as Map<String, Object?>;
+    for (final bytes in [
+      base64Encode(fakeImage(60000, 60000)),
+      base64Encode(utf8.encode('<svg onload="alert(1)"/>')),
+      'not base64',
+      '',
+      7,
+    ]) {
+      await designs.delete(design.id);
+      files.updateAll((_, _) => {...file, 'bytes': bytes});
+      await designs.restore(backup);
+
+      final restored = await designs.content(design.id);
+      expect(restored.files, isEmpty, reason: '$bytes');
+      expect(restored.strokes, hasLength(1));
+    }
   });
 
   test('reads damaged designs as none', () async {

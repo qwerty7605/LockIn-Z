@@ -113,6 +113,9 @@ void main() {
     expect(await problem(500, 'no_server_key'), AiProblem.serverKey);
     expect(await problem(429, 'insufficient_quota'), AiProblem.noCredit);
     expect(await problem(429, 'rate_limit_exceeded'), AiProblem.busy);
+    expect(await problem(429, 'daily_limit'), AiProblem.dayLimit);
+    expect(await problem(429, 'monthly_limit'), AiProblem.monthLimit);
+    expect(await problem(413, 'too_long'), AiProblem.notesTooLong);
     expect(await problem(503), AiProblem.busy);
     expect(await problem(404, 'model_not_found'), AiProblem.unknownModel);
     expect(await problem(400, 'model_not_found'), AiProblem.unknownModel);
