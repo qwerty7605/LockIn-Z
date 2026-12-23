@@ -499,8 +499,8 @@ class NotebookFileRepository {
   /// the file with [takeOpenedFile].
   Stream<void> get filesOpened => _openedFiles.opened;
 
-  /// Copies the file another app opened with this one into the app, and
-  /// returns it; null if there's none, or it was taken already.
+  /// The copy of the file another app opened with this one; null if there's
+  /// none, or it was taken already.
   Future<OpenedFile?> takeOpenedFile() => _openedFiles.take();
 
   /// The notebooks the manifest of the notebook file at [path] lists.

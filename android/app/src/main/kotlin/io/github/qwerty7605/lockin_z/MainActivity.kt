@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.DragEvent
 import android.view.View
@@ -23,15 +22,16 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     /** For opened_files.dart. */
     private var openedFiles: MethodChannel? = null
 
-    /** The file another app opened with this one, until Flutter takes it. */
-    private var openedFile: Uri? = null
+    /**
+     * The path and name of the copy of the last file another app opened with
+     * this one, or why there's none, until Flutter takes it.
+     */
+    private var openedFile: Result<Map<String, String>>? = null
 
     /** For dropped_images.dart. */
     private var droppedImages: MethodChannel? = null
@@ -43,15 +43,16 @@ class MainActivity : FlutterActivity() {
     private var askingUser: MethodChannel.Result? = null
     private var picking: MethodChannel.Result? = null
 
-    private val copying: ExecutorService = Executors.newSingleThreadExecutor()
+    private val copies = FileCopies(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val sent = takeOut(intent)
         // A recreated activity gets the intent it was started with again,
         // whose file was taken already.
         if (savedInstanceState == null) {
-            openedFile = fileIn(intent)
-            // Files picked last time were used then; big PDFs take room.
-            copying.execute { File(cacheDir, "picked").deleteRecursively() }
+            // They were used then, and big PDFs take room.
+            copies.deleteLeft("opened", "picked", "dropped", "pasted")
+            open(sent)
         }
         super.onCreate(savedInstanceState)
         val flutterView = findViewById<View>(FLUTTER_VIEW_ID) ?: return
@@ -197,10 +198,22 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        val sent = takeOut(intent)
         super.onNewIntent(intent)
-        val file = fileIn(intent) ?: return
-        openedFile = file
-        openedFiles?.invokeMethod("opened", null)
+        open(sent)
+    }
+
+    /**
+     * Takes everything another app put in [intent] out of it, unread, and
+     * returns a copy that still has it. Any app can open this one with
+     * anything in there: what has Flutter start with something else than
+     * the app's first screen, or what closes or hangs the app as soon as
+     * it's read. Only [fileIn] needs any of it.
+     */
+    private fun takeOut(intent: Intent?): Intent? {
+        val sent = intent?.let(::Intent)
+        intent?.replaceExtras(null as Bundle?)
+        return sent
     }
 
     /**
@@ -269,37 +282,21 @@ class MainActivity : FlutterActivity() {
         copyPicked(uris, result)
     }
 
-    /**
-     * Copies the picked files into the app's cache, where Flutter can read
-     * them, a little at a time, as big ones don't fit in memory whole. Answers
-     * their paths and names.
-     */
+    /** Copies the picked files, and answers their paths and names. */
     private fun copyPicked(uris: List<Uri>, result: MethodChannel.Result) {
-        copying.execute {
-            try {
-                val folder = File(cacheDir, "picked").apply {
-                    deleteRecursively()
-                    mkdirs()
-                }
-                val files = uris.mapIndexed { i, uri ->
-                    val name = displayName(uri, fallback = "File")
-                    // Each in its own folder, as two may have the same name.
-                    val copy = File(File(folder, "$i").apply { mkdirs() }, name)
-                    val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
-                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
-                    mapOf("path" to copy.path, "name" to name)
-                }
-                runOnUiThread { result.success(files) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("not_picked", e.message, null) }
-            }
+        copies.deleteOld("picked")
+        copies.make("picked", { folder ->
+            // Each in its own folder, as two may have the same name.
+            uris.mapIndexed { i, uri -> copies.copy(uri, File(folder, "$i"), fallback = "File") }
+        }) { files ->
+            files.fold(result::success) { result.error("not_picked", it.message, null) }
         }
     }
 
     override fun onDestroy() {
         // Recording happens in Flutter, which ends with this screen.
         stopService(recordingService())
-        copying.shutdown()
+        copies.close()
         super.onDestroy()
     }
 
@@ -325,9 +322,8 @@ class MainActivity : FlutterActivity() {
         }
 
     /**
-     * Copies the dropped images into the app's cache, where Flutter can read
-     * them, then tells Flutter where they were dropped, in pixels from the
-     * top-left corner of its view.
+     * Copies the dropped images, then tells Flutter where they were dropped,
+     * in pixels from the top-left corner of its view.
      */
     private fun takeDrop(event: DragEvent): Boolean {
         val clip = event.clipData ?: return false
@@ -337,35 +333,26 @@ class MainActivity : FlutterActivity() {
         val permissions = requestDragAndDropPermissions(event)
         val x = event.x.toDouble()
         val y = event.y.toDouble()
-        copying.execute {
+        copies.deleteOld("dropped")
+        copies.make("dropped", { folder ->
             val images = mutableListOf<Map<String, String>>()
             var failed = 0
-            val folder = File(cacheDir, "dropped").apply {
-                deleteRecursively()
-                mkdirs()
-            }
             for ((i, uri) in uris.withIndex()) {
                 try {
                     // Another item of the drop, such as text, isn't an image.
                     val type = contentResolver.getType(uri)
                     if (type != null && !type.startsWith("image/")) continue
-                    val name = displayName(uri, fallback = "Image")
                     // Each in its own folder, as two may have the same name.
-                    val copy = File(File(folder, "$i").apply { mkdirs() }, name)
-                    val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
-                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
-                    images.add(mapOf("path" to copy.path, "name" to name))
+                    images.add(copies.copy(uri, File(folder, "$i"), fallback = "Image"))
                 } catch (e: Exception) {
                     failed++
                 }
             }
-            runOnUiThread {
-                permissions?.release()
-                droppedImages?.invokeMethod(
-                    "dropped",
-                    mapOf("x" to x, "y" to y, "images" to images, "failed" to failed),
-                )
-            }
+            mapOf("x" to x, "y" to y, "images" to images, "failed" to failed)
+        }) { drop ->
+            permissions?.release()
+            val none = mapOf("x" to x, "y" to y, "images" to emptyList<Any>(), "failed" to uris.size)
+            droppedImages?.invokeMethod("dropped", drop.getOrDefault(none))
         }
         return true
     }
@@ -392,8 +379,8 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Copies the picture on the clipboard, such as one copied with Smart
-     * Select, into the app's cache, where Flutter can read it, and answers
-     * its path and name; null if the clipboard holds no picture.
+     * Select, and answers its path and name; null if the clipboard holds no
+     * picture.
      */
     private fun readClipboardImage(result: MethodChannel.Result) {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return result.success(null)
@@ -401,33 +388,22 @@ class MainActivity : FlutterActivity() {
         val description = clipboard.primaryClipDescription ?: return result.success(null)
         if (!mayHoldImage(description)) return result.success(null)
         val clip = clipboard.primaryClip ?: return result.success(null)
-        val uri =
-            (0 until clip.itemCount)
-                .mapNotNull { clip.getItemAt(it).uri }
-                .firstOrNull { uri ->
-                    if (uri.scheme != "content") return@firstOrNull false
-                    val type = try {
-                        contentResolver.getType(uri)
-                    } catch (e: Exception) {
-                        null
-                    }
-                    type?.startsWith("image/") ?: description.hasMimeType("image/*")
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        copies.deleteOld("pasted")
+        copies.make("pasted", { folder ->
+            // The other app may take forever to say what kind of file it is.
+            val image = uris.firstOrNull { uri ->
+                if (uri.scheme != "content") return@firstOrNull false
+                val type = try {
+                    contentResolver.getType(uri)
+                } catch (e: Exception) {
+                    null
                 }
-                ?: return result.success(null)
-        copying.execute {
-            try {
-                val name = displayName(uri, fallback = "Pasted image")
-                val folder = File(cacheDir, "pasted").apply {
-                    deleteRecursively()
-                    mkdirs()
-                }
-                val copy = File(folder, name)
-                val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
-                input.use { from -> copy.outputStream().use { from.copyTo(it) } }
-                runOnUiThread { result.success(mapOf("path" to copy.path, "name" to name)) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("not_pasted", e.message, null) }
+                type?.startsWith("image/") ?: description.hasMimeType("image/*")
             }
+            image?.let { copies.copy(it, folder, fallback = "Pasted image") }
+        }) { image ->
+            image.fold(result::success) { result.error("not_pasted", it.message, null) }
         }
     }
 
@@ -469,60 +445,65 @@ class MainActivity : FlutterActivity() {
             else -> false
         }
 
-    /** The file [intent] opens or shares with this app, if any. */
-    private fun fileIn(intent: Intent?): Uri? {
-        if (intent == null ||
-            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        ) {
-            return null
-        }
-        return when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND ->
+    /**
+     * The file [sent] opens or shares with this app, if any. Not for the
+     * main thread: before Android 13, asking for one thing another app sent
+     * reads all of it, which may take all memory or never end.
+     */
+    private fun fileIn(sent: Intent): Uri? {
+        val file = if (sent.action == Intent.ACTION_VIEW) {
+            sent.data
+        } else {
+            try {
+                // Finds only Android's own classes, not the app's libraries'.
+                sent.setExtrasClassLoader(Uri::class.java.classLoader)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    sent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
-            else -> null
-        }?.takeIf { it.scheme == "content" }
+            } catch (e: Throwable) {
+                // Not a file, but something made to close the app.
+                null
+            }
+        }
+        return file?.takeIf { it.scheme == "content" }
     }
 
     /**
-     * Copies the opened file into the app's cache, where Flutter can read
-     * it, and answers its path and name; null if there's none.
+     * Copies the file [sent] opens or shares with this app, if any, then
+     * tells Flutter it's there.
      */
-    private fun takeOpenedFile(result: MethodChannel.Result) {
-        val uri = openedFile ?: return result.success(null)
-        openedFile = null
-        copying.execute {
-            try {
-                val name = displayName(uri)
-                val folder = File(cacheDir, "opened").apply {
-                    deleteRecursively()
-                    mkdirs()
-                }
-                val copy = File(folder, name)
-                val input = contentResolver.openInputStream(uri) ?: error("Can't read $uri")
-                input.use { from -> copy.outputStream().use { from.copyTo(it) } }
-                runOnUiThread { result.success(mapOf("path" to copy.path, "name" to name)) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("not_opened", e.message, null) }
-            }
+    private fun open(sent: Intent?) {
+        if (sent == null ||
+            sent.action !in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND) ||
+            sent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        ) {
+            return
+        }
+        copies.make("opened", {
+            copies.copy(fileIn(sent) ?: throw NoFile(), it, fallback = "Notebook.lockinz")
+        }) { file ->
+            if (file.exceptionOrNull() is NoFile) return@make
+            openedFile = file
+            openedFiles?.invokeMethod("opened", null)
         }
     }
 
+    /** What another app sent has no file this one can open. */
+    private class NoFile : Exception()
+
     /**
-     * What the other app calls the file, made safe as a file name, or
-     * [fallback] if it gives no name.
+     * Answers the path and name of the opened file's copy; null if there's
+     * none, or not yet.
      */
-    private fun displayName(uri: Uri, fallback: String = "Notebook.lockinz"): String {
-        val name =
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        val safe = name?.substringAfterLast('/')?.replace(Regex("[\\\\:*?\"<>|\\x00-\\x1F]"), "-")?.trim()
-        return if (safe.isNullOrEmpty() || safe.startsWith(".")) fallback else safe
+    private fun takeOpenedFile(result: MethodChannel.Result) {
+        val file = openedFile ?: return result.success(null)
+        openedFile = null
+        // Flutter takes one once it's done with the one before.
+        if (file.isSuccess) copies.deleteOld("opened", keep = 1)
+        file.fold(result::success) { result.error("not_opened", it.message, null) }
     }
 
     /** Starts the service, or tells it whether recording is paused. */
