@@ -38,6 +38,9 @@ class FriendsViewModel extends ChangeNotifier {
   FriendsPeriod _period = FriendsPeriod.week;
   bool _sharesSubject = true;
 
+  /// The names more than one friend has, in small letters.
+  Set<String> _sharedNames = const {};
+
   /// Friends as they change, while the screen's up.
   StreamSubscription<FriendsOverview>? _watching;
 
@@ -51,7 +54,7 @@ class FriendsViewModel extends ChangeNotifier {
   /// Whether a change is being sent.
   bool get isBusy => _isBusy;
 
-  /// The user's name and number; null until they join.
+  /// The user's name and code; null until they join.
   FriendName? get me => _me;
   FriendsOverview? get overview => _overview;
 
@@ -121,6 +124,12 @@ class FriendsViewModel extends ChangeNotifier {
     _overview = overview;
     _me = overview.me.who;
     _problem = null;
+    final names = <String>{};
+    _sharedNames = {
+      for (final friend in overview.friends)
+        if (!names.add(friend.who.name.toLowerCase()))
+          friend.who.name.toLowerCase(),
+    };
     _rebuildWhenStudyEnds();
     notifyListeners();
   }
@@ -188,26 +197,45 @@ class FriendsViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> join(String name) => _change(() async {
-    _me = await _friendsRepository.join(name);
-  });
-
-  Future<void> rename(String name) => _change(() async {
-    _me = await _friendsRepository.rename(name);
-  });
-
-  /// Asks the person written as `Name#1234` in [handle] to be friends.
-  /// Returns true if they'd asked first, so now they're friends. Throws
-  /// [FriendsException] with [FriendsProblem.noOne] if it isn't that form.
-  Future<bool> sendRequest(String handle) {
-    final parsed = FriendName.parse(handle);
-    if (parsed == null) {
-      throw const FriendsException(FriendsProblem.noOne);
-    }
-    return _change(
-      () => _friendsRepository.sendRequest(parsed.name, parsed.tag),
-    );
+  /// Joins as [name] with [code], or a number the server picks if that's
+  /// empty. Returns false if the server gave them another code, as one from
+  /// before codes could be picked does. Throws [FriendsException].
+  Future<bool> join(String name, String code) async {
+    final tag = code.trim().isEmpty ? null : _codeFrom(code);
+    _checkName(name);
+    return _change(() async {
+      final me = _me = await _friendsRepository.join(name, tag: tag);
+      return tag == null || me.tag == tag;
+    });
   }
+
+  /// Changes the user's name and code, with answers like [join]'s.
+  Future<bool> rename(String name, String code) async {
+    final tag = _codeFrom(code);
+    _checkName(name);
+    return _change(() async {
+      final me = _me = await _friendsRepository.rename(name, tag: tag);
+      return me.tag == tag;
+    });
+  }
+
+  /// Asks the person with [name] and [code] to be friends. Returns true if
+  /// they'd asked first, so now they're friends. Throws [FriendsException].
+  Future<bool> sendRequest(String name, String code) async {
+    final tag = _codeFrom(code);
+    _checkName(name);
+    return _change(() => _friendsRepository.sendRequest(name.trim(), tag));
+  }
+
+  void _checkName(String name) {
+    if (name.trim().isEmpty) {
+      throw const FriendsException(FriendsProblem.badName);
+    }
+  }
+
+  String _codeFrom(String code) =>
+      FriendName.cleanTag(code) ??
+      (throw const FriendsException(FriendsProblem.badCode));
 
   Future<void> accept(String id) =>
       _change(() => _friendsRepository.accept(id));
@@ -265,6 +293,11 @@ class FriendsViewModel extends ChangeNotifier {
 
   bool isMe(FriendStudy study) => study.who.id == _me?.id;
 
+  /// Whether another friend has the name of [study]'s, so only their codes
+  /// tell them apart.
+  bool hasNamesake(FriendStudy study) =>
+      !isMe(study) && _sharedNames.contains(study.who.name.toLowerCase());
+
   @override
   void dispose() {
     _isDisposed = true;
@@ -278,10 +311,13 @@ class FriendsViewModel extends ChangeNotifier {
 String friendsProblemText(FriendsProblem problem) => switch (problem) {
   FriendsProblem.noServer => "This copy of the app has no server for friends.",
   FriendsProblem.offline => "Can't reach the server. Check the internet.",
-  FriendsProblem.badName => "Pick a name of 1 to 24 letters, without #.",
+  FriendsProblem.badName => 'A name is 1 to 24 letters, without #.',
   FriendsProblem.nameFull => 'That name is taken. Try another.',
+  FriendsProblem.badCode => 'A code is 3 to 5 letters or numbers, like PH1.',
+  FriendsProblem.codeTaken =>
+    'Someone already has that name and code. Try another code.',
   FriendsProblem.noOne =>
-    'No one has that name and number. Write it like Mia#4821.',
+    'No one has that name and code. Check both with your friend.',
   FriendsProblem.yourself => "That's you!",
   FriendsProblem.tooMany => 'Too many for now. Try again later.',
   FriendsProblem.signedOut =>

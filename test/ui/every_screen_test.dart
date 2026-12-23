@@ -228,6 +228,7 @@ class _Walk {
     await _fill(db, look);
     final server = FakeFriendsServer()
       ..me = {'id': 'me', 'name': 'Mia', 'tag': '4821'}
+      ..taken.add('mia#CATS')
       ..overview = _friends;
     await tester.pumpWidget(
       RepaintBoundary(
@@ -610,6 +611,28 @@ class _Walk {
       await toEnd();
       await see('$name, end');
     }
+    await _friendCodes();
+  }
+
+  Future<void> _friendCodes() async {
+    await go(Routes.friendsPath);
+    await tap(find.text('Pick my own code'));
+    await see('pick a code');
+    await tester.enterText(find.byType(TextField).last, 'CATS');
+    await tap(find.text('Change'));
+    await see('pick a code, taken');
+    await back();
+    await tap(find.text('Add a friend'));
+    await see('add a friend');
+    await back();
+    await tap(find.byTooltip('More options'));
+    await see('friends menu');
+    await tap(find.text('Stop sharing'));
+    await see('stop sharing');
+    await tap(find.widgetWithText(TextButton, 'Stop sharing'));
+    await see('join friends');
+    await toEnd();
+    await see('join friends, end');
   }
 
   Future<void> _timer() async {
@@ -1037,6 +1060,8 @@ class _Walk {
 
   static final _friends = <String, Object?>{
     'friends': [
+      // The codes tell these two apart.
+      {'id': 'leo 2', 'name': 'Leo with a long name here', 'tag': 'LEO2'},
       {
         'id': 'leo',
         'name': 'Leo with a long name here',
@@ -1055,7 +1080,9 @@ class _Walk {
     'incoming': [
       {'id': 'ana', 'name': 'Ana', 'tag': '5555'},
     ],
-    'outgoing': <Object?>[],
+    'outgoing': [
+      {'id': 'bo', 'name': 'Bo', 'tag': 'PH2'},
+    ],
   };
 
   static final PhoneCalendarService _calendar = FakePhoneCalendar(

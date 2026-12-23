@@ -10,6 +10,7 @@ import '../../core/menu_label.dart';
 import '../../core/screen_title.dart';
 import '../../stats/view_models/study_stats_view_model.dart';
 import '../view_models/friends_view_model.dart';
+import 'name_fields.dart';
 
 /// Study with friends: who's studying now, and everyone's study time.
 class FriendsScreen extends StatefulWidget {
@@ -65,7 +66,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
               itemBuilder: (context) => [
                 const PopupMenuItem(
                   value: _Action.rename,
-                  child: MenuLabel(LucideIcons.pencil, 'Change my name'),
+                  child: MenuLabel(
+                    LucideIcons.pencil,
+                    'Change my name or code',
+                  ),
                 ),
                 CheckedPopupMenuItem(
                   value: _Action.subject,
@@ -101,19 +105,43 @@ enum _Action { rename, subject, leave }
 Future<void> _rename(
   BuildContext context,
   FriendsViewModel viewModel,
-  FriendName me,
-) async {
-  final name = await showDialog<String>(
+  FriendName me, {
+  StartIn startIn = StartIn.name,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final gotCode = await showDialog<bool>(
     context: context,
-    builder: (context) => _TextDialog(
-      title: 'Change my name',
-      label: 'Name',
-      initial: me.name,
+    builder: (context) => NameDialog(
+      title: 'Change my name or code',
       confirm: 'Change',
+      nameLabel: 'Name',
+      name: me.name,
+      codeLabel: 'Code',
+      code: me.tag,
+      codeHelp: '3 to 5 letters or numbers.',
+      startIn: startIn,
+      onSend: viewModel.rename,
     ),
   );
-  if (name == null || !context.mounted) return;
-  await _tryOrTell(context, () => viewModel.rename(name));
+  if (gotCode == false) _tellOtherCode(messenger, viewModel);
+}
+
+/// Says the server didn't give the user the code they picked, as one from
+/// before codes could be picked doesn't.
+void _tellOtherCode(
+  ScaffoldMessengerState messenger,
+  FriendsViewModel viewModel,
+) {
+  final me = viewModel.me;
+  if (me == null) return;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        "Picking your own code doesn't work yet. For now, friends add you "
+        'with ${me.handle}.',
+      ),
+    ),
+  );
 }
 
 Future<void> _leave(BuildContext context, FriendsViewModel viewModel) async {
@@ -122,9 +150,9 @@ Future<void> _leave(BuildContext context, FriendsViewModel viewModel) async {
     builder: (context) => AlertDialog(
       title: const Text('Stop sharing?'),
       content: Text(
-        'Your name, number and friends are deleted from the server. Your '
-        'study time on this ${deviceName(context)} stays. You can join again '
-        'later with a new number.',
+        'Your name, code and friends are deleted from the server, so '
+        'someone else can take your code. Your study time on this '
+        '${deviceName(context)} stays, and you can join again later.',
       ),
       actions: [
         TextButton(
@@ -161,7 +189,7 @@ Future<void> _tryOrTell(
   }
 }
 
-/// Picking a name to join with.
+/// Picking a name and code to join with.
 class _Join extends StatefulWidget {
   const _Join();
 
@@ -169,19 +197,12 @@ class _Join extends StatefulWidget {
   State<_Join> createState() => _JoinState();
 }
 
-class _JoinState extends State<_Join> {
-  final _name = TextEditingController();
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
+class _JoinState extends State<_Join> with SendsName {
   Future<void> _join() async {
     final viewModel = context.read<FriendsViewModel>();
-    if (_name.text.trim().isEmpty) return;
-    await _tryOrTell(context, () => viewModel.join(_name.text));
+    final messenger = ScaffoldMessenger.of(context);
+    final gotCode = await send(viewModel.join);
+    if (gotCode == false) _tellOtherCode(messenger, viewModel);
   }
 
   @override
@@ -191,57 +212,62 @@ class _JoinState extends State<_Join> {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: ListView(
-          shrinkWrap: true,
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          children: [
-            Icon(LucideIcons.users, size: 48, color: theme.colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(
-              'Study with friends',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Pick a name and you get a number, like Mia#4821. Friends add '
-              'you with both, and you accept. Then you see who is studying '
-              'now and everyone\'s study time from the study timer.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Only your name, whether the timer is running, and your study '
-              'time are shared, and only with friends you accept. Nothing '
-              'from your notes.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 24),
-            if (!viewModel.isSetUp)
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(
+                LucideIcons.users,
+                size: 48,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 16),
               Text(
-                friendsProblemText(FriendsProblem.noServer),
+                'Study with friends',
                 textAlign: TextAlign.center,
-              )
-            else ...[
-              TextField(
-                controller: _name,
-                maxLength: 24,
-                textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  labelText: 'Your name',
-                  hintText: 'Such as Mia',
-                  border: OutlineInputBorder(),
-                ),
-                onSubmitted: (_) => _join(),
+                style: theme.textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
-              FilledButton(
-                onPressed: viewModel.isBusy ? null : _join,
-                child: const Text('Start'),
+              const Text(
+                'Pick a name and a code, like Mia#PH1. Friends add you with '
+                'both, and you accept. Then you see who is studying now and '
+                'everyone\'s study time from the study timer.',
+                textAlign: TextAlign.center,
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Friends see your name and code, your study time, and what '
+                'you study while the timer runs. Nothing from your notes.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 24),
+              if (!viewModel.isSetUp)
+                Text(
+                  friendsProblemText(FriendsProblem.noServer),
+                  textAlign: TextAlign.center,
+                )
+              else ...[
+                NameFields(
+                  name: name,
+                  code: code,
+                  nameLabel: 'Your name',
+                  codeLabel: 'Your code',
+                  codeHelp:
+                      '3 to 5 letters or numbers. Leave it empty to get a '
+                      'number.',
+                  problem: problem,
+                  onDone: _join,
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: viewModel.isBusy ? null : _join,
+                  child: const Text('Start'),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -268,10 +294,10 @@ class _Friends extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const Icon(LucideIcons.badgeCheck),
-              title: Text('You are ${me.handle}'),
-              subtitle: const Text('Give friends this name and number.'),
+              title: Text(me.name),
+              subtitle: Text('Friends add you with ${me.handle}'),
               trailing: IconButton(
-                tooltip: 'Copy',
+                tooltip: 'Copy your name and code',
                 icon: const Icon(LucideIcons.copy),
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
@@ -284,13 +310,30 @@ class _Friends extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: viewModel.isBusy ? null : () => _addFriend(context),
-              icon: const Icon(LucideIcons.userPlus),
-              label: const Text('Add a friend'),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: viewModel.isBusy ? null : () => _addFriend(context),
+                icon: const Icon(LucideIcons.userPlus),
+                label: const Text('Add a friend'),
+              ),
+              // Later on, it's in the menu.
+              if (me.hasGivenTag)
+                OutlinedButton.icon(
+                  onPressed: viewModel.isBusy
+                      ? null
+                      : () => _rename(
+                          context,
+                          viewModel,
+                          me,
+                          startIn: StartIn.code,
+                        ),
+                  icon: const Icon(LucideIcons.pencil),
+                  label: const Text('Pick my own code'),
+                ),
+            ],
           ),
           if (problem != null) ...[
             const SizedBox(height: 12),
@@ -315,10 +358,18 @@ class _Friends extends StatelessWidget {
                       children: [
                         const Icon(LucideIcons.userRound),
                         const SizedBox(width: 16),
+                        // With the code, so a stranger with a friend's
+                        // name can be told from the friend.
                         Flexible(
-                          child: Text(
-                            person.handle,
-                            style: theme.textTheme.bodyLarge,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                person.name,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                              Text('#${person.tag}', style: _codeStyle(theme)),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -359,7 +410,8 @@ class _Friends extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(LucideIcons.hourglass),
-                title: Text(person.handle),
+                title: Text(person.name),
+                subtitle: Text('#${person.tag}'),
                 trailing: TextButton(
                   onPressed: () =>
                       _tryOrTell(context, () => viewModel.decline(person.id)),
@@ -393,7 +445,7 @@ class _Friends extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   'No friends yet. Tap Add a friend and type their name and '
-                  'number.',
+                  'code.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -406,36 +458,35 @@ class _Friends extends StatelessWidget {
 
   Future<void> _addFriend(BuildContext context) async {
     final viewModel = context.read<FriendsViewModel>();
-    final handle = await showDialog<String>(
+    final messenger = ScaffoldMessenger.of(context);
+    final friends = await showDialog<bool>(
       context: context,
-      builder: (context) => const _TextDialog(
+      builder: (context) => NameDialog(
         title: 'Add a friend',
-        label: 'Name and number',
-        hint: 'Such as Mia#4821',
         confirm: 'Send request',
+        nameLabel: "Friend's name",
+        codeLabel: "Friend's code",
+        codeHelp: 'They see both at the top of Study with friends.',
+        onSend: viewModel.sendRequest,
       ),
     );
-    if (handle == null || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final friends = await viewModel.sendRequest(handle);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            friends
-                ? 'You are friends now.'
-                : 'Request sent. They see it when they open Study with '
-                      'friends.',
-          ),
+    if (friends == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          friends
+              ? 'You are friends now.'
+              : 'Request sent. They see it when they open Study with friends.',
         ),
-      );
-    } on FriendsException catch (error) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(friendsProblemText(error.problem))),
-      );
-    }
+      ),
+    );
   }
 }
+
+/// How a code beside or under a name looks.
+TextStyle? _codeStyle(ThemeData theme) => theme.textTheme.bodyMedium?.copyWith(
+  color: theme.colorScheme.onSurfaceVariant,
+);
 
 /// One person's place, name, whether they're studying, and time.
 class _StudyRow extends StatelessWidget {
@@ -461,7 +512,15 @@ class _StudyRow extends StatelessWidget {
             : theme.colorScheme.onSurface,
         child: Text('$place'),
       ),
-      title: Text(isMe ? '${study.who.handle} (you)' : study.who.handle),
+      title: Text.rich(
+        TextSpan(
+          text: isMe ? '${study.who.name} (you)' : study.who.name,
+          children: [
+            if (viewModel.hasNamesake(study))
+              TextSpan(text: '  #${study.who.tag}', style: _codeStyle(theme)),
+          ],
+        ),
+      ),
       subtitle: studying
           ? Row(
               children: [
@@ -506,64 +565,6 @@ class _StudyRow extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// Asks for one line of text.
-class _TextDialog extends StatefulWidget {
-  const _TextDialog({
-    required this.title,
-    required this.label,
-    required this.confirm,
-    this.initial = '',
-    this.hint,
-  });
-
-  final String title;
-  final String label;
-  final String confirm;
-  final String initial;
-  final String? hint;
-
-  @override
-  State<_TextDialog> createState() => _TextDialogState();
-}
-
-class _TextDialogState extends State<_TextDialog> {
-  late final _text = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _done() {
-    if (_text.text.trim().isEmpty) return;
-    Navigator.pop(context, _text.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        controller: _text,
-        autofocus: true,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          hintText: widget.hint,
-        ),
-        onSubmitted: (_) => _done(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        TextButton(onPressed: _done, child: Text(widget.confirm)),
-      ],
     );
   }
 }

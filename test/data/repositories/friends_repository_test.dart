@@ -67,6 +67,29 @@ void main() {
     );
   });
 
+  test('joins with a code, and changes it', () async {
+    server.taken.add('mia#CATS');
+    expect((await friends.join('Mia', tag: 'PH1')).handle, 'Mia#PH1');
+    Matcher throwsProblem(FriendsProblem problem) => throwsA(
+      isA<FriendsException>().having((e) => e.problem, 'problem', problem),
+    );
+
+    await expectLater(
+      friends.rename('Mia', tag: 'CATS'),
+      throwsProblem(FriendsProblem.codeTaken),
+    );
+    expect((await friends.me())?.handle, 'Mia#PH1');
+    await expectLater(
+      friends.join('Mia', tag: 'CATS'),
+      throwsProblem(FriendsProblem.codeTaken),
+    );
+
+    expect((await friends.rename('Mia', tag: 'DOGS')).handle, 'Mia#DOGS');
+    expect((await friends.me())?.handle, 'Mia#DOGS');
+    // Still the same person to the server.
+    expect((await friends.overview()).me.who.handle, 'Mia#DOGS');
+  });
+
   test("sends the subject's name while studying, unless the user says "
       'not to', () async {
     final subjects = SubjectRepository(db);

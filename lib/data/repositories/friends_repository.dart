@@ -9,8 +9,8 @@ import '../services/friends_api.dart';
 import 'settings_repository.dart';
 import 'subject_repository.dart';
 
-/// Study with friends: the user's name and number, friend requests, and
-/// the study time friends share. Only the study timer's totals, whether
+/// Study with friends: the user's name and code, friend requests, and the
+/// study time friends share. Only the study timer's totals, whether
 /// it's running and the subject's name, if the user lets it, are shared,
 /// never notes.
 class FriendsRepository {
@@ -52,7 +52,7 @@ class FriendsRepository {
   /// How long after the timer changes its status is sent.
   static const sendDelay = Duration(seconds: 2);
 
-  /// The user's name and number, if they've joined on this device.
+  /// The user's name and code, if they've joined on this device.
   Future<FriendName?> me() async =>
       FriendName.fromJson(await _settings.friendsAccount());
 
@@ -61,9 +61,13 @@ class FriendsRepository {
     _ => null,
   };
 
-  /// Joins with [name], gets a number, and sends the study time so far.
-  Future<FriendName> join(String name) async {
-    final json = await _api.call('/v1/friends/join', body: {'name': name});
+  /// Joins with [name] and the code [tag], or a number the server picks if
+  /// there's none, and sends the study time so far.
+  Future<FriendName> join(String name, {String? tag}) async {
+    final json = await _api.call(
+      '/v1/friends/join',
+      body: {'name': name, 'tag': ?tag},
+    );
     final me = FriendName.fromJson(json);
     if (me == null || json['token'] is! String) {
       throw const FriendsException(FriendsProblem.failed);
@@ -73,11 +77,15 @@ class FriendsRepository {
     return me;
   }
 
-  /// Changes the user's name; the number may change with it.
-  Future<FriendName> rename(String name) async {
+  /// Changes the user's name and code. The server may answer with another
+  /// code, if it's from before they could be picked.
+  Future<FriendName> rename(String name, {required String tag}) async {
     final json = await _signedIn(
-      (token) =>
-          _api.call('/v1/friends/name', token: token, body: {'name': name}),
+      (token) => _api.call(
+        '/v1/friends/name',
+        token: token,
+        body: {'name': name, 'tag': tag},
+      ),
     );
     final account = {...?await _settings.friendsAccount(), ...json};
     await _settings.setFriendsAccount(account);

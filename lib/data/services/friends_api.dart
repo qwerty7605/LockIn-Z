@@ -21,10 +21,16 @@ enum FriendsProblem {
   /// Every number for that name is taken.
   nameFull,
 
-  /// No one has that name and number.
+  /// The code isn't 3 to 5 letters or digits.
+  badCode,
+
+  /// Someone else has that name and code.
+  codeTaken,
+
+  /// No one has that name and code.
   noOne,
 
-  /// That's the user's own name and number.
+  /// That's the user's own name and code.
   yourself,
 
   /// Too many friends, requests, or new names.
@@ -167,6 +173,8 @@ class FriendsApi {
     throw FriendsException(switch (code) {
       'bad_name' => FriendsProblem.badName,
       'name_full' => FriendsProblem.nameFull,
+      'bad_tag' => FriendsProblem.badCode,
+      'tag_taken' => FriendsProblem.codeTaken,
       'no_one' => FriendsProblem.noOne,
       'yourself' => FriendsProblem.yourself,
       'too_many' => FriendsProblem.tooMany,
