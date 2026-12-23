@@ -41,6 +41,7 @@ The notes in the screenshots are made up.
 - Summaries, flashcards and multiple-choice quizzes made from your notes by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
 - Flashcard reviews scheduled with FSRS (spaced repetition)
 - A focus timer, study-time charts and streaks, and Study with friends: see who's studying now and compare study time
+- Class schedules read from a photo of a study load on the device, turned into a picture for the wallpaper: 55 designs, or your own, with every color, font, background and drawing to change
 - A planner with classes, exams and reminders, alarms that ring before class with the app closed, planner notebooks to write in, and home screen widgets
 - Voice recording that keeps going with the screen off
 - Web search beside your notes, with text and pictures added to the page from it
@@ -79,7 +80,7 @@ test/                        mirrors lib/
 
 ## Quality
 
-- Nearly 1,000 automated tests: repositories and view models run against an in-memory database, and widget tests cover phone and tablet layouts
+- More than 1,600 automated tests: repositories and view models run against an in-memory database, and widget tests cover phone and tablet layouts
 - `flutter analyze`, the app's tests and the server's tests run on GitHub Actions for every push
 - `main` holds tested work and `develop` collects finished work; every change gets its own branch, merged with `--no-ff`, with [Conventional Commits](https://www.conventionalcommits.org/) messages
 
