@@ -97,6 +97,9 @@ test("says which of OpenAI's errors it was, not in OpenAI's words", async () => 
   const told = 'Incorrect API key provided: sk-pr***cret, of organization org-123.';
   for (const [status, code, passed] of [
     [429, 'insufficient_quota', 'insufficient_quota'],
+    [429, 'api_key_spend_limit_exceeded', 'insufficient_quota'],
+    [429, 'project_spend_limit_exceeded', 'insufficient_quota'],
+    [429, 'organization_spend_limit_exceeded', 'insufficient_quota'],
     [429, 'rate_limit_exceeded', 'rate_limit_exceeded'],
     [401, 'invalid_api_key', 'openai_error'],
     [500, undefined, 'openai_error'],
@@ -113,6 +116,15 @@ test("says which of OpenAI's errors it was, not in OpenAI's words", async () => 
   const { status, json } = await answerTo(chat(question));
   assert.equal(status, 502);
   assert.equal(json.error.code, 'openai_error');
+});
+
+test('no credit left reaches the app as it knows it, whatever the status', async () => {
+  openAiAnswers({ status: 402, json: { error: { code: 'credit_balance_exhausted' } } });
+
+  const { status, json } = await answerTo(chat(question));
+
+  assert.equal(status, 429);
+  assert.equal(json.error.code, 'insufficient_quota');
 });
 
 test('refuses anything else, without asking OpenAI', async () => {
@@ -211,18 +223,63 @@ test('stops one network, then everyone, at what they may cost in a day', async (
   assert.deepEqual(answers.map(({ status }) => status), [200, 200, 429, 429]);
   assert.equal(answers[2].json.error.code, 'daily_limit');
 
-  // Others go on, until it's everyone's limit. All of one IPv6 network
+  // Others go on, until it's everyone's limit. All a home has of IPv6
   // counts as one.
-  const address = (i) => `2001:db8:0:${i}::${i}`;
+  const address = (i) => `2001:db8:0:${i}00::${i}`;
   assert.equal((await answerTo(chat(question, { address: address(1) }))).status, 200);
-  assert.equal((await answerTo(chat(question, { address: '2001:db8:0:1:9::' }))).status, 200);
+  assert.equal((await answerTo(chat(question, { address: '2001:db8:0:1ab:9::' }))).status, 200);
   assert.equal(
-    (await answerTo(chat(question, { address: '2001:DB8::1:8:0:0:1' }))).status,
+    (await answerTo(chat(question, { address: '2001:DB8::1FF:8:0:0:1' }))).status,
     429,
   );
   assert.equal((await answerTo(chat(question, { address: address(2) }))).status, 200);
   assert.equal((await answerTo(chat(question, { address: address(3) }))).status, 429);
   assert.equal(asked.length, 5);
+});
+
+test('who has a whole range of networks to come from counts as five homes', async () => {
+  // $0.10 each.
+  openAiAnswers({ read: 400000, written: 100000 });
+  const plenty = { ...env, AI_DOLLARS_A_MONTH: '100', AI_DOLLARS_A_DAY: '100' };
+  const ask = async (address) => (await server.fetch(chat(question, { address }), plenty)).status;
+
+  let answered = 0;
+  for (let i = 0; i < 256; i++) {
+    if ((await ask(`2001:db8:7:${i.toString(16)}00::1`)) === 200) answered++;
+  }
+  assert.equal(answered, 10);
+  // The next range isn't theirs.
+  assert.equal(await ask('2001:db8:8::1'), 200);
+});
+
+test('without a limit for everyone together, each home still has its own', async () => {
+  // $0.10 each.
+  const asked = openAiAnswers({ read: 400000, written: 100000 });
+  const open = { ...env, AI_DOLLARS_A_MONTH: 'none', AI_DOLLARS_A_DAY: ' None ' };
+  const ask = async (address) => (await server.fetch(chat(question, { address }), open)).status;
+
+  // $20 together, four times a month's limit.
+  for (let i = 1; i <= 100; i++) {
+    const home = `203.0.113.${i}`;
+    assert.deepEqual([await ask(home), await ask(home), await ask(home)], [200, 200, 429]);
+  }
+  assert.equal(asked.length, 200);
+});
+
+test('each limit can be taken away on Cloudflare by itself', async () => {
+  openAiAnswers({ read: 400000, written: 100000 });
+  const ask = async (limits, address) =>
+    (await server.fetch(chat(question, { address }), { ...env, ...limits })).status;
+
+  // Without one for each, only the one for everyone together counts.
+  const home = '2001:db8::1';
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await ask({ AI_DOLLARS_A_DAY_EACH: 'none' }, home), 200);
+  }
+  assert.equal(await ask({ AI_DOLLARS_A_DAY_EACH: 'none' }, home), 429);
+  // What it cost was counted all along, so a limit that's back counts at once.
+  assert.equal(await ask({ AI_DOLLARS_A_DAY: 'none' }, home), 429);
+  assert.equal(await ask({ AI_DOLLARS_A_DAY: 'none' }, '203.0.113.9'), 200);
 });
 
 test('many at once cannot slip through together', async () => {
@@ -263,7 +320,7 @@ test('limits can be changed on Cloudflare, down to nothing', async () => {
     ['AI_DOLLARS_A_DAY_EACH', 'daily_limit'],
   ]) {
     // A slip of the finger closes it, rather than leaving it open.
-    for (const amount of ['0', '', 'five', '-1']) {
+    for (const amount of ['0', '', 'five', '-1', 'null', 'non', 'Infinity']) {
       const response = await server.fetch(chat(question), { ...env, [name]: amount });
       assert.equal(response.status, 429, `${name}: ${amount}`);
       assert.equal((await response.json()).error.code, code);
@@ -376,5 +433,5 @@ test('passes on to friends only what is short, and from where it came', async ()
   );
   assert.deepEqual(await forwarded[0].json(), { name: 'Mia' });
   assert.equal(forwarded[0].headers.get('Authorization'), 'Bearer token');
-  assert.equal(forwarded[0].headers.get('X-Friends-Address'), '2001:db8:0:0::/64');
+  assert.equal(forwarded[0].headers.get('X-Friends-Address'), '2001:db8:0:0::/56');
 });

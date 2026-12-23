@@ -34,17 +34,19 @@ export async function readText(request, most) {
 
 /**
  * The network [address] is in, to count what comes from there: the address
- * itself, or for IPv6 its first half, as every home and phone has all
- * addresses that start with that.
+ * itself, or for IPv6 all that start with the same [bits], from 48 to 64.
+ * Homes mostly have all addresses that start with the same 56.
  */
-export function networkOf(address) {
+export function networkOf(address, bits = 56) {
   const [start, end] = address.toLowerCase().split('::');
   if (!address.includes(':') || start.includes('.') || end?.includes('.')) return address;
   const before = start.split(':').filter(Boolean);
   const after = end?.split(':').filter(Boolean) ?? [];
   const zeros = Math.max(0, 8 - before.length - after.length);
   const groups = [...before, ...Array(end === undefined ? 0 : zeros).fill('0'), ...after];
-  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+  const start64 = groups.slice(0, 4).map((group) => parseInt(group, 16) || 0);
+  start64[3] &= 0xffff << (64 - bits);
+  return `${start64.map((group) => group.toString(16)).join(':')}::/${bits}`;
 }
 
 /** The SHA-256 of [text], in hexadecimal. */

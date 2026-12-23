@@ -8,14 +8,14 @@
 // it's sent for an attacker's. Only requests like the app's pass, with only
 // the fields the app sends, so the key can't be used for anything else; and
 // they stop once they've cost what AI_DOLLARS_A_MONTH, AI_DOLLARS_A_DAY and
-// AI_DOLLARS_A_DAY_EACH allow (see limits.js).
+// AI_DOLLARS_A_DAY_EACH allow, unless one is `none` (see limits.js).
 //
 // It also holds study with friends, under /v1/friends (see friends.js).
 //
 // Cloudflare takes nothing from this file but what answers requests, so
 // what tests need too is in the others.
 
-import { dollars, mostBytes, mostLetters } from './limits.js';
+import { dollars, mostBytes, mostLetters, none } from './limits.js';
 import { networkOf, problem, readText, sha256 } from './requests.js';
 
 export { FriendsHub } from './friends.js';
@@ -45,10 +45,21 @@ const efforts = ['none', 'low', 'medium'];
 const mostMessages = 4;
 const mostSchemaLetters = 20000;
 
-/** What OpenAI says is wrong that the app does something with. */
+/**
+ * What OpenAI says when the account has no credit left, or it or the key
+ * reached the hard limit set there. The app knows the first.
+ */
+const outOfCredit = [
+  'insufficient_quota',
+  'credit_balance_exhausted',
+  'organization_spend_limit_exceeded',
+  'project_spend_limit_exceeded',
+  'api_key_spend_limit_exceeded',
+];
+
+/** What else OpenAI says is wrong that the app does something with. */
 const knownCodes = [
   'context_length_exceeded',
-  'insufficient_quota',
   'model_not_found',
   'rate_limit_exceeded',
 ];
@@ -100,11 +111,10 @@ async function study(request, env) {
   // A token is some 4 letters of English, and 1 of Chinese. What the answer
   // took is counted afterwards.
   const aside = Math.ceil((letters / 3) * price.read + price.longest * price.written);
-  const network = await sha256(
-    networkOf(request.headers.get('CF-Connecting-IP') ?? 'unknown'),
-  );
-  const { period, reached } = await count(env, '/reserve', {
-    network,
+  const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const { counts, reached } = await count(env, '/reserve', {
+    network: await sha256(networkOf(address)),
+    range: await sha256(networkOf(address, 48)),
     micros: aside,
     limits: {
       month: micros(env, 'AI_DOLLARS_A_MONTH'),
@@ -136,11 +146,14 @@ async function study(request, env) {
   }
   // OpenAI charges nothing for errors.
   const cost = answer.ok ? costOf(json?.usage, price) ?? aside : 0;
-  await count(env, '/settle', { network, micros: cost - aside, period });
+  await count(env, '/settle', { counts, micros: cost - aside });
 
   if (!answer.ok) {
     // Not in OpenAI's words, which can name the account or part of its key.
     const code = json?.error?.code;
+    if (outOfCredit.includes(code)) {
+      return problem(429, 'insufficient_quota', 'The OpenAI account has no credit left for this.');
+    }
     return problem(
       answer.status,
       knownCodes.includes(code) ? code : 'openai_error',
@@ -210,9 +223,11 @@ function costOf(usage, price) {
   return Math.ceil(read * price.read + written * price.written);
 }
 
-/** The limit called [name], in millionths of a dollar. */
+/** The limit called [name], in millionths of a dollar, or [none]. */
 function micros(env, name) {
-  return Math.round(Number(env[name] ?? dollars[name]) * 1e6);
+  const amount = env[name] ?? dollars[name];
+  if (String(amount).trim().toLowerCase() === none) return none;
+  return Math.round(Number(amount) * 1e6);
 }
 
 /** Has the one AiSpending do what [path] says with [body]. */
