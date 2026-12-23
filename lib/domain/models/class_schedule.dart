@@ -1,5 +1,10 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
+
+import 'clean_text.dart';
+import 'schedule_look.dart';
+
+export 'clean_text.dart';
+export 'schedule_look.dart';
 
 /// When a class meets: on [weekdays] (1 for Monday to 7 for Sunday), from
 /// [start] to [end], in minutes after midnight, in [room].
@@ -84,16 +89,6 @@ class ClassMeeting {
 
 /// The minutes in a day, the latest a class can end.
 const minutesInDay = 24 * 60;
-
-/// [value] as one line of text, trimmed and at most [max] characters.
-String cleanText(Object? value, int max) {
-  if (value is! String) return '';
-  final clean = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-  final characters = clean.characters;
-  return characters.length <= max
-      ? clean
-      : characters.take(max).toString().trimRight();
-}
 
 /// A class on a schedule: its name, code and teacher, its color, and when
 /// it meets.
@@ -183,154 +178,6 @@ class ScheduleClass {
 
   @override
   String toString() => 'ScheduleClass($code $name, $teacher, $meetings)';
-}
-
-/// How a schedule's picture looks.
-enum ScheduleStyle {
-  clean('Clean'),
-  soft('Soft'),
-  bold('Bold'),
-  notebook('Notebook'),
-  night('Night');
-
-  const ScheduleStyle(this.label);
-
-  final String label;
-}
-
-/// How a schedule's picture is laid out: a week of columns, or a list of
-/// each day's classes.
-enum ScheduleLayout {
-  grid('Week'),
-  list('By day');
-
-  const ScheduleLayout(this.label);
-
-  final String label;
-}
-
-/// A schedule picture's size, in pixels.
-enum ScheduleSize {
-  phone('Phone wallpaper', 1080, 2400),
-  tablet('Tablet wallpaper', 2560, 1600),
-  square('Square', 1440, 1440),
-  paper('Paper (A4)', 3508, 2480);
-
-  const ScheduleSize(this.label, this.width, this.height);
-
-  final String label;
-  final int width;
-  final int height;
-}
-
-/// What a schedule's picture shows, and how.
-@immutable
-class ScheduleLook {
-  const ScheduleLook({
-    this.style = ScheduleStyle.clean,
-    this.layout = ScheduleLayout.grid,
-    this.size = ScheduleSize.phone,
-    this.showRoom = true,
-    this.showCode = false,
-    this.showTeacher = false,
-    this.twentyFourHour = false,
-    this.clockSpace = true,
-    this.showCredit = true,
-  });
-
-  final ScheduleStyle style;
-  final ScheduleLayout layout;
-  final ScheduleSize size;
-  final bool showRoom;
-  final bool showCode;
-  final bool showTeacher;
-  final bool twentyFourHour;
-
-  /// Whether a phone wallpaper leaves room at the top for the lock
-  /// screen's clock.
-  final bool clockSpace;
-
-  /// Whether a small "LockIn Z" shows in a corner.
-  final bool showCredit;
-
-  ScheduleLook copyWith({
-    ScheduleStyle? style,
-    ScheduleLayout? layout,
-    ScheduleSize? size,
-    bool? showRoom,
-    bool? showCode,
-    bool? showTeacher,
-    bool? twentyFourHour,
-    bool? clockSpace,
-    bool? showCredit,
-  }) => ScheduleLook(
-    style: style ?? this.style,
-    layout: layout ?? this.layout,
-    size: size ?? this.size,
-    showRoom: showRoom ?? this.showRoom,
-    showCode: showCode ?? this.showCode,
-    showTeacher: showTeacher ?? this.showTeacher,
-    twentyFourHour: twentyFourHour ?? this.twentyFourHour,
-    clockSpace: clockSpace ?? this.clockSpace,
-    showCredit: showCredit ?? this.showCredit,
-  );
-
-  Map<String, Object?> toJson() => {
-    'style': style.name,
-    'layout': layout.name,
-    'size': size.name,
-    'room': showRoom,
-    'code': showCode,
-    'teacher': showTeacher,
-    '24h': twentyFourHour,
-    'clock': clockSpace,
-    'credit': showCredit,
-  };
-
-  static ScheduleLook fromJson(Object? json) {
-    if (json is! Map<String, Object?>) return const ScheduleLook();
-    T named<T extends Enum>(List<T> values, Object? name, T fallback) =>
-        values.where((value) => value.name == name).firstOrNull ?? fallback;
-    bool flag(String key, bool fallback) =>
-        json[key] is bool ? json[key]! as bool : fallback;
-    return ScheduleLook(
-      style: named(ScheduleStyle.values, json['style'], ScheduleStyle.clean),
-      layout: named(ScheduleLayout.values, json['layout'], ScheduleLayout.grid),
-      size: named(ScheduleSize.values, json['size'], ScheduleSize.phone),
-      showRoom: flag('room', true),
-      showCode: flag('code', false),
-      showTeacher: flag('teacher', false),
-      twentyFourHour: flag('24h', false),
-      clockSpace: flag('clock', true),
-      showCredit: flag('credit', true),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      other is ScheduleLook &&
-      other.style == style &&
-      other.layout == layout &&
-      other.size == size &&
-      other.showRoom == showRoom &&
-      other.showCode == showCode &&
-      other.showTeacher == showTeacher &&
-      other.twentyFourHour == twentyFourHour &&
-      other.clockSpace == clockSpace &&
-      other.showCredit == showCredit;
-
-  @override
-  int get hashCode => Object.hash(
-    style,
-    layout,
-    size,
-    showRoom,
-    showCode,
-    showTeacher,
-    twentyFourHour,
-    clockSpace,
-    showCredit,
-  );
 }
 
 /// A class schedule: its classes, how its picture looks, and the planner

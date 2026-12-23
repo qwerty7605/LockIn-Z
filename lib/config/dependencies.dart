@@ -33,6 +33,7 @@ import '../data/repositories/study_sound_repository.dart';
 import '../data/repositories/sticker_repository.dart';
 import '../data/repositories/undo_repository.dart';
 import '../data/repositories/version_repository.dart';
+import '../data/repositories/schedule_photo_repository.dart';
 import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/study_repository.dart';
 import '../data/repositories/subject_repository.dart';
@@ -56,11 +57,11 @@ import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
-/// [stickerStore], [fontStore] and [notebookArchive] that keep no files, a
-/// [pictureDecoder] that needs no real images, a [photoPicker] that opens
-/// no camera, a [textScanner] that reads no real pictures, a
-/// [googleAccount] that signs in to no one, an [openAi] that sends nothing,
-/// and a [studySoundPlayer] that plays nothing.
+/// [stickerStore], [coverStore], [schedulePhotoStore], [fontStore] and
+/// [notebookArchive] that keep no files, a [pictureDecoder] that needs no
+/// real images, a [photoPicker] that opens no camera, a [textScanner] that
+/// reads no real pictures, a [googleAccount] that signs in to no one, an
+/// [openAi] that sends nothing, and a [studySoundPlayer] that plays nothing.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -68,6 +69,7 @@ List<SingleChildWidget> appProviders(
   ImageStore? imageStore,
   ImageStore? stickerStore,
   ImageStore? coverStore,
+  ImageStore? schedulePhotoStore,
   FontStore? fontStore,
   PictureDecoder pictureDecoder = const PictureDecoder(),
   PhotoPicker? photoPicker,
@@ -195,6 +197,11 @@ List<SingleChildWidget> appProviders(
     ),
     Provider<CoverRepository>(
       create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
+    ),
+    Provider<SchedulePhotoRepository>(
+      create: (_) => SchedulePhotoRepository(
+        schedulePhotoStore ?? ImageStore.schedulePhotos(),
+      ),
     ),
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),

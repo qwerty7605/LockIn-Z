@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/class_schedule.dart';
+import '../../domain/models/own_schedule_design.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/repeat.dart';
 import '../../domain/models/schedule_reading.dart';
@@ -13,8 +14,9 @@ import '../services/text_scanner.dart';
 import 'planner_repository.dart';
 import 'subject_repository.dart';
 
-/// Reads and writes the user's class schedules, kept as one setting; reads
-/// study loads from photos; and puts classes in the planner.
+/// Reads and writes the user's class schedules, kept as one setting, and the
+/// designs they made for the pictures, kept as another; reads study loads
+/// from photos; and puts classes in the planner.
 class ScheduleRepository {
   ScheduleRepository(
     this._db, {
@@ -29,12 +31,15 @@ class ScheduleRepository {
   /// The setting the schedules are kept in.
   static const key = 'class_schedules';
 
+  /// The setting the user's own designs are kept in.
+  static const designsKey = 'schedule_designs';
+
   /// The most schedules kept, such as one a term.
   static const maxSchedules = 20;
 
   /// The schedules, newest first. Emits again when they change.
   Future<List<ClassSchedule>> schedules() async =>
-      _schedulesFrom((await _row().getSingleOrNull())?.value);
+      _schedulesFrom((await _row(key).getSingleOrNull())?.value);
 
   /// Saves [schedule]: a new one first if its ID is empty, otherwise the
   /// schedule with its ID. Classes without an ID get one. Returns it as
@@ -281,28 +286,94 @@ class ScheduleRepository {
     await _write([...here, ...added].take(maxSchedules).toList());
   }
 
-  static List<ClassSchedule> _schedulesFrom(String? value) {
+  /// The designs the user made, newest first.
+  Future<List<OwnScheduleDesign>> designs() async =>
+      _designsFrom(_listIn((await _row(designsKey).getSingleOrNull())?.value));
+
+  /// Keeps [design] as one of the user's own, called [name]. Returns null if
+  /// there are [OwnScheduleDesign.most] already.
+  Future<OwnScheduleDesign?> addDesign(String name, ScheduleDesign design) =>
+      _db.transaction(() async {
+        final designs = await this.designs();
+        if (designs.length >= OwnScheduleDesign.most) return null;
+        final added = OwnScheduleDesign(
+          id: _uuid.v7(),
+          name: OwnScheduleDesign.cleanName(name),
+          design: design,
+        );
+        await _writeDesigns([added, ...designs]);
+        return added;
+      });
+
+  Future<void> renameDesign(String id, String name) => _db.transaction(
+    () async => _writeDesigns([
+      for (final each in await designs())
+        each.id == id ? each.renamed(name) : each,
+    ]),
+  );
+
+  Future<void> deleteDesign(String id) => _db.transaction(
+    () async => _writeDesigns([
+      for (final each in await designs())
+        if (each.id != id) each,
+    ]),
+  );
+
+  /// The user's own designs, for backups.
+  Future<List<Object?>> designsToJson() async => [
+    for (final each in await designs()) each.toJson(),
+  ];
+
+  /// Adds the designs in a backup's [json], made by [designsToJson], that
+  /// aren't here. Those here stay as they are.
+  Future<void> restoreDesigns(Object? json) => _db.transaction(() async {
+    final here = await designs();
+    final ids = {for (final each in here) each.id};
+    final added = [
+      for (final each in _designsFrom(json))
+        if (!ids.contains(each.id)) each,
+    ];
+    if (added.isEmpty) return;
+    await _writeDesigns(
+      [...here, ...added].take(OwnScheduleDesign.most).toList(),
+    );
+  });
+
+  static List<OwnScheduleDesign> _designsFrom(Object? json) {
+    if (json is! List<Object?>) return const [];
+    final seen = <String>{};
+    return [
+      for (final each in json)
+        if (OwnScheduleDesign.fromJson(each) case final design?)
+          if (seen.add(design.id)) design,
+    ];
+  }
+
+  Future<void> _writeDesigns(List<OwnScheduleDesign> designs) =>
+      _writeList(designsKey, [for (final each in designs) each.toJson()]);
+
+  static List<ClassSchedule> _schedulesFrom(String? value) => [
+    for (final each in _listIn(value)) ?ClassSchedule.fromJson(each),
+  ];
+
+  /// The JSON list in [value]; empty if there's none.
+  static List<Object?> _listIn(String? value) {
     if (value == null) return const [];
     try {
       final json = jsonDecode(value);
-      if (json is! List<Object?>) return const [];
-      return [for (final each in json) ?ClassSchedule.fromJson(each)];
+      return json is List<Object?> ? json : const [];
     } on FormatException {
       return const [];
     }
   }
 
-  SimpleSelectStatement<$SettingsTable, SettingRow> _row() =>
+  SimpleSelectStatement<$SettingsTable, SettingRow> _row(String key) =>
       _db.select(_db.settings)..where((row) => row.key.equals(key));
 
-  Future<void> _write(List<ClassSchedule> schedules) => _db
+  Future<void> _write(List<ClassSchedule> schedules) =>
+      _writeList(key, [for (final schedule in schedules) schedule.toJson()]);
+
+  Future<void> _writeList(String key, List<Object?> json) => _db
       .into(_db.settings)
-      .insertOnConflictUpdate(
-        SettingRow(
-          key: key,
-          value: jsonEncode([
-            for (final schedule in schedules) schedule.toJson(),
-          ]),
-        ),
-      );
+      .insertOnConflictUpdate(SettingRow(key: key, value: jsonEncode(json)));
 }

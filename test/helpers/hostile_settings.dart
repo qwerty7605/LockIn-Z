@@ -1,9 +1,12 @@
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/cover_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_photo_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
@@ -12,10 +15,14 @@ import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
+import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
+
+import 'hostile_notebook.dart';
+import 'images.dart';
 
 /// Settings as a backup holds them, with one of everything a user can make
 /// their own, for tests to spoil. [notebookId] has a folder, a label, a pin
@@ -26,6 +33,11 @@ Future<Map<String, Object?>> goodSettings({
 }) async {
   final db = AppDatabase(NativeDatabase.memory());
   final settings = SettingsRepository(db);
+  final picture = img.encodeJpg(img.Image(width: 20, height: 30));
+  final covers = CoverRepository(MemoryImageStore());
+  await covers.restore(hostileId(50), picture);
+  final schedulePhotos = SchedulePhotoRepository(MemoryImageStore());
+  await schedulePhotos.restore(hostileId(51), picture);
   final subject = await SubjectRepository(db).save(
     const Subject(id: '', name: 'Biology', color: 0xFF2E7D32, code: 'BIO 101'),
   );
@@ -37,7 +49,10 @@ Future<Map<String, Object?>> goodSettings({
         )
         .withNotebookLabel(notebookId, 'exam', true)
         .withPinned(notebookId, true)
-        .withCover(notebookId, const CoverLook(color: 0xFF3F9A6B)),
+        .withCover(
+          notebookId,
+          CoverLook(color: 0xFF3F9A6B, pictureId: hostileId(50)),
+        ),
   );
   await settings.setToolPreferences(
     (await settings.toolPreferences()).withFavorite(
@@ -76,7 +91,9 @@ Future<Map<String, Object?>> goodSettings({
       Repeat(every: RepeatEvery.day, until: now.add(const Duration(days: 6))),
     ),
   );
-  await ScheduleRepository(db).save(
+  final schedules = ScheduleRepository(db);
+  final design = scheduleDesignOf('catNap')!;
+  await schedules.save(
     ClassSchedule(
       id: '',
       title: 'First semester',
@@ -92,10 +109,19 @@ Future<Map<String, Object?>> goodSettings({
           ],
         ),
       ],
+      look: ScheduleLook(
+        design: design.copyWith(backdrop: ScheduleBackdrop.photo, tilt: 2),
+        photo: SchedulePhoto(hostileId(51), x: 0.5, y: -0.5),
+        heading: 'My week',
+        subtitle: 'BSBio 2A',
+        note: 'You can do this!',
+        freeDay: 'Rest',
+      ),
       remindBefore: const Duration(hours: 1),
       alarm: true,
     ),
   );
+  await schedules.addDesign('Cats', design);
   await PageDesignRepository(db).save(
     name: 'Two columns',
     paper: const PagePaper(style: PaperStyle.lined),
@@ -127,7 +153,14 @@ Future<Map<String, Object?>> goodSettings({
     ),
   );
   // Read back, so any value can go anywhere in it.
-  final json = jsonDecode(jsonEncode(await settings.userSettings()));
+  final json = jsonDecode(
+    jsonEncode(
+      await settings.userSettings(
+        covers: covers,
+        schedulePhotos: schedulePhotos,
+      ),
+    ),
+  );
   await db.close();
   return json as Map<String, Object?>;
 }

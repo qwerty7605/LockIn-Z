@@ -10,6 +10,7 @@ const textInk = Color(0xFF1C1C1C);
 const textWhite = Color(0xFFEDEDED);
 
 const _white = Color(0xFFFFFFFF);
+const _nearBlack = Color(0xFF111111);
 
 /// How much [a] and [b] stand apart, from 1 (the same) to 21 (black on
 /// white). Text needs 4.5 to read comfortably.
@@ -24,6 +25,21 @@ Color textOn(Color background) =>
     contrastOf(_white, background) >= contrastOf(textInk, background)
     ? _white
     : textInk;
+
+/// [color], or the nearest shade of it, lighter or darker, that stands out
+/// from every one of [fills] by [ratio]. If none does, white or dark gray,
+/// whichever comes closer.
+Color legible(Color color, List<Color> fills, {double ratio = 4.5}) {
+  double worst(Color color) =>
+      fills.map((fill) => contrastOf(color, fill)).reduce(math.min);
+  if (worst(color) >= ratio) return color;
+  final goal = worst(_white) >= worst(_nearBlack) ? _white : _nearBlack;
+  for (var mix = 0.1; mix < 0.95; mix += 0.1) {
+    final shade = Color.lerp(color, goal, mix)!;
+    if (worst(shade) >= ratio) return shade;
+  }
+  return goal;
+}
 
 /// [color] made lighter or darker until its luminance, from 0 (black) to 1
 /// (white), is [luminance]. It's still the same color.

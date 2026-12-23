@@ -15,7 +15,9 @@ import '../database/app_database.dart';
 import 'cover_repository.dart';
 import 'planner_repository.dart';
 import 'page_design_repository.dart';
+import 'schedule_photo_repository.dart';
 import 'schedule_repository.dart';
+import 'small_picture_repository.dart';
 import 'subject_repository.dart';
 
 /// Reads and writes app settings, stored as JSON values by key.
@@ -49,7 +51,9 @@ class SettingsRepository {
   static const _planKinds = PlannerRepository.kindsKey;
   static const _subjects = SubjectRepository.key;
   static const _schedules = ScheduleRepository.key;
+  static const _scheduleDesigns = ScheduleRepository.designsKey;
   static const _coverPictures = 'cover_pictures';
+  static const _schedulePhotos = 'schedule_photos';
   static const _notebookStart = 'new_notebooks';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
@@ -226,10 +230,16 @@ class SettingsRepository {
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the app's look, the
   /// website web search uses, how new notebooks start, page designs, the
-  /// folders, labels and covers, the planner, and the focus time logged. Cover pictures come along when [covers] is given. Finger
-  /// drawing and where the tool bar is depend on the device.
-  Future<Map<String, Object?>> userSettings({CoverRepository? covers}) async {
+  /// folders, labels and covers, class schedules, the planner, and the focus
+  /// time logged. The pictures on covers and behind schedules come along
+  /// when [covers] and [schedulePhotos] are given. Finger drawing and where
+  /// the tool bar is depend on the device.
+  Future<Map<String, Object?>> userSettings({
+    CoverRepository? covers,
+    SchedulePhotoRepository? schedulePhotos,
+  }) async {
     final library = await this.library();
+    final schedules = ScheduleRepository(_db);
     final timer = StudyTimer.fromJson(await _read(_studyTimer));
     return {
       _tools: (await toolPreferences()).toJson(),
@@ -241,18 +251,46 @@ class SettingsRepository {
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
       _subjects: await SubjectRepository(_db).toJson(),
-      _schedules: await ScheduleRepository(_db).toJson(),
+      _schedules: await schedules.toJson(),
+      _scheduleDesigns: await schedules.designsToJson(),
       PageDesignRepository.listKey: await PageDesignRepository(_db).toJson(),
       _planner: await PlannerRepository(_db).toJson(),
       _planKinds: await PlannerRepository(_db).kindsToJson(),
       if (covers != null)
-        _coverPictures: {
-          for (final look in library.covers.values)
-            if (look.pictureId case final id?)
-              if (await covers.read(id) case final bytes?)
-                id: base64Encode(bytes),
-        },
+        _coverPictures: await _picturesIn(covers, {
+          for (final look in library.covers.values) ?look.pictureId,
+        }),
+      if (schedulePhotos != null)
+        _schedulePhotos: await _picturesIn(schedulePhotos, {
+          for (final schedule in await schedules.schedules())
+            ?schedule.look.photo?.id,
+        }),
     };
+  }
+
+  /// The pictures [ids] that [pictures] keeps, in base64, by ID.
+  static Future<Map<String, String>> _picturesIn(
+    SmallPictureRepository pictures,
+    Set<String> ids,
+  ) async => {
+    for (final id in ids)
+      if (await pictures.read(id) case final bytes?) id: base64Encode(bytes),
+  };
+
+  /// Keeps the pictures in a backup's [json], made by [_picturesIn].
+  static Future<void> _restorePictures(
+    SmallPictureRepository? pictures,
+    Object? json,
+  ) async {
+    if (pictures == null || json is! Map<String, Object?>) return;
+    for (final MapEntry(:key, :value) in json.entries) {
+      if (value is! String) continue;
+      try {
+        await pictures.restore(key, base64Decode(value));
+      } on FormatException {
+        continue;
+      }
+    }
   }
 
   /// Restores [backedUp] from [userSettings] in a backup. Leaves out
@@ -260,6 +298,7 @@ class SettingsRepository {
   Future<void> restoreUserSettings(
     Map<String, Object?> backedUp, {
     CoverRepository? covers,
+    SchedulePhotoRepository? schedulePhotos,
   }) async {
     final settings = safeJson(backedUp)! as Map<String, Object?>;
     if (settings.containsKey(_tools)) {
@@ -323,25 +362,17 @@ class SettingsRepository {
     if (settings.containsKey(_schedules)) {
       await ScheduleRepository(_db).restore(settings[_schedules]);
     }
+    if (settings.containsKey(_scheduleDesigns)) {
+      await ScheduleRepository(_db).restoreDesigns(settings[_scheduleDesigns]);
+    }
     if (settings.containsKey(_planKinds)) {
       await PlannerRepository(_db).restoreKinds(settings[_planKinds]);
     }
     if (settings.containsKey(_planner)) {
       await PlannerRepository(_db).restore(settings[_planner]);
     }
-    if ((covers, settings[_coverPictures]) case (
-      final covers?,
-      final Map<String, Object?> pictures,
-    )) {
-      for (final MapEntry(:key, :value) in pictures.entries) {
-        if (value is! String) continue;
-        try {
-          await covers.restore(key, base64Decode(value));
-        } on FormatException {
-          continue;
-        }
-      }
-    }
+    await _restorePictures(covers, settings[_coverPictures]);
+    await _restorePictures(schedulePhotos, settings[_schedulePhotos]);
   }
 
   Future<Object?> _read(String key) async {

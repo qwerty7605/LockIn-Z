@@ -12,6 +12,9 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:lockin_z/data/repositories/schedule_photo_repository.dart';
+import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
@@ -350,7 +353,7 @@ void main() {
             ],
           ),
         ],
-        look: ScheduleLook(style: ScheduleStyle.night),
+        look: ScheduleLook(size: ScheduleSize.square, note: 'You can do this!'),
       ),
     );
     await schedules.addToPlanner(
@@ -369,7 +372,7 @@ void main() {
     final restored = (await ScheduleRepository(otherDb).schedules()).single;
     expect(restored.title, 'First semester');
     expect(restored.classes.single.name, 'Math');
-    expect(restored.look.style, ScheduleStyle.night);
+    expect(restored.look, saved.look);
     // Taking them out of the planner there still finds its entries.
     expect(restored.isInPlanner, isTrue);
     final otherPlanner = PlannerRepository(otherDb);
@@ -379,6 +382,48 @@ void main() {
     );
     await ScheduleRepository(otherDb).removeFromPlanner(restored);
     expect(await otherPlanner.items(), isEmpty);
+  });
+
+  test("backups carry the user's designs and the photos behind "
+      'schedules', () async {
+    final photo = img.encodeJpg(img.Image(width: 20, height: 40));
+    const photoId = '01936f1e-0000-7000-8000-000000000001';
+    final store = MemoryImageStore();
+    final photos = SchedulePhotoRepository(store);
+    await photos.restore(photoId, photo);
+    final schedules = ScheduleRepository(db);
+    await schedules.save(
+      const ClassSchedule(
+        id: '',
+        look: ScheduleLook(photo: SchedulePhoto(photoId, y: 0.5)),
+      ),
+    );
+    final design = scheduleDesignOf('candy')!.copyWith(tilt: 2);
+    final own = await schedules.addDesign('My candy', design);
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings(schedulePhotos: photos)),
+    ) as Map<String, Object?>;
+
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final otherStore = MemoryImageStore();
+    await SettingsRepository(otherDb).restoreUserSettings(
+      backup,
+      schedulePhotos: SchedulePhotoRepository(otherStore),
+    );
+    final other = ScheduleRepository(otherDb);
+    expect(
+      (await other.schedules()).single.look.photo,
+      const SchedulePhoto(photoId, y: 0.5),
+    );
+    expect(otherStore.files.values.single, photo);
+    expect(await other.designs(), [own]);
+
+    // One that's gone doesn't keep the rest from being backed up.
+    store.files.clear();
+    final without = await settings.userSettings(schedulePhotos: photos);
+    expect(without['schedule_photos'], isEmpty);
+    expect(without['schedule_designs'], hasLength(1));
   });
 
   test('friends see the subject unless the user says not to', () async {

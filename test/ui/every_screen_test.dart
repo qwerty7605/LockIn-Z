@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -35,6 +34,7 @@ import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
+import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/subject.dart';
@@ -86,7 +86,7 @@ final _looks = {
 };
 
 void main() {
-  setUpAll(_loadRealFonts);
+  setUpAll(loadRealFonts);
 
   for (final MapEntry(key: screen, value: size) in _screens.entries) {
     for (final MapEntry(key: look, value: appLook) in _looks.entries) {
@@ -109,28 +109,6 @@ void main() {
         expect(walk.problems.toSet(), isEmpty);
       });
     }
-  }
-}
-
-/// Real letters and icons: the tests' own are all square, far wider than
-/// what people see.
-Future<void> _loadRealFonts() async {
-  final fonts = Directory(
-    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
-  );
-  final roboto = FontLoader('Roboto');
-  for (final name in ['Regular', 'Medium', 'Bold', 'Light', 'Italic']) {
-    final bytes = File('${fonts.path}/Roboto-$name.ttf').readAsBytesSync();
-    roboto.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await roboto.load();
-  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json'));
-  for (final family in (manifest as List).cast<Map<String, Object?>>()) {
-    final loader = FontLoader(family['family']! as String);
-    for (final font in (family['fonts']! as List).cast<Map>()) {
-      loader.addFont(rootBundle.load(font['asset'] as String));
-    }
-    await loader.load();
   }
 }
 
@@ -245,6 +223,7 @@ class _Walk {
               imageStore: MemoryImageStore(),
               stickerStore: MemoryImageStore(),
               coverStore: MemoryImageStore(),
+              schedulePhotoStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
@@ -479,7 +458,14 @@ class _Walk {
   Future<void> downTo(Finder finder) => tester.scrollUntilVisible(
     finder,
     120,
-    scrollable: find.byType(Scrollable).first,
+    // Tabs scroll too, sideways.
+    scrollable: find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+        )
+        .first,
   );
 
   /// Opens [label] from the ⋮ menu of the notebook showing.
@@ -629,11 +615,51 @@ class _Walk {
     await tap(find.text('Undo'));
   }
 
+  /// The class schedule's picture, with every kind of option for it.
+  Future<void> _schedulePicture() async {
+    // Tablets show it beside the classes.
+    final tab = find.widgetWithText(Tab, 'Picture');
+    if (tab.evaluate().isNotEmpty) await tap(tab);
+    await see('schedule picture');
+    for (final part in const [
+      'Colors',
+      'Background',
+      'Letters',
+      'Words',
+      'Layout',
+      'Drawings',
+      'Size',
+    ]) {
+      await tap(find.text(part));
+      await see('schedule picture, ${part.toLowerCase()}');
+      await toEnd();
+      await see('schedule picture, ${part.toLowerCase()}, end');
+    }
+    await tap(find.text('Designs'));
+    await tap(find.text('Mine'));
+    await tap(find.text('Rename or delete'));
+    await see('own schedule design');
+    await tap(find.text('Rename'));
+    await see('rename a schedule design');
+    await back();
+    await tap(find.text('See all'));
+    await see('all schedule designs');
+    await toEnd();
+    await see('all schedule designs, end');
+    await back();
+    await tap(find.byTooltip('See the whole picture'));
+    await see('whole schedule picture');
+    await back();
+  }
+
   Future<void> _otherScreens() async {
     await go(Routes.schedulePath);
     await see('class schedule');
     await toEnd();
     await see('class schedule, end');
+    // Back to its start.
+    await go(Routes.notebooks);
+    await go(Routes.schedulePath);
     await tap(find.text('Put the classes in your planner'));
     await see('classes in the planner');
     await toEnd();
@@ -650,6 +676,7 @@ class _Walk {
     await toEnd();
     await see('new class, end');
     await back();
+    await _schedulePicture();
     for (final (name, path) in const [
       ('study time', Routes.statsPath),
       ('friends', Routes.friendsPath),
@@ -1018,7 +1045,10 @@ class _Walk {
       await planner.add(entry);
     }
 
-    await ScheduleRepository(db).save(
+    final schedules = ScheduleRepository(db);
+    final design = scheduleDesignOf('candy')!;
+    await schedules.addDesign('Sweets for a long week of classes', design);
+    await schedules.save(
       ClassSchedule(
         id: '',
         title: 'First semester',
@@ -1040,6 +1070,7 @@ class _Walk {
               ],
             ),
         ],
+        look: ScheduleLook(design: design, heading: 'My week'),
       ),
     );
 

@@ -6,10 +6,14 @@ import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/own_schedule_design.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
+import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/domain/models/subject.dart';
+
+import '../../helpers/hostile_notebook.dart';
 
 class _FakeScanner implements TextScanner {
   _FakeScanner(this.lines);
@@ -238,6 +242,50 @@ void main() {
     await schedules.delete(schedule.id);
     expect(await schedules.schedules(), isEmpty);
     expect((await PlannerRepository(db).items()).single.id, other.id);
+  });
+
+  test("keeps the user's own designs, newest first", () async {
+    expect(await schedules.designs(), isEmpty);
+    final candy = scheduleDesignOf('candy')!;
+    final first = await schedules.addDesign('  My \n candy ', candy);
+    final second = await schedules.addDesign('', candy.copyWith(tilt: 3));
+    expect((first!.name, second!.name), ('My candy', 'My design'));
+    expect(await schedules.designs(), [second, first]);
+
+    await schedules.renameDesign(first.id, 'Sweet');
+    expect((await schedules.designs()).last.name, 'Sweet');
+    expect((await schedules.designs()).last.design, candy);
+    await schedules.deleteDesign(second.id);
+    expect((await schedules.designs()).single.id, first.id);
+    // Schedules are kept apart from them.
+    expect(await schedules.schedules(), isEmpty);
+  });
+
+  test('keeps only so many designs, also from a backup', () async {
+    final added = [
+      for (var i = 0; i < OwnScheduleDesign.most; i++)
+        await schedules.addDesign('$i', classicDesign),
+    ];
+    expect(added, isNot(contains(null)));
+    expect(await schedules.addDesign('More', classicDesign), isNull);
+    expect(await schedules.designs(), hasLength(OwnScheduleDesign.most));
+
+    final backup = await schedules.designsToJson();
+    final gone = added.first!;
+    await schedules.deleteDesign(gone.id);
+    await schedules.restoreDesigns([
+      'damaged',
+      // The same one again, and another's ID that isn't one.
+      ...backup,
+      ...backup,
+      {...backup.first! as Map<String, Object?>, 'id': '../designs'},
+      for (var i = 0; i < 100; i++)
+        {...backup.first! as Map<String, Object?>, 'id': hostileId(i)},
+    ]);
+    final designs = await schedules.designs();
+    expect(designs, hasLength(OwnScheduleDesign.most));
+    expect(designs.last.id, gone.id);
+    expect(designs.map((each) => each.id).toSet(), hasLength(designs.length));
   });
 
   test('backups add the schedules that are missing', () async {

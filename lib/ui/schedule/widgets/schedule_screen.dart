@@ -1,9 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
-import '../../../data/services/picture_gallery.dart';
 import '../../../domain/models/class_schedule.dart';
 import '../../alarms/widgets/alarm_switch.dart';
 import '../../alarms/widgets/reminder_fields.dart';
@@ -12,7 +12,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/schedule_view_model.dart';
 import 'class_sheet.dart';
-import 'schedule_picture.dart';
+import 'picture_tab.dart';
 
 /// Makes a picture of the user's class schedule from a photo of their
 /// study load, and can put the classes in the planner.
@@ -23,22 +23,39 @@ class ScheduleScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<ScheduleViewModel>();
     final schedule = viewModel.schedule;
-    final wide = WindowSize.of(context) != WindowSize.compact;
+    // The classes and the picture at once where both fit, as on tablets.
+    final window = MediaQuery.sizeOf(context);
+    final wide = window.width >= 760 && window.height >= 600;
     final body = switch ((viewModel.isLoading, schedule)) {
       (true, _) => const Center(child: CircularProgressIndicator()),
       (false, null) => const _Start(),
       (false, final ClassSchedule schedule) when wide => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 5, child: _Classes(schedule: schedule)),
+          SizedBox(
+            width: math.max(360, window.width * 0.3),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeRight: true,
+              child: _Classes(schedule: schedule),
+            ),
+          ),
           const VerticalDivider(width: 1),
-          Expanded(flex: 4, child: _Picture(schedule: schedule)),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeLeft: true,
+              child: PictureTab(schedule: schedule),
+            ),
+          ),
         ],
       ),
       (false, final ClassSchedule schedule) => TabBarView(
         children: [
           _Classes(schedule: schedule),
-          _Picture(schedule: schedule),
+          PictureTab(schedule: schedule),
         ],
       ),
     };
@@ -146,7 +163,7 @@ class _ScheduleMenu extends StatelessWidget {
         content: Text(
           inPlanner
               ? 'Its classes are taken out of the planner too.'
-              : "Its classes and picture's look are deleted.",
+              : "Its classes and its picture's design are deleted.",
         ),
         actions: [
           TextButton(
@@ -188,7 +205,7 @@ class _Start extends StatelessWidget {
     }
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24) + MediaQuery.paddingOf(context),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Column(
@@ -210,7 +227,7 @@ class _Start extends StatelessWidget {
               Text(
                 'Take a photo of your study load or enrolment form. LockIn Z '
                 'reads it on your ${deviceName(context)}, even offline. Then '
-                'check the classes, pick a look, and save the picture.',
+                'check the classes, pick a design, and save the picture.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -285,7 +302,10 @@ class _ClassesState extends State<_Classes> {
       (viewModel) => viewModel.unfinished,
     );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      // Nothing is left under the phone's own bars.
+      padding:
+          const EdgeInsets.fromLTRB(16, 16, 16, 32) +
+          MediaQuery.paddingOf(context),
       children: [
         TextField(
           controller: _title,
@@ -535,132 +555,6 @@ class _ClassTile extends StatelessWidget {
             : null,
         onTap: () => _editClass(context, each),
       ),
-    );
-  }
-}
-
-/// The picture: its look, and buttons to save or share it.
-class _Picture extends StatelessWidget {
-  const _Picture({required this.schedule});
-
-  final ClassSchedule schedule;
-
-  @override
-  Widget build(BuildContext context) {
-    final viewModel = context.read<ScheduleViewModel>();
-    final theme = Theme.of(context);
-    final look = schedule.look;
-    void setLook(ScheduleLook look) => viewModel.setLook(look);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-            ),
-            child: SchedulePreview(schedule: schedule),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              icon: const Icon(LucideIcons.download),
-              label: const Text('Save to gallery'),
-              onPressed: () => _savePicture(context, viewModel, schedule),
-            ),
-            OutlinedButton.icon(
-              icon: const Icon(LucideIcons.share2),
-              label: const Text('Share'),
-              onPressed: () => _sharePicture(context, schedule),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text('Look', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final style in ScheduleStyle.values)
-              ChoiceChip(
-                label: Text(style.label),
-                selected: look.style == style,
-                onSelected: (_) => setLook(look.copyWith(style: style)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text('Layout', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        SegmentedButton<ScheduleLayout>(
-          segments: [
-            for (final layout in ScheduleLayout.values)
-              ButtonSegment(value: layout, label: Text(layout.label)),
-          ],
-          selected: {look.layout},
-          onSelectionChanged: (choice) =>
-              setLook(look.copyWith(layout: choice.single)),
-        ),
-        const SizedBox(height: 16),
-        Text('Size', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final size in ScheduleSize.values)
-              ChoiceChip(
-                label: Text(size.label),
-                selected: look.size == size,
-                onSelected: (_) => setLook(look.copyWith(size: size)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Rooms'),
-          value: look.showRoom,
-          onChanged: (value) => setLook(look.copyWith(showRoom: value)),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Codes'),
-          value: look.showCode,
-          onChanged: (value) => setLook(look.copyWith(showCode: value)),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Teachers'),
-          value: look.showTeacher,
-          onChanged: (value) => setLook(look.copyWith(showTeacher: value)),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('24-hour clock'),
-          value: look.twentyFourHour,
-          onChanged: (value) => setLook(look.copyWith(twentyFourHour: value)),
-        ),
-        if (look.size == ScheduleSize.phone)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Room for the lock screen clock'),
-            value: look.clockSpace,
-            onChanged: (value) => setLook(look.copyWith(clockSpace: value)),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('"LockIn Z" in the corner'),
-          value: look.showCredit,
-          onChanged: (value) => setLook(look.copyWith(showCredit: value)),
-        ),
-      ],
     );
   }
 }
@@ -968,64 +862,6 @@ class _PlannerDialogState extends State<_PlannerDialog> {
           child: const Text('Put in'),
         ),
       ],
-    );
-  }
-}
-
-Future<void> _savePicture(
-  BuildContext context,
-  ScheduleViewModel viewModel,
-  ClassSchedule schedule,
-) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final device = deviceName(context);
-  try {
-    await viewModel.savePicture(await schedulePng(schedule));
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Saved to your gallery, in the LockIn Z album.'),
-      ),
-    );
-  } on GalleryException catch (error) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(switch (error.problem) {
-          GalleryProblem.notAllowed =>
-            "LockIn Z isn't allowed to save pictures. Allow it in your "
-                "$device's settings, then try again.",
-          GalleryProblem.full => 'Your $device is full. Free some space first.',
-          GalleryProblem.other => "Couldn't save the picture.",
-        }),
-      ),
-    );
-  }
-}
-
-Future<void> _sharePicture(BuildContext context, ClassSchedule schedule) async {
-  final box = context.findRenderObject() as RenderBox?;
-  final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-  final messenger = ScaffoldMessenger.of(context);
-  try {
-    final bytes = await schedulePng(schedule);
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile.fromData(
-            bytes,
-            mimeType: 'image/png',
-            name: 'Class schedule.png',
-          ),
-        ],
-        fileNameOverrides: const ['Class schedule.png'],
-        sharePositionOrigin: origin,
-      ),
-    );
-  } catch (error, stackTrace) {
-    FlutterError.reportError(
-      FlutterErrorDetails(exception: error, stack: stackTrace),
-    );
-    messenger.showSnackBar(
-      const SnackBar(content: Text("Couldn't share the picture.")),
     );
   }
 }

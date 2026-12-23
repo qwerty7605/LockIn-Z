@@ -6,10 +6,14 @@ class SideScroll extends StatefulWidget {
   const SideScroll({
     super.key,
     this.padding = EdgeInsets.zero,
+    this.start = 0,
     required this.children,
   });
 
   final EdgeInsets padding;
+
+  /// How far it's scrolled at first.
+  final double start;
   final List<Widget> children;
 
   @override
@@ -19,8 +23,15 @@ class SideScroll extends StatefulWidget {
 class _SideScrollState extends State<SideScroll> {
   static const _fade = 28.0;
 
+  late final _scroll = ScrollController(initialScrollOffset: widget.start);
   bool _moreLeft = false;
   bool _moreRight = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool _note(ScrollMetrics metrics) {
     final moreLeft = metrics.extentBefore > 1;
@@ -57,6 +68,7 @@ class _SideScrollState extends State<SideScroll> {
             ).createShader(bounds);
           },
           child: SingleChildScrollView(
+            controller: _scroll,
             scrollDirection: Axis.horizontal,
             padding: widget.padding,
             child: Row(
