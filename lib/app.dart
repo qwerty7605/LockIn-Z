@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -130,17 +131,31 @@ class _LockInZAppState extends State<LockInZApp> {
               DarkLook.always => ThemeMode.dark,
               DarkLook.withPhone => ThemeMode.system,
             },
-            // Words as big as the user picked, on top of the phone's size.
             builder: (context, child) {
-              if (look.wordSize == 1) return child!;
+              final colors = Theme.of(context).colorScheme;
               final phone = MediaQuery.textScalerOf(context);
-              return MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(
-                    phone.scale(14) / 14 * look.wordSize,
-                  ),
+              return AnnotatedRegion(
+                // The phone's own buttons below, if it shows them, are light
+                // or dark as the app is. Screens' top bars mind those above.
+                value: SystemUiOverlayStyle(
+                  systemNavigationBarColor: colors.surface,
+                  systemNavigationBarIconBrightness:
+                      colors.brightness == Brightness.dark
+                      ? Brightness.light
+                      : Brightness.dark,
                 ),
-                child: child!,
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    // Words as big as the user picked, on top of the phone's
+                    // size.
+                    textScaler: look.wordSize == 1
+                        ? phone
+                        : TextScaler.linear(
+                            phone.scale(14) / 14 * look.wordSize,
+                          ),
+                  ),
+                  child: child!,
+                ),
               );
             },
             routerConfig: _router,

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
@@ -109,9 +110,20 @@ void main() {
     expect(blue.b, greaterThan(blue.r));
     expect(theme().colorScheme.surface, const Color(0xFFFFFFFF));
 
+    (Color?, Brightness?) phoneButtons() {
+      final style = SystemChrome.latestStyle!;
+      return (
+        style.systemNavigationBarColor,
+        style.systemNavigationBarIconBrightness,
+      );
+    }
+
+    expect(phoneButtons(), (const Color(0xFFFFFFFF), Brightness.dark));
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(theme().brightness, Brightness.dark);
+    // The phone's own buttons go along at once.
+    expect(phoneButtons(), (const Color(0xFF121212), Brightness.light));
 
     final slider = find.byType(Slider);
     await tester.scrollUntilVisible(
