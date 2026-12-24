@@ -190,6 +190,10 @@ class _PictureScreen {
   /// Opens one of the kinds of options, such as "Colors".
   Future<void> section(String name) => tap(name);
 
+  /// The menu that has the buttons for designs where a row of them doesn't
+  /// fit.
+  final designsMenu = find.byTooltip('More for designs');
+
   /// The look as it's saved, once it is.
   Future<ScheduleLook> saved() async {
     await tester.pump(const Duration(seconds: 1));
@@ -549,6 +553,95 @@ void main() {
     expect(screen.look.design, scheduleTemplates.first.design);
   });
 
+  _testScreen('the buttons for designs are in sight, in a menu if need be', (
+    tester,
+    screen,
+  ) async {
+    for (final (size, bars, letters, hasMenu) in const [
+      // As big as many phones are, with their three buttons.
+      (Size(360, 800), FakeViewPadding(top: 28, bottom: 48), 1.0, false),
+      (Size(360, 800), FakeViewPadding(top: 28, bottom: 24), 1.0, false),
+      (Size(360, 800), FakeViewPadding(top: 48, bottom: 48), 1.0, false),
+      (Size(360, 780), FakeViewPadding(top: 28, bottom: 48), 1.0, false),
+      (Size(360, 640), FakeViewPadding(top: 28, bottom: 48), 1.0, true),
+      (Size(360, 640), FakeViewPadding(top: 28, bottom: 48), 1.3, true),
+      (
+        Size(852, 393),
+        FakeViewPadding(top: 24, left: 36, right: 48),
+        1.0,
+        true,
+      ),
+    ]) {
+      await screen.open(size: size, bars: bars, letters: letters);
+      final room = Rect.fromLTRB(
+        bars.left,
+        bars.top,
+        size.width - bars.right,
+        size.height - bars.bottom,
+      );
+      void expectInside(Finder finder) {
+        final place = tester.getRect(finder);
+        expect(room.expandToInclude(place), room, reason: '$finder on $size');
+      }
+
+      final picked = find.byWidgetPredicate(
+        (each) => each is OptionTile && each.selected,
+      );
+      expectInside(picked);
+      expect(tester.getSize(picked).width, greaterThanOrEqualTo(48));
+      expect(screen.designsMenu, hasMenu ? findsOneWidget : findsNothing);
+      if (hasMenu) {
+        expectInside(screen.designsMenu);
+        await tester.tap(screen.designsMenu);
+        await tester.pumpAndSettle();
+        expectInside(find.text('Save as mine'));
+      }
+      expectInside(find.text('See all'));
+      expectInside(find.text('Surprise me'));
+      await tester.tap(find.text('Surprise me'));
+      await tester.pumpAndSettle();
+      expect(screen.look.design, isNot(const ScheduleLook().design));
+      await screen.close();
+    }
+  });
+
+  _testScreen('the kinds of options show that more follow', (
+    tester,
+    screen,
+  ) async {
+    Finder nameOf(String name) => find.text(name).hitTestable();
+    const names = [
+      'Designs', 'Colors', 'Background', 'Letters', 'Words', 'Layout', //
+      'Drawings', 'Size',
+    ];
+    for (final letters in [1.0, 1.3]) {
+      for (final width in [320.0, 360.0, 384.0, 393.0, 412.0, 480.0]) {
+        await screen.open(size: Size(width, 800), letters: letters);
+        // One is cut in half at the end of the row.
+        final cut = names.where(
+          (name) =>
+              (tester.getCenter(find.text(name).first).dx - width).abs() < 1,
+        );
+        final reason = '$width wide, letters $letters';
+        expect(cut, hasLength(1), reason: reason);
+        // It doesn't get wider when it's picked, with its name bold.
+        double apart() =>
+            tester.getCenter(find.text('Letters').first).dx -
+            tester.getCenter(find.text('Colors').first).dx;
+        final before = apart();
+        await screen.section('Background');
+        expect(apart(), closeTo(before, 0.01), reason: reason);
+        await screen.section('Size');
+        expect(nameOf('Size'), findsWidgets, reason: reason);
+        await screen.close();
+      }
+    }
+    // All of them fit on a very wide screen.
+    await screen.open(size: const Size(1600, 900));
+    expect(nameOf('Designs'), findsOneWidget);
+    expect(nameOf('Size'), findsOneWidget);
+  });
+
   _testScreen("the backgrounds leave room for what's under them", (
     tester,
     screen,
@@ -649,6 +742,9 @@ void main() {
       await screen.tap(find.byTooltip('Close'));
 
       await screen.section('Designs');
+      if (screen.designsMenu.evaluate().isNotEmpty) {
+        await screen.tap(screen.designsMenu);
+      }
       await screen.tap('See all');
       expect(
         tester.getTopLeft(find.text('Simple').last).dy,

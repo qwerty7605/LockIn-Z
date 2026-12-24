@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../domain/models/class_schedule.dart';
 import '../../../../domain/models/own_schedule_design.dart';
 import '../../../../domain/models/schedule_designs.dart';
+import '../../../core/menu_label.dart';
 import '../../../core/screen_title.dart';
 import '../../../core/side_scroll.dart';
 import '../../drawing/schedule_pen.dart';
@@ -65,12 +66,6 @@ class DesignOptions extends StatelessWidget {
   static const DesignFilter all = (group: null, isMine: false);
   static const DesignFilter mine = (group: null, isMine: true);
 
-  /// The widest a small picture is, so that a few show side by side.
-  static const _widest = 150.0;
-
-  /// The least height the small pictures get.
-  static const _lowest = 168.0;
-
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<ScheduleViewModel>();
@@ -88,65 +83,88 @@ class DesignOptions extends StatelessWidget {
         if (_isPicked(each, look, own)) each.own!,
     ].firstOrNull;
     final actions = [
-      TextButton.icon(
-        icon: const Icon(LucideIcons.layoutGrid),
-        label: const Text('See all'),
+      (
+        icon: LucideIcons.layoutGrid,
+        label: 'See all',
         onPressed: () => showAllDesigns(context, thumbs),
       ),
-      TextButton.icon(
-        icon: const Icon(LucideIcons.dices),
-        label: const Text('Surprise me'),
+      (
+        icon: LucideIcons.dices,
+        label: 'Surprise me',
         onPressed: viewModel.surprise,
       ),
       if (pickedOwn != null)
-        TextButton.icon(
-          icon: const Icon(LucideIcons.ellipsis),
-          label: const Text('Rename or delete'),
+        (
+          icon: LucideIcons.ellipsis,
+          label: 'Rename or delete',
           onPressed: () => _changeOwn(context, pickedOwn),
         )
       else
-        TextButton.icon(
-          icon: const Icon(LucideIcons.bookmarkPlus),
-          label: const Text('Save as mine'),
+        (
+          icon: LucideIcons.bookmarkPlus,
+          label: 'Save as mine',
           onPressed: () => _save(context),
         ),
       if (pickedOwn == null && template != null && template != look.design)
-        TextButton.icon(
-          icon: const Icon(LucideIcons.rotateCcw),
-          label: const Text('Start it over'),
+        (
+          icon: LucideIcons.rotateCcw,
+          label: 'Start it over',
           onPressed: () => viewModel.setDesign(template),
         ),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        const row = 56.0;
-        final height = constraints.maxHeight - 8;
-        // The buttons share a row with the kinds where there's no room for
-        // both.
-        final isLow = height - 2 * row < _lowest;
+        // What's left beside the kinds and the space at the end.
+        final height = constraints.maxHeight - 56 - 8;
+        const buttons = 48.0;
+        final lowest = _Strip.lowestFor(context, look.size);
+        // Where there's no room for a row of buttons, a menu has them.
+        final isLow = height - buttons < lowest;
+        final kinds = SideScroll(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          children: [
+            for (final (label, value) in [
+              ('All', all),
+              if (own.isNotEmpty) ('Mine', mine),
+              for (final group in ScheduleDesignGroup.values)
+                (group.label, (group: group, isMine: false)),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(label),
+                  selected: value == filter,
+                  onSelected: (_) => onFilter(value),
+                ),
+              ),
+          ],
+        );
         return ListView(
           padding: const EdgeInsets.only(bottom: 8),
           children: [
-            SideScroll(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              children: [
-                for (final (label, value) in [
-                  ('All', all),
-                  if (own.isNotEmpty) ('Mine', mine),
-                  for (final group in ScheduleDesignGroup.values)
-                    (group.label, (group: group, isMine: false)),
-                ])
+            if (isLow)
+              Row(
+                children: [
+                  Expanded(child: kinds),
                   Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(label),
-                      selected: value == filter,
-                      onSelected: (_) => onFilter(value),
+                    padding: const EdgeInsets.only(top: 8, right: 4),
+                    child: PopupMenuButton<VoidCallback>(
+                      tooltip: 'More for designs',
+                      icon: const Icon(LucideIcons.ellipsisVertical),
+                      onSelected: (onPressed) => onPressed(),
+                      itemBuilder: (context) => [
+                        for (final (:icon, :label, :onPressed) in actions)
+                          PopupMenuItem(
+                            value: onPressed,
+                            child: MenuLabel(icon, label),
+                          ),
+                      ],
                     ),
                   ),
-                if (isLow) ...actions,
-              ],
-            ),
+                ],
+              )
+            else
+              kinds,
             _Strip(
               // Another filter's starts at its own.
               key: ValueKey(filter),
@@ -154,12 +172,19 @@ class DesignOptions extends StatelessWidget {
               thumbs: thumbs,
               choices: choices,
               room: constraints.maxWidth,
-              height: math.max(_lowest, height - (isLow ? row : 2 * row)),
+              height: math.max(lowest, isLow ? height : height - buttons),
             ),
             if (!isLow)
               SideScroll(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: actions,
+                children: [
+                  for (final (:icon, :label, :onPressed) in actions)
+                    TextButton.icon(
+                      icon: Icon(icon),
+                      label: Text(label),
+                      onPressed: onPressed,
+                    ),
+                ],
               ),
           ],
         );
@@ -215,6 +240,25 @@ class _Strip extends StatefulWidget {
   /// How wide it is.
   final double room;
   final double height;
+
+  /// The widest a small picture is, so that a few show side by side.
+  static const _widest = 150.0;
+
+  /// The least width of one, to be easy to tap.
+  static const _narrowest = 48.0;
+
+  /// The least height for pictures of [size] that are easy to tap and see.
+  static double lowestFor(BuildContext context, ScheduleSize size) => math.max(
+    136,
+    2 * _margin + _narrowest * size.height / size.width + _nameHeight(context),
+  );
+
+  /// The space over and under the pictures.
+  static const _margin = 8.0;
+
+  /// The height of the name under each, and the space around it.
+  static double _nameHeight(BuildContext context) =>
+      4 + MediaQuery.textScalerOf(context).scale(12) * 1.5 + 4;
 
   @override
   State<_Strip> createState() => _StripState();
@@ -281,17 +325,16 @@ class _StripState extends State<_Strip> {
     final schedule = widget.schedule;
     final size = schedule.look.size;
     final aspect = size.width / size.height;
-    // The name under each, and the space around it.
-    final below = 4 + MediaQuery.textScalerOf(context).scale(12) * 1.5 + 4;
+    final below = _Strip._nameHeight(context);
     var rows = 1;
     double pictureHeight() =>
-        (widget.height - 16 - 12 * (rows - 1)) / rows - below;
-    while (rows < 4 && pictureHeight() * aspect > DesignOptions._widest) {
+        (widget.height - 2 * _Strip._margin - 12 * (rows - 1)) / rows - below;
+    while (rows < 4 && pictureHeight() * aspect > _Strip._widest) {
       rows++;
     }
     final width = math.min(
-      math.max(48.0, pictureHeight() * aspect),
-      DesignOptions._widest,
+      math.max(_Strip._narrowest, pictureHeight() * aspect),
+      _Strip._widest,
     );
     _rows = rows;
     _width = width;
@@ -305,7 +348,10 @@ class _StripState extends State<_Strip> {
         child: GridView.builder(
           controller: scroll,
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(_side, 8, _side, 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: _side,
+            vertical: _Strip._margin,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: rows,
             mainAxisExtent: width,

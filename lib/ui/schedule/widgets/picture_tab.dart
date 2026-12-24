@@ -59,6 +59,13 @@ class _PictureTabState extends State<PictureTab>
   /// The least width the options need beside the picture.
   static const _optionsWidth = 340.0;
 
+  /// The height the options get under the picture where they can: enough for
+  /// the designs with the buttons for them.
+  static const _optionsHeight = 340.0;
+
+  /// The least height the picture keeps for that.
+  static const _pictureHeight = 240.0;
+
   /// Where the user was stays while they look at the classes.
   @override
   bool get wantKeepAlive => true;
@@ -115,7 +122,15 @@ class _PictureTabState extends State<PictureTab>
         final size = schedule.look.size;
         // Over the options it gets part of the height, less while the
         // keyboard is up; beside them all of it, and the width that takes.
-        final over = Size(width, height * (height < 480 ? 0.36 : 0.46));
+        final over = Size(
+          width,
+          height < 480
+              ? height * 0.36
+              : math.min(
+                  height * 0.46,
+                  math.max(_pictureHeight, height - _optionsHeight),
+                ),
+        );
         final beside = Size(
           math.min(
             width - _optionsWidth,
@@ -353,23 +368,67 @@ class _SideButton extends StatelessWidget {
 }
 
 /// The kinds of options, to scroll sideways where they don't all fit.
-class _SectionBar extends StatelessWidget {
+class _SectionBar extends StatefulWidget {
   const _SectionBar({required this.section, required this.onSection});
 
   final _Section section;
   final ValueChanged<_Section> onSection;
 
   @override
-  Widget build(BuildContext context) => SideScroll(
-    padding: const EdgeInsets.symmetric(horizontal: 4),
-    children: [
-      for (final each in _Section.values)
-        _SectionButton(
-          section: each,
-          isPicked: each == section,
-          onTap: () => onSection(each),
-        ),
-    ],
+  State<_SectionBar> createState() => _SectionBarState();
+}
+
+class _SectionBarState extends State<_SectionBar> {
+  static const _side = 4.0;
+
+  /// The space left and right of each button where they all fit.
+  static const _space = 6.0;
+
+  /// How wide each button is without that space.
+  late List<double> _widths;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _widths = [
+      for (final each in _Section.values) _SectionButton.widthOf(context, each),
+    ];
+  }
+
+  /// The space left and right of each button in a bar as wide as [room]. If
+  /// they don't all fit, it's what cuts one in half at the end, near
+  /// [_space]: after a whole one, nothing would show that more follow.
+  double _spaceFor(double room) {
+    final all = _widths.fold(0.0, (sum, each) => sum + each);
+    if (all + 2 * _space * _widths.length + 2 * _side <= room) return _space;
+    var best = double.infinity;
+    var before = _side;
+    for (final (i, width) in _widths.indexed) {
+      final space = (room - before - width / 2) / (2 * i + 1);
+      if ((space - _space).abs() < (best - _space).abs()) best = space;
+      before += width;
+    }
+    return best.clamp(2, 2 * _space);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final space = _spaceFor(constraints.maxWidth);
+      return SideScroll(
+        padding: const EdgeInsets.symmetric(horizontal: _side),
+        children: [
+          for (final (i, each) in _Section.values.indexed)
+            _SectionButton(
+              section: each,
+              isPicked: each == widget.section,
+              width: _widths[i],
+              space: space,
+              onTap: () => widget.onSection(each),
+            ),
+        ],
+      );
+    },
   );
 }
 
@@ -377,17 +436,48 @@ class _SectionButton extends StatelessWidget {
   const _SectionButton({
     required this.section,
     required this.isPicked,
+    required this.width,
+    required this.space,
     required this.onTap,
   });
 
   final _Section section;
   final bool isPicked;
+
+  /// See [widthOf].
+  final double width;
+
+  /// The space left and right of it, which can be tapped too.
+  final double space;
   final VoidCallback onTap;
+
+  static TextStyle? _nameStyle(BuildContext context, {required bool isPicked}) {
+    final theme = Theme.of(context);
+    return theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
+      fontWeight: isPicked ? FontWeight.w700 : null,
+    );
+  }
+
+  /// The width for its icon and its name, also while that's bold.
+  static double widthOf(BuildContext context, _Section section) {
+    final name = TextPainter(
+      text: TextSpan(
+        text: section.label,
+        style: DefaultTextStyle.of(context).style
+            .merge(_nameStyle(context, isPicked: true)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = math.max(54.0, name.width.ceilToDouble());
+    name.dispose();
+    return width;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       selected: isPicked,
@@ -403,36 +493,37 @@ class _SectionButton extends StatelessWidget {
           );
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
+          padding: EdgeInsets.symmetric(horizontal: space, vertical: 8),
+          child: SizedBox(
+            width: width,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isPicked ? scheme.secondaryContainer : null,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    section.icon,
+                    size: 22,
+                    color: isPicked
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: isPicked ? scheme.secondaryContainer : null,
-                  borderRadius: BorderRadius.circular(16),
+                const SizedBox(height: 4),
+                Text(
+                  section.label,
+                  maxLines: 1,
+                  style: _nameStyle(context, isPicked: isPicked),
                 ),
-                child: Icon(
-                  section.icon,
-                  size: 22,
-                  color: isPicked
-                      ? scheme.onSecondaryContainer
-                      : scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                section.label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: isPicked ? FontWeight.w700 : null,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
