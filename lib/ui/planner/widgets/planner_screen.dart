@@ -75,9 +75,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
       ];
       final comingUp = _ComingUp(viewModel: viewModel);
       final day = _DayPlan(viewModel: viewModel);
+      final bar = MediaQuery.paddingOf(context).bottom;
       body = isPhone
           ? ListView(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 96),
+              padding: EdgeInsets.fromLTRB(8, 0, 8, 96 + bar),
               children: [
                 ...problems,
                 calendar,
@@ -92,7 +93,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 SizedBox(
                   width: 400,
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bar),
                     children: [
                       ...problems,
                       calendar,
@@ -104,7 +105,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 const VerticalDivider(width: 1),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + bar),
                     children: [day],
                   ),
                 ),
@@ -138,7 +139,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: body,
+      body: SafeArea(top: false, bottom: false, child: body),
       floatingActionButton: viewModel.isLoading
           ? null
           : FloatingActionButton.extended(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/subject_repository.dart';
 import '../../../domain/models/subject.dart';
 import '../../core/color_choice.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/subjects_view_model.dart';
 
 /// Opens the list of subjects, to add, rename, recolor, reorder or delete
@@ -103,7 +104,12 @@ class _SubjectsList extends StatelessWidget {
             child: ReorderableListView.builder(
               scrollController: scroll,
               buildDefaultDragHandles: false,
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+              padding: EdgeInsets.fromLTRB(
+                8,
+                0,
+                8,
+                24 + coveredBottom(context),
+              ),
               itemCount: subjects.length,
               onReorderItem: viewModel.move,
               itemBuilder: (context, index) {

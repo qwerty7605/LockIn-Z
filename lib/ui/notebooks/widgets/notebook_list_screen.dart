@@ -294,15 +294,19 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
           onBackUpEverything: () =>
               _backUpEverything(context, _boundsOf(context)),
         ),
-        body: Column(
-          children: [
-            if (viewModel.offersBackup) _BackupOffer(viewModel: viewModel),
-            if (!_searching && viewModel.library.labels.isNotEmpty)
-              _LabelBar(viewModel: viewModel),
-            if (folder != null && !_searching && viewModel.label == null)
-              _FolderPath(viewModel: viewModel),
-            Expanded(child: body),
-          ],
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (viewModel.offersBackup) _BackupOffer(viewModel: viewModel),
+              if (!_searching && viewModel.library.labels.isNotEmpty)
+                _LabelBar(viewModel: viewModel),
+              if (folder != null && !_searching && viewModel.label == null)
+                _FolderPath(viewModel: viewModel),
+              Expanded(child: body),
+            ],
+          ),
         ),
         // Phones get the compact button; tablets have room for a label.
         floatingActionButton: selecting
@@ -730,7 +734,9 @@ class _LibraryGridState extends State<_LibraryGrid> {
           ),
         ...after,
         // Keeps the end clear of the floating button.
-        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        SliverToBoxAdapter(
+          child: SizedBox(height: 96 + MediaQuery.paddingOf(context).bottom),
+        ),
       ],
     );
   }

@@ -101,7 +101,11 @@ class _VersionList extends StatelessWidget {
         ),
       );
     }
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: rows);
+    return ListView(
+      padding:
+          const EdgeInsets.only(bottom: 24) + MediaQuery.paddingOf(context),
+      children: rows,
+    );
   }
 
   Future<void> _choose(BuildContext context, NotebookVersion version) async {

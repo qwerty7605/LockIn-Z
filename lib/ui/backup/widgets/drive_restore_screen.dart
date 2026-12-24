@@ -125,11 +125,15 @@ class DriveRestoreScreen extends StatelessWidget {
               )
             : null,
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: body,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: body,
+          ),
         ),
       ),
       bottomNavigationBar: hasChoices

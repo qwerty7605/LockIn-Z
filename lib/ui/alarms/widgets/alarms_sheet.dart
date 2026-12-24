@@ -55,7 +55,7 @@ class _AlarmsState extends State<_Alarms> {
     final state = viewModel.state;
     return ListView(
       shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+      padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + coveredBottom(context)),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),

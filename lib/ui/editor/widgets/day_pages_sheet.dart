@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_paper.dart';
+import '../../core/layout/window_size.dart';
 import 'paper_painter.dart';
 
 /// What the user picked for a planner's day pages.
@@ -54,12 +55,7 @@ class _DayPagesFormState extends State<_DayPagesForm> {
         h,
     ];
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

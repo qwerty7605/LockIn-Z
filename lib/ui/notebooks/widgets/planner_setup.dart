@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook_page.dart';
+import '../../core/layout/window_size.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
 /// What the user picked for a new planner.
@@ -133,12 +134,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
     final theme = Theme.of(context);
     final count = _pages.length;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

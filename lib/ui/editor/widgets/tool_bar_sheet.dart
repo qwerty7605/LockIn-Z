@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../core/color_choice.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
@@ -125,7 +126,7 @@ class _ToolBarChoices extends StatelessWidget {
       child: ReorderableListView.builder(
         shrinkWrap: true,
         buildDefaultDragHandles: false,
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

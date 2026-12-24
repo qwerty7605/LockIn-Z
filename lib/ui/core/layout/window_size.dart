@@ -33,3 +33,9 @@ IconData deviceIcon(BuildContext context) =>
 
 bool _isPhone(BuildContext context) =>
     MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// How much of the bottom of a screen or sheet is under the phone's own
+/// buttons, or its keyboard: room to leave under the last thing there.
+double coveredBottom(BuildContext context) =>
+    MediaQuery.paddingOf(context).bottom +
+    MediaQuery.viewInsetsOf(context).bottom;

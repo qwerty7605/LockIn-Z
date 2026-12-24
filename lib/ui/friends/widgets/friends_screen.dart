@@ -213,7 +213,7 @@ class _JoinState extends State<_Join> with SendsName {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24) + MediaQuery.paddingOf(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -289,7 +289,7 @@ class _Friends extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: viewModel.refresh,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16) + MediaQuery.paddingOf(context),
         children: [
           Card(
             child: ListTile(

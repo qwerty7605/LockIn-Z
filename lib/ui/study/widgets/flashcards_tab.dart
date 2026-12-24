@@ -49,7 +49,9 @@ class FlashcardsTab extends StatelessWidget {
     final due = viewModel.dueCount;
     final nextDue = viewModel.nextDue;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(
+        bottom: 32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         if (!viewModel.canUseAi) const AiOffCard(),
         Card(

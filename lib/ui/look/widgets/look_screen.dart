@@ -49,7 +49,9 @@ class LookScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const ScreenTitle('Colors and words')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
+        padding:
+            const EdgeInsets.only(bottom: 32) +
+            MediaQuery.paddingOf(context).copyWith(top: 0),
         children: [
           heading('Main color'),
           Padding(
