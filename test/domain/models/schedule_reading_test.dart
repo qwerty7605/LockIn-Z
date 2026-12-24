@@ -198,6 +198,36 @@ void main() {
     expect(classes[1].meetings.single.start, at(11));
   });
 
+  test('reads rooms that have a number after a word', () {
+    final rooms = {
+      'Lab 3': 'Lab 3',
+      'lab. 204': 'lab. 204',
+      'Laboratory 2': 'Laboratory 2',
+      'AVR 2': 'AVR 2',
+      'Gym 1': 'Gym 1',
+      'Court 2B': 'Court 2B',
+      'Library': 'Library',
+      'COMLAB 4': 'COMLAB 4',
+      // Which kind of hours these are, not the room.
+      'lab TBA': 'TBA',
+      'lec CON101': 'CON101',
+      'lab GYM': 'GYM',
+      // Units after the room.
+      'Gym 2.0': 'Gym',
+    };
+    for (final MapEntry(key: written, value: room) in rooms.entries) {
+      for (final text in [
+        'CS 11\tComputer Programming\tTF 9:00-10:30 AM\t$written\n',
+        'Computer Programming TF 9:00-10:30 AM $written',
+      ]) {
+        final each = readScheduleText(text).single;
+        expect(each.name, 'Computer Programming', reason: text);
+        expect(each.meetings.single.weekdays, {2, 5}, reason: text);
+        expect(each.meetings.single.room, room, reason: text);
+      }
+    }
+  });
+
   test('reads US-style days and ranges of days', () {
     final classes = readScheduleText(
       'BIO 110\tCell Biology\tTR 1:00pm-2:15pm\tRm 204\n'

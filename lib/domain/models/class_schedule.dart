@@ -24,6 +24,16 @@ class ClassMeeting {
 
   static const maxRoomLength = 30;
 
+  static final _placeName = RegExp(
+    r'^(?:room|rm|lab|laboratory|gym|field|court|avr|library|hall|online)\b',
+    caseSensitive: false,
+  );
+
+  /// [room] as it reads among other words: Room 204 for 204, but Lab 3 and
+  /// Gym as they are.
+  String get roomInWords =>
+      room.isEmpty || _placeName.hasMatch(room) ? room : 'Room $room';
+
   /// Whether it can be shown: on a day, ending after it starts.
   bool get isComplete => weekdays.isNotEmpty && end > start;
 
