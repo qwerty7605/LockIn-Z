@@ -78,6 +78,12 @@ const _screens = {
   'tablet on its side': Size(1280, 800),
 };
 
+/// What's under the phone's own buttons and camera: the bottom, or both
+/// sides on a phone held on its side.
+FakeViewPadding _barsOf(Size size) => size.height < 500
+    ? const FakeViewPadding(top: 24, left: 36, right: 48)
+    : const FakeViewPadding(top: 32, bottom: 48);
+
 /// Whatever fits with the biggest words fits with smaller ones, so the
 /// usual look is only for pictures.
 final _looks = {
@@ -204,7 +210,9 @@ class _Walk {
   Future<void> start(AppDatabase db, AppLook look) async {
     tester.view
       ..physicalSize = size
-      ..devicePixelRatio = 1;
+      ..devicePixelRatio = 1
+      ..padding = _barsOf(size)
+      ..viewPadding = _barsOf(size);
     addTearDown(tester.view.reset);
     await _fill(db, look);
     final server = FakeFriendsServer()
@@ -277,6 +285,7 @@ class _Walk {
     await settle();
     _findSquashed();
     _findCovered();
+    _findUnderBars();
     _keepProblems();
     _count++;
     final folder = _shots;
@@ -341,6 +350,78 @@ class _Walk {
         }
       }
     }
+  }
+
+  /// Looks for words and things to tap that are under the phone's own bars,
+  /// with no way to scroll them out from there.
+  void _findUnderBars() {
+    final bars = _barsOf(size);
+    final free = Rect.fromLTRB(
+      bars.left,
+      0,
+      size.width - bars.right,
+      size.height - bars.bottom,
+    );
+    for (final element in tester.allElements) {
+      final widget = element.widget;
+      final isTapped =
+          widget is InkResponse && (widget.onTap ?? widget.onLongPress) != null;
+      if (!isTapped && widget is! RichText) continue;
+      final box = element.renderObject! as RenderBox;
+      if (!box.hasSize || !box.attached) continue;
+      final (:place, :up, :isAside) = _placeOf(element);
+      if (place.isEmpty) continue;
+      final below = place.bottom - free.bottom - up;
+      final beside = isAside
+          ? 0.0
+          : math.max(free.left - place.left, place.right - free.right);
+      // Things to tap may reach under a bar a bit, like a whole row does.
+      final most = isTapped ? 0.35 : 0.1;
+      if (below <= place.height * most && beside <= place.width * most) {
+        continue;
+      }
+      // What's under a sheet or a menu doesn't count.
+      final hits = HitTestResult();
+      tester.binding.hitTestInView(hits, place.center, tester.view.viewId);
+      if (!hits.path.any((entry) => entry.target == box)) continue;
+      final words = [
+        for (final text
+            in find
+                .descendant(
+                  of: find.byElementPredicate((each) => each == element),
+                  matching: find.byType(RichText),
+                  matchRoot: true,
+                )
+                .evaluate())
+          (text.widget as RichText).text.toPlainText(),
+      ];
+      _new.add('under the bars: ${widget.runtimeType} $words at $place');
+    }
+  }
+
+  /// Where the part of [element] in sight is, how far it can still be
+  /// scrolled up, and whether it's in a row that scrolls sideways.
+  ({Rect place, double up, bool isAside}) _placeOf(Element element) {
+    Rect placeOf(RenderObject? box) => MatrixUtils.transformRect(
+      box!.getTransformTo(null),
+      Offset.zero & (box as RenderBox).size,
+    );
+    var place = placeOf(element.renderObject);
+    var up = 0.0;
+    var isAside = false;
+    element.visitAncestorElements((parent) {
+      if (parent case StatefulElement(:final ScrollableState state)) {
+        place = place.intersect(placeOf(parent.renderObject));
+        final ScrollPosition(:axis, :maxScrollExtent, :pixels) = state.position;
+        if (axis == Axis.vertical) {
+          up += maxScrollExtent - pixels;
+        } else {
+          isAside = true;
+        }
+      }
+      return true;
+    });
+    return (place: place, up: up, isAside: isAside);
   }
 
   void _keepProblems() {

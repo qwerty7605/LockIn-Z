@@ -19,27 +19,34 @@ class AiUsageScreen extends StatelessWidget {
       appBar: AppBar(title: const ScreenTitle('AI usage')),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: ListView(
-                  padding: const EdgeInsets.only(top: 8, bottom: 24),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                      child: Text(
-                        viewModel.isAvailable
-                            ? 'Summaries, quizzes and flashcards are made by '
-                                  "ChatGPT (${viewModel.model}). To make them, "
-                                  "your notes' text is sent to OpenAI."
-                            : "Study tools aren't switched on in this copy "
-                                  'of the app.',
-                      ),
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                    padding: EdgeInsets.only(
+                      top: 8,
+                      bottom: 24 + MediaQuery.paddingOf(context).bottom,
                     ),
-                    _Heading('Used on this ${deviceName(context)}'),
-                    _Usage(viewModel: viewModel),
-                  ],
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Text(
+                          viewModel.isAvailable
+                              ? 'Summaries, quizzes and flashcards are made by '
+                                    "ChatGPT (${viewModel.model}). To make them, "
+                                    "your notes' text is sent to OpenAI."
+                              : "Study tools aren't switched on in this copy "
+                                    'of the app.',
+                        ),
+                      ),
+                      _Heading('Used on this ${deviceName(context)}'),
+                      _Usage(viewModel: viewModel),
+                    ],
+                  ),
                 ),
               ),
             ),

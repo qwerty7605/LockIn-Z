@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/class_schedule.dart';
 import '../../core/color_choice.dart';
+import '../../core/layout/window_size.dart';
 
 /// What was done to a class in [showClassSheet]: saved as [saved], or
 /// [deleted].
@@ -100,7 +101,7 @@ class _ClassSheetState extends State<_ClassSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: coveredBottom(context)),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(

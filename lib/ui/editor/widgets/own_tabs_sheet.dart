@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_paper.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 
 /// Lists a binder planner's tabs of the user's own, to add, rename,
@@ -79,7 +80,7 @@ class _OwnTabs extends StatelessWidget {
     final theme = Theme.of(context);
     final tabs = viewModel.plannerOwnTabs;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

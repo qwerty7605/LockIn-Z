@@ -103,7 +103,9 @@ class _PageOverviewState extends State<PageOverview> {
             ),
           Expanded(
             child: GridView.builder(
-              padding: EdgeInsets.all(isPhone ? 12 : 24),
+              padding:
+                  EdgeInsets.all(isPhone ? 12 : 24) +
+                  MediaQuery.paddingOf(context).copyWith(top: 0),
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: isPhone ? 160 : 220,
                 mainAxisSpacing: 16,

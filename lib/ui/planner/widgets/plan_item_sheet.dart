@@ -6,6 +6,7 @@ import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/repeat.dart';
 import '../../../domain/models/subject.dart';
 import '../../alarms/widgets/reminder_fields.dart';
+import '../../core/layout/window_size.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -360,7 +361,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     final isDayOff = _kind.isDayOff;
     final lastDay = _lastDay;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: coveredBottom(context)),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(

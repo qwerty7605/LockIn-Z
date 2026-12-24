@@ -31,7 +31,10 @@ class StudyStatsScreen extends StatelessWidget {
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
+              // Clear of the phone's own bars, whichever side they're on.
+              padding:
+                  const EdgeInsets.all(16) +
+                  MediaQuery.paddingOf(context).copyWith(top: 0),
               children: [
                 Wrap(
                   spacing: 12,

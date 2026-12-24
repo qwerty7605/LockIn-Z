@@ -34,47 +34,54 @@ class DriveBackupScreen extends StatelessWidget {
       ),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  children: [
-                    if (account == null)
-                      const DriveQuestion()
-                    else ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        child: Text(
-                          'Keep a copy of your notebooks in your own Google '
-                          'Drive, to bring them back on this $device or a '
-                          'new one. PDFs, images and recordings go in a '
-                          '"LockIn Z" folder you can open in Drive. Your ink '
-                          'and settings go in a hidden folder only LockIn Z '
-                          'can see.',
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                    padding: EdgeInsets.only(
+                      top: 8,
+                      bottom: 8 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      if (account == null)
+                        const DriveQuestion()
+                      else ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          child: Text(
+                            'Keep a copy of your notebooks in your own Google '
+                            'Drive, to bring them back on this $device or a '
+                            'new one. PDFs, images and recordings go in a '
+                            '"LockIn Z" folder you can open in Drive. Your ink '
+                            'and settings go in a hidden folder only LockIn Z '
+                            'can see.',
+                          ),
                         ),
-                      ),
-                      _AccountTile(account: account),
-                      const Divider(),
-                      _ModeChoice(viewModel: viewModel),
-                      const Divider(),
-                      _LastBackup(
-                        viewModel: viewModel,
-                        onConnect: () => _connect(context, viewModel),
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: const Icon(LucideIcons.cloudDownload),
-                        title: const Text('Restore from Google Drive'),
-                        subtitle: Text(
-                          'Bring notebooks from your backup onto this '
-                          '$device.',
+                        _AccountTile(account: account),
+                        const Divider(),
+                        _ModeChoice(viewModel: viewModel),
+                        const Divider(),
+                        _LastBackup(
+                          viewModel: viewModel,
+                          onConnect: () => _connect(context, viewModel),
                         ),
-                        onTap: () => context.go(Routes.driveRestorePath),
-                      ),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(LucideIcons.cloudDownload),
+                          title: const Text('Restore from Google Drive'),
+                          subtitle: Text(
+                            'Bring notebooks from your backup onto this '
+                            '$device.',
+                          ),
+                          onTap: () => context.go(Routes.driveRestorePath),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

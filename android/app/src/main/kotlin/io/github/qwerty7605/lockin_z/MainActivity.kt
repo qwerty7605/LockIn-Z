@@ -6,6 +6,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -74,6 +75,19 @@ class MainActivity : FlutterActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && currentFocus == null) {
             findViewById<View>(FLUTTER_VIEW_ID)?.requestFocus()
+        }
+    }
+
+    /**
+     * Has the strip behind the phone's Back, Home and Recents turn dark or
+     * light with the app (see "setDark"). Flutter colors it on older phones
+     * (see app.dart), but from Android 15 on leaves it as the app started.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = getColor(R.color.start_background)
         }
     }
 

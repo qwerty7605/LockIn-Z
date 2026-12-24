@@ -26,55 +26,59 @@ class PermissionsScreen extends StatelessWidget {
         automaticallyImplyLeading: false,
         title: const ScreenTitle('Welcome to LockIn Z'),
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Text(
-                  'What it uses on your $device',
-                  style: Theme.of(context).textTheme.headlineSmall,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text(
+                    'What it uses on your $device',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                 ),
-              ),
-              const ListTile(
-                leading: Icon(LucideIcons.mic),
-                title: Text('Microphone'),
-                subtitle: Text(
-                  'To record a class or your own voice while you take notes. '
-                  "It's only on while you're recording.",
+                const ListTile(
+                  leading: Icon(LucideIcons.mic),
+                  title: Text('Microphone'),
+                  subtitle: Text(
+                    'To record a class or your own voice while you take notes. '
+                    "It's only on while you're recording.",
+                  ),
                 ),
-              ),
-              const ListTile(
-                leading: Icon(LucideIcons.bell),
-                title: Text('Notifications'),
-                subtitle: Text(
-                  'For planner reminders, alarms and the study timer, and to '
-                  "show that it's still recording while you use another app.",
+                const ListTile(
+                  leading: Icon(LucideIcons.bell),
+                  title: Text('Notifications'),
+                  subtitle: Text(
+                    'For planner reminders, alarms and the study timer, and to '
+                    "show that it's still recording while you use another app.",
+                  ),
                 ),
-              ),
-              ListTile(
-                leading: const Icon(LucideIcons.folder),
-                title: const Text('Storage'),
-                subtitle: Text(
-                  'Your notes are saved on your $device and work without '
-                  'internet. Your PDFs, images and recordings are also in the '
-                  'LockIn Z folder in Documents, so you can open them with '
-                  'other apps.',
+                ListTile(
+                  leading: const Icon(LucideIcons.folder),
+                  title: const Text('Storage'),
+                  subtitle: Text(
+                    'Your notes are saved on your $device and work without '
+                    'internet. Your PDFs, images and recordings are also in the '
+                    'LockIn Z folder in Documents, so you can open them with '
+                    'other apps.',
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Text(
-                  'When you tap Continue, your $device asks about the ones '
-                  'that need your OK. You can say no, and change your mind '
-                  "later in your $device's settings.",
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Text(
+                    'When you tap Continue, your $device asks about the ones '
+                    'that need your OK. You can say no, and change your mind '
+                    "later in your $device's settings.",
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

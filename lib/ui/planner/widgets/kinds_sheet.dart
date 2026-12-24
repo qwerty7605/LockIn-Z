@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/plan_item.dart';
 import '../../core/color_choice.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/planner_view_model.dart';
 
 /// Opens the list of kinds of entry, to rename, recolor, hide, reorder,
@@ -85,7 +86,12 @@ class _KindsList extends StatelessWidget {
             child: ReorderableListView.builder(
               scrollController: scroll,
               buildDefaultDragHandles: false,
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+              padding: EdgeInsets.fromLTRB(
+                8,
+                0,
+                8,
+                24 + coveredBottom(context),
+              ),
               itemCount: kinds.length,
               onReorderItem: viewModel.moveKind,
               itemBuilder: (context, index) {

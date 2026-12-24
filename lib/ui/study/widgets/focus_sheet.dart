@@ -5,6 +5,7 @@ import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/quiz.dart';
 import '../../../domain/models/summary.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
 
@@ -157,12 +158,7 @@ class _FocusSheetState extends State<_FocusSheet> {
     final theme = Theme.of(context);
     final amounts = widget.making.amounts;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

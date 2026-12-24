@@ -38,11 +38,15 @@ class StudyScreen extends StatelessWidget {
             : TabBarView(
                 children: [
                   for (final tab in tabs)
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 700),
-                        child: tab.view,
+                    SafeArea(
+                      top: false,
+                      bottom: false,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 700),
+                          child: tab.view,
+                        ),
                       ),
                     ),
                 ],

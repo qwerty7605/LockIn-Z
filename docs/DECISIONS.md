@@ -149,6 +149,9 @@ The owner found the dark look's words too pastel, and asked for white ones, norm
 - The home screen widgets go along with the app's look, not only the phone's, so both look the same. The home screen draws them, not the app, so the app writes its look for them with the rest; for "like the phone" they carry both versions, and the home screen picks.
 Word size multiplies the phone's own size, from 0.85 to 1.3 times: more would crowd the toolbars. The screen Android shows while the app starts is dark in the dark look from Android 12 on, where an app can say so ahead (`setApplicationNightMode`); on older ones it's white.
 
+## Room for the phone's own bars (2026-12-24)
+Apps made for Android 15 and later are always drawn behind the phone's bars. With gestures that hides nothing, but Back, Home and Recents half covered the last buttons of some sheets, such as Save in a new entry. Flutter's sheets don't mind that bar, and a list given its own padding gets no room for it. So sheets leave `coveredBottom(context)` under their last thing, and screens keep what's in them clear of a phone's camera and buttons at the sides. `every_screen_test.dart` opens every screen with such bars and lists the words and buttons that are under them and can't be scrolled out.
+
 ## Page designs are kept in the settings table (2026-12-22)
 Until the first release the database schema stays at version 1, and a new table would need a reinstall, which deletes the owner's notes. So each design is a row of the settings table, as JSON: the list under `page_designs`, and what's on each under `page_design.<id>`, pictures' files included in base64, so a design still works after its page or notebook is deleted, and backups carry it whole. Pictures are copied into a notebook the first time a design is used there, once per design. Up to 40 designs keep the table small; a page full of photos makes a big design, so this is a limit to revisit if users save many.
 

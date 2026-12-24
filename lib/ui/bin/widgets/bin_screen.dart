@@ -26,7 +26,9 @@ class BinScreen extends StatelessWidget {
       );
     } else {
       body = ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding:
+            const EdgeInsets.symmetric(vertical: 8) +
+            MediaQuery.paddingOf(context).copyWith(top: 0),
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),

@@ -68,12 +68,9 @@ class _Use extends StatelessWidget {
     final offersDeleted = use.deleted >= _worthIt;
     final offersShared = use.shared >= _worthIt;
     return ListView(
-      padding: EdgeInsets.fromLTRB(
-        0,
-        16,
-        0,
-        24 + MediaQuery.paddingOf(context).bottom,
-      ),
+      padding:
+          const EdgeInsets.only(top: 16, bottom: 24) +
+          MediaQuery.paddingOf(context),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
