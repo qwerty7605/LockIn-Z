@@ -146,6 +146,7 @@ The owner found the dark look's words too pastel, and asked for white ones, norm
 - There's one accent, the main color, on buttons, switches, icons and what's picked. The pink of picked chips and the + button in the light look is now that color too; blush stays on notebook covers.
 - In the light look the accent is the picked color itself if white words read on it, or else a deeper shade. In the dark look it's a middle shade: 4.5:1 or better under white words, and 3:1 or better against the grays. A test checks every color offered and some extreme ones.
 - Covers without a color of their own are deeper in the dark look, with white letters, as big bright areas glare there. Covers the user colored stay as they are.
+- The home screen widgets go along with the app's look, not only the phone's, so both look the same. The home screen draws them, not the app, so the app writes its look for them with the rest; for "like the phone" they carry both versions, and the home screen picks.
 Word size multiplies the phone's own size, from 0.85 to 1.3 times: more would crowd the toolbars. The screen Android shows while the app starts is dark in the dark look from Android 12 on, where an app can say so ahead (`setApplicationNightMode`); on older ones it's white.
 
 ## Page designs are kept in the settings table (2026-12-22)

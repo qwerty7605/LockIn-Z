@@ -36,8 +36,15 @@ class TimerWidget : HomeWidgetProvider() {
         val now = System.currentTimeMillis()
         val shown = Shown.of(widgetData.getString("timer", null), now)
 
+        val look = WidgetLook(context, widgetData)
         for (id in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.timer_widget).apply {
+                look.card(
+                    this,
+                    R.id.timer_root,
+                    words = listOf(R.id.timer_part, R.id.timer_clock, R.id.timer_still),
+                )
+                look.button(this, R.id.timer_button)
                 setTextViewText(R.id.timer_part, shown.part)
                 val endsAt = shown.endsAt
                 if (endsAt != null) {

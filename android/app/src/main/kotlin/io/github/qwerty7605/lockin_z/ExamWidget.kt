@@ -33,8 +33,19 @@ class ExamWidget : HomeWidgetProvider() {
         val first = exams.firstOrNull()
         val rest = exams.drop(1).joinToString("\n") { "${daysText(it.days)} · ${it.title}" }
 
+        val look = WidgetLook(context, widgetData)
         for (id in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.exam_widget).apply {
+                look.card(
+                    this,
+                    R.id.exam_root,
+                    words = listOf(
+                        R.id.exam_heading,
+                        R.id.exam_days,
+                        R.id.exam_first,
+                        R.id.exam_rest,
+                    ),
+                )
                 setTextViewText(R.id.exam_heading, "$kind countdown")
                 if (first == null) {
                     setViewVisibility(R.id.exam_days, View.GONE)
