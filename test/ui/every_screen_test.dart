@@ -718,11 +718,19 @@ class _Walk {
     }
     await tap(find.text('Designs'));
     await tap(find.text('Mine'));
+    // Where there's no room for a row of buttons, a menu has them.
+    final menu = find.byTooltip('More for designs');
+    final hasMenu = menu.evaluate().isNotEmpty;
+    if (hasMenu) {
+      await tap(menu);
+      await see('schedule designs, more');
+    }
     await tap(find.text('Rename or delete'));
     await see('own schedule design');
     await tap(find.text('Rename'));
     await see('rename a schedule design');
     await back();
+    if (hasMenu) await tap(menu);
     await tap(find.text('See all'));
     await see('all schedule designs');
     await toEnd();
