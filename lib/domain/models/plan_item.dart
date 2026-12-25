@@ -1,3 +1,4 @@
+import 'day_reminder.dart';
 import 'outside_text.dart';
 import 'repeat.dart';
 
@@ -225,7 +226,8 @@ class PlanItem {
     required this.updatedAt,
   });
 
-  /// Reminder choices, in minutes before the start.
+  /// Reminder choices, in minutes before the start. What lasts all day has
+  /// [DayReminder]s.
   static const reminderChoices = [0, 5, 10, 15, 30, 45, 60, 120, 24 * 60];
 
   /// When an alarm rings for something that had no reminder.
@@ -272,7 +274,8 @@ class PlanItem {
   final bool done;
   final String note;
 
-  /// How long before it starts to remind; null for no reminder.
+  /// How long before it starts to remind; null for no reminder. For what
+  /// lasts all day, see [DayReminder].
   final Duration? remindBefore;
 
   /// Whether the user wants the reminder to be an alarm. See [rings].
@@ -281,6 +284,40 @@ class PlanItem {
   /// Whether its reminder is an alarm, which rings until it's stopped. What
   /// lasts all day starts at midnight, when nobody wants one.
   bool get rings => alarm && remindBefore != null && !allDay;
+
+  /// When it reminds of the time it starts at [start]; null if it doesn't.
+  DateTime? remindsAt(DateTime start) => switch (remindBefore) {
+    null => null,
+    // By the clock: not every day has 24 hours.
+    final before when allDay => DayReminder.of(
+      before,
+    ).on(start.toLocal()).toUtc(),
+    final before => start.subtract(before),
+  };
+
+  /// The times it reminds from [from] up to [to], and when it starts then.
+  Iterable<({DateTime at, DateTime start})> remindersBetween(
+    DateTime from,
+    DateTime to,
+  ) sync* {
+    final before = remindBefore;
+    if (before == null) return;
+    // A day can be longer or shorter by about this.
+    const slack = Duration(hours: 2);
+    for (final start in startsBetween(
+      from.add(before).subtract(slack),
+      to.add(before).add(slack),
+    )) {
+      final at = remindsAt(start)!;
+      if (!at.isBefore(from) && at.isBefore(to)) yield (at: at, start: start);
+    }
+  }
+
+  /// When it reminds next, from [now] on; null if it doesn't any more.
+  DateTime? nextReminder(DateTime now) => remindersBetween(
+    now,
+    now.add(const Duration(days: 2 * 366)),
+  ).firstOrNull?.at;
 
   /// The subject it's for, a `Subject.id`; null if none. A day off for a
   /// subject is only for that subject's classes.
