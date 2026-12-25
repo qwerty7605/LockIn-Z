@@ -2,7 +2,7 @@
 
 Google Drive backup only works once the app is registered with Google. This is a one-time setup for the owner, done in the Google Cloud Console. It's free: there's no billing account to add, and the Drive API costs nothing.
 
-Without it, the app still builds and runs. The "Google Drive backup" screen then says the app can't connect to Google yet, and the app doesn't ask about Drive when it first opens.
+Without it, the app still builds and runs. The Google Drive screen (☰ → Backup) then says the app can't connect to Google yet, and the app doesn't ask about Drive when it first opens.
 
 ## 1. Create a project
 1. Go to <https://console.cloud.google.com> and sign in with the Google account that will own the app.
