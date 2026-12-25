@@ -334,6 +334,13 @@ class EditorViewModel extends ChangeNotifier {
   Future<List<Notebook>> notebooksToLink() =>
       _notebookRepository.watchNotebooks().first;
 
+  /// Whether new reminders ring, as the user wants and this device can.
+  Future<bool> newRemindersRing() async => switch (_reminderRepository) {
+    final reminders? when reminders.hasAlarms =>
+      (await reminders.preferences()).ring,
+    _ => false,
+  };
+
   /// Adds [item] to the planner, from a planner page, with its reminder.
   Future<void> addPlanEntry(PlanItem item) async {
     final planner = _plannerRepository;

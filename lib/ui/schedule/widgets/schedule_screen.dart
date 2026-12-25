@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/class_schedule.dart';
 import '../../alarms/widgets/alarm_switch.dart';
+import '../../alarms/widgets/late_words.dart';
 import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
@@ -465,7 +466,7 @@ class _PlannerCard extends StatelessWidget {
               title: 'Alarm before each class',
               subtitle: schedule.alarm
                   ? '${reminderText(schedule.remindBefore)}, until you stop '
-                        'it. During another class it\'s a normal reminder.'
+                        'it.'
                   : 'Rings until you stop it, even with the app closed.',
               value: schedule.alarm,
               onChanged: viewModel.setAlarm,
@@ -474,14 +475,8 @@ class _PlannerCard extends StatelessWidget {
               ListTile(
                 contentPadding: const EdgeInsets.only(right: 8),
                 leading: const Icon(LucideIcons.bellRing),
-                title: Text(
-                  schedule.alarm
-                      ? 'Alarms may ring a few minutes late'
-                      : 'Reminders may come a few minutes late',
-                ),
-                subtitle: const Text(
-                  'Allow exact times so they come on the minute.',
-                ),
+                title: Text(lateTitle(rings: schedule.alarm)),
+                subtitle: Text(lateText(context, rings: schedule.alarm)),
                 trailing: TextButton(
                   onPressed: viewModel.allowExactReminders,
                   child: const Text('Allow'),
@@ -709,9 +704,11 @@ Future<void> _addToPlanner(
   BuildContext context,
   ScheduleViewModel viewModel,
 ) async {
+  final ring = await viewModel.newOnesRing();
+  if (!context.mounted) return;
   final choice = await showDialog<_PlannerChoice>(
     context: context,
-    builder: (context) => _PlannerDialog(viewModel: viewModel),
+    builder: (context) => _PlannerDialog(viewModel: viewModel, ring: ring),
   );
   if (choice == null || !context.mounted) return;
   await _tryOrTell(context, () async {
@@ -725,6 +722,7 @@ Future<void> _addToPlanner(
     return 'Put $count ${count == 1 ? 'class time' : 'class times'} in '
         'your planner, every week.';
   }, "Couldn't put the classes in the planner.");
+  if (choice.alarm && context.mounted) await askToRing(context);
 }
 
 Future<void> _removeFromPlanner(
@@ -768,9 +766,12 @@ typedef _PlannerChoice = ({
 
 /// The days of classes, a reminder, and whether to make subjects.
 class _PlannerDialog extends StatefulWidget {
-  const _PlannerDialog({required this.viewModel});
+  const _PlannerDialog({required this.viewModel, required this.ring});
 
   final ScheduleViewModel viewModel;
+
+  /// Whether a reminder rings unless the user changes it.
+  final bool ring;
 
   @override
   State<_PlannerDialog> createState() => _PlannerDialogState();
@@ -781,7 +782,10 @@ class _PlannerDialogState extends State<_PlannerDialog> {
   late DateTime _last = widget.viewModel.suggestedDays.$2;
   late Duration? _remind =
       widget.viewModel.schedule?.remindBefore ?? const Duration(hours: 1);
-  late bool _alarm = widget.viewModel.schedule?.alarm ?? false;
+  late bool _alarm = switch (widget.viewModel.schedule) {
+    ClassSchedule(remindBefore: _?, :final alarm) => alarm,
+    _ => widget.ring,
+  };
   bool _makeSubjects = true;
 
   @override
@@ -856,7 +860,7 @@ class _PlannerDialogState extends State<_PlannerDialog> {
             first: _first,
             last: _last,
             remindBefore: _remind,
-            alarm: _alarm,
+            alarm: _alarm && _remind != null,
             makeSubjects: _makeSubjects,
           )),
           child: const Text('Put in'),

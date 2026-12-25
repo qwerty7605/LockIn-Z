@@ -9,6 +9,7 @@ import '../../../data/services/alarms.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../routing/routes.dart';
 import '../../alarms/widgets/alarms_sheet.dart';
+import '../../alarms/widgets/late_words.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/planner_view_model.dart';
@@ -69,7 +70,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
         onMoveMonth: viewModel.moveMonth,
       );
       final problems = [
-        if (viewModel.alarmSilenced || viewModel.alarmsBlocked)
+        if (viewModel.alarmsBlocked ||
+            viewModel.alarmSilenced ||
+            viewModel.alarmsSoft)
           _SilentAlarms(viewModel),
         if (viewModel.remindersLate) _LateReminders(viewModel),
       ];
@@ -112,6 +115,19 @@ class _PlannerScreenState extends State<PlannerScreen> {
               ],
             );
     }
+    final more = [
+      (
+        name: 'Kinds and colors',
+        icon: LucideIcons.palette,
+        open: () => unawaited(showKindsSheet(context, viewModel)),
+      ),
+      if (viewModel.canShowPhoneCalendar)
+        (
+          name: "Your ${deviceName(context)}'s calendar",
+          icon: deviceIcon(context),
+          open: () => unawaited(showPhoneCalendarSheet(context, viewModel)),
+        ),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: const ScreenTitle('Planner'),
@@ -125,17 +141,33 @@ class _PlannerScreenState extends State<PlannerScreen> {
             onPressed: () => context.push(Routes.schedulePath),
             icon: const Icon(LucideIcons.calendarRange),
           ),
-          IconButton(
-            tooltip: 'Kinds and colors',
-            onPressed: () => showKindsSheet(context, viewModel),
-            icon: const Icon(LucideIcons.palette),
-          ),
-          if (viewModel.canShowPhoneCalendar)
+          if (viewModel.hasAlarms)
             IconButton(
-              tooltip: "Your ${deviceName(context)}'s calendar",
-              onPressed: () => showPhoneCalendarSheet(context, viewModel),
-              icon: Icon(deviceIcon(context)),
+              tooltip: 'Alarms',
+              onPressed: () => _openAlarms(context, viewModel),
+              icon: const Icon(LucideIcons.alarmClock),
             ),
+          // Phones have no room for all of them.
+          if (isPhone && more.length > 1)
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'More',
+              icon: const Icon(LucideIcons.ellipsisVertical),
+              onSelected: (open) => open(),
+              itemBuilder: (context) => [
+                for (final (:name, :icon, :open) in more)
+                  PopupMenuItem(
+                    value: open,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(icon),
+                      title: Text(name),
+                    ),
+                  ),
+              ],
+            )
+          else
+            for (final (:name, :icon, :open) in more)
+              IconButton(tooltip: name, onPressed: open, icon: Icon(icon)),
           const SizedBox(width: 8),
         ],
       ),
@@ -179,6 +211,7 @@ Future<void> _edit(BuildContext context, PlanItem? item) async {
     notebooks: viewModel.notebooks,
     kinds: viewModel.kindChoices,
     subjects: viewModel.subjects,
+    ring: viewModel.newOnesRing,
     editKinds: () async {
       await showKindsSheet(context, viewModel);
       return viewModel.kinds;
@@ -346,8 +379,9 @@ class _PlanTile extends StatelessWidget {
             '${localizations.formatShortMonthDay(last)}'
       else if (item.repeat case final repeat?)
         repeat.describe(item.firstDate),
-      if (item.remindBefore != null && !isOff)
-        viewModel.rings(item) ? 'Alarm' : 'Reminder',
+      if (!isOff)
+        if (viewModel.reminderOn(item, day) case final reminder?)
+          _reminderWords(context, reminder),
     ].join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -428,6 +462,20 @@ class _PlanTile extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Such as "Alarm 7:30 AM", with the date if that's on another day.
+  String _reminderWords(BuildContext context, PlanReminder reminder) {
+    final localizations = MaterialLocalizations.of(context);
+    final at = reminder.at.toLocal();
+    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at));
+    return [
+      reminder.rings ? 'Alarm ' : 'Reminder ',
+      if (!DateUtils.isSameDay(at, day))
+        '${localizations.formatShortMonthDay(at)}, ',
+      time,
+      if (reminder.inClass) ' (during a class)',
+    ].join();
   }
 }
 
@@ -530,7 +578,9 @@ class _SilentAlarms extends StatelessWidget {
       title: Text(
         viewModel.alarmsBlocked
             ? "Alarms can't ring yet"
-            : "An alarm didn't ring",
+            : viewModel.alarmSilenced
+            ? "An alarm didn't ring"
+            : 'Your alarm volume is low',
       ),
       subtitle: const Text('See what to do about it.'),
       trailing: const Icon(LucideIcons.chevronRight),
@@ -549,12 +599,8 @@ class _LateReminders extends StatelessWidget {
     margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
     child: ListTile(
       leading: const Icon(LucideIcons.bellRing),
-      title: Text(
-        viewModel.nextAlarm != null
-            ? 'Alarms may ring a few minutes late'
-            : 'Reminders may come a few minutes late',
-      ),
-      subtitle: const Text('Allow exact times so they come on the minute.'),
+      title: Text(lateTitle(rings: viewModel.nextAlarm != null)),
+      subtitle: Text(lateText(context, rings: viewModel.nextAlarm != null)),
       trailing: TextButton(
         onPressed: viewModel.allowExactReminders,
         child: const Text('Allow'),

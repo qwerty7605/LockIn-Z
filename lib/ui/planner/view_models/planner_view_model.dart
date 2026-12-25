@@ -9,14 +9,20 @@ import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
 import '../../../data/services/alarms.dart';
 import '../../../data/services/phone_calendar_service.dart';
+import '../../../domain/models/class_times.dart';
 import '../../../domain/models/days_off.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/phone_calendar.dart';
 import '../../../domain/models/plan_item.dart';
+import '../../../domain/models/reminder_preferences.dart';
 import '../../../domain/models/subject.dart';
 
 /// A deadline coming up, and when.
 typedef ComingUp = ({PlanItem item, DateTime start});
+
+/// When an entry reminds, whether it rings then, and whether it only doesn't
+/// as that's in the middle of a class.
+typedef PlanReminder = ({DateTime at, bool rings, bool inClass});
 
 /// State and actions for the planner.
 class PlannerViewModel extends ChangeNotifier {
@@ -38,6 +44,7 @@ class PlannerViewModel extends ChangeNotifier {
         final first = _isLoading;
         _items = items;
         _daysOff = DaysOff(items);
+        _classes = ClassTimes(items, _daysOff);
         _isLoading = false;
         notifyListeners();
         // Weekly reminders go further ahead each time the planner opens.
@@ -66,6 +73,12 @@ class PlannerViewModel extends ChangeNotifier {
       _notebooks = notebooks;
       notifyListeners();
     }, onError: _report);
+    _preferencesSubscription = _reminderRepository.watchPreferences().listen((
+      preferences,
+    ) {
+      _preferences = preferences;
+      notifyListeners();
+    }, onError: _report);
     _phoneSettingsSubscription = phoneCalendarRepository
         ?.watchSettings()
         .listen((settings) {
@@ -86,6 +99,7 @@ class PlannerViewModel extends ChangeNotifier {
   late final StreamSubscription<List<PlanItem>> _itemsSubscription;
   late final StreamSubscription<List<Notebook>> _notebooksSubscription;
   late final StreamSubscription<List<PlanKind>> _kindsSubscription;
+  late final StreamSubscription<ReminderPreferences> _preferencesSubscription;
   StreamSubscription<List<Subject>>? _subjectsSubscription;
   StreamSubscription<PhoneCalendarSettings>? _phoneSettingsSubscription;
   List<Subject> _subjects = const [];
@@ -106,6 +120,8 @@ class PlannerViewModel extends ChangeNotifier {
 
   List<PlanItem> _items = const [];
   DaysOff _daysOff = DaysOff(const []);
+  late ClassTimes _classes = ClassTimes(const [], _daysOff);
+  ReminderPreferences _preferences = const ReminderPreferences();
   List<PlanKind> _kinds = PlanKind.builtIn;
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
@@ -190,11 +206,29 @@ class PlannerViewModel extends ChangeNotifier {
     return _alarms.where((alarm) => alarm.at.isAfter(now)).firstOrNull;
   }
 
-  /// Whether [item]'s reminder is an alarm.
-  bool rings(PlanItem item) => item.rings && _reminderRepository.hasAlarms;
+  /// Whether this device can ring.
+  bool get hasAlarms => _reminderRepository.hasAlarms;
+
+  /// Whether new reminders ring.
+  bool get newOnesRing => hasAlarms && _preferences.ring;
+
+  /// How [item] reminds of the time it's on [day]; null if it doesn't.
+  PlanReminder? reminderOn(PlanItem item, DateTime day) {
+    final at = item.remindsAt(item.startOn(day));
+    if (at == null) return null;
+    final wantsToRing = hasAlarms && item.rings;
+    final inClass =
+        wantsToRing &&
+        !_preferences.ringInClass &&
+        _classes.goOnAt(at, except: item);
+    return (at: at, rings: wantsToRing && !inClass, inClass: inClass);
+  }
 
   /// Whether alarms are set that can't ring, as the phone hasn't allowed it.
   bool get alarmsBlocked => nextAlarm != null && !_alarmState.canRing;
+
+  /// Whether alarms are set that are easy to miss, as they aren't loud.
+  bool get alarmsSoft => nextAlarm != null && _alarmState.isSoft;
 
   /// Whether the phone kept an alarm from ringing since the user last looked.
   bool get alarmSilenced => _alarmState.silenced != null;
@@ -526,6 +560,7 @@ class PlannerViewModel extends ChangeNotifier {
     _itemsSubscription.cancel();
     _notebooksSubscription.cancel();
     _kindsSubscription.cancel();
+    _preferencesSubscription.cancel();
     _subjectsSubscription?.cancel();
     _phoneSettingsSubscription?.cancel();
     super.dispose();

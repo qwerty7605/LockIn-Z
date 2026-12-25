@@ -1,8 +1,16 @@
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/reminders.dart';
+import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/day_reminder.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 
@@ -240,12 +248,133 @@ void _alarms() {
       expect(rings('First'), isEmpty);
     });
 
-    test('never ring at midnight for what lasts all day', () async {
-      await repository.syncPlanner([
-        item('Project', DateTime(2027, 1, 6), kind: PlanKind.due, allDay: true),
+    test('for what lasts all day ring at a time of day', () async {
+      PlanItem project(DayReminder reminder, {bool alarm = true}) => item(
+        'Project',
+        DateTime(2027, 1, 6),
+        kind: PlanKind.due,
+        allDay: true,
+        before: reminder.before,
+        alarm: alarm,
+      );
+      final set = await repository.syncPlanner([
+        project(const DayReminder(1, minute: 19 * 60)),
       ]);
+      expect(rings('Project'), [DateTime(2027, 1, 5, 19)]);
+      expect(set.single.allDay, isTrue);
+      expect(set.single.starts.toLocal(), DateTime(2027, 1, 6));
+
+      // The others say which day it is.
+      for (final (days, words) in [
+        (0, 'Today'),
+        (1, 'Tomorrow'),
+        (2, 'In 2 days'),
+      ]) {
+        await repository.syncPlanner([
+          project(DayReminder(days), alarm: false),
+        ]);
+        final reminder = reminders.scheduled.values.single;
+        expect(reminder.body, words);
+        expect(reminder.at.toLocal(), DateTime(2027, 1, 6 - days, 8));
+      }
       expect(alarms.ringing, isEmpty);
-      expect(reminded(), ['Due: Project']);
+    });
+
+    test('ring during a class too, if the user wants that', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final settings = SettingsRepository(db);
+      final repository = ReminderRepository(
+        reminders,
+        alarms: alarms,
+        settings: settings,
+        clock: () => now.toUtc(),
+      );
+      const hour = Duration(hours: 1);
+      final items = [
+        item('First', DateTime(2027, 1, 4, 8), lasts: hour),
+        item('Second', DateTime(2027, 1, 4, 9), lasts: hour),
+      ];
+      await repository.syncPlanner(items);
+      expect(alarms.ringing, hasLength(1));
+      await repository.setPreferences(
+        const ReminderPreferences(ringInClass: true),
+      );
+      await repository.syncPlanner(items);
+      expect(rings('Second'), [DateTime(2027, 1, 4, 8, 30)]);
+      expect(reminded(), isEmpty);
+    });
+
+    test('are what reminders from before become, once', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final planner = PlannerRepository(db);
+      final schedules = ScheduleRepository(db);
+      final settings = SettingsRepository(db);
+      ReminderRepository start() => ReminderRepository(
+        reminders,
+        alarms: alarms,
+        settings: settings,
+        clock: () => now.toUtc(),
+      )..moveOn(planner, schedules: schedules);
+      Future<Map<String, bool>> alarmOf() async => {
+        for (final item in await planner.items()) item.title: item.alarm,
+      };
+      Future<void> settle() =>
+          Future<void>.delayed(const Duration(milliseconds: 200));
+
+      final schedule = await schedules.addToPlanner(
+        await schedules.save(
+          const ClassSchedule(
+            id: '',
+            classes: [
+              ScheduleClass(
+                id: '',
+                name: 'Biology',
+                color: 0xFF2E7D32,
+                meetings: [
+                  ClassMeeting(weekdays: {1}, start: 480, end: 570),
+                ],
+              ),
+            ],
+          ),
+        ),
+        firstDay: DateTime(2027, 1, 4),
+        lastDay: DateTime(2027, 1, 18),
+        remindBefore: const Duration(hours: 1),
+      );
+      expect(schedule.alarm, isFalse);
+      await planner.add(
+        item('Party', DateTime(2027, 1, 9), before: null, alarm: false),
+      );
+      await planner.add(
+        item(
+          'Project',
+          DateTime(2027, 1, 6),
+          kind: PlanKind.due,
+          allDay: true,
+          before: Duration.zero,
+          alarm: false,
+        ),
+      );
+
+      start();
+      await settle();
+      expect(await alarmOf(), {
+        'Biology': true,
+        'Party': false,
+        'Project': true,
+      });
+      expect((await schedules.schedules()).single.alarm, isTrue);
+      expect(rings('Biology'), hasLength(3));
+      expect(rings('Project'), [DateTime(2027, 1, 6, 8)]);
+
+      // What's made quiet from now on stays that way.
+      await planner.add(item('Nap', DateTime(2027, 1, 7, 13), alarm: false));
+      start();
+      await settle();
+      expect((await alarmOf())['Nap'], isFalse);
+      expect(rings('Nap'), isEmpty);
     });
 
     test('are reminders on devices that cannot ring', () async {

@@ -671,6 +671,7 @@ class _Walk {
       canRing: false,
       onTime: false,
       fullScreen: false,
+      volume: 0.1,
       sound: 'Default (Morning in the mountains, with birds and a brook)',
       maker: 'xiaomi',
       silenced: (
@@ -686,14 +687,27 @@ class _Walk {
     await toEnd();
     await see('alarms, blocked, end');
     await back();
-    await tap(find.byTooltip('Kinds and colors'));
+
+    /// Opens [name], which phones have in a menu.
+    Future<void> open(String name) async {
+      final menu = find.byTooltip('More');
+      if (menu.evaluate().isEmpty) {
+        await tap(find.byTooltip(name));
+        return;
+      }
+      await tap(menu);
+      await see('planner, more');
+      await tap(find.text(name));
+    }
+
+    await open('Kinds and colors');
     await see('kinds');
     await tap(find.text('New kind'));
     await see('new kind');
     await back();
     await back();
     final device = size.shortestSide < 600 ? 'phone' : 'tablet';
-    await tap(find.byTooltip("Your $device's calendar"));
+    await open("Your $device's calendar");
     await see("phone's calendar");
     await tap(find.text('Show it in the planner'));
     await toEnd();
@@ -708,6 +722,9 @@ class _Walk {
     await tap(find.text('Not now'));
     _alarms.phone = const AlarmState(sound: 'Default (Argon)');
     await see('new entry, alarm');
+    await tap(find.text('All day').last);
+    await toEnd();
+    await see('new entry, all day alarm');
     await tap(find.widgetWithText(ChoiceChip, 'No class'));
     await see('new day off');
     await toEnd();
@@ -778,7 +795,7 @@ class _Walk {
     await tap(find.text('Put in'));
     await see('class schedule, in the planner');
     await tap(find.text('Alarm before each class'));
-    await see('class schedule, with alarms');
+    await see('class schedule, without alarms');
     await go(Routes.notebooks);
     await go(Routes.schedulePath);
     await downTo(find.byTooltip('Add a class'));

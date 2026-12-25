@@ -281,9 +281,8 @@ class PlanItem {
   /// Whether the user wants the reminder to be an alarm. See [rings].
   final bool alarm;
 
-  /// Whether its reminder is an alarm, which rings until it's stopped. What
-  /// lasts all day starts at midnight, when nobody wants one.
-  bool get rings => alarm && remindBefore != null && !allDay;
+  /// Whether its reminder is an alarm, which rings until it's stopped.
+  bool get rings => alarm && remindBefore != null;
 
   /// When it reminds of the time it starts at [start]; null if it doesn't.
   DateTime? remindsAt(DateTime start) => switch (remindBefore) {

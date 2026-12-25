@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/day_reminder.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/repeat.dart';
@@ -26,7 +27,9 @@ class DeletePlan extends PlanEdit {
 
 /// Opens the form for a new entry on [day], or for [item]. A new entry
 /// starts at [at] and is of [kind], if given, all day if [allDay], with a
-/// reminder [remindBefore] it starts. [kinds] are the kinds offered;
+/// reminder [remindBefore] it starts. A reminder it gets here rings if
+/// [ring] says so and the user doesn't change it. [kinds] are the kinds
+/// offered;
 /// [editKinds] opens the list of kinds to change them, and returns them as
 /// they are after.
 Future<PlanEdit?> showPlanItemSheet(
@@ -37,6 +40,7 @@ Future<PlanEdit?> showPlanItemSheet(
   PlanKind? kind,
   bool allDay = false,
   Duration? remindBefore,
+  required bool ring,
   required List<Notebook> notebooks,
   required List<PlanKind> kinds,
   Future<List<PlanKind>> Function()? editKinds,
@@ -53,6 +57,7 @@ Future<PlanEdit?> showPlanItemSheet(
     kind: kind,
     allDay: allDay,
     remindBefore: remindBefore,
+    ring: ring,
     notebooks: notebooks,
     kinds: kinds,
     editKinds: editKinds,
@@ -68,6 +73,7 @@ class _PlanItemForm extends StatefulWidget {
     this.kind,
     this.allDay = false,
     this.remindBefore,
+    required this.ring,
     required this.notebooks,
     required this.kinds,
     required this.editKinds,
@@ -79,6 +85,7 @@ class _PlanItemForm extends StatefulWidget {
   final PlanKind? kind;
   final bool allDay;
   final Duration? remindBefore;
+  final bool ring;
   final DateTime day;
   final List<Notebook> notebooks;
   final List<PlanKind> kinds;
@@ -105,6 +112,8 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   String? _notebookId;
   String? _subjectId;
   Duration? _remindBefore;
+
+  /// Whether [_remindBefore] is an alarm, or would be if there were one.
   late bool _alarm;
 
   @override
@@ -152,7 +161,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
       _subjectId = null;
     }
     _remindBefore = item == null ? widget.remindBefore : item.remindBefore;
-    _alarm = item?.alarm ?? false;
+    _alarm = item?.remindBefore == null ? widget.ring : item!.alarm;
     if (_notebookId != null &&
         !widget.notebooks.any((notebook) => notebook.id == _notebookId)) {
       _notebookId = null;
@@ -170,9 +179,20 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     _kind = kind;
     // A day off is for the whole day, unless the user says otherwise.
     if (widget.item == null && !_allDayPicked) {
-      _allDay = widget.allDay || kind.isDayOff;
+      _setAllDay(widget.allDay || kind.isDayOff);
     }
   });
+
+  /// Reminders of a whole day come at a time of day, not some minutes before
+  /// midnight, so one there is starts over.
+  void _setAllDay(bool allDay) {
+    if (allDay == _allDay) return;
+    _allDay = allDay;
+    if (_remindBefore == null) return;
+    _remindBefore = allDay
+        ? const DayReminder(0).before
+        : widget.remindBefore ?? PlanItem.firstAlarmBefore;
+  }
 
   /// The last day of a day off that lasts more days; null when it's one day,
   /// or repeats in another way.
@@ -183,27 +203,29 @@ class _PlanItemFormState extends State<_PlanItemForm> {
     _ => null,
   };
 
-  void _save() {
+  /// The entry as the form has it now.
+  PlanItem get _entered {
+    var date = _date;
     // A week that skips the date picked starts on the next day it has.
     if (_repeat case Repeat(every: RepeatEvery.week, :final weekdays)
         when weekdays.isNotEmpty) {
-      while (!weekdays.contains(_date.weekday)) {
-        _date = DateTime(_date.year, _date.month, _date.day + 1);
+      while (!weekdays.contains(date.weekday)) {
+        date = DateTime(date.year, date.month, date.day + 1);
       }
     }
     final startsAt = DateTime(
-      _date.year,
-      _date.month,
-      _date.day,
+      date.year,
+      date.month,
+      date.day,
       _allDay ? 0 : _start.hour,
       _allDay ? 0 : _start.minute,
     ).toUtc();
     DateTime? endsAt;
     if (!_allDay && _end != null) {
       final end = DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
+        date.year,
+        date.month,
+        date.day,
         _end!.hour,
         _end!.minute,
       ).toUtc();
@@ -220,28 +242,45 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           createdAt: now,
           updatedAt: now,
         );
-    Navigator.pop(
-      context,
-      SavePlan(
-        base.copyWith(
-          // A day off needs no reason.
-          title: _kind.isDayOff && _title.text.trim().isEmpty
-              ? _kind.label
-              : _title.text,
-          kind: _kind,
-          startsAt: startsAt,
-          endsAt: endsAt,
-          allDay: _allDay,
-          repeat: _repeat,
-          notebookId: _kind.isDayOff ? null : _notebookId,
-          subjectId: _subjectId,
-          // Repeating entries aren't ticked off.
-          done: _repeat != null ? false : null,
-          note: _note.text,
-          remindBefore: _kind.isDayOff ? null : _remindBefore,
-          alarm: _alarm && !_allDay && !_kind.isDayOff,
-        ),
-      ),
+    final remindBefore = _kind.isDayOff ? null : _remindBefore;
+    return base.copyWith(
+      // A day off needs no reason.
+      title: _kind.isDayOff && _title.text.trim().isEmpty
+          ? _kind.label
+          : _title.text,
+      kind: _kind,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      allDay: _allDay,
+      repeat: _repeat,
+      notebookId: _kind.isDayOff ? null : _notebookId,
+      subjectId: _subjectId,
+      // Repeating entries aren't ticked off.
+      done: _repeat != null ? false : null,
+      note: _note.text,
+      remindBefore: remindBefore,
+      alarm: _alarm && remindBefore != null,
+    );
+  }
+
+  void _save() => Navigator.pop(context, SavePlan(_entered));
+
+  Widget _reminder() {
+    // What's done doesn't remind any more, so there's nothing to say.
+    final entered = _entered;
+    final next = entered.done
+        ? null
+        : entered.nextReminder(DateTime.now().toUtc());
+    return ReminderFields(
+      before: _remindBefore,
+      alarm: _alarm,
+      allDay: _allDay,
+      next: next,
+      isLate: next == null && !entered.done,
+      onChanged: (before, alarm) => setState(() {
+        _remindBefore = before;
+        _alarm = alarm;
+      }),
     );
   }
 
@@ -473,7 +512,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
               title: const Text('All day'),
               value: _allDay,
               onChanged: (value) => setState(() {
-                _allDay = value;
+                _setAllDay(value);
                 _allDayPicked = true;
               }),
             ),
@@ -511,18 +550,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                 onClearUntil: () =>
                     setState(() => _repeat = _repeat?.copyWith(until: null)),
               ),
-            if (!isDayOff) ...[
-              const SizedBox(height: 8),
-              ReminderFields(
-                before: _remindBefore,
-                alarm: _alarm,
-                canRing: !_allDay,
-                onChanged: (before, alarm) => setState(() {
-                  _remindBefore = before;
-                  _alarm = alarm;
-                }),
-              ),
-            ],
+            if (!isDayOff) ...[const SizedBox(height: 8), _reminder()],
             if (widget.subjects.isNotEmpty) ...[
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(

@@ -614,6 +614,11 @@ class ScheduleViewModel extends ChangeNotifier {
     return saved.plannerItemIds.length;
   }
 
+  /// Whether new reminders ring, as the user wants and this device can.
+  Future<bool> newOnesRing() async =>
+      _reminderRepository.hasAlarms &&
+      (await _reminderRepository.preferences()).ring;
+
   /// Has an alarm ring before each class the schedule shown put in the
   /// planner, or takes the alarms back to reminders.
   Future<void> setAlarm(bool on) async {

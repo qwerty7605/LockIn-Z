@@ -188,7 +188,15 @@ void main() {
       expect(reminders.askedToNotify, 1);
       expect(find.textContaining('In your planner'), findsOneWidget);
 
-      // An alarm instead, with one switch, which the dialog has too.
+      // It rings, unless the user says not to, with one switch.
+      expect(items.every((item) => item.alarm), isTrue);
+      await tester.tap(find.text('Alarm before each class'));
+      await _settle(tester);
+      expect(
+        (await tester.runAsync(PlannerRepository(db).items))!
+            .any((item) => item.alarm),
+        isFalse,
+      );
       await tester.tap(find.text('Alarm before each class'));
       await _settle(tester);
       expect(find.textContaining('1 hour before, until you'), findsOneWidget);

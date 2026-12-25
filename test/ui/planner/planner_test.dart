@@ -7,9 +7,12 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
+import 'package:lockin_z/domain/models/day_reminder.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
@@ -31,13 +34,18 @@ Future<FakeReminders> _pumpPlanner(
   PhoneCalendarRepository? phoneCalendar,
   FakeAlarms? alarms,
   DateTime? day,
+  Size size = const Size(1280, 800),
 }) async {
   tester.view
-    ..physicalSize = const Size(1280, 800)
+    ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final reminders = FakeReminders();
-  final reminderRepository = ReminderRepository(reminders, alarms: alarms);
+  final reminderRepository = ReminderRepository(
+    reminders,
+    alarms: alarms,
+    settings: SettingsRepository(db),
+  );
   final router = GoRouter(
     initialLocation: Routes.plannerPath,
     routes: [
@@ -70,8 +78,13 @@ Future<FakeReminders> _pumpPlanner(
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    Provider.value(
-      value: reminderRepository,
+    MultiProvider(
+      providers: [
+        Provider.value(value: reminderRepository),
+        // For the alarms' sheet.
+        Provider(create: (_) => PlannerRepository(db)),
+        Provider(create: (_) => ScheduleRepository(db)),
+      ],
       child: MaterialApp.router(routerConfig: router),
     ),
   );
@@ -236,8 +249,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('No reminder'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('When it starts').last);
+      // What lasts all day has a time to remind at.
+      expect(find.text('When it starts'), findsNothing);
+      await tester.tap(find.text('On the day').last);
       await tester.pumpAndSettle();
+      expect(find.text('8:00 AM'), findsOneWidget);
       await tester.tap(find.text('None'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Biology').last);
@@ -250,6 +266,7 @@ void main() {
       final item = (await PlannerRepository(db).items()).single;
       expect(item.kind, PlanKind.exam);
       expect(item.allDay, isTrue);
+      expect(item.remindBefore, const DayReminder(0).before);
       expect(item.notebookId, biology.id);
       expect(reminders.askedToNotify, 1);
 
@@ -367,7 +384,7 @@ void main() {
         day: tomorrow,
       );
       await _settle(tester);
-      expect(find.textContaining('Class · Reminder'), findsOneWidget);
+      expect(find.textContaining('Class · Reminder 8:00 AM'), findsOneWidget);
       expect(find.textContaining('Next alarm'), findsNothing);
       expect(reminders.scheduled, hasLength(1));
 
@@ -379,7 +396,7 @@ void main() {
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
       await _settle(tester);
-      expect(find.textContaining('Class · Alarm'), findsOneWidget);
+      expect(find.textContaining('Class · Alarm 8:00 AM'), findsOneWidget);
       expect(find.text('Next alarm: tomorrow, 8:00 AM'), findsOneWidget);
       expect(find.text('Class: Biology'), findsOneWidget);
       expect(reminders.scheduled, isEmpty);
@@ -402,6 +419,21 @@ void main() {
       await _settle(tester);
       expect(find.text("Alarms can't ring yet"), findsNothing);
 
+      // Or hardly anyone could hear it.
+      alarms.phone = const AlarmState(volume: 0.1);
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(tester);
+      await tester.tap(find.text('Your alarm volume is low'));
+      await _settle(tester);
+      await tester.tap(find.text('Turn up'));
+      await _settle(tester);
+      expect(alarms.turnedUp, 1);
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.text('Your alarm volume is low'), findsNothing);
+
       // No class that day: no alarm.
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
       await _settle(tester);
@@ -411,6 +443,166 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgetsWithDatabase('what is added rings, unless the user says not to', (
+    tester,
+    db,
+  ) async {
+    final alarms = FakeAlarms();
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final reminders = await _pumpPlanner(
+      tester,
+      db,
+      alarms: alarms,
+      day: tomorrow,
+    );
+    Future<void> add(String title, {bool allDay = false}) async {
+      await tester.tap(find.text('Add'));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).first, title);
+      if (allDay) await tester.tap(find.text('All day').last);
+      await _settle(tester);
+      await tester.ensureVisible(find.text('No reminder'));
+      await tester.tap(find.text('No reminder'));
+      await _settle(tester);
+      await tester.tap(
+        find.text(allDay ? '1 day before' : '30 minutes before').last,
+      );
+      await _settle(tester);
+    }
+
+    Future<void> save() async {
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+    }
+
+    await add('Review');
+    expect(find.text('Rings tomorrow at 8:30 AM.'), findsOneWidget);
+    // The keyboard stays closed, rather than cover what was picked.
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(reminders.askedToNotify, 1);
+    await save();
+    expect(alarms.ringing.single.title, 'Study: Review');
+    expect(find.textContaining('Alarm 8:30 AM'), findsOneWidget);
+
+    // One to be quiet about.
+    await add('Read');
+    await tester.ensureVisible(find.text('Ring like an alarm'));
+    await tester.tap(find.text('Ring like an alarm'));
+    await _settle(tester);
+    expect(find.text('Comes tomorrow at 8:30 AM.'), findsOneWidget);
+    await save();
+    expect(alarms.ringing, hasLength(1));
+    expect(find.textContaining('Reminder 8:30 AM'), findsOneWidget);
+
+    // Today at 8:00 AM, for the whole of tomorrow.
+    await add('Fair', allDay: true);
+    await tester.tap(find.text('8:00 AM'));
+    await _settle(tester);
+    await tester.tap(find.text('Cancel').last);
+    await _settle(tester);
+    await save();
+    final fair = (await PlannerRepository(
+      db,
+    ).items()).singleWhere((item) => item.title == 'Fair');
+    expect(fair.remindBefore, const DayReminder(1).before);
+    expect(fair.alarm, isTrue);
+
+    // Not any more, from here on.
+    await tester.tap(find.byTooltip('Alarms'));
+    await _settle(tester);
+    await tester.tap(find.text('New reminders ring'));
+    await _settle(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await _settle(tester);
+    await add('Nap');
+    expect(find.text('Comes tomorrow at 8:30 AM.'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase(
+    'a reminder says when it is too late, or during a class',
+    (tester, db) async {
+      final alarms = FakeAlarms();
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      PlanItem item(String title, DateTime start) => PlanItem(
+        id: '',
+        title: title,
+        kind: PlanKind.lesson,
+        startsAt: start.toUtc(),
+        endsAt: start.add(const Duration(hours: 1)).toUtc(),
+        remindBefore: const Duration(minutes: 30),
+        alarm: true,
+        createdAt: now.toUtc(),
+        updatedAt: now.toUtc(),
+      );
+      final planner = PlannerRepository(db);
+      await planner.add(
+        item('Biology', tomorrow.add(const Duration(hours: 8))),
+      );
+      await planner.add(item('Math', tomorrow.add(const Duration(hours: 9))));
+      await planner.add(
+        item('Yesterday', tomorrow.subtract(const Duration(hours: 40))),
+      );
+      await _pumpPlanner(tester, db, alarms: alarms, day: tomorrow);
+      await _settle(tester);
+      expect(find.textContaining('Alarm 7:30 AM'), findsOneWidget);
+      expect(
+        find.textContaining('Reminder 8:30 AM (during a class)'),
+        findsOneWidget,
+      );
+      expect(alarms.ringing.map((alarm) => alarm.title), ['Class: Biology']);
+
+      // The user wants it all the same.
+      await tester.tap(find.byTooltip('Alarms'));
+      await _settle(tester);
+      await tester.tap(find.text('Ring during classes too'));
+      await _settle(tester);
+      await tester.tapAt(const Offset(20, 20));
+      await _settle(tester);
+      expect(find.textContaining('Alarm 8:30 AM'), findsOneWidget);
+      expect(alarms.ringing.map((alarm) => alarm.title), [
+        'Class: Biology',
+        'Class: Math',
+      ]);
+
+      tester
+          .element(find.text('Biology'))
+          .read<PlannerViewModel>()
+          .selectDay(DateTime(now.year, now.month, now.day - 1));
+      await _settle(tester);
+      await tester.tap(find.text('Yesterday'));
+      await _settle(tester);
+      expect(
+        find.text('Too late for this one: its time has passed.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgetsWithDatabase('phones have the rest of the buttons in a menu', (
+    tester,
+    db,
+  ) async {
+    await _pumpPlanner(
+      tester,
+      db,
+      alarms: FakeAlarms(),
+      phoneCalendar: PhoneCalendarRepository(db, service: FakePhoneCalendar()),
+      size: const Size(360, 800),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Alarms'), findsOneWidget);
+    expect(find.byTooltip('Kinds and colors'), findsNothing);
+    await tester.tap(find.byTooltip('More'));
+    await _settle(tester);
+    expect(find.text("Your phone's calendar"), findsOneWidget);
+    await tester.tap(find.text('Kinds and colors'));
+    await _settle(tester);
+    expect(find.text('New kind'), findsOneWidget);
+  });
 
   testWidgetsWithDatabase(
     'an alarm the phone stopped is said until the user looks',
