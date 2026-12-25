@@ -64,9 +64,10 @@ class PermissionsScreen extends StatelessWidget {
                   title: const Text('Storage'),
                   subtitle: Text(
                     'Your notes are saved on your $device and work without '
-                    'internet. Your PDFs, images and recordings are also in the '
-                    'LockIn Z folder in Documents, so you can open them with '
-                    'other apps.',
+                    'internet. Backups of them, and your PDFs, pictures and '
+                    'recordings, are also in the LockIn Z folder in '
+                    'Documents. They stay there if the app is deleted, and '
+                    'other apps can open the files.',
                   ),
                 ),
                 Padding(

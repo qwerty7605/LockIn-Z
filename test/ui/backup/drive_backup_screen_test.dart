@@ -40,7 +40,7 @@ Future<void> _pumpScreen(
         builder: (context, state) => const Text('Notebook list'),
         routes: [
           GoRoute(
-            path: Routes.driveBackup,
+            path: '${Routes.backup}/${Routes.driveBackup}',
             builder: (context, state) => ChangeNotifierProvider(
               create: (_) => DriveBackupViewModel(
                 driveBackupRepository: _backups(db, account),

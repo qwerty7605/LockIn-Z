@@ -14,10 +14,14 @@ import '../ui/schedule/view_models/schedule_view_model.dart';
 import '../ui/schedule/widgets/schedule_screen.dart';
 import '../ui/ai/view_models/ai_usage_view_model.dart';
 import '../ui/ai/widgets/ai_usage_screen.dart';
+import '../ui/backup/view_models/backup_view_model.dart';
 import '../ui/backup/view_models/drive_backup_view_model.dart';
 import '../ui/backup/view_models/drive_restore_view_model.dart';
+import '../ui/backup/view_models/phone_restore_view_model.dart';
+import '../ui/backup/widgets/backup_screen.dart';
 import '../ui/backup/widgets/drive_backup_screen.dart';
 import '../ui/backup/widgets/drive_restore_screen.dart';
+import '../ui/backup/widgets/phone_restore_screen.dart';
 import '../ui/browser/view_models/browser_view_model.dart';
 import '../ui/editor/view_models/editor_view_model.dart';
 import '../ui/editor/widgets/editor_screen.dart';
@@ -58,6 +62,7 @@ GoRouter createRouter() => GoRouter(
           reminderRepository: context.read(),
           driveBackupRepository: context.read(),
           phoneFolderRepository: context.read(),
+          phoneBackupRepository: context.read(),
           searchRepository: context.read(),
           coverRepository: context.read(),
           schedulePhotoRepository: context.read(),
@@ -241,33 +246,68 @@ GoRouter createRouter() => GoRouter(
           ),
         ),
         GoRoute(
-          path: Routes.driveBackup,
+          path: Routes.backup,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => DriveBackupViewModel(
+            create: (context) => BackupViewModel(
+              phoneBackupRepository: context.read(),
+              phoneFolderRepository: context.read(),
+              notebookFileRepository: context.read(),
+              recordingRepository: context.read(),
+              settingsRepository: context.read(),
               coverRepository: context.read(),
               schedulePhotoRepository: context.read(),
-              driveBackupRepository: context.read(),
-              settingsRepository: context.read(),
             ),
-            child: const DriveBackupScreen(),
+            child: const BackupScreen(),
           ),
           routes: [
             GoRoute(
-              path: Routes.driveRestore,
+              path: Routes.phoneRestore,
               builder: (context, state) => ChangeNotifierProvider(
-                create: (context) => DriveRestoreViewModel(
+                create: (context) => PhoneRestoreViewModel(
+                  phoneBackupRepository: context.read(),
                   coverRepository: context.read(),
                   schedulePhotoRepository: context.read(),
-                  driveBackupRepository: context.read(),
                   settingsRepository: context.read(),
                   plannerRepository: context.read(),
                   reminderRepository: context.read(),
                   pdfRepository: context.read(),
                   recordingRepository: context.read(),
                   imageRepository: context.read(),
+                  picksFolder: state.uri.queryParameters.containsKey('pick'),
                 ),
-                child: const DriveRestoreScreen(),
+                child: const PhoneRestoreScreen(),
               ),
+            ),
+            GoRoute(
+              path: Routes.driveBackup,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => DriveBackupViewModel(
+                  coverRepository: context.read(),
+                  schedulePhotoRepository: context.read(),
+                  driveBackupRepository: context.read(),
+                  settingsRepository: context.read(),
+                ),
+                child: const DriveBackupScreen(),
+              ),
+              routes: [
+                GoRoute(
+                  path: Routes.driveRestore,
+                  builder: (context, state) => ChangeNotifierProvider(
+                    create: (context) => DriveRestoreViewModel(
+                      coverRepository: context.read(),
+                      schedulePhotoRepository: context.read(),
+                      driveBackupRepository: context.read(),
+                      settingsRepository: context.read(),
+                      plannerRepository: context.read(),
+                      reminderRepository: context.read(),
+                      pdfRepository: context.read(),
+                      recordingRepository: context.read(),
+                      imageRepository: context.read(),
+                    ),
+                    child: const DriveRestoreScreen(),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

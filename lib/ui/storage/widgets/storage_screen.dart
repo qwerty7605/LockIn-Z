@@ -155,11 +155,12 @@ class _Use extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
             child: Text(
-              'Copies of your PDFs, pictures and recordings are also in this '
-              "$device's Documents folder, in LockIn Z. They take another "
-              '${sizeText(use.copies)}, and stay if you delete the app. You '
-              'can delete them there with any files app: your notebooks keep '
-              'their own.',
+              'Your backups, and copies of your PDFs, pictures and '
+              "recordings, are in this $device's Documents folder, in "
+              'LockIn Z. They take another ${sizeText(use.copies)}, and stay '
+              'if you delete the app. You can delete them there with any '
+              'files app: your notebooks keep their own, but a backup '
+              "can't bring back files that are gone.",
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

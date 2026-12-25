@@ -19,6 +19,7 @@ import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
@@ -29,6 +30,7 @@ import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_backups.dart';
 import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
@@ -44,6 +46,8 @@ void main() {
   late FakeNetworkStatus network;
   late DriveBackupRepository backups;
   late FakePhoneFolder phoneFolder;
+  late FakePhoneBackups phoneBackups;
+  late NotebookFileRepository files;
   late FakeAlarms alarms;
   late NotebookListViewModel viewModel;
 
@@ -70,15 +74,14 @@ void main() {
           imageStore,
           folder: phoneFolder,
         ),
-        notebookFileRepository: NotebookFileRepository(
-          db,
-          pdfStore,
-          recordingParts.store,
-          fontStore: MemoryFontStore(),
-          archive: archive,
-          openedFiles: openedFiles,
-        ),
+        phoneBackupRepository: phoneBackups,
+        notebookFileRepository: files,
       );
+
+  /// A backup file with everything in the app.
+  Future<String> everything() async => files.exportEverything(
+    settings: await SettingsRepository(db).userSettings(),
+  );
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
@@ -87,6 +90,14 @@ void main() {
     imageStore = MemoryImageStore();
     archive = FakeNotebookArchive();
     openedFiles = FakeOpenedFiles();
+    files = NotebookFileRepository(
+      db,
+      pdfStore,
+      recordingParts.store,
+      fontStore: MemoryFontStore(),
+      archive: archive,
+      openedFiles: openedFiles,
+    );
     googleAccount = FakeGoogleAccount();
     network = FakeNetworkStatus();
     backups = DriveBackupRepository(
@@ -98,6 +109,7 @@ void main() {
       network: network,
     );
     phoneFolder = FakePhoneFolder();
+    phoneBackups = FakePhoneBackups();
     alarms = FakeAlarms();
     viewModel = open();
   });
@@ -223,29 +235,13 @@ void main() {
     },
   );
 
-  test('backs up every notebook with the settings', () async {
-    final biology = await viewModel.createNotebook('Biology');
-    final chemistry = await viewModel.createNotebook('Chemistry');
-
-    final path = (await viewModel.backUpEverything())!;
-
-    expect(archive.written[path]!.entries.keys, [
-      'manifest.json',
-      'settings.json',
-      'notebooks/${biology.id}.json',
-      'notebooks/${chemistry.id}.json',
-    ]);
-    expect(archive.staged, isEmpty);
-    expect(viewModel.isExporting, isFalse);
-  });
-
   test('restores a backup\'s settings with its notebooks', () async {
     final settings = SettingsRepository(db);
     await settings.setToolPreferences(
       const ToolPreferences(tool: EditorTool.pencil),
     );
     final notebook = await viewModel.createNotebook('Biology');
-    final path = (await viewModel.backUpEverything())!;
+    final path = await everything();
     await settings.setToolPreferences(
       const ToolPreferences(tool: EditorTool.highlighter),
     );
@@ -274,7 +270,7 @@ void main() {
         updatedAt: now,
       ),
     );
-    final withAlarm = (await viewModel.backUpEverything())!;
+    final withAlarm = await everything();
     await planner.delete(lesson.id);
 
     await viewModel.importNotebookFile(
@@ -327,6 +323,43 @@ void main() {
     await phoneFolder.saved;
 
     expect(phoneFolder.files, {'Week 1/Week 1.pdf'});
+  });
+
+  group('backs up on this device by itself', () {
+    test('at once when the user leaves the app', () async {
+      await viewModel.appPaused();
+      await viewModel.appPaused();
+
+      // The backup itself sees whether anything changed.
+      expect(phoneBackups.made, [false, false]);
+    });
+
+    test('and says when that fails, until it works', () async {
+      expect(viewModel.phoneBackupFails, isFalse);
+
+      phoneBackups.error = const PhoneBackupException(PhoneBackupProblem.full);
+      await viewModel.appPaused();
+      await pumpEventQueue();
+      expect(viewModel.phoneBackupFails, isTrue);
+
+      phoneBackups
+        ..error = null
+        ..current = const PhoneBackupStatus(isOn: true);
+      await viewModel.appPaused();
+      await pumpEventQueue();
+      expect(viewModel.phoneBackupFails, isFalse);
+    });
+
+    test('unless the device has no folder for it', () async {
+      phoneBackups
+        ..isAvailable = false
+        ..earlier = EarlierBackup(savedAt: DateTime.now(), canRead: true);
+
+      await viewModel.appPaused();
+
+      expect(phoneBackups.made, isEmpty);
+      expect(await viewModel.takeEarlierBackup(), isNull);
+    });
   });
 
   test('asks about Google Drive backup only once', () async {
