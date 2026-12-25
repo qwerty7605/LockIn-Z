@@ -11,8 +11,17 @@ import '../../core/readable_color.dart';
 
 /// The parts of a phone wallpaper the lock screen's clock and buttons
 /// cover, as shares of its height.
-const clockShare = 0.27;
+const _clockShare = 0.27;
 const buttonsShare = 0.12;
+
+/// How much of a phone wallpaper of [size] the lock screen's clock covers,
+/// from the top. A short phone's clock is as large as a tall one's, so it
+/// takes more of its height; a tablet's is small.
+double clockHeightOn(Size size) {
+  final share = size.height * _clockShare;
+  final isTablet = size.height < 1.7 * size.width;
+  return isTablet ? share : math.max(share, 0.6 * size.width);
+}
 
 /// The user's photo, opened to be drawn, with its colors in small: a grid
 /// [across] wide, from the top left. They say how words on it can be read.
@@ -126,7 +135,7 @@ class SchedulePen {
     final isPhone = look.size == ScheduleSize.phone;
     return Rect.fromLTRB(
       margin,
-      isPhone && look.clockSpace ? size.height * clockShare : margin,
+      isPhone && look.clockSpace ? clockHeightOn(size) : margin,
       size.width - margin,
       isPhone && look.buttonSpace
           ? size.height * (1 - buttonsShare)

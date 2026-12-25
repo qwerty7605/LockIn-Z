@@ -194,6 +194,14 @@ The designs come from the kinds of things in the owner's sample pictures (receip
 
 Text colors aren't trusted: a design's colors, the user's or a photo can be anything, so the painter measures the contrast with what's behind the words and picks a deeper or lighter shade, a soft edge, or a box behind them. A photo is only darkened or lightened as much as the words straight on it need, not those in boxes, so it keeps its colors. The user's photo is a file of its own, at most 2,048 pixels long, and is deleted once no schedule uses it.
 
+## The schedule goes on the phone's screens without a package (2026-12-26)
+Android's `WallpaperManager` takes a picture for the lock screen, the home screen or both, and needs only a permission that's given without asking, so `Wallpapers.kt` is short. The picture is drawn anew in the shape of the screen, whatever size was picked for it, as the phone would cut off what doesn't fit. Each screen is asked for by itself: some phones only do the first of two. Some makers' phones, Xiaomi's among them, may keep a lock screen of their own and still say yes, so the message there says how to set the saved picture from the gallery. The picture is kept out of Google's backup of the phone. iOS lets no app do this.
+
+Since Android 11, phones show wallpapers a little larger than the screen, a tenth on most (`config_wallpaperMaxScale`), so that they can shrink while the user goes from one app to another. That cut the last day of the week off. So the schedule is drawn on the part that shows, just as in the app, and its background goes on around that, mirrored, which hides where it ends whatever the pattern.
+
+Android offers each new wallpaper's colors to every app, which restarted the screen and so closed the open notebook (`assetsPaths` in the manifest's `configChanges` stops that).
+
+
 ## The phone keeps a backup by itself, in Documents (2026-12-25)
 The owner picked an automatic backup, for people who never set up Google Drive. On Android only two places stay when an app is deleted: shared folders such as Documents, and the app's data if the user says so while deleting it (`hasFragileUserData`), a question few people would understand at that moment, and which doesn't help when the data is damaged. The app already kept copies of PDFs, pictures and recordings in Documents, so the backup goes beside them and leaves those out. That makes it small enough for one a day: a 300-page notebook full of handwriting takes about 38 MB, most take far less. Seven days are kept, since a mistake is often noticed days later.
 

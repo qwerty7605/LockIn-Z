@@ -42,7 +42,7 @@ The notes in the screenshots are made up.
 - Summaries, flashcards and multiple-choice quizzes made from your notes by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
 - Flashcard reviews scheduled with FSRS (spaced repetition)
 - A focus timer, study-time charts and streaks, and Study with friends: see who's studying now and compare study time
-- Class schedules read from a photo of a study load on the device, turned into a picture for the wallpaper: 55 designs, or your own, with every color, font, background and drawing to change
+- Class schedules read from a photo of a study load on the device, turned into a picture and set as the phone's wallpaper: 55 designs, or your own, with every color, font, background and drawing to change
 - A planner with classes, exams and reminders that ring like an alarm with the app closed, planner notebooks to write in, and home screen widgets
 - Voice recording that keeps going with the screen off
 - Web search beside your notes, with text and pictures added to the page from it

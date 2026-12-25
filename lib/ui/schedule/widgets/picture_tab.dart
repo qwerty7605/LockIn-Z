@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../data/services/picture_gallery.dart';
+import '../../../data/services/wallpapers.dart';
 import '../../../domain/models/class_schedule.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
@@ -26,7 +27,7 @@ import 'schedule_thumb.dart';
 enum _Section {
   designs('Designs', LucideIcons.layoutTemplate),
   colors('Colors', LucideIcons.palette),
-  background('Background', LucideIcons.wallpaper),
+  background('Background', LucideIcons.image),
   letters('Letters', LucideIcons.type),
   words('Words', LucideIcons.pencilLine),
   layout('Layout', LucideIcons.layoutGrid),
@@ -230,6 +231,12 @@ class _PreviewArea extends StatelessWidget {
               label: 'Redo',
               onPressed: viewModel.canRedo ? viewModel.redo : null,
             ),
+            _SideButton(
+              icon: LucideIcons.expand,
+              label: 'Zoom',
+              tooltip: 'See the whole picture',
+              onPressed: () => _showWhole(context),
+            ),
           ]),
           Expanded(
             child: Padding(
@@ -268,16 +275,19 @@ class _PreviewArea extends StatelessWidget {
               isMain: true,
               onPressed: viewModel.isBusy ? null : () => savePicture(context),
             ),
+            if (viewModel.canSetWallpaper)
+              _SideButton(
+                icon: LucideIcons.wallpaper,
+                label: 'Wallpaper',
+                tooltip: 'Use as wallpaper',
+                onPressed: viewModel.isBusy
+                    ? null
+                    : () => chooseWallpaper(context),
+              ),
             _SideButton(
               icon: LucideIcons.share2,
               label: 'Share',
               onPressed: viewModel.isBusy ? null : () => sharePicture(context),
-            ),
-            _SideButton(
-              icon: LucideIcons.expand,
-              label: 'Zoom',
-              tooltip: 'See the whole picture',
-              onPressed: () => _showWhole(context),
             ),
           ]),
         ],
@@ -347,14 +357,18 @@ class _SideButton extends StatelessWidget {
             ExcludeSemantics(
               child: GestureDetector(
                 onTap: onPressed,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: onPressed == null
-                          ? color.withValues(alpha: 0.38)
-                          : color,
+                child: Padding(
+                  // Keeps long ones off the edge of the screen.
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: onPressed == null
+                            ? color.withValues(alpha: 0.38)
+                            : color,
+                      ),
                     ),
                   ),
                 ),
@@ -557,6 +571,14 @@ class _WholePicture extends StatelessWidget {
       appBar: AppBar(
         title: const ScreenTitle('Picture'),
         actions: [
+          if (viewModel.canSetWallpaper)
+            IconButton(
+              tooltip: 'Use as wallpaper',
+              icon: const Icon(LucideIcons.wallpaper),
+              onPressed: viewModel.isBusy
+                  ? null
+                  : () => chooseWallpaper(context),
+            ),
           IconButton(
             tooltip: 'Share',
             icon: const Icon(LucideIcons.share2),
@@ -620,6 +642,103 @@ Future<void> savePicture(BuildContext context) async {
     );
     messenger.showSnackBar(
       const SnackBar(content: Text("Couldn't save the picture.")),
+    );
+  }
+}
+
+/// Asks where the picture goes as a wallpaper, puts it there, and says how
+/// it went.
+Future<void> chooseWallpaper(BuildContext context) async {
+  final viewModel = context.read<ScheduleViewModel>();
+  final messenger = ScaffoldMessenger.of(context);
+  final device = deviceName(context);
+  final place = await showModalBottomSheet<WallpaperPlace>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => const _WallpaperSheet(),
+  );
+  if (place == null) return;
+  messenger.clearSnackBars();
+  try {
+    final answer = await viewModel.setWallpaper(
+      schedulePng,
+      place,
+      phone: device == 'phone',
+    );
+    final where = switch (place) {
+      WallpaperPlace.lock => 'Your lock screen shows',
+      WallpaperPlace.home => 'Your home screen shows',
+      WallpaperPlace.both => 'Your lock screen and home screen show',
+    };
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(switch (answer) {
+          WallpaperAnswer.set => '$where your classes now.',
+          WallpaperAnswer.maybeSet =>
+            '$where your classes now. If the lock screen kept its old '
+                'picture, tap Save, then set it from your gallery.',
+          WallpaperAnswer.refused =>
+            "Your $device didn't take it. Tap Save, then set it as "
+                'wallpaper from your gallery.',
+        }),
+        duration: answer == WallpaperAnswer.set
+            ? const Duration(seconds: 4)
+            : const Duration(seconds: 10),
+      ),
+    );
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stackTrace),
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text("Couldn't make it your wallpaper.")),
+    );
+  }
+}
+
+/// Where a wallpaper can go.
+class _WallpaperSheet extends StatelessWidget {
+  const _WallpaperSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Use as wallpaper', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'It takes the place of the one you have now, and fits your '
+                  "${deviceName(context)}'s screen.",
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final (place, icon, label) in [
+            (WallpaperPlace.lock, LucideIcons.lock, 'Lock screen'),
+            (WallpaperPlace.home, LucideIcons.layoutGrid, 'Home screen'),
+            (WallpaperPlace.both, deviceIcon(context), 'Both'),
+          ])
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: Icon(icon),
+              title: Text(label),
+              onTap: () => Navigator.pop(context, place),
+            ),
+        ],
+      ),
     );
   }
 }

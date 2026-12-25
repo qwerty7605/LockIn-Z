@@ -68,6 +68,7 @@ import '../helpers/photos.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
 import '../helpers/study_sounds.dart';
+import '../helpers/wallpapers.dart';
 
 /// Where to save a picture of every screen, in every look, to go through by
 /// eye: the folder named in build/every_screen.txt. None are saved without
@@ -250,6 +251,10 @@ class _Walk {
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
               homeScreenWidget: FakeHomeScreenWidget(),
+              wallpapers: FakeWallpapers((
+                size.width.toInt(),
+                size.height.toInt(),
+              )),
             ),
             Provider<PhoneCalendarRepository>(
               create: (_) => PhoneCalendarRepository(db, service: _calendar),
@@ -774,6 +779,9 @@ class _Walk {
     await see('all schedule designs');
     await toEnd();
     await see('all schedule designs, end');
+    await back();
+    await tap(find.byTooltip('Use as wallpaper'));
+    await see('use as wallpaper');
     await back();
     await tap(find.byTooltip('See the whole picture'));
     await see('whole schedule picture');

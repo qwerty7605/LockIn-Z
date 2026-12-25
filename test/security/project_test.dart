@@ -135,6 +135,7 @@ void main() {
         'android.permission.READ_CALENDAR',
         'android.permission.WRITE_CALENDAR',
         'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.SET_WALLPAPER',
       });
       for (final kind in ['debug', 'profile']) {
         final other = File('android/app/src/$kind/AndroidManifest.xml');

@@ -59,6 +59,7 @@ import '../data/services/reminders.dart';
 import '../data/services/scan_store.dart';
 import '../data/services/study_sound_player.dart';
 import '../data/services/text_scanner.dart';
+import '../data/services/wallpapers.dart';
 import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
@@ -68,7 +69,8 @@ import '../ui/editor/notebook_pdf.dart';
 /// [pictureDecoder] that needs no real images, a [photoPicker] that opens no
 /// camera, a [photoStraightener] and a [textScanner] that work on no real
 /// pictures, a [googleAccount] that signs in to no one, an [openAi] that
-/// sends nothing, and a [studySoundPlayer] that plays nothing.
+/// sends nothing, a [studySoundPlayer] that plays nothing, and [wallpapers]
+/// of no real phone.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -92,6 +94,7 @@ List<SingleChildWidget> appProviders(
   FriendsApi? friendsApi,
   HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
   TextScanner textScanner = const MlKitTextScanner(),
+  Wallpapers wallpapers = const Wallpapers(),
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -229,6 +232,7 @@ List<SingleChildWidget> appProviders(
         schedulePhotoStore ?? ImageStore.schedulePhotos(),
       ),
     ),
+    Provider<Wallpapers>.value(value: wallpapers),
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
     Provider<StudySoundRepository>(

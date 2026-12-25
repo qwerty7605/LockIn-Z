@@ -13,6 +13,7 @@ import '../../../data/repositories/schedule_repository.dart';
 import '../../../data/services/photo_picker.dart';
 import '../../../data/services/picture_decoder.dart';
 import '../../../data/services/picture_gallery.dart';
+import '../../../data/services/wallpapers.dart';
 import '../../../domain/models/class_schedule.dart';
 import '../../../domain/models/own_schedule_design.dart';
 import '../../../domain/models/plan_item.dart';
@@ -36,10 +37,13 @@ typedef Found = ({int found, int added});
 enum PhotoSource { camera, gallery }
 
 /// Draws a schedule's picture, with the user's photo if it has one, as a
-/// PNG.
+/// PNG. It's as wide and high as `pixels` says, or its look's size. A phone
+/// that shows it `zoom` times as large as its screen still shows all of it.
 typedef PictureDrawer = Future<Uint8List> Function(
   ClassSchedule schedule, {
   OpenedPhoto? photo,
+  (int, int)? pixels,
+  double zoom,
 });
 
 /// The class schedule maker: reading a study load, checking its classes,
@@ -56,6 +60,7 @@ class ScheduleViewModel extends ChangeNotifier {
     this._photoPicker,
     this._pictureDecoder = const PictureDecoder(),
     this._gallery = const PictureGallery(),
+    this._wallpapers = const Wallpapers(),
     DateTime Function()? clock,
     math.Random? random,
   }) : _clock = clock ?? DateTime.now,
@@ -90,6 +95,12 @@ class ScheduleViewModel extends ChangeNotifier {
     _getReady();
     notifyListeners();
     await _checkExact();
+    try {
+      _canSetWallpaper = await _wallpapers.screen() != null;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+    notifyListeners();
   }
 
   final ScheduleRepository _scheduleRepository;
@@ -100,6 +111,7 @@ class ScheduleViewModel extends ChangeNotifier {
   PhotoPicker? _photoPicker;
   final PictureDecoder _pictureDecoder;
   final PictureGallery _gallery;
+  final Wallpapers _wallpapers;
   final DateTime Function() _clock;
   final math.Random _random;
 
@@ -109,6 +121,7 @@ class ScheduleViewModel extends ChangeNotifier {
   bool _isBusy = false;
   bool _isDisposed = false;
   bool _canBeExact = true;
+  bool _canSetWallpaper = false;
 
   /// Changes not yet saved, by schedule, so typing never waits.
   final _pending = <String, ClassSchedule>{};
@@ -565,6 +578,39 @@ class ScheduleViewModel extends ChangeNotifier {
           '${now.year}-${two(now.month)}-${two(now.day)} '
           '${two(now.hour)}.${two(now.minute)}.${two(now.second)}',
     );
+  }
+
+  /// Whether the picture can become the phone's wallpaper from here.
+  bool get canSetWallpaper => _canSetWallpaper;
+
+  /// Puts the picture of the schedule shown at [place], drawn by [draw] in
+  /// the shape of the screen, whatever size was picked for it. That's as
+  /// it's held now, but a [phone]'s wallpapers are upright. Returns what
+  /// the phone made of it.
+  Future<WallpaperAnswer> setWallpaper(
+    PictureDrawer draw,
+    WallpaperPlace place, {
+    required bool phone,
+  }) async {
+    final schedule = this.schedule;
+    if (schedule == null) return WallpaperAnswer.refused;
+    return _busy(() async {
+      final screen = await _wallpapers.screen();
+      if (screen == null) return WallpaperAnswer.refused;
+      var (:width, :height, :zoom) = screen;
+      if (phone && width > height) (width, height) = (height, width);
+      final picture = await draw(
+        schedule.copyWith(
+          look: schedule.look.copyWith(
+            size: width > height ? ScheduleSize.tablet : ScheduleSize.phone,
+          ),
+        ),
+        photo: photo,
+        pixels: (width, height),
+        zoom: zoom,
+      );
+      return _wallpapers.set(picture, place);
+    });
   }
 
   /// The first and last days of classes to suggest: from today to 17

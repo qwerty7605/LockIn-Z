@@ -88,7 +88,7 @@ class SchedulePainter extends CustomPainter {
     Color faint(Rect area) =>
         pen.inkOnFill(pen.backdropIn(area)).withValues(alpha: 0.4);
     if (look.clockSpace) {
-      final area = Rect.fromLTWH(0, 0, size.width, size.height * clockShare);
+      final area = Rect.fromLTWH(0, 0, size.width, clockHeightOn(size));
       var y = area.height * 0.3;
       for (final (words, height) in const [('Monday', 4.0), ('10:30', 17.0)]) {
         final painter = pen.words(
@@ -124,22 +124,31 @@ class SchedulePainter extends CustomPainter {
       oldDelegate.showsClock != showsClock;
 }
 
-/// [schedule]'s picture as a PNG, at its look's size.
+/// [schedule]'s picture as a PNG, as wide and high as [pixels] says, or its
+/// look's size. As a wallpaper that the phone shows [zoom] times as large as
+/// its screen, it's all on the part that can be seen, with only its
+/// background around that.
 Future<Uint8List> schedulePng(
   ClassSchedule schedule, {
   OpenedPhoto? photo,
+  (int, int)? pixels,
+  double zoom = 1,
 }) async {
   final size = schedule.look.size;
+  final (width, height) = pixels ?? (size.width, size.height);
+  // In whole pixels, for sharp edges.
+  double unseen(int side) => ((side - side / zoom) / 2).ceilToDouble();
+  final (left, top) = (unseen(width), unseen(height));
   final recorder = ui.PictureRecorder();
-  final bounds = Rect.fromLTWH(
-    0,
-    0,
-    size.width.toDouble(),
-    size.height.toDouble(),
+  paintSchedule(
+    Canvas(recorder)..translate(left, top),
+    Size(width - 2 * left, height - 2 * top),
+    schedule,
+    photo: photo,
+    around: EdgeInsets.symmetric(horizontal: left, vertical: top),
   );
-  paintSchedule(Canvas(recorder, bounds), bounds.size, schedule, photo: photo);
   final picture = recorder.endRecording();
-  final image = await picture.toImage(size.width, size.height);
+  final image = await picture.toImage(width, height);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();

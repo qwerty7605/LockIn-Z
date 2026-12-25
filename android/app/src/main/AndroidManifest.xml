@@ -26,6 +26,9 @@
          which the phone shows as one question. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- A class schedule's picture as the phone's wallpaper, when the user
+         taps that. The app can't see the wallpaper there is. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- The LockIn Z folder in Documents, and class schedule pictures in
          the gallery, on Android 10 and older. Later versions let apps keep
          files there without asking. -->
@@ -42,15 +45,16 @@
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true">
         <!-- Android restarts the app for a change that isn't in configChanges.
-             "navigation" is a keyboard with an OK key being connected, which
-             closed the open notebook. -->
+             "navigation" is a keyboard with an OK key being connected, and
+             "assetsPaths" a new wallpaper, whose colors Android offers to
+             every app: both closed the open notebook. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|navigation|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|navigation|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|assetsPaths"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
             <!-- Specifies an Android theme to apply to this Activity as soon as

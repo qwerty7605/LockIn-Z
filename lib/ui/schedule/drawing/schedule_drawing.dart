@@ -14,13 +14,14 @@ import 'schedule_pen.dart';
 import 'schedule_week.dart';
 
 /// Draws [schedule]'s picture on [canvas], [size] big, with the user's
-/// [photo] if its design has one. Returns the pen it was drawn with, which
-/// knows where everything is.
+/// [photo] if its design has one. Its background goes on [around] it.
+/// Returns the pen it was drawn with, which knows where everything is.
 SchedulePen paintSchedule(
   Canvas canvas,
   Size size,
   ClassSchedule schedule, {
   OpenedPhoto? photo,
+  EdgeInsets around = EdgeInsets.zero,
 }) {
   // What's on it is drawn first, on its own, so that the patterns and
   // drawings behind can keep clear of the words.
@@ -35,11 +36,14 @@ SchedulePen paintSchedule(
     (:content, :sheet) = _contentOf(pen);
   }
 
-  final page = Offset.zero & size;
   canvas
     ..save()
-    ..clipRect(page);
-  paintBackdrop(canvas, pen);
+    ..clipRect(around.inflateRect(Offset.zero & size));
+  if (around == EdgeInsets.zero) {
+    paintBackdrop(canvas, pen);
+  } else {
+    _paintBackdropAround(canvas, pen);
+  }
   if (hasPanel) {
     canvas.save();
     if (pen.turned case final turned?) canvas.transform(turned.storage);
@@ -65,6 +69,26 @@ SchedulePen paintSchedule(
     ..restore();
   content.dispose();
   return pen;
+}
+
+/// Draws the background of [pen]'s picture and, on every side of it, the
+/// same mirrored, so that it goes on where the picture ends.
+void _paintBackdropAround(Canvas canvas, SchedulePen pen) {
+  final Size(:width, :height) = pen.size;
+  final recorder = ui.PictureRecorder();
+  paintBackdrop(Canvas(recorder)..clipRect(Offset.zero & pen.size), pen);
+  final backdrop = recorder.endRecording();
+  for (final x in const [-1, 0, 1]) {
+    for (final y in const [-1, 0, 1]) {
+      canvas
+        ..save()
+        ..translate(x == 1 ? 2 * width : 0, y == 1 ? 2 * height : 0)
+        ..scale(x == 0 ? 1 : -1, y == 0 ? 1 : -1)
+        ..drawPicture(backdrop)
+        ..restore();
+    }
+  }
+  backdrop.dispose();
 }
 
 /// Everything [pen]'s picture says, and the sheet it's on.

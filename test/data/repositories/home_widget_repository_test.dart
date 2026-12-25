@@ -200,15 +200,18 @@ void main() {
       widget,
     )..startSyncing();
     addTearDown(repository.dispose);
-    Future<void> redraw() => Future<void>.delayed(
-      HomeWidgetRepository.delay + const Duration(milliseconds: 300),
-    );
+    // However long that takes on a busy computer.
+    Future<void> expectRedrawn(String look) async {
+      final waiting = Stopwatch()..start();
+      while (widget.values['look'] != look && waiting.elapsed.inSeconds < 20) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(widget.values['look'], look);
+    }
 
-    await redraw();
-    expect(widget.values['look'], 'never');
+    await expectRedrawn('never');
     await settings.setAppLook(const AppLook(dark: DarkLook.always));
-    await redraw();
-    expect(widget.values['look'], 'always');
+    await expectRedrawn('always');
 
     // The timer's button redraws them too, with the app closed.
     widget.values.clear();
