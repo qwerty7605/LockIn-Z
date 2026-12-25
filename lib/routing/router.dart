@@ -222,6 +222,7 @@ GoRouter createRouter() => GoRouter(
               reminderRepository: context.read(),
               photoRepository: context.read(),
               fontRepository: context.read(),
+              wallpapers: context.read(),
             ),
             child: const ScheduleScreen(),
           ),

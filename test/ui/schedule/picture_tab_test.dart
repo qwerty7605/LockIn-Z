@@ -11,6 +11,7 @@ import 'package:lockin_z/data/repositories/schedule_photo_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/services/picture_bytes.dart';
 import 'package:lockin_z/data/services/picture_gallery.dart';
+import 'package:lockin_z/data/services/wallpapers.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/schedule_font.dart';
@@ -34,6 +35,7 @@ import '../../helpers/images.dart';
 import '../../helpers/photos.dart';
 import '../../helpers/reminders.dart';
 import '../../helpers/schedules.dart';
+import '../../helpers/wallpapers.dart';
 
 /// Stands in for the phone's gallery.
 class _FakeGallery implements PictureGallery {
@@ -71,6 +73,7 @@ class _PictureScreen {
   final WidgetTester tester;
   final AppDatabase db;
   final gallery = _FakeGallery();
+  final wallpapers = FakeWallpapers((720, 1560));
   final picker = FakePhotoPicker();
   late final schedules = ScheduleRepository(db);
 
@@ -110,6 +113,7 @@ class _PictureScreen {
               photoPicker: picker,
               pictureDecoder: FakePictureDecoder(),
               gallery: gallery,
+              wallpapers: wallpapers,
               random: Random(1),
             ),
             child: const ScheduleScreen(),
@@ -478,6 +482,58 @@ void main() {
     expect(find.byType(SchedulePreview), findsOneWidget);
     await screen.tap(find.byType(CloseButton));
     expect(find.byType(InteractiveViewer), findsNothing);
+  });
+
+  _testScreen("the picture becomes the phone's wallpaper", (
+    tester,
+    screen,
+  ) async {
+    await screen.open(look: ScheduleLook(design: scheduleDesignOf('picnic')!));
+    Future<void> use(String place, WallpaperAnswer answer, String says) async {
+      screen.wallpapers.answer = answer;
+      await screen.tap(find.byTooltip('Use as wallpaper'));
+      await tester.tap(find.text(place));
+      await screen.waitFor(find.textContaining(says));
+    }
+
+    await use(
+      'Lock screen',
+      WallpaperAnswer.set,
+      'Your lock screen shows your classes now.',
+    );
+    final (picture, place) = screen.wallpapers.taken.single;
+    expect(place, WallpaperPlace.lock);
+    final header = headerOf(picture)!;
+    expect((header.width, header.height), (720, 1560));
+
+    await use(
+      'Both',
+      WallpaperAnswer.maybeSet,
+      'If the lock screen kept its old picture',
+    );
+    expect(screen.wallpapers.taken.last.$2, WallpaperPlace.both);
+    await use(
+      'Home screen',
+      WallpaperAnswer.refused,
+      "Your phone didn't take it",
+    );
+
+    // Nothing changes without a pick, and it's there with the whole picture.
+    await screen.tap(find.byTooltip('See the whole picture'));
+    await screen.tap(find.byTooltip('Use as wallpaper'));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(screen.wallpapers.taken, hasLength(3));
+  });
+
+  _testScreen("a phone whose wallpaper can't be changed has no button for it", (
+    tester,
+    screen,
+  ) async {
+    screen.wallpapers.size = null;
+    await screen.open();
+    expect(find.byTooltip('Save to gallery'), findsOneWidget);
+    expect(find.byTooltip('Use as wallpaper'), findsNothing);
   });
 
   for (final (problem, message) in [

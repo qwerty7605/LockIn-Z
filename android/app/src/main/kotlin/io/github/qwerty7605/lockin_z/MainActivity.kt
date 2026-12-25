@@ -50,6 +50,9 @@ class MainActivity : FlutterActivity() {
     /** For backup_place.dart. */
     private var pickedFolder: PickedFolder? = null
 
+    /** For wallpapers.dart. */
+    private var wallpapers: Wallpapers? = null
+
     /** When the last alarm began that this screen made way for. */
     private var alarmSeen = 0L
 
@@ -231,6 +234,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         pickedFolder = PickedFolder(this, messenger)
+        wallpapers = Wallpapers(this, messenger)
         // For phone_clipboard.dart.
         MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -355,6 +359,7 @@ class MainActivity : FlutterActivity() {
         stopService(recordingService())
         copies.close()
         pickedFolder?.close()
+        wallpapers?.close()
         super.onDestroy()
     }
 

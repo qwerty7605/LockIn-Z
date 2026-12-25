@@ -124,22 +124,20 @@ class SchedulePainter extends CustomPainter {
       oldDelegate.showsClock != showsClock;
 }
 
-/// [schedule]'s picture as a PNG, at its look's size.
+/// [schedule]'s picture as a PNG, as wide and high as [pixels] says, or its
+/// look's size.
 Future<Uint8List> schedulePng(
   ClassSchedule schedule, {
   OpenedPhoto? photo,
+  (int, int)? pixels,
 }) async {
   final size = schedule.look.size;
+  final (width, height) = pixels ?? (size.width, size.height);
   final recorder = ui.PictureRecorder();
-  final bounds = Rect.fromLTWH(
-    0,
-    0,
-    size.width.toDouble(),
-    size.height.toDouble(),
-  );
+  final bounds = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
   paintSchedule(Canvas(recorder, bounds), bounds.size, schedule, photo: photo);
   final picture = recorder.endRecording();
-  final image = await picture.toImage(size.width, size.height);
+  final image = await picture.toImage(width, height);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();

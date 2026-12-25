@@ -26,6 +26,9 @@
          which the phone shows as one question. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- A class schedule's picture as the phone's wallpaper, when the user
+         taps that. The app can't see the wallpaper there is. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- The LockIn Z folder in Documents, and class schedule pictures in
          the gallery, on Android 10 and older. Later versions let apps keep
          files there without asking. -->

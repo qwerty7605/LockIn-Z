@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/schedule_photo_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/services/picture_decoder.dart';
 import 'package:lockin_z/data/services/picture_gallery.dart';
+import 'package:lockin_z/data/services/wallpapers.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/own_schedule_design.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
@@ -22,6 +23,7 @@ import '../../helpers/alarms.dart';
 import '../../helpers/images.dart';
 import '../../helpers/photos.dart';
 import '../../helpers/reminders.dart';
+import '../../helpers/wallpapers.dart';
 
 class _FakeGallery implements PictureGallery {
   final names = <String>[];
@@ -49,6 +51,7 @@ void main() {
   late FakeAlarms alarms;
   late MemoryImageStore photoStore;
   late FakePhotoPicker picker;
+  late FakeWallpapers wallpapers;
   late ScheduleViewModel viewModel;
 
   /// The screen's view model as it opens, with everything loaded.
@@ -65,6 +68,7 @@ void main() {
       photoPicker: picker,
       pictureDecoder: decoder ?? FakePictureDecoder(),
       gallery: gallery,
+      wallpapers: wallpapers,
       clock: () => DateTime(2026, 8, 10, 9, 5, 3),
       random: Random(1),
     );
@@ -82,6 +86,7 @@ void main() {
     alarms = FakeAlarms();
     photoStore = MemoryImageStore();
     picker = FakePhotoPicker();
+    wallpapers = FakeWallpapers((1220, 2712));
     viewModel = await open();
   });
 
@@ -113,12 +118,64 @@ void main() {
   test('a saved picture is named after its schedule and the time', () async {
     await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
     final drawn = <ClassSchedule>[];
-    await viewModel.savePicture((schedule, {photo}) async {
+    await viewModel.savePicture((schedule, {photo, pixels}) async {
       drawn.add(schedule);
       return Uint8List(0);
     });
     expect(drawn.single, viewModel.schedule);
     expect(gallery.names, ['First semester 2026-2027 2026-08-10 09.05.03']);
+  });
+
+  group('as the wallpaper, the picture', () {
+    late (ScheduleSize, (int, int)?) drawn;
+
+    Future<WallpaperAnswer> set(WallpaperPlace place, {bool phone = true}) =>
+        viewModel.setWallpaper(phone: phone, (schedule, {photo, pixels}) async {
+          drawn = (schedule.look.size, pixels);
+          expect(viewModel.isBusy, isTrue);
+          return Uint8List(3);
+        }, place);
+
+    test('has the shape of the screen, whatever its own size', () async {
+      await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+      await pumpEventQueue();
+      expect(viewModel.canSetWallpaper, isTrue);
+      expect(await set(WallpaperPlace.lock), WallpaperAnswer.set);
+      expect(drawn, (ScheduleSize.phone, (1220, 2712)));
+      expect(wallpapers.taken.single.$2, WallpaperPlace.lock);
+
+      final look = viewModel.schedule!.look.copyWith(size: ScheduleSize.paper);
+      viewModel.setLook(look);
+      await set(WallpaperPlace.both);
+      expect(drawn, (ScheduleSize.phone, (1220, 2712)));
+      // What was picked for it stays.
+      expect(viewModel.schedule!.look.size, ScheduleSize.paper);
+    });
+
+    test('is upright on a phone held on its side, not on a tablet', () async {
+      await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+      wallpapers.size = (2712, 1220);
+      await set(WallpaperPlace.home);
+      expect(drawn, (ScheduleSize.phone, (1220, 2712)));
+
+      wallpapers.size = (1920, 1200);
+      await set(WallpaperPlace.home, phone: false);
+      expect(drawn, (ScheduleSize.tablet, (1920, 1200)));
+      wallpapers.size = (1200, 1920);
+      await set(WallpaperPlace.home, phone: false);
+      expect(drawn, (ScheduleSize.phone, (1200, 1920)));
+    });
+
+    test("isn't offered where it can't be one", () async {
+      wallpapers = FakeWallpapers();
+      viewModel.dispose();
+      viewModel = await open();
+      await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+      await pumpEventQueue();
+      expect(viewModel.canSetWallpaper, isFalse);
+      expect(await set(WallpaperPlace.lock), WallpaperAnswer.refused);
+      expect(wallpapers.taken, isEmpty);
+    });
   });
 
   test('offers exact times when class reminders could come late', () async {
@@ -308,7 +365,7 @@ void main() {
         expect(picker.forgotten, [picker.photo]);
 
         final drawn = <OpenedPhoto?>[];
-        await viewModel.drawPicture((schedule, {photo}) async {
+        await viewModel.drawPicture((schedule, {photo, pixels}) async {
           drawn.add(photo);
           return Uint8List(0);
         });
@@ -382,7 +439,9 @@ void main() {
         expect(look().photo, isNotNull);
         expect(viewModel.photo, isNull);
         expect(
-          await viewModel.drawPicture((_, {photo}) async => Uint8List(1)),
+          await viewModel.drawPicture(
+            (_, {photo, pixels}) async => Uint8List(1),
+          ),
           isNotNull,
         );
       });
