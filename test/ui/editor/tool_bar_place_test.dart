@@ -51,6 +51,10 @@ void main() {
 
       await _pick(tester, 'Top');
       expect(_pen(tester).bottom, lessThanOrEqualTo(_pages(tester).top));
+      expect(
+        _pen(tester).top,
+        greaterThanOrEqualTo(tester.getRect(find.byTooltip('Undo')).bottom),
+      );
       expect(_pages(tester).width, size.width);
 
       await _pick(tester, 'Bottom');

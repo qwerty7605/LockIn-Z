@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -645,7 +646,7 @@ void main() {
     await pumpEditor(tester, db, notebook.id);
     expect(
       tester.getRect(timer).top,
-      greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+      greaterThanOrEqualTo(tester.getRect(find.byType(AppBar).first).bottom),
     );
     expect(
       tester.getSemantics(timer),
@@ -667,6 +668,78 @@ void main() {
       findsOneWidget,
     );
     expect(tester.getRect(timer).left, greaterThan(kToolbarHeight));
+  });
+
+  group('the name of the notebook', () {
+    const long = 'Mathematics in the Modern World';
+
+    Future<RenderParagraph> nameOf(
+      WidgetTester tester,
+      AppDatabase db,
+      String name, {
+      Size size = const Size(360, 640),
+    }) async {
+      final notebook = await NotebookRepository(db).createNotebook(name);
+      await pumpEditor(tester, db, notebook.id, size: size);
+      expect(tester.takeException(), isNull);
+      return tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byType(AppBar).first,
+          matching: find.text(name),
+        ),
+      );
+    }
+
+    testWidgetsWithDatabase('is above the buttons on a phone, all of it', (
+      tester,
+      db,
+    ) async {
+      final name = await nameOf(tester, db, long);
+      expect(name.didExceedMaxLines, isFalse);
+      final at = tester.getRect(find.text(long));
+      final buttons = tester.getRect(find.byTooltip('Undo'));
+      expect(at.top, greaterThanOrEqualTo(0));
+      expect(at.bottom, lessThanOrEqualTo(buttons.top));
+    });
+
+    testWidgetsWithDatabase('has room for bigger words', (tester, db) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final name = await nameOf(tester, db, 'Mathematics, midterms');
+      expect(name.didExceedMaxLines, isFalse);
+      expect(
+        tester.getRect(find.text('Mathematics, midterms')).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('Undo')).top),
+      );
+    });
+
+    testWidgetsWithDatabase('shows whole when held, if it is cut off', (
+      tester,
+      db,
+    ) async {
+      final name = List.filled(10, 'Biologies').join(' ');
+      expect((await nameOf(tester, db, name)).didExceedMaxLines, isTrue);
+      await tester.longPress(find.text(name));
+      await tester.pumpAndSettle();
+      expect(find.text(name), findsNWidgets(2));
+    });
+
+    for (final (device, size) in const [
+      ('a tablet', Size(1280, 800)),
+      ('a phone held on its side', Size(592, 360)),
+    ]) {
+      testWidgetsWithDatabase('is beside the buttons on $device', (
+        tester,
+        db,
+      ) async {
+        await nameOf(tester, db, long, size: size);
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(
+          tester.getRect(find.text(long)).center.dy,
+          closeTo(tester.getRect(find.byTooltip('Undo')).center.dy, 1),
+        );
+      });
+    }
   });
 
   for (final (width, place) in [(360.0, 'menu'), (412.0, 'top bar')]) {
