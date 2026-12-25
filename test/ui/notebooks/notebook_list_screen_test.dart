@@ -30,6 +30,7 @@ import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/app_lock/view_models/app_lock_view_model.dart';
 import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
@@ -53,6 +54,7 @@ import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/phone_backups.dart';
 import '../../helpers/phone_folder.dart';
+import '../../helpers/phone_lock.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
 
@@ -216,6 +218,12 @@ Future<void> _pumpScreen(
       providers: [
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        ChangeNotifierProvider(
+          create: (context) => AppLockViewModel(
+            settingsRepository: context.read(),
+            phoneLock: FakePhoneLock(),
+          ),
+        ),
       ],
       child: MaterialApp.router(routerConfig: router),
     ),
@@ -333,6 +341,7 @@ void main() {
       'Study with friends',
       'Recently deleted',
       'Labels',
+      'App lock',
       'Backup',
       'Storage',
       'AI usage',

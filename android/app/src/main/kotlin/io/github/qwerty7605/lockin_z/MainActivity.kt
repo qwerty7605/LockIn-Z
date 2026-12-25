@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -53,6 +54,9 @@ class MainActivity : FlutterActivity() {
     /** For wallpapers.dart. */
     private var wallpapers: Wallpapers? = null
 
+    /** For phone_lock.dart. */
+    private var lock: AppLock? = null
+
     /** When the last alarm began that this screen made way for. */
     private var alarmSeen = 0L
 
@@ -87,16 +91,58 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        lock?.cameBack()
+    }
+
     /**
      * Shows the alarm that rings, if one does, to whoever opens the app to
      * stop it: not every phone puts it in sight.
      */
     override fun onResume() {
         super.onResume()
+        lock?.resumed()
         val began = Alarms(this).ringing().firstOrNull()?.at ?: return
         if (began == alarmSeen) return
         alarmSeen = began
+        lock?.showsAlarm = true
         startActivity(Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun onUserLeaveHint() {
+        lock?.leaving()
+        super.onUserLeaveHint()
+    }
+
+    override fun onPause() {
+        lock?.paused()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        lock?.left()
+        super.onStop()
+    }
+
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        lock?.opens(requestCode)
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun startIntentSenderForResult(
+        intent: IntentSender,
+        requestCode: Int,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?,
+    ) {
+        lock?.opens(requestCode)
+        super.startIntentSenderForResult(
+            intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options,
+        )
     }
 
     /**
@@ -235,6 +281,7 @@ class MainActivity : FlutterActivity() {
         }
         pickedFolder = PickedFolder(this, messenger)
         wallpapers = Wallpapers(this, messenger)
+        lock = AppLock(this, messenger)
         // For phone_clipboard.dart.
         MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -255,6 +302,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        lock?.openedAnew()
         val sent = takeOut(intent)
         super.onNewIntent(intent)
         open(sent)
@@ -330,6 +378,10 @@ class MainActivity : FlutterActivity() {
             pickedFolder?.onPicked(resultCode, data)
             return
         }
+        if (requestCode == AppLock.REQUEST) {
+            lock?.onPin(resultCode)
+            return
+        }
         if (requestCode != PICK_REQUEST) return
         val result = picking ?: return
         picking = null
@@ -360,18 +412,20 @@ class MainActivity : FlutterActivity() {
         copies.close()
         pickedFolder?.close()
         wallpapers?.close()
+        lock?.close()
         super.onDestroy()
     }
 
     /**
      * Takes images dragged in from another app, such as a Smart Select
-     * capture in split screen, while Flutter accepts them. Anything else
-     * shows it can't be dropped here.
+     * capture in split screen, while Flutter accepts them and the app isn't
+     * locked. Anything else shows it can't be dropped here.
      */
     private fun onDrag(event: DragEvent): Boolean =
         when (event.action) {
             DragEvent.ACTION_DRAG_STARTED ->
-                acceptingDrops && event.clipDescription?.hasMimeType("image/*") == true
+                acceptingDrops && lock?.isLocked != true &&
+                    event.clipDescription?.hasMimeType("image/*") == true
             DragEvent.ACTION_DRAG_ENTERED -> {
                 droppedImages?.invokeMethod("hovering", true)
                 true

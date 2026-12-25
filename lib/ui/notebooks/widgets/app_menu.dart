@@ -1,15 +1,18 @@
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../app_lock/view_models/app_lock_view_model.dart';
+import '../../app_lock/widgets/app_lock_sheet.dart';
 import '../../home_widgets/widgets/home_widgets_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import 'label_widgets.dart';
 
 /// The app's menu, opened with ☰ on the home screen: the parts of the app
 /// first, then what's set up once: labels, the app's look, home screen
-/// widgets, backups, storage and AI usage.
+/// widgets, the app's lock, backups, storage and AI usage.
 class AppMenu extends StatelessWidget {
   const AppMenu({super.key, required this.screen, this.backupFails = false});
 
@@ -94,6 +97,8 @@ class AppMenu extends StatelessWidget {
               'Home screen widgets',
               showHomeWidgetsSheet,
             ),
+            if (context.read<AppLockViewModel>().isSupported)
+              item(LucideIcons.lock, 'App lock', showAppLockSheet),
             item(
               LucideIcons.archive,
               'Backup',

@@ -25,6 +25,7 @@ import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
+import 'package:lockin_z/data/services/phone_lock.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
@@ -64,6 +65,7 @@ import '../helpers/pdf.dart';
 import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
 import '../helpers/phone_folder.dart';
+import '../helpers/phone_lock.dart';
 import '../helpers/photos.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
@@ -201,6 +203,7 @@ class _Walk {
   final _alarms = FakeAlarms();
   final _backups = FakePhoneBackups();
   final _camera = FakePhotoPicker();
+  final _phoneLock = FakePhoneLock(answer: PhoneLockAnswer.noLock);
   var _count = 0;
 
   /// Adds what [details] says went wrong to [problems].
@@ -288,7 +291,7 @@ class _Walk {
               ),
             ),
           ],
-          child: LockInZApp(look: look),
+          child: LockInZApp(look: look, phoneLock: _phoneLock),
         ),
       ),
     );
@@ -644,6 +647,23 @@ class _Walk {
       await see(label);
       await back();
     }
+    await tap(find.byTooltip('Menu'));
+    await choose('App lock');
+    await see('app lock, no screen lock');
+    _phoneLock.answer = PhoneLockAnswer.unlocked;
+    await tap(find.text('Set a screen lock'));
+    await _leaveAndComeBack();
+    await tap(find.text('Lock LockIn Z'));
+    await see('app lock');
+    await toEnd();
+    await see('app lock, end');
+    _phoneLock
+      ..answer = PhoneLockAnswer.cancelled
+      ..comeBack();
+    await see('locked');
+    _phoneLock.answer = PhoneLockAnswer.unlocked;
+    await tap(find.text('Unlock'));
+    await back();
     for (final label in ['Move to', 'Labels', 'Change cover', 'Rename']) {
       await tap(find.byTooltip('More options').first);
       if (label == 'Move to') await see('notebook options');
@@ -658,6 +678,20 @@ class _Walk {
     await tap(find.byTooltip('Search'));
     await see('search');
     await tap(find.byTooltip('Back'));
+  }
+
+  /// The user goes to another app for a moment.
+  Future<void> _leaveAndComeBack() async {
+    const away = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ];
+    away.forEach(tester.binding.handleAppLifecycleStateChanged);
+    await settle();
   }
 
   Future<void> _plannerScreen() async {

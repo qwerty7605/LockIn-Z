@@ -11,34 +11,56 @@ import 'data/repositories/notebook_repository.dart';
 import 'data/repositories/photo_repository.dart';
 import 'data/repositories/scan_repository.dart';
 import 'data/repositories/settings_repository.dart';
+import 'data/services/phone_lock.dart';
+import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
 import 'routing/router.dart';
 import 'routing/routes.dart';
+import 'ui/app_lock/view_models/app_lock_view_model.dart';
+import 'ui/app_lock/widgets/app_lock_gate.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/look/view_models/look_view_model.dart';
 import 'ui/timer/view_models/study_sounds_view_model.dart';
 
 /// The root widget: theme and navigation for the whole app.
 class LockInZApp extends StatefulWidget {
-  const LockInZApp({super.key, this.look = const AppLook()});
+  const LockInZApp({
+    super.key,
+    this.look = const AppLook(),
+    this.lock = const AppLock(),
+    this.phoneLock = const PhoneLock(),
+  });
 
   /// The look the app starts with, read before it shows, so a dark look
   /// doesn't start light.
   final AppLook look;
 
+  /// How the user has the app locked, read before it shows too, so that
+  /// nothing of theirs does.
+  final AppLock lock;
+  final PhoneLock phoneLock;
+
   @override
   State<LockInZApp> createState() => _LockInZAppState();
 }
 
-class _LockInZAppState extends State<LockInZApp> {
+class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
   // Created once, so rebuilding the app never resets navigation.
   late final GoRouter _router = createRouter();
   late final AppLifecycleListener _lifecycle;
+  late final AppLockViewModel _appLock;
   StreamSubscription<Uri>? _widgetLinks;
 
   @override
   void initState() {
     super.initState();
+    _appLock = AppLockViewModel(
+      settingsRepository: context.read(),
+      phoneLock: widget.phoneLock,
+      lock: widget.lock,
+    );
+    // Before the router does the same: whoever comes first is asked first.
+    WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
       // The timer widget's button may have changed the timer meanwhile.
       onResume: () => context.read<SettingsRepository>().reread(),
@@ -57,6 +79,15 @@ class _LockInZAppState extends State<LockInZApp> {
           ),
     );
     unawaited(_openLostPhoto());
+  }
+
+  /// Has Back leave a locked app, and not the screens under the lock. From
+  /// Android 13 on, AppLock.kt does.
+  @override
+  Future<bool> didPopRoute() async {
+    if (!_appLock.isLocked) return false;
+    await _appLock.leave();
+    return true;
   }
 
   /// Goes back to where a photo was taken, if Android closed the app to give
@@ -117,8 +148,10 @@ class _LockInZAppState extends State<LockInZApp> {
   @override
   void dispose() {
     unawaited(_widgetLinks?.cancel());
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _router.dispose();
+    _appLock.dispose();
     super.dispose();
   }
 
@@ -132,6 +165,7 @@ class _LockInZAppState extends State<LockInZApp> {
             look: widget.look,
           ),
         ),
+        ChangeNotifierProvider.value(value: _appLock),
         // Plays calm sounds while focus runs, whichever screen shows.
         ChangeNotifierProvider(
           lazy: false,
@@ -179,7 +213,7 @@ class _LockInZAppState extends State<LockInZApp> {
                             phone.scale(14) / 14 * look.wordSize,
                           ),
                   ),
-                  child: child!,
+                  child: AppLockGate(child: child!),
                 ),
               );
             },

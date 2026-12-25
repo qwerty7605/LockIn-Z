@@ -24,6 +24,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Photos | `image_picker` takes them, our own code straightens them and makes their paper white, `google_mlkit_text_recognition` reads study loads and the words in notes' pictures, on-device; `gal` saves pictures, `Wallpapers.kt` sets the wallpaper |
 | Reminders and alarms | `flutter_local_notifications` for reminders. Alarms ring from our own Kotlin (`Alarms.kt`, `AlarmService.kt`), Android only |
 | Phone's calendar | `device_calendar_plus`, read only, shown in the planner when the user turns it on |
+| App lock | The phone's own fingerprint, face or PIN, asked for by our own Kotlin (`AppLock.kt`), Android only |
 | Audio | `record` to record, `just_audio` to play |
 | Web search | `webview_flutter` showing a search engine's website; no API. `WebPageGuard.kt` uses inner classes of `webview_flutter_android`: try web search on a phone after upgrading it |
 | Study tools | OpenAI Chat Completions (gpt-6-luna, `low` reasoning effort) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |

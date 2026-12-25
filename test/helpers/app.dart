@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
@@ -9,6 +10,7 @@ import 'drive.dart';
 import 'fonts.dart';
 import 'images.dart';
 import 'pdf.dart';
+import 'phone_lock.dart';
 import 'photos.dart';
 import 'recording.dart';
 import 'reminders.dart';
@@ -23,9 +25,16 @@ Future<void> pumpApp(
   FakePhotoPicker? photoPicker,
   FakePhotoStraightener? photoStraightener,
   MemoryScanStore? scanStore,
+  FakePhoneLock? phoneLock,
   bool isFirstTime = false,
 }) async {
-  if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
+  final settings = SettingsRepository(db);
+  final lock = await settings.appLock();
+  if (!isFirstTime) await settings.setAskedForPermissions();
+  // As on a phone, where the app is in front once it shows.
+  if (phoneLock != null) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }
   await tester.pumpWidget(
     MultiProvider(
       providers: appProviders(
@@ -44,7 +53,7 @@ Future<void> pumpApp(
         photoStraightener: photoStraightener ?? FakePhotoStraightener(),
         scanStore: scanStore ?? MemoryScanStore(),
       ),
-      child: const LockInZApp(),
+      child: LockInZApp(lock: lock, phoneLock: phoneLock ?? FakePhoneLock()),
     ),
   );
   await tester.pumpAndSettle();

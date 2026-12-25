@@ -201,6 +201,20 @@ Since Android 11, phones show wallpapers a little larger than the screen, a tent
 
 Android offers each new wallpaper's colors to every app, which restarted the screen and so closed the open notebook (`assetsPaths` in the manifest's `configChanges` stops that).
 
+## The app's lock is the phone's own (2026-12-26)
+The owner picked a lock for the app. A PIN of its own would be one more to remember, and whoever forgot it would be kept out of their notes, or need a way around it that others could use too. So Android asks for what unlocks the phone, and the app only hears whether it was right. `local_auth` (BSD) could do the asking, but it needs another kind of main screen (`FragmentActivity`), and when to lock and what to cover would be our own code anyway. So `AppLock.kt` uses Android's `BiometricPrompt`, or the phone's own page for its PIN where that isn't there.
+
+It's for a phone that's unlocked and in someone else's hands, such as a classmate's. It keeps them out of the app, not out of the phone's files.
+- How long the user was away is measured on a clock nobody can set.
+- What's open is covered the moment it leaves the screen, and only uncovered when it may be seen or the lock is on top, so the notes never flash up.
+- Under the lock the app stays as it was, but nothing of it is drawn, read aloud, or gets touches and keys. Back leaves the app.
+- The camera and Android's file picker are other apps, so with "Right away" every photo would have asked for a fingerprint. They have 5 minutes, unless the user left them for the home screen and opened the app again.
+- Turning it off and picking a longer time ask first, as someone who borrows the open app could do that for later.
+- A phone without a PIN has nothing to ask for. Taking a PIN away takes that PIN, so the app opens then, and says why, instead of keeping the user out.
+- It isn't in backups: a phone the notes are brought back to may have no lock, and nobody can take the lock off by bringing back a file.
+
+Many phones can lock single apps themselves (Xiaomi's under Settings → Apps → App lock). That works with LockIn Z too; one of the two is enough.
+
 
 ## The phone keeps a backup by itself, in Documents (2026-12-25)
 The owner picked an automatic backup, for people who never set up Google Drive. On Android only two places stay when an app is deleted: shared folders such as Documents, and the app's data if the user says so while deleting it (`hasFragileUserData`), a question few people would understand at that moment, and which doesn't help when the data is damaged. The app already kept copies of PDFs, pictures and recordings in Documents, so the backup goes beside them and leaves those out. That makes it small enough for one a day: a 300-page notebook full of handwriting takes about 38 MB, most take far less. Seven days are kept, since a mistake is often noticed days later.
