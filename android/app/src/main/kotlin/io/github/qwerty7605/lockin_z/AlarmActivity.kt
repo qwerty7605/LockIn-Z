@@ -1,6 +1,7 @@
 package io.github.qwerty7605.lockin_z
 
 import android.app.Activity
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -28,6 +29,8 @@ class AlarmActivity : Activity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The volume buttons change how loud it rings.
+        volumeControlStream = AudioManager.STREAM_ALARM
         setContentView(R.layout.alarm)
         findViewById<Button>(R.id.alarm_stop).setOnClickListener { Alarms(this).stop() }
         findViewById<Button>(R.id.alarm_snooze).apply {
@@ -52,7 +55,7 @@ class AlarmActivity : Activity() {
         val ringing = alarms.ringing()
         val last = ringing.firstOrNull() ?: return finishAndRemoveTask()
         findViewById<TextView>(R.id.alarm_title).text = alarms.titleOf(last)
-        findViewById<TextView>(R.id.alarm_when).text = alarms.whenText(last.starts)
+        findViewById<TextView>(R.id.alarm_when).text = alarms.whenText(last)
         findViewById<TextView>(R.id.alarm_others).apply {
             // At the same time, such as a class and what's due in it.
             text = ringing.drop(1).map(alarms::titleOf).distinct().joinToString("\n")

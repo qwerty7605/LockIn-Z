@@ -11,10 +11,12 @@ import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/day_reminder.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -68,6 +70,9 @@ Future<Map<String, Object?>> goodSettings({
   );
   await settings.setColorPreferences(await settings.colorPreferences());
   await settings.setPageLooks(const PageLooks(photo: PageLook.whitePaper));
+  await settings.setReminderPreferences(
+    const ReminderPreferences(ringInClass: true),
+  );
   PlanItem item(String title, PlanKind kind, Repeat repeat) => PlanItem(
     id: '',
     title: title,
@@ -92,6 +97,13 @@ Future<Map<String, Object?>> goodSettings({
       PlanKind.exam,
       Repeat(every: RepeatEvery.day, until: now.add(const Duration(days: 6))),
     ),
+  );
+  await planner.add(
+    item(
+      'Project',
+      PlanKind.due,
+      Repeat.weekly,
+    ).copyWith(allDay: true, remindBefore: const DayReminder(1).before),
   );
   final schedules = ScheduleRepository(db);
   final design = scheduleDesignOf('catNap')!;

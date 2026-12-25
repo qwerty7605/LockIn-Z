@@ -15,6 +15,7 @@ class FakeAlarms implements Alarms {
   bool isPickUnusable = false;
   int tests = 0;
   int askedForFullScreen = 0;
+  int turnedUp = 0;
 
   @override
   bool areSupported = true;
@@ -53,14 +54,22 @@ class FakeAlarms implements Alarms {
   }
 
   @override
+  Future<void> turnUp() async {
+    turnedUp++;
+    phone = _with(volume: 0.75);
+  }
+
+  @override
   Future<void> forgetSilenced() async => phone = _with();
 
   /// [phone] with these changes, and nothing silenced.
-  AlarmState _with({String? sound, bool? fullScreen}) => AlarmState(
-    canRing: phone.canRing,
-    onTime: phone.onTime,
-    fullScreen: fullScreen ?? phone.fullScreen,
-    sound: sound ?? phone.sound,
-    maker: phone.maker,
-  );
+  AlarmState _with({String? sound, bool? fullScreen, double? volume}) =>
+      AlarmState(
+        canRing: phone.canRing,
+        onTime: phone.onTime,
+        fullScreen: fullScreen ?? phone.fullScreen,
+        volume: volume ?? phone.volume,
+        sound: sound ?? phone.sound,
+        maker: phone.maker,
+      );
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/class_schedule.dart';
 import '../../core/color_choice.dart';
+import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
 
 /// What was done to a class in [showClassSheet]: saved as [saved], or
@@ -131,6 +132,7 @@ class _ClassSheetState extends State<_ClassSheet> {
                 ColorDot(
                   color: _color,
                   onTap: () async {
+                    closeKeyboard();
                     final color = await showColorChoice(
                       context,
                       initial: _color,
@@ -262,6 +264,7 @@ class _MeetingEditor extends StatelessWidget {
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
     Future<void> pick({required bool start}) async {
+      closeKeyboard();
       final minutes = start ? meeting.start : meeting.end;
       final picked = await showTimePicker(
         context: context,

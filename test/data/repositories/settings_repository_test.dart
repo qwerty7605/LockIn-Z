@@ -3,6 +3,7 @@ import '../../helpers/images.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_start.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
@@ -311,6 +312,27 @@ void main() {
     final item = (await otherPlanner.items()).single;
     expect(item.kind.label, 'Org meeting');
     expect(item.kind.color, 0xFF00796B);
+  });
+
+  test('backups carry how reminders come', () async {
+    expect(await settings.reminderPreferences(), const ReminderPreferences());
+    expect(await settings.hasReminderPreferences(), isFalse);
+    const wanted = ReminderPreferences(ring: false, ringInClass: true);
+    await settings.setReminderPreferences(wanted);
+    expect(await settings.hasReminderPreferences(), isTrue);
+    expect(await settings.watchReminderPreferences().first, wanted);
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings()),
+    ) as Map<String, Object?>;
+
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = SettingsRepository(otherDb);
+    await other.restoreUserSettings(backup);
+    expect(await other.reminderPreferences(), wanted);
+    // A damaged one brings the usual.
+    await other.restoreUserSettings({'reminders': 'loud'});
+    expect(await other.reminderPreferences(), const ReminderPreferences());
   });
 
   test('backups carry subjects and the time studied on each', () async {

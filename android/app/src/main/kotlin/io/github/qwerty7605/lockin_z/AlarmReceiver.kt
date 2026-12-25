@@ -17,7 +17,7 @@ class AlarmReceiver : BroadcastReceiver() {
             STOP -> alarms.stop()
             SNOOZE -> alarms.snooze()
             UNSNOOZE -> alarms.unsnooze()
-            ENDED -> alarms.ended(intent.getIntExtra("id", 0), intent.getLongExtra("until", 0))
+            ENDED -> alarms.ended(intent.getLongExtra("until", 0))
             Intent.ACTION_LOCKED_BOOT_COMPLETED,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

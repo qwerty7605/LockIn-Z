@@ -43,7 +43,7 @@ The notes in the screenshots are made up.
 - Flashcard reviews scheduled with FSRS (spaced repetition)
 - A focus timer, study-time charts and streaks, and Study with friends: see who's studying now and compare study time
 - Class schedules read from a photo of a study load on the device, turned into a picture for the wallpaper: 55 designs, or your own, with every color, font, background and drawing to change
-- A planner with classes, exams and reminders, alarms that ring before class with the app closed, planner notebooks to write in, and home screen widgets
+- A planner with classes, exams and reminders that ring like an alarm with the app closed, planner notebooks to write in, and home screen widgets
 - Voice recording that keeps going with the screen off
 - Web search beside your notes, with text and pictures added to the page from it
 

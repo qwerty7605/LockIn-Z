@@ -118,10 +118,15 @@ List<SingleChildWidget> appProviders(
       // Made at once: each start of the app sets the reminders of repeating
       // entries further ahead, even if the planner isn't opened.
       lazy: false,
-      create: (_) => ReminderRepository(
-        reminders ?? Reminders(),
-        alarms: alarms ?? Alarms(),
-      )..moveOn(PlannerRepository(database)),
+      create: (_) =>
+          ReminderRepository(
+            reminders ?? Reminders(),
+            alarms: alarms ?? Alarms(),
+            settings: SettingsRepository(database),
+          )..moveOn(
+            PlannerRepository(database),
+            schedules: ScheduleRepository(database),
+          ),
     ),
     Provider<VersionRepository>(
       create: (_) => VersionRepository(database, pdfs, images, recordings),

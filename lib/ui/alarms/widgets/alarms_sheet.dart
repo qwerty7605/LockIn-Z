@@ -7,8 +7,10 @@ import 'package:provider/provider.dart';
 import '../../../data/services/alarms.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/alarms_view_model.dart';
+import 'late_words.dart';
 
-/// Opens the alarms' sound, a test, and what to do when they don't ring.
+/// Opens the alarms' sound, when they ring, a test, and what to do when they
+/// don't ring.
 Future<void> showAlarmsSheet(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
@@ -16,8 +18,11 @@ Future<void> showAlarmsSheet(BuildContext context) =>
       showDragHandle: true,
       useSafeArea: true,
       builder: (context) => ChangeNotifierProvider(
-        create: (context) =>
-            AlarmsViewModel(reminderRepository: context.read())..refresh(),
+        create: (context) => AlarmsViewModel(
+          reminderRepository: context.read(),
+          plannerRepository: context.read(),
+          scheduleRepository: context.read(),
+        )..refresh(),
         child: const _Alarms(),
       ),
     );
@@ -81,8 +86,8 @@ class _AlarmsState extends State<_Alarms> {
         if (!state.onTime)
           _Problem(
             icon: LucideIcons.clockAlert,
-            title: 'Alarms may ring late',
-            text: 'Allow LockIn Z to set alarms, so they ring on the minute.',
+            title: lateTitle(rings: true),
+            text: lateText(context, rings: true),
             onAllow: viewModel.allowExactTimes,
           ),
         if (!state.fullScreen)
@@ -93,6 +98,16 @@ class _AlarmsState extends State<_Alarms> {
                 'Allow full screen notifications, so you see them when your '
                 '$device is locked.',
             onAllow: viewModel.allowFullScreen,
+          ),
+        if (state.isSoft)
+          _Problem(
+            icon: LucideIcons.volumeX,
+            title: 'Your alarm volume is low',
+            text:
+                "It's apart from the volume of music and calls on your "
+                '$device.',
+            button: 'Turn up',
+            onAllow: viewModel.turnUp,
           ),
         if (viewModel.silenced case final silenced?)
           ListTile(
@@ -133,6 +148,41 @@ class _AlarmsState extends State<_Alarms> {
           enabled: state.canRing,
           onTap: viewModel.isTesting ? null : viewModel.test,
         ),
+        SwitchListTile(
+          secondary: const Icon(LucideIcons.bellPlus),
+          title: const Text('New reminders ring'),
+          subtitle: const Text('Each one has its own switch too.'),
+          value: viewModel.preferences.ring,
+          onChanged: viewModel.setRing,
+        ),
+        SwitchListTile(
+          secondary: const Icon(LucideIcons.presentation),
+          title: const Text('Ring during classes too'),
+          subtitle: const Text(
+            "In the middle of a class or exam they're only notifications "
+            'otherwise.',
+          ),
+          value: viewModel.preferences.ringInClass,
+          onChanged: viewModel.setRingInClass,
+        ),
+        if (viewModel.quietCount case final count when count > 0)
+          ListTile(
+            leading: const Icon(LucideIcons.bell),
+            title: Text(
+              count == 1
+                  ? "1 of your reminders doesn't ring"
+                  : "$count of your reminders don't ring",
+            ),
+            subtitle: Text(
+              count == 1
+                  ? "It's only a notification."
+                  : "They're only notifications.",
+            ),
+            trailing: TextButton(
+              onPressed: viewModel.ringAll,
+              child: Text(count == 1 ? 'Make it ring' : 'Make them ring'),
+            ),
+          ),
         // Google's own phones let alarms be, until the user tells them not to.
         if (state.maker != 'google' || viewModel.silenced != null)
           Card(
@@ -183,12 +233,14 @@ class _Problem extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.text,
+    this.button = 'Allow',
     required this.onAllow,
   });
 
   final IconData icon;
   final String title;
   final String text;
+  final String button;
   final VoidCallback onAllow;
 
   @override
@@ -196,7 +248,7 @@ class _Problem extends StatelessWidget {
     leading: Icon(icon, color: Theme.of(context).colorScheme.error),
     title: Text(title),
     subtitle: Text(text),
-    trailing: TextButton(onPressed: onAllow, child: const Text('Allow')),
+    trailing: TextButton(onPressed: onAllow, child: Text(button)),
   );
 }
 

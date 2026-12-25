@@ -50,6 +50,9 @@ class MainActivity : FlutterActivity() {
     /** For backup_place.dart. */
     private var pickedFolder: PickedFolder? = null
 
+    /** When the last alarm began that this screen made way for. */
+    private var alarmSeen = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val sent = takeOut(intent)
         // A recreated activity gets the intent it was started with again,
@@ -79,6 +82,18 @@ class MainActivity : FlutterActivity() {
         if (hasFocus && currentFocus == null) {
             findViewById<View>(FLUTTER_VIEW_ID)?.requestFocus()
         }
+    }
+
+    /**
+     * Shows the alarm that rings, if one does, to whoever opens the app to
+     * stop it: not every phone puts it in sight.
+     */
+    override fun onResume() {
+        super.onResume()
+        val began = Alarms(this).ringing().firstOrNull()?.at ?: return
+        if (began == alarmSeen) return
+        alarmSeen = began
+        startActivity(Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /**

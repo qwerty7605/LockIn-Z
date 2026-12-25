@@ -7,6 +7,7 @@ import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_look.dart';
+import '../../domain/models/reminder_preferences.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
@@ -46,6 +47,7 @@ class SettingsRepository {
   static const _look = 'app_look';
   static const _photoNotebook = 'photo_notebook';
   static const _pageLooks = 'page_looks';
+  static const _reminders = 'reminders';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -77,6 +79,29 @@ class SettingsRepository {
 
   Future<void> setPageLooks(PageLooks value) =>
       _write(_pageLooks, value.toJson());
+
+  /// How the user wants to be reminded of what's in the planner. Emits
+  /// again when it changes.
+  Stream<ReminderPreferences> watchReminderPreferences() =>
+      (_db.select(_db.settings)..where((s) => s.key.equals(_reminders)))
+          .watchSingleOrNull()
+          .map(
+            (row) => ReminderPreferences.fromJson(
+              row == null ? null : jsonDecode(row.value),
+            ),
+          )
+          .distinct();
+
+  Future<ReminderPreferences> reminderPreferences() async =>
+      ReminderPreferences.fromJson(await _read(_reminders));
+
+  Future<void> setReminderPreferences(ReminderPreferences value) =>
+      _write(_reminders, value.toJson());
+
+  /// Whether those were ever kept, which the first start of an app that has
+  /// them does.
+  Future<bool> hasReminderPreferences() async =>
+      await _read(_reminders) != null;
 
   /// Whether friends see which subject the user is studying.
   Future<bool> shareSubject() async =>
@@ -257,6 +282,7 @@ class SettingsRepository {
       _searchEngine: (await searchEngine()).name,
       _look: (await appLook()).toJson(),
       _pageLooks: (await pageLooks()).toJson(),
+      _reminders: (await reminderPreferences()).toJson(),
       _notebookStart: (await notebookStart()).toJson(),
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
@@ -335,6 +361,11 @@ class SettingsRepository {
     }
     if (settings.containsKey(_pageLooks)) {
       await setPageLooks(PageLooks.fromJson(settings[_pageLooks]));
+    }
+    if (settings.containsKey(_reminders)) {
+      await setReminderPreferences(
+        ReminderPreferences.fromJson(settings[_reminders]),
+      );
     }
     // Folders made here since stay, beside those from the backup.
     if (settings.containsKey(_library)) {

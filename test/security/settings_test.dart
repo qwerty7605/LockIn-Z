@@ -63,6 +63,7 @@ void main() {
       await settings.notebookStart();
       await settings.appLook();
       await settings.pageLooks();
+      await settings.reminderPreferences();
       await settings.library();
       await settings.searchEngine();
       await settings.watchStudyTimer().first;
@@ -86,7 +87,9 @@ void main() {
       await planner.toJson();
       await planner.kindsToJson();
       for (final item in await planner.items()) {
-        item.lastDate;
+        item
+          ..lastDate
+          ..nextReminder(now);
         for (var day = 1; day <= 42; day++) {
           final date = DateTime(2026, 12, day);
           if (item.occursOn(date)) item.endOn(date);
@@ -95,6 +98,7 @@ void main() {
       await ReminderRepository(
         FakeReminders(),
         alarms: FakeAlarms(),
+        settings: settings,
         clock: () => now,
       ).syncPlanner(await planner.items());
       // And backs it up again.

@@ -15,6 +15,12 @@
     <!-- An alarm the user set in the planner fills the screen of a locked
          phone, as the phone's own alarms do. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- It makes its own sound and buzzes until it's stopped, and keeps the
+         phone awake meanwhile: see AlarmService.kt. Android has this kind of
+         service for apps that set alarms. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The phone's calendar in the planner, once the user turns it on.
          The app only reads it; the calendar plugin asks for both at once,
          which the phone shows as one question. -->
@@ -114,6 +120,12 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- An alarm's sound. It goes on when the app is swiped away. -->
+        <service
+            android:name=".AlarmService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted" />
         <!-- Shows over the lock screen, so it shows only the alarm. -->
         <activity
             android:name=".AlarmActivity"

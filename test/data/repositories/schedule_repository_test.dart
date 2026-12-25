@@ -210,6 +210,40 @@ void main() {
     expect(out.alarm, isFalse);
   });
 
+  test('has its classes ring with the rest of the planner', () async {
+    Future<ClassSchedule> put(String title, {Duration? before}) async =>
+        schedules.addToPlanner(
+          await schedules.save(
+            ClassSchedule(id: '', title: title, classes: const [math]),
+          ),
+          firstDay: DateTime(2026, 8, 10),
+          lastDay: DateTime(2026, 12, 11),
+          remindBefore: before,
+        );
+    final first = await put('First', before: const Duration(hours: 1));
+    final second = await put('Second', before: const Duration(hours: 1));
+    final third = await put('Third');
+
+    await schedules.makeRing({
+      ...first.plannerItemIds,
+      ...third.plannerItemIds,
+      'not there',
+    });
+    expect(
+      {
+        for (final schedule in await schedules.schedules())
+          schedule.title: schedule.alarm,
+      },
+      // Nothing rings without a reminder.
+      {'First': true, 'Second': false, 'Third': false},
+    );
+    expect({
+      for (final item in await PlannerRepository(db).items())
+        if (item.rings) item.id,
+    }, first.plannerItemIds.toSet());
+    expect(second.plannerItemIds, isNotEmpty);
+  });
+
   test('makes subjects when the user has none yet', () async {
     await schedules.addToPlanner(
       await schedules.save(const ClassSchedule(id: '', classes: [math])),

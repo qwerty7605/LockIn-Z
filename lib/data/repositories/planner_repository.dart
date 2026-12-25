@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/models/day_reminder.dart';
 import '../../domain/models/outside_text.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/plan_item.dart';
@@ -280,8 +281,10 @@ class PlannerRepository {
   /// The longest note kept from a backup, in characters.
   static const _longestNote = 100000;
 
-  /// The longest before an entry a reminder can be, in minutes: a year.
-  static const _longestBefore = 366 * 24 * 60;
+  /// The longest before an entry a reminder can be, in minutes: a year. For
+  /// what lasts all day it can also be later that day.
+  static const _longestBefore = 366 * _day;
+  static const _day = 24 * 60;
 
   /// [row] from a backup, with times the phone can count with.
   static PlanItemRow _withinReach(PlanItemRow row) => row.copyWith(
@@ -293,7 +296,10 @@ class PlannerRepository {
       null => null,
     }),
     remindBefore: Value(switch (row.remindBefore) {
-      final minutes? => minutes.clamp(0, _longestBefore),
+      final minutes? => minutes.clamp(
+        row.allDay ? 1 - _day : 0,
+        _longestBefore,
+      ),
       null => null,
     }),
     createdAt: safeTime(row.createdAt),
@@ -360,9 +366,13 @@ class PlannerRepository {
     notebookId: row.notebookId,
     done: row.done,
     note: row.note,
-    remindBefore: row.remindBefore == null
-        ? null
-        : Duration(minutes: row.remindBefore!),
+    remindBefore: switch (row.remindBefore) {
+      null => null,
+      final minutes when row.allDay => DayReminder.fixed(
+        Duration(minutes: minutes),
+      ),
+      final minutes => Duration(minutes: minutes),
+    },
     alarm: row.alarm ?? false,
     subjectId: row.subjectId,
     createdAt: row.createdAt.toUtc(),

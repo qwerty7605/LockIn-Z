@@ -1,6 +1,14 @@
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
+import 'package:lockin_z/domain/models/day_reminder.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/ui/alarms/widgets/alarms_sheet.dart';
 import 'package:lockin_z/ui/alarms/widgets/reminder_fields.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,12 +22,15 @@ void main() {
   late FakeReminders reminders;
   late FakeAlarms alarms;
   late FakeDevicePermissions permissions;
+  late AppDatabase db;
 
   setUp(() {
     reminders = FakeReminders();
     alarms = FakeAlarms();
     permissions = FakeDevicePermissions();
+    db = AppDatabase(NativeDatabase.memory());
   });
+  tearDown(() => db.close());
 
   Future<void> pump(WidgetTester tester, Widget child) async {
     tester.view
@@ -27,12 +38,19 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      Provider(
-        create: (_) => ReminderRepository(
-          reminders,
-          alarms: alarms,
-          permissions: permissions,
-        ),
+      MultiProvider(
+        providers: [
+          Provider(
+            create: (_) => ReminderRepository(
+              reminders,
+              alarms: alarms,
+              settings: SettingsRepository(db),
+              permissions: permissions,
+            ),
+          ),
+          Provider(create: (_) => PlannerRepository(db)),
+          Provider(create: (_) => ScheduleRepository(db)),
+        ],
         child: MaterialApp(home: Scaffold(body: child)),
       ),
     );
@@ -62,13 +80,13 @@ void main() {
     late Duration? before;
     late bool alarm;
 
-    Future<void> pumpFields(WidgetTester tester, {bool canRing = true}) => pump(
+    Future<void> pumpFields(WidgetTester tester, {bool allDay = false}) => pump(
       tester,
       StatefulBuilder(
         builder: (context, setState) => ReminderFields(
           before: before,
           alarm: alarm,
-          canRing: canRing,
+          allDay: allDay,
           onChanged: (newBefore, newAlarm) => setState(() {
             before = newBefore;
             alarm = newAlarm;
@@ -97,13 +115,58 @@ void main() {
       expect(reminders.askedToNotify, 1);
       expect(find.byType(AlertDialog), findsNothing);
 
-      // Without a reminder there's no alarm.
+      // Without a reminder there's no alarm, but the next one is.
       await tester.tap(find.text('30 minutes before'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('No reminder').last);
       await tester.pumpAndSettle();
-      expect((before, alarm), (null, false));
+      expect((before, alarm), (null, true));
       expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      await tester.tap(find.text('No reminder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 hour before').last);
+      await tester.pumpAndSettle();
+      expect((before, alarm), (const Duration(hours: 1), true));
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      // It isn't asked with each one.
+      expect(reminders.askedToNotify, 1);
+    });
+
+    testWidgets('of a whole day is a day and a time', (tester) async {
+      await pumpFields(tester, allDay: true);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect((before, alarm), (const DayReminder(0).before, true));
+      expect(find.text('On the day'), findsOneWidget);
+
+      await tester.tap(find.text('On the day'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 days before'), findsOneWidget);
+      expect(find.text('1 week before'), findsOneWidget);
+      expect(find.text('30 minutes before'), findsNothing);
+      await tester.tap(find.text('1 day before').last);
+      await tester.pumpAndSettle();
+      expect(before, const DayReminder(1).before);
+
+      await tester.tap(find.text('8:00 AM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remind me at'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.keyboard_outlined));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '7');
+      await tester.enterText(find.byType(TextField).last, '45');
+      await tester.tap(find.text('PM'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(before, const DayReminder(1, minute: 19 * 60 + 45).before);
+      expect(find.text('7:45 PM'), findsOneWidget);
+      // The day stays when the time changes, and the other way around.
+      await tester.tap(find.text('1 day before'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('On the day').last);
+      await tester.pumpAndSettle();
+      expect(before, const DayReminder(0, minute: 19 * 60 + 45).before);
     });
 
     testWidgets('keeps the time picked, also one there is no choice for', (
@@ -145,14 +208,8 @@ void main() {
       expect(reminders.exact, isTrue);
     });
 
-    testWidgets('is only a reminder all day, or where nothing rings', (
-      tester,
-    ) async {
-      (before, alarm) = (const Duration(minutes: 5), true);
-      await pumpFields(tester, canRing: false);
-      expect(find.text('5 minutes before'), findsOneWidget);
-      expect(find.byType(Switch), findsNothing);
-
+    testWidgets('is only a reminder where nothing rings', (tester) async {
+      (before, alarm) = (const Duration(minutes: 5), false);
       alarms.areSupported = false;
       await pumpFields(tester);
       expect(find.text('5 minutes before'), findsOneWidget);
@@ -213,7 +270,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(reminders.askedToNotify, 1);
     expect(permissions.calls, ['settings']);
-    await tester.tap(allow('Alarms may ring late'));
+    await tester.tap(allow('Let your alarms ring'));
     await tester.pumpAndSettle();
     expect(reminders.exact, isTrue);
     await tester.tap(allow('Alarms are small on the locked screen'));
@@ -243,6 +300,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('"Background autostart"'), findsOneWidget);
+    await tester.ensureVisible(find.text('Open settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open settings'));
     await tester.pumpAndSettle();
     expect(permissions.calls, ['settings']);
@@ -254,6 +313,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("An alarm didn't ring"), findsOneWidget);
     expect(alarms.phone.silenced, isNull);
+  });
+
+  testWidgets('the sheet makes the alarms louder', (tester) async {
+    alarms.phone = const AlarmState(volume: 0.14);
+    await openSheet(tester);
+    expect(find.text('Your alarm volume is low'), findsOneWidget);
+    await tester.tap(find.text('Turn up'));
+    await tester.pumpAndSettle();
+    expect(alarms.turnedUp, 1);
+    expect(find.text('Your alarm volume is low'), findsNothing);
+  });
+
+  testWidgets('the sheet has all reminders ring', (tester) async {
+    final planner = PlannerRepository(db);
+    final settings = SettingsRepository(db);
+    final now = DateTime.now().toUtc();
+    PlanItem item(String title, {required int inDays, bool alarm = false}) =>
+        PlanItem(
+          id: '',
+          title: title,
+          kind: PlanKind.event,
+          startsAt: now.add(Duration(days: inDays)),
+          remindBefore: const Duration(hours: 1),
+          alarm: alarm,
+          createdAt: now,
+          updatedAt: now,
+        );
+    await planner.add(item('Rings', inDays: 1, alarm: true));
+    await planner.add(item('Over', inDays: -1));
+    await planner.add(item('One', inDays: 2));
+    await planner.add(item('Two', inDays: 3));
+    await openSheet(tester);
+    await tester.ensureVisible(find.text('Make them ring'));
+    expect(find.text("2 of your reminders don't ring"), findsOneWidget);
+    await tester.tap(find.text('Make them ring'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('of your reminders'), findsNothing);
+    expect(alarms.ringing.map((alarm) => alarm.title), [
+      'Event: Rings',
+      'Event: One',
+      'Event: Two',
+    ]);
+
+    await tester.ensureVisible(find.text('New reminders ring'));
+    await tester.tap(find.text('New reminders ring'));
+    await tester.ensureVisible(find.text('Ring during classes too'));
+    await tester.tap(find.text('Ring during classes too'));
+    await tester.pumpAndSettle();
+    expect(
+      await settings.reminderPreferences(),
+      const ReminderPreferences(ring: false, ringInClass: true),
+    );
+    // Those there are still ring.
+    expect(alarms.ringing, hasLength(3));
   });
 
   testWidgets('what helps fits the phone', (tester) async {

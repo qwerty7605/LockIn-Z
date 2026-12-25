@@ -18,6 +18,7 @@ import '../../../domain/models/recording.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
+import '../../alarms/widgets/alarm_switch.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
 import '../../core/layout/window_size.dart';
@@ -212,6 +213,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final kinds = await viewModel.planKindChoices();
     final notebooks = await viewModel.notebooksToLink();
+    final ring = await viewModel.newRemindersRing();
     if (!mounted) return;
     PlanKind? kindWithId(String id) =>
         kinds.where((kind) => kind.id == id).firstOrNull;
@@ -229,6 +231,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 kinds.where((kind) => !kind.canBeDone).firstOrNull,
       allDay: add.todo,
       remindBefore: hour == null ? null : const Duration(minutes: 10),
+      ring: ring,
       notebooks: notebooks,
       kinds: kinds,
       subjects: viewModel.planSubjects,
@@ -243,7 +246,9 @@ class _EditorScreenState extends State<EditorScreen> {
       messenger.showSnackBar(
         const SnackBar(content: Text("Couldn't add it to the planner.")),
       );
+      return;
     }
+    if (edit.item.rings && mounted) await askToRing(context);
   }
 
   /// Says where a PDF's link to a website goes, and offers to open it in

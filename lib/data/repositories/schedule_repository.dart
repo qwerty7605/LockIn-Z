@@ -224,6 +224,27 @@ class ScheduleRepository {
     return save(schedule.copyWith(remindBefore: remindBefore, alarm: alarm));
   });
 
+  /// Has the reminders of the planner's entries [ids] be alarms, and with
+  /// them those of the schedules that put the entries there.
+  Future<void> makeRing(Set<String> ids) => _db.transaction(() async {
+    final rings = PlanItemsCompanion(
+      alarm: const Value(true),
+      updatedAt: Value(DateTime.now().toUtc()),
+    );
+    for (final id in ids) {
+      await (_db.update(
+        _db.planItems,
+      )..where((row) => row.id.equals(id))).write(rings);
+    }
+    for (final schedule in await schedules()) {
+      if (schedule.remindBefore != null &&
+          !schedule.alarm &&
+          schedule.plannerItemIds.any(ids.contains)) {
+        await save(schedule.copyWith(alarm: true));
+      }
+    }
+  });
+
   /// Takes [schedule]'s classes out of the planner. Returns the schedule
   /// as saved.
   Future<ClassSchedule> removeFromPlanner(ClassSchedule schedule) =>
