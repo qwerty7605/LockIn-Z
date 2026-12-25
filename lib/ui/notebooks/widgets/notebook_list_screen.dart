@@ -15,6 +15,7 @@ import '../../../routing/routes.dart';
 import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
 import '../../core/layout/window_size.dart';
+import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
@@ -85,9 +86,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     await _openWaitingFile();
   }
 
-  /// The first time the app opens, asks for what it uses on the device,
-  /// then about Google Drive backup. Waits for the next time if a notebook
-  /// from a file opened over the list.
+  /// The first time the app opens, asks for what it uses on the device, then
+  /// whether to bring back a backup from before it was installed, and about
+  /// Google Drive backup. Waits for the next time if a notebook from a file
+  /// opened over the list.
   Future<void> _askFirstQuestions() async {
     if (!mounted) return;
     final router = GoRouter.of(context);
@@ -97,8 +99,25 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       // It may keep files in the phone's folder now.
       unawaited(_viewModel.updatePhoneFolder());
     }
+    if (isOnTop()) {
+      final earlier = await _viewModel.takeEarlierBackup();
+      if (earlier != null && mounted && isOnTop()) {
+        final bringBack = await askAboutEarlierBackup(context, earlier);
+        if (!isOnTop()) return;
+        if (bringBack) {
+          // Going back leads here, not to a screen that wasn't opened.
+          return unawaited(
+            router.push(
+              earlier.canRead
+                  ? Routes.phoneRestorePath
+                  : Routes.phoneRestorePickPath,
+            ),
+          );
+        }
+      }
+    }
     if (isOnTop() && await _viewModel.takeDriveQuestion()) {
-      router.go(Routes.driveBackupPath);
+      unawaited(router.push(Routes.driveBackupPath));
     }
   }
 
@@ -287,12 +306,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               ),
         drawer: AppMenu(
           screen: context,
-          canBackUpEverything:
-              viewModel.notebooks.isNotEmpty &&
-              !viewModel.isExporting &&
-              !viewModel.isImporting,
-          onBackUpEverything: () =>
-              _backUpEverything(context, _boundsOf(context)),
+          backupFails: viewModel.phoneBackupFails,
         ),
         body: SafeArea(
           top: false,
@@ -1279,6 +1293,20 @@ Future<void> _openNotebookFile(
     tell('$name has no notebooks in it.');
     return;
   }
+  if (summary.filesElsewhere > 0) {
+    if (!context.mounted) return;
+    switch (await askAboutFilesElsewhere(context, summary.filesElsewhere)) {
+      case FilesElsewhere.bringBack:
+        if (context.mounted) {
+          unawaited(context.push(Routes.phoneRestorePath));
+        }
+        return;
+      case FilesElsewhere.leaveOut:
+        break;
+      case null:
+        return;
+    }
+  }
   var existing = ExistingNotebooks.keepBoth;
   if (summary.existing.isNotEmpty) {
     if (!context.mounted) return;
@@ -1303,43 +1331,15 @@ Future<void> _openNotebookFile(
   if (summary.hasSettings) {
     tell(
       summary.hasStickers
-          ? 'Restored $count, your stickers, and your pen and color settings.'
-          : 'Restored $count and your pen and color settings.',
+          ? 'Restored $count, your stickers, and your planner, folders and '
+                'settings.'
+          : 'Restored $count and your planner, folders and settings.',
     );
   } else if (notebooks case [final notebook] when context.mounted) {
     context.go(Routes.notebook(notebook.id));
   } else {
     tell('Imported $count.');
   }
-}
-
-/// Writes every notebook and the settings to a backup file, then shares it
-/// from [origin], where the share sheet points on tablets.
-Future<void> _backUpEverything(BuildContext context, Rect origin) async {
-  final viewModel = context.read<NotebookListViewModel>();
-  final path = await _tryOrTell(
-    context,
-    viewModel.backUpEverything,
-    "Couldn't make the backup.",
-  );
-  if (path == null || !context.mounted) return;
-  await _tryOrTell(
-    context,
-    () => SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(path, mimeType: NotebookFile.mimeType)],
-        subject: 'LockIn Z backup',
-        sharePositionOrigin: origin,
-      ),
-    ),
-    "Couldn't share the backup.",
-  );
-}
-
-/// Where the widget of [context] is on the screen.
-Rect _boundsOf(BuildContext context) {
-  final box = context.findRenderObject()! as RenderBox;
-  return box.localToGlobal(Offset.zero) & box.size;
 }
 
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {

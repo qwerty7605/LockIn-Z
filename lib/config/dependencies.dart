@@ -18,6 +18,7 @@ import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/planner_repository.dart';
 import '../data/repositories/reminder_repository.dart';
+import '../data/repositories/phone_backup_repository.dart';
 import '../data/repositories/phone_calendar_repository.dart';
 import '../data/repositories/phone_folder_repository.dart';
 import '../data/repositories/photo_repository.dart';
@@ -39,6 +40,7 @@ import '../data/repositories/study_repository.dart';
 import '../data/repositories/subject_repository.dart';
 import '../data/repositories/writing_sound_repository.dart';
 import '../data/services/alarms.dart';
+import '../data/services/backup_place.dart';
 import '../data/services/font_store.dart';
 import '../data/services/google_account.dart';
 import '../data/services/friends_api.dart';
@@ -47,6 +49,7 @@ import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
 import '../data/services/open_ai.dart';
 import '../data/services/pdf_store.dart';
+import '../data/services/phone_folder.dart';
 import '../data/services/photo_picker.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
@@ -57,8 +60,9 @@ import '../ui/editor/notebook_pdf.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
-/// [stickerStore], [coverStore], [schedulePhotoStore], [fontStore] and
-/// [notebookArchive] that keep no files, a [pictureDecoder] that needs no
+/// [stickerStore], [coverStore], [schedulePhotoStore], [fontStore],
+/// [phoneFolder] and [notebookArchive] that keep no files, a
+/// [pictureDecoder] that needs no
 /// real images, a [photoPicker] that opens no camera, a [textScanner] that
 /// reads no real pictures, a [googleAccount] that signs in to no one, an
 /// [openAi] that sends nothing, and a [studySoundPlayer] that plays nothing.
@@ -71,6 +75,7 @@ List<SingleChildWidget> appProviders(
   ImageStore? coverStore,
   ImageStore? schedulePhotoStore,
   FontStore? fontStore,
+  PhoneFolder? phoneFolder,
   PictureDecoder pictureDecoder = const PictureDecoder(),
   PhotoPicker? photoPicker,
   NotebookArchive? notebookArchive,
@@ -88,6 +93,7 @@ List<SingleChildWidget> appProviders(
   final images = imageStore ?? ImageStore();
   final stickers = stickerStore ?? ImageStore.stickers();
   final fonts = fontStore ?? FontStore();
+  final folder = phoneFolder ?? PhoneFolder();
   return [
     Provider<NotebookRepository>(create: (_) => NotebookRepository(database)),
     Provider<PageRepository>(create: (_) => PageRepository(database)),
@@ -233,9 +239,25 @@ List<SingleChildWidget> appProviders(
         notebookTextRepository: context.read(),
       ),
     ),
-    Provider<StorageRepository>(create: (_) => StorageRepository(database)),
+    Provider<StorageRepository>(
+      create: (_) => StorageRepository(database, phoneFolder: folder),
+    ),
     Provider<PhoneFolderRepository>(
-      create: (_) => PhoneFolderRepository(database, pdfs, recordings, images),
+      create: (_) => PhoneFolderRepository(
+        database,
+        pdfs,
+        recordings,
+        images,
+        folder: folder,
+      ),
+    ),
+    Provider<PhoneBackupRepository>(
+      create: (context) => PhoneBackupRepository(
+        database,
+        files: context.read(),
+        copies: context.read(),
+        folder: BackupFolder(folder),
+      ),
     ),
   ];
 }

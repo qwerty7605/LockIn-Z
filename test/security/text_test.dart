@@ -5,12 +5,16 @@ import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
+import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/outside_text.dart';
+import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +30,7 @@ import '../helpers/hostile_notebook.dart';
 import '../helpers/hostile_settings.dart';
 import '../helpers/images.dart';
 import '../helpers/pdf.dart';
+import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
 import '../helpers/phone_folder.dart';
 import '../helpers/recording.dart';
@@ -167,6 +172,21 @@ void main() {
             Provider<RecordingRepository>(
               create: (_) => FakeRecordingParts().repository(db),
             ),
+            Provider<PhoneBackupRepository>(
+              create: (_) => FakePhoneBackups()
+                ..here = FakeBackupPlace({
+                  BackupFile(
+                    name: '$text.lockinz',
+                    savedAt: now,
+                  ): NotebookFileSummary([
+                    NotebookFileEntry(
+                      id: hostileId(9),
+                      title: wellFormed(text),
+                      updatedAt: now,
+                    ),
+                  ]),
+                }),
+            ),
             Provider<StorageRepository>(
               create: (_) => StorageRepository(
                 db,
@@ -201,6 +221,8 @@ void main() {
         Routes.lookPath,
         Routes.focusPath,
         Routes.aiPath,
+        Routes.backupPath,
+        Routes.phoneRestorePath,
         Routes.driveBackupPath,
       ]) {
         final time = Stopwatch()..start();

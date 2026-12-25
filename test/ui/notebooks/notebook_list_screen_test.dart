@@ -28,6 +28,7 @@ import 'package:lockin_z/domain/models/notebook_start.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
@@ -50,6 +51,7 @@ import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_backups.dart';
 import '../../helpers/phone_folder.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
@@ -70,6 +72,8 @@ Future<void> _pumpScreen(
   FakePhoneFolder? phoneFolder,
   bool isFirstTime = false,
   MemoryImageStore? coverStore,
+  FakePhoneBackups? phoneBackups,
+  DateTime Function()? clock,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
@@ -116,15 +120,18 @@ Future<void> _pumpScreen(
               MemoryImageStore(),
               folder: phoneFolder ?? FakePhoneFolder(),
             ),
+            phoneBackupRepository: phoneBackups,
             notebookFileRepository: NotebookFileRepository(
               db,
               pdfStore,
               recordingParts.store,
+              imageStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
               archive: archive ?? FakeNotebookArchive(),
               openedFiles: openedFiles ?? FakeOpenedFiles(),
             ),
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
+            clock: clock,
             designRepository: PageDesignRepository(db),
             searchRepository: SearchRepository(
               db,
@@ -163,8 +170,20 @@ Future<void> _pumpScreen(
             ),
           ),
           GoRoute(
-            path: Routes.driveBackup,
-            builder: (context, state) => const Text('Drive backup screen'),
+            path: Routes.backup,
+            builder: (context, state) => const Text('Backup screen'),
+            routes: [
+              GoRoute(
+                path: Routes.driveBackup,
+                builder: (context, state) => const Text('Drive backup screen'),
+              ),
+              GoRoute(
+                path: Routes.phoneRestore,
+                builder: (context, state) => Text(
+                  'Bring back ${state.uri.queryParameters['pick'] ?? 'here'}',
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: Routes.bin,
@@ -263,10 +282,11 @@ final _share = _FakeShare();
 Future<String> _notebookFile(
   AppDatabase db,
   FakeNotebookArchive archive,
-  String id,
-) => NotebookFileRepository(
+  String id, {
+  MemoryPdfStore? pdfs,
+}) => NotebookFileRepository(
   db,
-  MemoryPdfStore(),
+  pdfs ?? MemoryPdfStore(),
   MemoryRecordingStore(),
   fontStore: MemoryFontStore(),
   archive: archive,
@@ -313,20 +333,12 @@ void main() {
       'Study with friends',
       'Recently deleted',
       'Labels',
-      'Google Drive backup',
-      'Back up everything',
+      'Backup',
       'Storage',
       'AI usage',
     ]) {
       expect(find.text(item), findsOneWidget, reason: item);
     }
-    // Nothing to back up yet.
-    expect(
-      tester
-          .widget<ListTile>(find.widgetWithText(ListTile, 'Back up everything'))
-          .enabled,
-      isFalse,
-    );
     await tester.tap(find.text('Labels'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
@@ -666,30 +678,6 @@ void main() {
     expect(find.text('Editor for ${chemistry.id}'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('backs up everything and shares the file', (
-    tester,
-    db,
-  ) async {
-    final archive = FakeNotebookArchive();
-    await _pumpScreen(tester, db, archive: archive);
-
-    // Nothing to back up yet.
-    await _chooseFromMenu(tester, 'Back up everything', menu: 'Menu');
-    expect(_share.shared, isEmpty);
-    await tester.tapAt(Offset.zero);
-    await tester.pumpAndSettle();
-    await NotebookRepository(db).createNotebook('Biology');
-    await tester.pumpAndSettle();
-
-    await _chooseFromMenu(tester, 'Back up everything', menu: 'Menu');
-
-    final params = _share.shared.single;
-    final path = params.files!.single.path;
-    expect(path, startsWith('/exports/LockIn Z backup '));
-    expect(archive.written[path]!.entries, contains('settings.json'));
-    expect(params.sharePositionOrigin, isNotNull);
-  });
-
   testWidgetsWithDatabase('restores a backup', (tester, db) async {
     final notebooks = NotebookRepository(db);
     final biology = await notebooks.createNotebook('Biology');
@@ -710,22 +698,194 @@ void main() {
     await _create(tester, 'Open notebook file');
 
     expect(
-      find.text('Restored 2 notebooks and your pen and color settings.'),
+      find.text('Restored 2 notebooks and your planner, folders and settings.'),
       findsOneWidget,
     );
     expect(find.text('Biology'), findsOneWidget);
     expect(find.text('Chemistry'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('opens Google Drive backup from the menu', (
+  testWidgetsWithDatabase('opens Backup from the menu, which says when '
+      'backing up fails', (tester, db) async {
+    final phoneBackups = FakePhoneBackups();
+    await _pumpScreen(tester, db, phoneBackups: phoneBackups);
+    final mark = find.bySemanticsLabel(RegExp("The last backup didn't work"));
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(mark, findsNothing);
+
+    phoneBackups.current = const PhoneBackupStatus(
+      isOn: true,
+      problem: PhoneBackupProblem.full,
+    );
+    await tester.pumpAndSettle();
+    expect(mark, findsOneWidget);
+    // Nothing to worry about once the user turned it off.
+    phoneBackups.current = const PhoneBackupStatus(
+      isOn: false,
+      problem: PhoneBackupProblem.full,
+    );
+    await tester.pumpAndSettle();
+    expect(mark, findsNothing);
+
+    await tester.tap(find.text('Backup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Backup screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('backs up on this device a while after a change, '
+      'but not too often', (tester, db) async {
+    var now = DateTime(2026, 12, 25, 9);
+    final phoneBackups = FakePhoneBackups();
+    await _pumpScreen(tester, db, phoneBackups: phoneBackups, clock: () => now);
+    final notebooks = NotebookRepository(db);
+    Future<void> change() async {
+      await notebooks.createNotebook('Biology');
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> wait(Duration time) async {
+      now = now.add(time);
+      await tester.pump(time);
+      await tester.pumpAndSettle();
+    }
+
+    // The first one is for what changed right before the app closed.
+    expect(phoneBackups.made, isEmpty);
+    await wait(const Duration(seconds: 21));
+    expect(phoneBackups.made, [false]);
+
+    await change();
+    await wait(const Duration(minutes: 2));
+    expect(phoneBackups.made, hasLength(1));
+    await wait(const Duration(minutes: 3));
+    expect(phoneBackups.made, hasLength(2));
+
+    await wait(const Duration(hours: 1));
+    expect(phoneBackups.made, hasLength(2));
+    await change();
+    await wait(const Duration(seconds: 61));
+    expect(phoneBackups.made, hasLength(3));
+
+    // The clock was set back.
+    now = now.subtract(const Duration(days: 40));
+    await change();
+    await wait(const Duration(seconds: 61));
+    expect(phoneBackups.made, hasLength(4));
+  });
+
+  group('a backup from before the app was installed', () {
+    testWidgetsWithDatabase('is brought back if the user wants to', (
+      tester,
+      db,
+    ) async {
+      final phoneBackups = FakePhoneBackups()
+        ..earlier = EarlierBackup(savedAt: DateTime.now(), canRead: true);
+      await _pumpScreen(tester, db, phoneBackups: phoneBackups);
+
+      expect(find.text('Bring your notebooks back?'), findsOneWidget);
+      expect(
+        find.textContaining('still has your backup from today, '),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Use this folder'), findsNothing);
+      await tester.tap(find.text('Bring them back'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bring back here'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('needs its folder if Android hides it', (
+      tester,
+      db,
+    ) async {
+      final phoneBackups = FakePhoneBackups()
+        ..earlier = EarlierBackup(
+          savedAt: DateTime(2025, 3, 5),
+          canRead: false,
+        );
+      await _pumpScreen(tester, db, phoneBackups: phoneBackups);
+
+      expect(
+        find.textContaining('still has your backup from Wed, Mar 5, 2025.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('tap "Use this folder"'), findsOneWidget);
+      await tester.tap(find.text('Bring them back'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bring back 1'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('can wait, and then Google Drive is next', (
+      tester,
+      db,
+    ) async {
+      final phoneBackups = FakePhoneBackups()
+        ..earlier = EarlierBackup(savedAt: DateTime.now(), canRead: true);
+      await _pumpScreen(
+        tester,
+        db,
+        phoneBackups: phoneBackups,
+        backups: DriveBackupRepository(
+          db,
+          MemoryPdfStore(),
+          MemoryRecordingStore(),
+          fontStore: MemoryFontStore(),
+          account: FakeGoogleAccount(),
+          network: FakeNetworkStatus(),
+        ),
+      );
+      expect(find.text('Drive backup screen'), findsNothing);
+
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Drive backup screen'), findsOneWidget);
+    });
+  });
+
+  testWidgetsWithDatabase('says when the files of a backup are elsewhere', (
     tester,
     db,
   ) async {
-    await _pumpScreen(tester, db);
+    final pdfs = MemoryPdfStore();
+    final notebooks = NotebookRepository(db);
+    final notebook = await PdfRepository(
+      db,
+      pdfs,
+      reader: FakePdfReader(),
+    ).importPdf('/Download/Week 1.pdf', fileName: 'Week 1.pdf');
+    final archive = FakeNotebookArchive();
+    final path = await _notebookFile(db, archive, notebook.id, pdfs: pdfs);
+    // As the app's own backups are: they only say where the files are.
+    archive.written[path] = (
+      entries: {
+        ...archive.written[path]!.entries,
+        'copies.json': utf8.encode(
+          jsonEncode({pdfs.files.keys.single: 'Week 1/Week 1.pdf'}),
+        ),
+      },
+      files: const {},
+    );
+    await notebooks.deleteNotebook(notebook.id);
+    pdfs.files.clear();
+    _pickFile(XFile(path, name: 'LockIn Z backup.lockinz'));
+    await _pumpScreen(tester, db, archive: archive);
 
-    await _chooseFromMenu(tester, 'Google Drive backup', menu: 'Menu');
+    await _create(tester, 'Open notebook file');
+    expect(
+      find.textContaining("A PDF, picture or recording isn't in this file"),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('No notebooks yet'), findsOneWidget);
 
-    expect(find.text('Drive backup screen'), findsOneWidget);
+    await _create(tester, 'Open notebook file');
+    await tester.tap(find.text('Use the folder'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bring back here'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('asks for what it uses the first time it opens, '

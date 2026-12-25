@@ -23,12 +23,16 @@ class NotebookFileEntry {
     required this.id,
     required this.title,
     required this.updatedAt,
+    this.isDeleted = false,
     this.existing,
   });
 
   final String id;
   final String title;
   final DateTime updatedAt;
+
+  /// Whether it was in Recently deleted when the file was made.
+  final bool isDeleted;
 
   /// The same notebook here, if it's here already.
   final Notebook? existing;
@@ -40,6 +44,7 @@ class NotebookFileSummary {
     this.notebooks, {
     this.hasSettings = false,
     this.hasStickers = false,
+    this.filesElsewhere = 0,
   });
 
   final List<NotebookFileEntry> notebooks;
@@ -50,6 +55,11 @@ class NotebookFileSummary {
   /// Whether the file is a backup with stickers, which importing adds to
   /// the collection here.
   final bool hasStickers;
+
+  /// How many of its PDFs, images and recordings are neither in the file nor
+  /// here. Backups the app makes by itself leave them out: their copies are
+  /// in the `LockIn Z` folder the backup is in.
+  final int filesElsewhere;
 
   /// The notebooks in the file that are here already.
   List<NotebookFileEntry> get existing => [

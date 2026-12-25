@@ -20,8 +20,9 @@ class StorageUse {
   /// Files made to share or save, kept until the next one is made.
   final int shared;
 
-  /// The copies of PDFs, pictures and recordings in the device's Documents
-  /// folder. They aren't in [total]: they stay when the app is deleted.
+  /// The backups, and the copies of PDFs, pictures and recordings, in the
+  /// device's Documents folder. They aren't in [total]: they stay when the
+  /// app is deleted.
   final int copies;
 
   int get total => StorageKind.values.fold(0, (sum, kind) => sum + of(kind));

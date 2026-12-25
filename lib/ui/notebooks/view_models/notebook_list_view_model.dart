@@ -10,6 +10,7 @@ import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/phone_backup_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
@@ -25,6 +26,7 @@ import '../../../domain/models/notebook_file.dart';
 import '../../../domain/models/notebook_start.dart';
 import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
+import '../../../domain/models/phone_backup.dart';
 
 /// The folder each of some notebooks and folders is in, by their IDs; null
 /// for the home screen.
@@ -47,6 +49,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._reminderRepository,
     required this._driveBackupRepository,
     required this._phoneFolderRepository,
+    this._phoneBackupRepository,
     this._searchRepository,
     this._coverRepository,
     this._schedulePhotoRepository,
@@ -67,6 +70,7 @@ class NotebookListViewModel extends ChangeNotifier {
         // The first load checks at once for what changed while away.
         _scheduleBackupCheck(_isLoading ? Duration.zero : backupDelay);
         _scheduleFolderUpdate(_isLoading ? Duration.zero : folderDelay);
+        _schedulePhoneBackup(_isLoading ? firstPhoneBackup : backupDelay);
         _notebooks = notebooks;
         final ids = {for (final notebook in notebooks) notebook.id};
         _selectedNotebooks.removeWhere((id) => !ids.contains(id));
@@ -91,6 +95,10 @@ class NotebookListViewModel extends ChangeNotifier {
       notifyListeners();
       unawaited(_checkBackup(mayBackUp: false));
     });
+    _phoneBackupSubscription = _phoneBackupRepository?.changes.listen(
+      (_) => _checkPhoneBackup(),
+    );
+    unawaited(_checkPhoneBackup());
   }
 
   /// How long an automatic backup waits after the last change, so it
@@ -99,6 +107,14 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// How long the copies in the phone's folder wait after the last change.
   static const folderDelay = Duration(seconds: 3);
+
+  /// How long the first backup on this device waits, so the app starts
+  /// smoothly. It's for what changed right before the app was closed.
+  static const firstPhoneBackup = Duration(seconds: 20);
+
+  /// The least time between two backups on this device while the app is
+  /// used.
+  static const phoneBackupGap = Duration(minutes: 5);
 
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
@@ -120,6 +136,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final ReminderRepository _reminderRepository;
   final DriveBackupRepository _driveBackupRepository;
   final PhoneFolderRepository _phoneFolderRepository;
+  final PhoneBackupRepository? _phoneBackupRepository;
   final Uuid _uuid;
   final DateTime Function() _clock;
   late final StreamSubscription<List<Notebook>> _subscription;
@@ -133,8 +150,12 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _handwritingUnread = false;
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
+  late final StreamSubscription<void>? _phoneBackupSubscription;
   Timer? _backupTimer;
   Timer? _folderTimer;
+  Timer? _phoneBackupTimer;
+  DateTime? _lastPhoneBackup;
+  bool _phoneBackupFails = false;
   bool _offersBackup = false;
   bool _backupOfferDismissed = false;
 
@@ -756,33 +777,6 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Writes every notebook and the user's settings to a backup file to
-  /// share, and returns its path. Recordings cut off by a crash are
-  /// finished first, so they go with it. Returns null while another file
-  /// is being made.
-  Future<String?> backUpEverything() async {
-    if (_isExporting) return null;
-    _isExporting = true;
-    notifyListeners();
-    try {
-      try {
-        await _recordingRepository.finishCutOff();
-      } catch (error, stackTrace) {
-        // The finished recordings still go with it.
-        _report(error, stackTrace);
-      }
-      return await _notebookFileRepository.exportEverything(
-        settings: await _settingsRepository.userSettings(
-          covers: _coverRepository,
-          schedulePhotos: _schedulePhotoRepository,
-        ),
-      );
-    } finally {
-      _isExporting = false;
-      if (!_isDisposed) notifyListeners();
-    }
-  }
-
   /// Whether the user still has to be asked for what the app uses on their
   /// device.
   Future<bool> needsPermissions() async {
@@ -836,12 +830,82 @@ class NotebookListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The user left the app: copies what changed to the phone's folder at
-  /// once, and backs it up if backups are automatic.
+  /// The user left the app: copies what changed to the phone's folder and
+  /// backs it up there at once, as they may delete the app next, and to
+  /// Google Drive if that's automatic.
   Future<void> appPaused() async {
     _backupTimer?.cancel();
     await updatePhoneFolder();
+    await _backUpToPhone();
     await _checkBackup();
+  }
+
+  /// Whether the last backup on this device failed, for the menu to show.
+  bool get phoneBackupFails => _phoneBackupFails;
+
+  Future<void> _checkPhoneBackup() async {
+    final backups = _phoneBackupRepository;
+    if (backups == null || !backups.isAvailable) return;
+    try {
+      final status = await backups.status();
+      final fails = status.isOn && status.problem != null;
+      if (_isDisposed || fails == _phoneBackupFails) return;
+      _phoneBackupFails = fails;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// The backup on this device from before the app was installed, to ask
+  /// whether to bring it back: only once, and only while there's nothing in
+  /// the app. Null if there's none.
+  Future<EarlierBackup?> takeEarlierBackup() async {
+    final backups = _phoneBackupRepository;
+    if (backups == null || !backups.isAvailable) return null;
+    try {
+      return await backups.takeEarlier();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return null;
+    }
+  }
+
+  void _schedulePhoneBackup(Duration delay) {
+    _phoneBackupTimer?.cancel();
+    _phoneBackupTimer = Timer(delay, () {
+      final last = _lastPhoneBackup;
+      final since = last == null ? null : _clock().difference(last);
+      if (since != null && since >= Duration.zero && since < phoneBackupGap) {
+        _schedulePhoneBackup(phoneBackupGap - since);
+      } else {
+        unawaited(_backUpToPhone());
+      }
+    });
+  }
+
+  /// Backs up on this device what changed since the last time.
+  Future<void> _backUpToPhone() async {
+    _phoneBackupTimer?.cancel();
+    final backups = _phoneBackupRepository;
+    if (_isDisposed || backups == null || !backups.isAvailable) return;
+    _lastPhoneBackup = _clock();
+    try {
+      await backups.backUp(
+        settings: await _settingsRepository.userSettings(
+          covers: _coverRepository,
+          schedulePhotos: _schedulePhotoRepository,
+        ),
+      );
+    } on PhoneBackupException catch (error, stackTrace) {
+      // The menu and the backup screen say so. It's tried again after the
+      // next change.
+      if (error.problem == PhoneBackupProblem.failed) {
+        _report(error, stackTrace);
+      }
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
   }
 
   void _scheduleFolderUpdate(Duration delay) {
@@ -1018,8 +1082,10 @@ class NotebookListViewModel extends ChangeNotifier {
     _librarySubscription.cancel();
     _openedSubscription.cancel();
     _backupSubscription.cancel();
+    _phoneBackupSubscription?.cancel();
     _backupTimer?.cancel();
     _folderTimer?.cancel();
+    _phoneBackupTimer?.cancel();
     _noteSearch?.cancel();
     super.dispose();
   }

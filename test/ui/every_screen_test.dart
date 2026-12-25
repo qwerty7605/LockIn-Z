@@ -12,6 +12,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
@@ -26,10 +27,12 @@ import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
@@ -40,6 +43,7 @@ import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/backup/widgets/backup_questions.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +59,7 @@ import '../helpers/friends.dart';
 import '../helpers/home_screen_widget.dart';
 import '../helpers/images.dart';
 import '../helpers/pdf.dart';
+import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
 import '../helpers/phone_folder.dart';
 import '../helpers/photos.dart';
@@ -191,6 +196,7 @@ class _Walk {
   late String _notes;
   late String _planner;
   final _alarms = FakeAlarms();
+  final _backups = FakePhoneBackups();
   var _count = 0;
 
   /// Adds what [details] says went wrong to [problems].
@@ -255,6 +261,7 @@ class _Walk {
                 phoneFolder: FakePhoneFolder()..bytes = 214000000,
               ),
             ),
+            Provider<PhoneBackupRepository>(create: (_) => _backups),
             Provider<PhotoRepository>(
               create: (_) => PhotoRepository(
                 SettingsRepository(db),
@@ -311,7 +318,9 @@ class _Walk {
       if (element is! RenderObjectElement) continue;
       final box = element.renderObject;
       if (box is! RenderDecoratedBox && box is! RenderCustomPaint) continue;
-      final Size(:width, :height) = (box as RenderBox).size;
+      // On a screen under this one that never showed.
+      if (!(box as RenderBox).hasSize) continue;
+      final Size(:width, :height) = box.size;
       if ((width == 0) == (height == 0)) continue;
       _new.add('drawn $width by $height: ${element.debugGetCreatorChain(6)}');
     }
@@ -770,6 +779,8 @@ class _Walk {
       ('study time', Routes.statsPath),
       ('friends', Routes.friendsPath),
       ('look', Routes.lookPath),
+      ('backup, nothing yet', Routes.backupPath),
+      ('bring notebooks back, no folder', Routes.phoneRestorePath),
       ('drive backup', Routes.driveBackupPath),
       ('ai usage', Routes.aiPath),
       ('recently deleted', Routes.binPath),
@@ -781,7 +792,77 @@ class _Walk {
       await toEnd();
       await see('$name, end');
     }
+    await _phoneBackups();
     await _friendCodes();
+  }
+
+  /// The backups on this device, with all there can be on their screens.
+  Future<void> _phoneBackups() async {
+    final now = DateTime.now();
+    BackupFile backup(int daysAgo) => BackupFile(
+      name: 'LockIn Z backup 2026-12-${25 - daysAgo} (2).lockinz',
+      savedAt: now.subtract(Duration(days: daysAgo)),
+      size: 43210000,
+    );
+    NotebookFileEntry entry(String title, {bool isDeleted = false}) =>
+        NotebookFileEntry(
+          id: title,
+          title: title,
+          updatedAt: now,
+          isDeleted: isDeleted,
+        );
+    const long = 'Understanding the Self and Mathematics in the Modern World';
+    _backups
+      ..current = PhoneBackupStatus(
+        isOn: true,
+        last: backup(1),
+        size: 302470000,
+        notCopied: 12,
+        problem: PhoneBackupProblem.notAllowed,
+      )
+      ..here = FakeBackupPlace({
+        for (var day = 0; day < 7; day++)
+          backup(day): NotebookFileSummary(
+            [
+              for (var i = 1; i < 8; i++) entry('Notebook $i'),
+              entry('$long, second semester, with all the handouts'),
+              entry('Old drafts', isDeleted: true),
+            ],
+            hasSettings: true,
+            filesElsewhere: 3,
+          ),
+      }, false);
+    await go(Routes.backupPath);
+    await see('backup');
+    await toEnd();
+    await see('backup, end');
+    await go(Routes.phoneRestorePath);
+    await see('bring notebooks back');
+    await tap(find.text('Change'));
+    await see('other backups');
+    await toEnd();
+    await see('other backups, end');
+    await back();
+    await toEnd();
+    await see('bring notebooks back, end');
+    final context = tester.element(find.byType(Scaffold).first);
+    if (!context.mounted) return;
+    askAboutEarlierBackup(
+      context,
+      EarlierBackup(savedAt: DateTime(2025, 9, 24), canRead: false),
+    ).ignore();
+    await see('bring your notebooks back?');
+    await back();
+    if (!context.mounted) return;
+    askAboutFilesElsewhere(context, 12).ignore();
+    await see("a backup's files elsewhere");
+    await back();
+    _backups.here = FakeBackupPlace({
+      backup(0): const NotebookFileException(NotebookFileProblem.unreadable),
+    });
+    await go(Routes.notebooks);
+    await go(Routes.phoneRestorePath);
+    await see('bring notebooks back, damaged');
   }
 
   Future<void> _friendCodes() async {

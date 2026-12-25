@@ -267,6 +267,27 @@ class NotebookData {
   /// All but its pages as JSON, for [NotebookData.withoutPages].
   Uint8List toJsonWithoutPages() => _encode(_withoutPages);
 
+  /// The same as [toJson], in pieces: what's on each of [pages] is read with
+  /// [readPage] when its turn comes, so only one is in memory at a time. A
+  /// page gone by then is left out.
+  Stream<Uint8List> toJsonInPieces(
+    Future<PageData?> Function(String id) readPage,
+  ) async* {
+    final rest = toJsonWithoutPages();
+    // Its last brace comes after the pages.
+    yield Uint8List.sublistView(rest, 0, rest.length - 1);
+    yield utf8.encode(',"pages":[');
+    var isFirst = true;
+    for (final (position, PageData(:row)) in pages.indexed) {
+      final page = await readPage(row.id);
+      if (page == null) continue;
+      if (!isFirst) yield utf8.encode(',');
+      isFirst = false;
+      yield page.toJson(position: position);
+    }
+    yield utf8.encode(']}');
+  }
+
   static Uint8List _encode(Map<String, Object?> json) =>
       utf8.encode(jsonEncode(json));
 
@@ -659,9 +680,10 @@ class PageData {
     );
   }
 
-  /// As JSON, without its place in the notebook, which can change without
-  /// the page changing.
-  Uint8List toJson() => NotebookData._encode(_toMap());
+  /// As JSON, with its place in the notebook if [position] says it: that can
+  /// change without the page changing.
+  Uint8List toJson({int? position}) =>
+      NotebookData._encode(_toMap(position: position));
 
   Map<String, Object?> _toMap({int? position}) => {
     'id': row.id,

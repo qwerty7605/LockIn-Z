@@ -49,6 +49,7 @@ The notes in the screenshots are made up.
 **Your data**
 - Everything is saved on the device and works offline, apart from the study tools, web search and Study with friends
 - Folders, labels, covers and pins to organize notebooks, and Recently deleted for 30 days
+- A backup on the phone every day, by itself, that stays when the app is deleted
 - Optional backup to your own Google Drive, and notebook files to share or move to a new phone
 
 ## How it's built

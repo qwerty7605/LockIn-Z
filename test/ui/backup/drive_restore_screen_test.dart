@@ -83,7 +83,7 @@ Future<void> _pumpScreen(WidgetTester tester, _Phone phone) async {
             const Scaffold(body: Text('Notebook list')),
         routes: [
           GoRoute(
-            path: Routes.driveBackup,
+            path: '${Routes.backup}/${Routes.driveBackup}',
             builder: (context, state) => const Text('Backup screen'),
             routes: [
               GoRoute(
@@ -150,12 +150,12 @@ void main() {
     expect(find.textContaining('Not on this tablet'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isTrue);
     // A new phone: the settings come too.
-    expect(_ticked(tester, 'Pen and color settings'), isTrue);
+    expect(_ticked(tester, 'Planner, folders and settings'), isTrue);
 
     await _tap(tester, 'Restore 1 notebook');
 
     expect(
-      find.text('Restored 1 notebook and your pen and color settings.'),
+      find.text('Restored 1 notebook and your planner, folders and settings.'),
       findsOneWidget,
     );
     expect(find.text('Notebook list'), findsOneWidget);
@@ -212,7 +212,8 @@ void main() {
 
     expect(
       find.text(
-        'Restored 1 notebook, 2 stickers and your pen and color settings.',
+        'Restored 1 notebook, 2 stickers and your planner, folders and '
+        'settings.',
       ),
       findsOneWidget,
     );
@@ -232,7 +233,7 @@ void main() {
 
     expect(find.textContaining('Same as the copy here'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isFalse);
-    expect(_ticked(tester, 'Pen and color settings'), isFalse);
+    expect(_ticked(tester, 'Planner, folders and settings'), isFalse);
     expect(find.text('Restore settings'), findsOneWidget);
 
     await _tap(tester, 'Biology');

@@ -28,15 +28,30 @@ abstract final class Routes {
 
   static const permissionsPath = '/permissions';
 
-  /// Google Drive backup, nested under [notebooks] like [editor].
-  static const driveBackup = 'backup';
+  /// The ways to keep notebooks safe, nested under [notebooks] like
+  /// [editor].
+  static const backup = 'backup';
 
-  static const driveBackupPath = '/backup';
+  static const backupPath = '/backup';
+
+  /// Bringing notebooks back from a folder on this device, nested under
+  /// [backup].
+  static const phoneRestore = 'restore';
+
+  static const phoneRestorePath = '/backup/restore';
+
+  /// The same, asking for the folder at once.
+  static const phoneRestorePickPath = '/backup/restore?pick=1';
+
+  /// Google Drive backup, nested under [backup].
+  static const driveBackup = 'drive';
+
+  static const driveBackupPath = '/backup/drive';
 
   /// Restoring from Google Drive, nested under [driveBackup].
   static const driveRestore = 'restore';
 
-  static const driveRestorePath = '/backup/restore';
+  static const driveRestorePath = '/backup/drive/restore';
 
   /// The OpenAI key and usage for study tools, nested under [notebooks].
   static const ai = 'ai';

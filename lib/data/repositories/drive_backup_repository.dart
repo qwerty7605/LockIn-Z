@@ -13,6 +13,7 @@ import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/restored_backup.dart';
 import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
 import '../database/notebook_data.dart';
@@ -28,14 +29,7 @@ import '../services/pdf_store.dart';
 import '../services/picture_files.dart';
 import '../services/recording_store.dart';
 import '../services/staging_folder.dart';
-
-/// What [DriveBackupRepository.restore] brought back: the notebooks, the
-/// settings to restore, if asked for, and how many stickers were added.
-typedef DriveRestore = ({
-  List<Notebook> notebooks,
-  Map<String, Object?>? settings,
-  int stickers,
-});
+import 'notebook_restorer.dart';
 
 /// Backs notebooks up to the user's own Google Drive.
 ///
@@ -140,6 +134,15 @@ class DriveBackupRepository {
   final bool Function(String path, ImageFormat format) _isPicture;
   final Uuid _uuid;
   final DateTime Function() _clock;
+
+  late final _restorer = NotebookRestorer(
+    _db,
+    pdfStore: _pdfStore,
+    recordingStore: _recordingStore,
+    imageStore: _imageStore,
+    newId: _uuid.v7,
+    isPicture: _isPicture,
+  );
 
   final _changes = StreamController<void>.broadcast();
   Future<void> _busy = Future.value();
@@ -549,7 +552,7 @@ class DriveBackupRepository {
   /// fails; the notebooks restored by then stay. The PDFs, images and
   /// recordings of replaced notebooks are left for the other repositories'
   /// cleanups.
-  Future<DriveRestore> restore(
+  Future<RestoredBackup> restore(
     Set<String> ids, {
     required ExistingNotebooks existing,
     bool withSettings = false,
@@ -557,12 +560,11 @@ class DriveBackupRepository {
   }) => _oneAtATime(() {
     // Kept for a second try, so nothing is restored twice.
     final restored = <String, Notebook>{};
+    var missing = 0;
     Map<String, Object?>? settings;
     return _withDrive((drive, _) async {
       final manifest = await _readManifest(drive);
-      if (manifest == null) {
-        return (notebooks: <Notebook>[], settings: null, stickers: 0);
-      }
+      if (manifest == null) return const RestoredBackup(notebooks: []);
       final settingsFileId = manifest.settingsFileId;
       if (withSettings && settings == null && settingsFileId != null) {
         // Read first, so damaged settings stop the restore before it starts.
@@ -584,13 +586,15 @@ class DriveBackupRepository {
           if (!ids.contains(entry.id) || restored.containsKey(entry.id)) {
             continue;
           }
-          restored[entry.id] = await _restoreNotebook(
+          final notebook = await _restoreNotebook(
             drive,
             entry,
             staging,
             keepBoth: existing == ExistingNotebooks.keepBoth,
             titles: titles,
           );
+          restored[entry.id] = notebook.notebook;
+          missing += notebook.missing;
           onProgress?.call(restored.length);
         }
         stickers = await _restoreStickers(drive, manifest, staging);
@@ -605,10 +609,11 @@ class DriveBackupRepository {
           await _writeState(state.copyWith(settings: jsonEncode(settings)));
         }
       }
-      return (
+      return RestoredBackup(
         notebooks: restored.values.toList(),
         settings: settings,
         stickers: stickers,
+        missing: missing,
       );
     });
   });
@@ -664,7 +669,7 @@ class DriveBackupRepository {
 
   /// Restores the notebook [entry] holds, downloading its files into
   /// [staging], and returns it. Its title is added to [titles].
-  Future<Notebook> _restoreNotebook(
+  Future<({Notebook notebook, int missing})> _restoreNotebook(
     DriveFiles drive,
     _Entry entry,
     String staging, {
@@ -672,63 +677,21 @@ class DriveBackupRepository {
     required Set<String> titles,
   }) async {
     final bytes = await drive.read(entry.dataFileId);
-    var data = _parse(() => NotebookData.fromJson(bytes, entry.id));
-    final here = await (_db.select(
-      _db.notebooks,
-    )..where((row) => row.id.equals(entry.id))).getSingleOrNull();
-    if (keepBoth && here != null) {
-      data = data.copy(
-        newId: _uuid.v7,
-        title: NotebookData.copyTitle(data.notebook.title, titles),
-      );
-    }
-
-    // Files never change, so those here already stay. The backup knows
-    // them by the IDs they had there.
-    final source = data.sourceIds;
-    final keptPdfs = await _pdfStore.fileIds();
-    final keptAudio = await _recordingStore.finishedIds();
-    final pdfs = <String, String>{};
-    for (final pdf in data.pdfFiles) {
-      final fileId = entry.pdfs[source[pdf.id]];
-      if (fileId == null || keptPdfs.contains(pdf.id)) continue;
-      final staged = p.join(staging, '${pdf.id}.pdf');
-      if (await drive.download(fileId, staged)) pdfs[pdf.id] = staged;
-    }
-    final audio = <String, String>{};
-    for (final recording in data.recordings) {
-      final fileId = entry.recordings[source[recording.id]];
-      if (fileId == null || keptAudio.contains(recording.id)) continue;
-      final staged = p.join(staging, '${recording.id}.m4a');
-      if (await drive.download(fileId, staged)) audio[recording.id] = staged;
-    }
-    Set<String>? keptImages;
-    final images = <String, ({ImageFormat format, String path})>{};
-    for (final image in data.imageFiles) {
-      final fileId = entry.images[source[image.id]];
-      if (fileId == null) continue;
-      keptImages ??= await _imageStore.fileIds();
-      if (keptImages.contains(image.id)) continue;
-      final staged = p.join(
-        staging,
-        ImageStore.fileName(image.id, image.format),
-      );
-      if (await drive.download(fileId, staged) &&
-          _isPicture(staged, image.format)) {
-        images[image.id] = (format: image.format, path: staged);
-      }
-    }
-
-    final notebook = data.notebook;
-    await _db.transaction(() async {
-      if (here != null && !keepBoth) {
-        await (_db.delete(
-          _db.notebooks,
-        )..where((row) => row.id.equals(here.id))).go();
-      }
-      await data.insert(_db, withAudio: {...keptAudio, ...audio.keys});
-      final state = await _readState();
-      if (state != null && notebook.id == entry.id) {
+    final data = _parse(() => NotebookData.fromJson(bytes, entry.id));
+    return _restorer.restore(
+      data,
+      keepBoth: keepBoth,
+      titles: titles,
+      staging: staging,
+      fetch: (id, target) async {
+        final fileId =
+            entry.pdfs[id] ?? entry.images[id] ?? entry.recordings[id];
+        return fileId != null && await drive.download(fileId, target);
+      },
+      alsoSave: (notebook) async {
+        final state = await _readState();
+        // A copy kept along with the one here isn't backed up.
+        if (state == null || notebook.id != entry.id) return;
         // As backed up, so the next backup has nothing to send.
         await _writeState(
           state.copyWith(
@@ -738,19 +701,8 @@ class DriveBackupRepository {
             },
           ),
         );
-      }
-    });
-    for (final MapEntry(key: id, value: staged) in pdfs.entries) {
-      await _pdfStore.moveIn(id, staged);
-    }
-    for (final MapEntry(key: id, value: staged) in images.entries) {
-      await _imageStore.moveIn(id, staged.format, staged.path);
-    }
-    for (final MapEntry(key: id, value: staged) in audio.entries) {
-      await _recordingStore.moveIn(id, staged);
-    }
-    titles.add(notebook.title);
-    return _notebookOf(notebook);
+      },
+    );
   }
 
   Future<void> _deleteStaging() async {

@@ -8,9 +8,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_file.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
+import '../database/backup_reader.dart';
 import '../database/notebook_data.dart';
 import '../database/sticker_data.dart';
 import '../database/stroke_points_converter.dart';
@@ -24,6 +26,28 @@ import '../services/pdf_store.dart';
 import '../services/picture_bytes.dart';
 import '../services/picture_files.dart';
 import '../services/recording_store.dart';
+import '../services/staging_folder.dart';
+import 'notebook_restorer.dart';
+
+/// What [NotebookFileRepository.writeBackup] reads from the database.
+typedef _ReadForBackup = ({
+  List<BackupNotebook> notebooks,
+  Uint8List settings,
+  StickerData stickers,
+  Uint8List stickersJson,
+  BackupPrint print,
+});
+
+/// A notebook as the manifest of a notebook file lists it.
+typedef _ManifestEntry = ({
+  String id,
+  String title,
+  DateTime updatedAt,
+  bool isDeleted,
+});
+
+/// Pictures unpacked from a notebook file, by ID.
+typedef _Pictures = Map<String, ({ImageFormat format, String path})>;
 
 /// Moves notebooks in and out of the app as notebook files, which the app
 /// on another phone can open. Nothing is lost on the way: ink stays ink,
@@ -38,7 +62,7 @@ import '../services/recording_store.dart';
 /// - `manifest.json`: `type` "lockinz"; `version`, the format the file is
 ///   written in; `minReaderVersion`, the oldest format an app must know to
 ///   read it; `createdAt`; and `notebooks`, each with its `id`, `title` and
-///   `updatedAt`.
+///   `updatedAt`, and `isDeleted` if it was in Recently deleted.
 /// - `notebooks/<id>.json`: a notebook with its PDFs (`pdfFiles`), the
 ///   files of its images (`imageFiles`, since version 2), its `pages` with
 ///   their `strokes` and `images`, its `recordings`, and since version 5
@@ -67,6 +91,10 @@ import '../services/recording_store.dart';
 ///   digits %-encoded. The manifest lists their keys as `fonts`. Importing
 ///   adds those that aren't here. Apps from before leave them out, and
 ///   show such text in their own font.
+/// - `copies.json`, in the backups the app makes by itself, which leave out
+///   the PDFs, images and recordings: the path of each one's copy in the
+///   `LockIn Z` folder the backup is in, by its ID, such as
+///   `Biology/Week 1.pdf`.
 ///
 /// Times are UTC ISO-8601 text, sizes are in PDF points, and colors are
 /// 32-bit ARGB.
@@ -80,13 +108,17 @@ class NotebookFileRepository {
     FontStore? fontStore,
     NotebookArchive? archive,
     OpenedFiles? openedFiles,
+    StagingFolder? backupStaging,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
+    this._inBackground = true,
   }) : _imageStore = imageStore ?? ImageStore(),
        _stickerStore = stickerStore ?? ImageStore.stickers(),
        _fontStore = fontStore ?? FontStore(),
        _archive = archive ?? NotebookArchive(),
        _openedFiles = openedFiles ?? OpenedFiles(),
+       _backupStaging =
+           backupStaging ?? StagingFolder.temporary('backup-staging'),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The format files are written in. Raise it when the format changes,
@@ -104,6 +136,7 @@ class NotebookFileRepository {
   static const _manifest = 'manifest.json';
   static const _settings = 'settings.json';
   static const _stickers = 'stickers.json';
+  static const _copies = 'copies.json';
 
   // A notebook of ink takes a few megabytes; anything near these is no
   // notebook file.
@@ -122,8 +155,34 @@ class NotebookFileRepository {
   final FontStore _fontStore;
   final NotebookArchive _archive;
   final OpenedFiles _openedFiles;
+
+  /// Apart from the archive's own, as a backup may be made while the user
+  /// shares a notebook.
+  final StagingFolder _backupStaging;
   final Uuid _uuid;
   final DateTime Function() _clock;
+
+  /// Whether [BackupReader] works on a thread of its own, so the screen and
+  /// the pen keep moving. Widget tests turn it off, as their pretend clock
+  /// doesn't run other threads.
+  final bool _inBackground;
+
+  late final _restorer = NotebookRestorer(
+    _db,
+    pdfStore: _pdfStore,
+    recordingStore: _recordingStore,
+    imageStore: _imageStore,
+    newId: _uuid.v7,
+  );
+
+  /// Files come in one at a time, as they go through the same folder.
+  Future<void> _busy = Future.value();
+
+  Future<T> _oneAtATime<T>(Future<T> Function() work) {
+    final done = _busy.then((_) => work());
+    _busy = done.then((_) {}, onError: (_) {});
+    return done;
+  }
 
   /// Writes notebook [notebookId] to a notebook file named after it, in a
   /// folder the system may clear, and returns the file's path. Recordings
@@ -163,6 +222,117 @@ class NotebookFileRepository {
     );
   }
 
+  /// Writes a backup to [path] that leaves out the PDFs, images and
+  /// recordings: [copies] says where in the `LockIn Z` folder the copy of
+  /// each is, by its ID. Notebooks that didn't change since the backup
+  /// [earlier] are taken from it, so making one again takes a moment.
+  ///
+  /// Returns what tells the backup from one made after any change; null if
+  /// nothing changed since [earlier], and then nothing is written.
+  Future<BackupPrint?> writeBackup(
+    String path, {
+    required Map<String, Object?> settings,
+    required Map<String, String> copies,
+    ({String path, BackupPrint print})? earlier,
+  }) async {
+    try {
+      final fonts = await _ownFonts(await _fontStore.keys());
+      final copiesJson = _json(copies);
+      final read = await _readForBackup(
+        _db,
+        earlier: earlier?.print.notebooks ?? const {},
+        folder: await _backupStaging.create(),
+        withAudio: await _recordingStore.finishedIds(),
+        settings: settings,
+        others: [
+          copiesJson,
+          _json([...fonts.keys]),
+        ],
+        inBackground: _inBackground,
+      );
+      if (read.print == earlier?.print) return null;
+      final notebooks = read.notebooks;
+      final unchanged = {
+        for (final notebook in notebooks)
+          if (notebook.path == null) _notebookEntry(notebook.id),
+      };
+      await _archive.write(
+        path,
+        entries: {
+          _manifest: _manifestJson(notebooks, fonts: fonts.keys),
+          _settings: read.settings,
+          if (!read.stickers.isEmpty) _stickers: read.stickersJson,
+          _copies: copiesJson,
+        },
+        compressedFiles: {
+          for (final notebook in notebooks)
+            _notebookEntry(notebook.id): ?notebook.path,
+        },
+        files: {
+          ...await _stickerFiles(read.stickers),
+          for (final MapEntry(:key, :value) in fonts.entries)
+            _fontEntry(key): value,
+        },
+        unchanged: earlier == null || unchanged.isEmpty
+            ? null
+            : (path: earlier.path, names: unchanged),
+      );
+      // One that can't be read back is worse than none.
+      await _archive.check(path);
+      return read.print;
+    } on FormatException {
+      if (earlier == null) rethrow;
+    } finally {
+      await _backupStaging.delete();
+    }
+    // The backup before is damaged, so nothing can be taken from it.
+    return writeBackup(path, settings: settings, copies: copies);
+  }
+
+  // Static, so the other thread is sent only the arguments: this repository
+  // can't go there.
+  static Future<_ReadForBackup> _readForBackup(
+    AppDatabase db, {
+    required Map<String, String> earlier,
+    required String folder,
+    required Set<String> withAudio,
+    required Map<String, Object?> settings,
+    required List<Uint8List> others,
+    required bool inBackground,
+  }) {
+    Future<_ReadForBackup> read(AppDatabase db) async {
+      final notebooks = await BackupReader(db)
+          .read(earlier: earlier, folder: folder, withAudio: withAudio);
+      final stickers = await StickerData.read(db);
+      final stickersJson = stickers.toJson();
+      final settingsJson = _json(settings);
+      return (
+        notebooks: notebooks,
+        settings: settingsJson,
+        stickers: stickers,
+        stickersJson: stickersJson,
+        print: BackupPrint(
+          notebooks: {
+            for (final notebook in notebooks) notebook.id: notebook.print,
+          },
+          rest: BackupPrint.of([
+            settingsJson,
+            stickersJson,
+            ...others,
+            _json([
+              for (final notebook in notebooks)
+                if (notebook.isDeleted) notebook.id,
+            ]),
+          ]),
+        ),
+      );
+    }
+
+    return inBackground
+        ? db.computeWithDatabase(computation: read, connect: AppDatabase.new)
+        : read(db);
+  }
+
   /// The settings a backup file at [path] holds, to restore; null if it
   /// holds none. Throws [NotebookFileException] if it can't be read.
   Future<Map<String, Object?>?> readSettings(String path) async {
@@ -188,21 +358,12 @@ class NotebookFileRepository {
     bool toShare = false,
   }) async {
     final path = await _archive.newExportPath(fileName);
-    final files = <String, String>{};
+    final files = await _stickerFiles(stickers);
     final staged = <String, String>{};
     final fonts = <String>{
       for (final text in stickers.texts) ?text.font,
       if (allFonts) ...await _fontStore.keys(),
     };
-    if (!stickers.isEmpty) {
-      final kept = await _stickerStore.fileIds();
-      for (final image in stickers.images) {
-        if (kept.contains(image.id)) {
-          files[_stickerEntry(image.id, image.format)] = await _stickerStore
-              .pathOf(image.id, image.format);
-        }
-      }
-    }
     try {
       for (final notebook in notebooks) {
         // Each notebook waits on disk, so only one is in memory at a time.
@@ -212,34 +373,21 @@ class NotebookFileRepository {
         );
       }
       if (toShare) await _takeOutDetails(files);
-      final ownFonts = <String>[];
-      for (final key in fonts) {
-        if (TextFont.fromKey(key) case final font? when !font.isGoogle) {
-          if (await _fontStore.pathOf(key) case final fontPath?) {
-            files[_fontEntry(key)] = fontPath;
-            ownFonts.add(key);
-          }
-        }
+      final ownFonts = await _ownFonts(fonts);
+      for (final MapEntry(:key, :value) in ownFonts.entries) {
+        files[_fontEntry(key)] = value;
       }
-      ownFonts.sort();
       await _archive.write(
         path,
         entries: {
-          _manifest: _json({
-            'type': _type,
-            'version': version,
-            'minReaderVersion': minReaderVersion,
-            'createdAt': jsonTime(_clock()),
-            'notebooks': [
-              for (final notebook in notebooks)
-                {
-                  'id': notebook.id,
-                  'title': notebook.title,
-                  'updatedAt': jsonTime(notebook.updatedAt),
-                },
-            ],
-            if (ownFonts.isNotEmpty) 'fonts': ownFonts,
-          }),
+          _manifest: _manifestJson([
+            for (final notebook in notebooks)
+              BackupNotebook(
+                id: notebook.id,
+                title: notebook.title,
+                updatedAt: notebook.updatedAt,
+              ),
+          ], fonts: ownFonts.keys),
           if (settings != null) _settings: _json(settings),
           if (!stickers.isEmpty) _stickers: stickers.toJson(),
         },
@@ -251,6 +399,49 @@ class NotebookFileRepository {
     }
     return path;
   }
+
+  Uint8List _manifestJson(
+    Iterable<BackupNotebook> notebooks, {
+    required Iterable<String> fonts,
+  }) => _json({
+    'type': _type,
+    'version': version,
+    'minReaderVersion': minReaderVersion,
+    'createdAt': jsonTime(_clock()),
+    'notebooks': [
+      for (final notebook in notebooks)
+        {
+          'id': notebook.id,
+          'title': notebook.title,
+          'updatedAt': jsonTime(notebook.updatedAt),
+          if (notebook.isDeleted) 'isDeleted': true,
+        },
+    ],
+    if (fonts.isNotEmpty) 'fonts': [...fonts],
+  });
+
+  /// The paths of the files of the pictures in [stickers], by what they're
+  /// called in a notebook file.
+  Future<Map<String, String>> _stickerFiles(StickerData stickers) async {
+    if (stickers.isEmpty) return {};
+    final kept = await _stickerStore.fileIds();
+    return {
+      for (final image in stickers.images)
+        if (kept.contains(image.id))
+          _stickerEntry(image.id, image.format): await _stickerStore.pathOf(
+            image.id,
+            image.format,
+          ),
+    };
+  }
+
+  /// The files of those of the fonts [keys] that the user brought in, by
+  /// their keys, in the same order each time.
+  Future<Map<String, String>> _ownFonts(Iterable<String> keys) async => {
+    for (final key in [...keys]..sort())
+      if (TextFont.fromKey(key) case final font? when !font.isGoogle)
+        key: ?await _fontStore.pathOf(key),
+  };
 
   /// Puts a clean copy in place of each photo in [files] that tells more
   /// than its picture, such as where it was taken. New photos are kept
@@ -317,6 +508,13 @@ class NotebookFileRepository {
       _settings,
     }, maxSize: _maxManifestSize);
     final stickers = await _readStickers(path);
+    final elsewhere = {...?(await _readCopies(path))?.keys};
+    if (elsewhere.isNotEmpty) {
+      elsewhere
+        ..removeAll(await _pdfStore.fileIds())
+        ..removeAll(await _imageStore.fileIds())
+        ..removeAll(await _recordingStore.finishedIds());
+    }
     return NotebookFileSummary(
       [
         for (final entry in manifest)
@@ -324,11 +522,13 @@ class NotebookFileRepository {
             id: entry.id,
             title: entry.title,
             updatedAt: entry.updatedAt,
+            isDeleted: entry.isDeleted,
             existing: here[entry.id],
           ),
       ],
       hasSettings: settings.isNotEmpty,
       hasStickers: !stickers.isEmpty,
+      filesElsewhere: elsewhere.length,
     );
   }
 
@@ -340,6 +540,11 @@ class NotebookFileRepository {
   /// and then imports nothing. The PDFs, images and recordings of replaced
   /// notebooks are left for the other repositories' cleanups.
   Future<List<Notebook>> importFile(
+    String path, {
+    required ExistingNotebooks existing,
+  }) => _oneAtATime(() => _importFile(path, existing: existing));
+
+  Future<List<Notebook>> _importFile(
     String path, {
     required ExistingNotebooks existing,
   }) async {
@@ -355,9 +560,9 @@ class NotebookFileRepository {
     // database has their records, so a cleanup in between can't take them
     // for leftovers.
     final pdfs = <String, String>{};
-    final images = <String, ({ImageFormat format, String path})>{};
+    final _Pictures images = {};
     final audio = <String, String>{};
-    final stickerImages = <String, ({ImageFormat format, String path})>{};
+    var stickerImages = <String, ({ImageFormat format, String path})>{};
     final staging = await _archive.newImportDirectory();
     try {
       // Kept files never change, so those here already stay.
@@ -438,32 +643,7 @@ class NotebookFileRepository {
           );
         }
         final added = await stickers.insertNew(_db);
-        if (added.images.isNotEmpty) {
-          final kept = await _stickerStore.fileIds();
-          String staged(StickerImageRow image) => p.join(
-            staging,
-            'sticker-${ImageStore.fileName(image.id, image.format)}',
-          );
-          final Set<String> extracted;
-          try {
-            extracted = await _archive.extract(path, {
-              for (final image in added.images)
-                if (!kept.contains(image.id))
-                  staged(image): _stickerEntry(image.id, image.format),
-            });
-          } on FormatException catch (error) {
-            throw NotebookFileException(NotebookFileProblem.unreadable, error);
-          }
-          for (final image in added.images) {
-            if (extracted.contains(staged(image)) &&
-                PictureFiles.isKept(staged(image), image.format)) {
-              stickerImages[image.id] = (
-                format: image.format,
-                path: staged(image),
-              );
-            }
-          }
-        }
+        stickerImages = await _unpackStickers(path, added, staging);
       });
       for (final MapEntry(key: id, value: staged) in pdfs.entries) {
         await _pdfStore.moveIn(id, staged);
@@ -474,26 +654,137 @@ class NotebookFileRepository {
       for (final MapEntry(key: id, value: staged) in audio.entries) {
         await _recordingStore.moveIn(id, staged);
       }
-      for (final MapEntry(key: id, value: staged) in stickerImages.entries) {
-        await _stickerStore.moveIn(id, staged.format, staged.path);
-      }
-      await _importFonts(path);
+      await _moveInStickers(stickerImages);
+      await restoreFonts(path);
     } finally {
-      try {
-        await _archive.deleteImportDirectory();
-      } catch (error, stackTrace) {
-        // The next import deletes it.
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'notebook files',
-          ),
-        );
-      }
+      await _deleteImported();
     }
     return imported;
   }
+
+  /// Copies the pictures of the stickers [added] that aren't here from the
+  /// backup file at [path] into [staging].
+  Future<_Pictures> _unpackStickers(
+    String path,
+    StickerData added,
+    String staging,
+  ) async {
+    if (added.images.isEmpty) return {};
+    final kept = await _stickerStore.fileIds();
+    String staged(StickerImageRow image) => p.join(
+      staging,
+      'sticker-${ImageStore.fileName(image.id, image.format)}',
+    );
+    final Set<String> extracted;
+    try {
+      extracted = await _archive.extract(path, {
+        for (final image in added.images)
+          if (!kept.contains(image.id))
+            staged(image): _stickerEntry(image.id, image.format),
+      });
+    } on FormatException catch (error) {
+      throw NotebookFileException(NotebookFileProblem.unreadable, error);
+    }
+    return {
+      for (final image in added.images)
+        if (extracted.contains(staged(image)) &&
+            PictureFiles.isKept(staged(image), image.format))
+          image.id: (format: image.format, path: staged(image)),
+    };
+  }
+
+  Future<void> _moveInStickers(_Pictures images) async {
+    for (final MapEntry(key: id, value: staged) in images.entries) {
+      await _stickerStore.moveIn(id, staged.format, staged.path);
+    }
+  }
+
+  Future<void> _deleteImported() async {
+    try {
+      await _archive.deleteImportDirectory();
+    } catch (error, stackTrace) {
+      // The next import deletes it.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'notebook files',
+        ),
+      );
+    }
+  }
+
+  /// Imports only notebook [id] from the backup at [path], and returns it,
+  /// with how many of its files are gone. If it's here already, it's
+  /// replaced, or kept along with the backup's if [keepBoth]. [titles] has
+  /// the titles taken, and gets this one.
+  ///
+  /// A backup may leave out the PDFs, images and recordings: those that
+  /// aren't here come from [copyFile], which is told where a file's copy is
+  /// in the folder the backup is from, and says whether it's there. Throws
+  /// [NotebookFileException] if the notebook can't be read.
+  Future<({Notebook notebook, int missing})> restoreNotebook(
+    String path,
+    String id, {
+    required bool keepBoth,
+    required Set<String> titles,
+    required Future<bool> Function(String copy, String target) copyFile,
+  }) => _oneAtATime(() async {
+    final data = await _readNotebook(path, id);
+    final copies = await _readCopies(path);
+    final entries = {
+      for (final pdf in data.pdfFiles) pdf.id: _pdfEntry(pdf.id),
+      for (final image in data.imageFiles)
+        image.id: _imageEntry(image.id, image.format),
+      for (final recording in data.recordings)
+        recording.id: _audioEntry(recording.id),
+    };
+    Future<bool> unpack(String id, String target) async {
+      try {
+        final copied = await _archive.extract(path, {target: entries[id]!});
+        return copied.isNotEmpty;
+      } on FormatException {
+        // The rest of the notebook is worth having without it.
+        return false;
+      }
+    }
+
+    try {
+      return await _restorer.restore(
+        data,
+        keepBoth: keepBoth,
+        titles: titles,
+        staging: await _archive.newImportDirectory(),
+        fetch: (id, target) async {
+          if (copies == null) return unpack(id, target);
+          final copy = copies[id];
+          return copy != null && await copyFile(copy, target);
+        },
+      );
+    } finally {
+      await _deleteImported();
+    }
+  });
+
+  /// Adds the stickers in the backup at [path] that aren't here, and
+  /// returns how many. Throws [NotebookFileException] if they can't be read.
+  Future<int> restoreStickers(String path) => _oneAtATime(() async {
+    final stickers = await _readStickers(path);
+    if (stickers.isEmpty) return 0;
+    try {
+      final staging = await _archive.newImportDirectory();
+      var images = <String, ({ImageFormat format, String path})>{};
+      final added = await _db.transaction(() async {
+        final added = await stickers.insertNew(_db);
+        images = await _unpackStickers(path, added, staging);
+        return added.stickers.length;
+      });
+      await _moveInStickers(images);
+      return added;
+    } finally {
+      await _deleteImported();
+    }
+  });
 
   /// Fires when another app opens a file with this one while it runs. Take
   /// the file with [takeOpenedFile].
@@ -504,9 +795,7 @@ class NotebookFileRepository {
   Future<OpenedFile?> takeOpenedFile() => _openedFiles.take();
 
   /// The notebooks the manifest of the notebook file at [path] lists.
-  Future<List<({String id, String title, DateTime updatedAt})>> _readManifest(
-    String path,
-  ) async {
+  Future<List<_ManifestEntry>> _readManifest(String path) async {
     final entries = await _readEntries(path, {
       _manifest,
     }, maxSize: _maxManifestSize);
@@ -536,6 +825,7 @@ class NotebookFileRepository {
             id: notebook.id('id'),
             title: notebook.name('title'),
             updatedAt: notebook.time('updatedAt'),
+            isDeleted: notebook.map['isDeleted'] == true,
           ),
       ];
       if ({for (final n in notebooks) n.id}.length != notebooks.length) {
@@ -547,7 +837,7 @@ class NotebookFileRepository {
 
   /// Keeps the fonts in the notebook file at [path] that aren't here. One
   /// that can't be read is left out: its text shows in the app's font.
-  Future<void> _importFonts(String path) async {
+  Future<void> restoreFonts(String path) async {
     final manifest = await _readEntries(path, {
       _manifest,
     }, maxSize: _maxManifestSize);
@@ -585,6 +875,26 @@ class NotebookFileRepository {
         continue;
       }
     }
+  }
+
+  /// Where in the `LockIn Z` folder the copies of the PDFs, images and
+  /// recordings are that the backup at [path] leaves out, by their IDs. Null
+  /// if it's a notebook file with all of them in it.
+  Future<Map<String, String>?> _readCopies(String path) async {
+    final entries = await _readEntries(path, {
+      _copies,
+    }, maxSize: _maxManifestSize);
+    final bytes = entries[_copies];
+    if (bytes == null) return null;
+    return _parse(
+      () => {
+        for (final MapEntry(key: id, value: copy) in CheckedJson.decode(
+          bytes,
+        ).map.entries)
+          // Whether it's a path at all is for BackupPlace to see.
+          if (isId(id) && copy is String) id: copy,
+      },
+    );
   }
 
   /// Reads and checks the stickers in the backup file at [path]: none if

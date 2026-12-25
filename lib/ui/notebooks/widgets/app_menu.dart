@@ -11,19 +11,13 @@ import 'label_widgets.dart';
 /// first, then what's set up once: labels, the app's look, home screen
 /// widgets, backups, storage and AI usage.
 class AppMenu extends StatelessWidget {
-  const AppMenu({
-    super.key,
-    required this.screen,
-    required this.onBackUpEverything,
-    required this.canBackUpEverything,
-  });
+  const AppMenu({super.key, required this.screen, this.backupFails = false});
 
   /// The home screen's context, which opens what's picked.
   final BuildContext screen;
 
-  /// Makes a file of every notebook to keep or share.
-  final VoidCallback onBackUpEverything;
-  final bool canBackUpEverything;
+  /// Whether the last backup on this device failed, so the user should look.
+  final bool backupFails;
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +32,12 @@ class AppMenu extends StatelessWidget {
       IconData icon,
       String label,
       void Function(BuildContext context) open, {
-      bool enabled = true,
       bool here = false,
+      Widget? trailing,
     }) => ListTile(
       leading: Icon(icon),
       title: Text(label),
-      enabled: enabled,
+      trailing: trailing,
       selected: here,
       // Where you are is marked by a tint; its words stay dark.
       selectedColor: theme.colorScheme.onSurface,
@@ -101,15 +95,16 @@ class AppMenu extends StatelessWidget {
               showHomeWidgetsSheet,
             ),
             item(
-              LucideIcons.cloudUpload,
-              'Google Drive backup',
-              (context) => context.go(Routes.driveBackupPath),
-            ),
-            item(
               LucideIcons.archive,
-              'Back up everything',
-              (_) => onBackUpEverything(),
-              enabled: canBackUpEverything,
+              'Backup',
+              (context) => context.go(Routes.backupPath),
+              trailing: backupFails
+                  ? Icon(
+                      LucideIcons.triangleAlert,
+                      color: theme.colorScheme.error,
+                      semanticLabel: "The last backup didn't work",
+                    )
+                  : null,
             ),
             item(
               LucideIcons.hardDrive,

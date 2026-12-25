@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
 import '../database/app_database.dart';
+import '../services/backup_place.dart';
 import '../services/device_permissions.dart';
 import '../services/file_names.dart';
 import '../services/image_store.dart';
@@ -18,7 +19,8 @@ import '../services/recording_store.dart';
 ///
 /// The copies follow the app: they come and go with its files, and move when
 /// a notebook is renamed. What the user does there stays: a copy they delete
-/// doesn't come back, unless they delete the whole folder.
+/// doesn't come back, unless they delete the whole folder or ask for it with
+/// [copyAgain].
 class PhoneFolderRepository {
   PhoneFolderRepository(
     this._db,
@@ -41,10 +43,15 @@ class PhoneFolderRepository {
 
   Future<void>? _updating;
   bool _isOutdated = false;
+  bool _copiesDeleted = false;
 
   /// Asks the user whether the app may keep files in the folder, on devices
   /// that ask.
   Future<void> requestAccess() => _permissions.requestFiles();
+
+  /// Opens the app's page in the device's settings, where the user can allow
+  /// it after saying no.
+  Future<void> openSettings() => _permissions.openSettings();
 
   /// Brings the copies up to date, if the app may keep files in the folder.
   /// Files there's no room for now are copied once there is.
@@ -53,6 +60,31 @@ class PhoneFolderRepository {
     return _updating ??= _updateWhileOutdated().whenComplete(
       () => _updating = null,
     );
+  }
+
+  /// Brings the copies up to date, also those the user deleted.
+  Future<void> copyAgain() {
+    _copiesDeleted = true;
+    return update();
+  }
+
+  /// Where in the folder the copy of each file is, by the file's ID, and how
+  /// many files have none: the user deleted it, or there was no room for it.
+  /// Null where the app may not keep files.
+  Future<({Map<String, String> paths, int missing})?> copies() async {
+    if (!await _folder.open()) return null;
+    final paths = <String, String>{};
+    var missing = 0;
+    final copies = await _readCopies();
+    for (final MapEntry(key: id, value: file) in (await _files()).entries) {
+      final path = copies[file.notebookId]?.paths[id];
+      if (path != null && await _folder.has(path)) {
+        paths[id] = path;
+      } else {
+        missing++;
+      }
+    }
+    return (paths: paths, missing: missing);
   }
 
   Future<void> _updateWhileOutdated() async {
@@ -73,6 +105,10 @@ class PhoneFolderRepository {
     };
     final files = await _files();
     final copies = await _readCopies();
+    if (_copiesDeleted) {
+      _copiesDeleted = false;
+      await _forgetDeleted(copies);
+    }
     await _deleteOld(copies, files);
     await _followTitles(copies, titles);
     await _copyNew(copies, files, titles);
@@ -136,6 +172,17 @@ class PhoneFolderRepository {
       }
     }
     // Their folders are free for other notebooks now.
+    copies.removeWhere((_, kept) => kept.paths.isEmpty);
+  }
+
+  /// Forgets the copies the user deleted, so their files are copied again.
+  Future<void> _forgetDeleted(Map<String, _Copies> copies) async {
+    for (final MapEntry(key: notebookId, value: kept) in copies.entries) {
+      for (final MapEntry(key: id, value: path) in [...kept.paths.entries]) {
+        if (!await _folder.has(path)) kept.paths.remove(id);
+      }
+      await _writeCopies(notebookId, kept);
+    }
     copies.removeWhere((_, kept) => kept.paths.isEmpty);
   }
 
@@ -205,9 +252,13 @@ class PhoneFolderRepository {
     }
   }
 
-  /// A folder for a notebook called [title] that no other notebook has.
+  /// A folder for a notebook called [title] that nothing else has: no other
+  /// notebook, and not the backups.
   static String _freeFolder(String title, Map<String, _Copies> copies) {
-    final taken = {for (final kept in copies.values) kept.folder.toLowerCase()};
+    final taken = {
+      BackupPlace.folder.toLowerCase(),
+      for (final kept in copies.values) kept.folder.toLowerCase(),
+    };
     final name = folderNameFor(title);
     var folder = name;
     for (var number = 2; taken.contains(folder.toLowerCase()); number++) {
