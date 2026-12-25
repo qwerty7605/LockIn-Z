@@ -73,7 +73,7 @@ class _PictureScreen {
   final WidgetTester tester;
   final AppDatabase db;
   final gallery = _FakeGallery();
-  final wallpapers = FakeWallpapers((720, 1560));
+  final wallpapers = FakeWallpapers((720, 1560), 1.1);
   final picker = FakePhotoPicker();
   late final schedules = ScheduleRepository(db);
 

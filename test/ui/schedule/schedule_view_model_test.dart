@@ -118,7 +118,7 @@ void main() {
   test('a saved picture is named after its schedule and the time', () async {
     await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
     final drawn = <ClassSchedule>[];
-    await viewModel.savePicture((schedule, {photo, pixels}) async {
+    await viewModel.savePicture((schedule, {photo, pixels, zoom = 1}) async {
       drawn.add(schedule);
       return Uint8List(0);
     });
@@ -128,10 +128,17 @@ void main() {
 
   group('as the wallpaper, the picture', () {
     late (ScheduleSize, (int, int)?) drawn;
+    late double drawnFor;
 
     Future<WallpaperAnswer> set(WallpaperPlace place, {bool phone = true}) =>
-        viewModel.setWallpaper(phone: phone, (schedule, {photo, pixels}) async {
+        viewModel.setWallpaper(phone: phone, (
+          schedule, {
+          photo,
+          pixels,
+          zoom = 1,
+        }) async {
           drawn = (schedule.look.size, pixels);
+          drawnFor = zoom;
           expect(viewModel.isBusy, isTrue);
           return Uint8List(3);
         }, place);
@@ -150,6 +157,15 @@ void main() {
       expect(drawn, (ScheduleSize.phone, (1220, 2712)));
       // What was picked for it stays.
       expect(viewModel.schedule!.look.size, ScheduleSize.paper);
+    });
+
+    test('is drawn for a phone that cuts its edges off', () async {
+      await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+      await set(WallpaperPlace.both);
+      expect(drawnFor, 1);
+      wallpapers.zoom = 1.1;
+      await set(WallpaperPlace.both);
+      expect((drawn.$2, drawnFor), ((1220, 2712), 1.1));
     });
 
     test('is upright on a phone held on its side, not on a tablet', () async {
@@ -365,7 +381,12 @@ void main() {
         expect(picker.forgotten, [picker.photo]);
 
         final drawn = <OpenedPhoto?>[];
-        await viewModel.drawPicture((schedule, {photo, pixels}) async {
+        await viewModel.drawPicture((
+          schedule, {
+          photo,
+          pixels,
+          zoom = 1,
+        }) async {
           drawn.add(photo);
           return Uint8List(0);
         });
@@ -440,7 +461,7 @@ void main() {
         expect(viewModel.photo, isNull);
         expect(
           await viewModel.drawPicture(
-            (_, {photo, pixels}) async => Uint8List(1),
+            (_, {photo, pixels, zoom = 1}) async => Uint8List(1),
           ),
           isNotNull,
         );

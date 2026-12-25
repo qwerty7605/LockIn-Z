@@ -5,6 +5,11 @@ import 'package:flutter/services.dart';
 /// Where a wallpaper goes.
 enum WallpaperPlace { lock, home, both }
 
+/// The phone's whole screen in pixels, as it's held now, and how many times
+/// as large as that it shows wallpapers: a little more than once on most
+/// phones, which cuts their edges off.
+typedef WallpaperScreen = ({int width, int height, double zoom});
+
 /// What the phone made of a wallpaper for it.
 enum WallpaperAnswer {
   set,
@@ -22,16 +27,15 @@ class Wallpapers {
 
   static const _channel = MethodChannel('lockin_z/wallpapers');
 
-  /// How wide and high the phone's whole screen is, in pixels, as it's held
-  /// now. Null where the app can't change the wallpaper, as on iOS.
-  Future<(int, int)?> screen() async {
+  /// What wallpapers have to fit. Null where the app can't change them, as
+  /// on iOS.
+  Future<WallpaperScreen?> screen() async {
     if (!Platform.isAndroid) return null;
-    final size = await _channel.invokeListMethod<int>('screen');
-    return switch (size) {
-      [final width, final height] when width > 0 && height > 0 => (
-        width,
-        height,
-      ),
+    final screen = await _channel.invokeListMethod<num>('screen');
+    return switch (screen) {
+      [final int width, final int height, final double zoom]
+          when width > 0 && height > 0 =>
+        (width: width, height: height, zoom: zoom),
       _ => null,
     };
   }

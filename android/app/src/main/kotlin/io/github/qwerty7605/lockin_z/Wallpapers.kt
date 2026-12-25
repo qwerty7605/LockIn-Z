@@ -2,6 +2,7 @@ package io.github.qwerty7605.lockin_z
 
 import android.app.Activity
 import android.app.WallpaperManager
+import android.content.res.Resources
 import android.os.Build
 import android.util.DisplayMetrics
 import io.flutter.plugin.common.BinaryMessenger
@@ -22,7 +23,7 @@ class Wallpapers(private val activity: Activity, messenger: BinaryMessenger) {
     init {
         MethodChannel(messenger, "lockin_z/wallpapers").setMethodCallHandler { call, result ->
             when (call.method) {
-                "screen" -> result.success(if (maySet()) screen() else null)
+                "screen" -> result.success(if (maySet()) screen() + zoom() else null)
                 "set" -> set(
                     call.argument<ByteArray>("picture")!!,
                     home = call.argument<Boolean>("home") == true,
@@ -38,7 +39,7 @@ class Wallpapers(private val activity: Activity, messenger: BinaryMessenger) {
     private fun maySet() = phone.isWallpaperSupported && phone.isSetWallpaperAllowed
 
     /** How wide and high the whole screen is, in pixels, as it's held now. */
-    private fun screen(): List<Int> {
+    private fun screen(): List<Number> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bounds = activity.windowManager.maximumWindowMetrics.bounds
             return listOf(bounds.width(), bounds.height())
@@ -47,6 +48,22 @@ class Wallpapers(private val activity: Activity, messenger: BinaryMessenger) {
         @Suppress("DEPRECATION")
         activity.windowManager.defaultDisplay.getRealMetrics(metrics)
         return listOf(metrics.widthPixels, metrics.heightPixels)
+    }
+
+    /**
+     * How many times as large as the screen the phone shows wallpapers.
+     * Since Android 11 that's a little more than 1, so that they can shrink
+     * while the user goes from one app to another. The edges can't be seen.
+     */
+    private fun zoom(): Double {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 1.0
+        val resources = activity.resources
+        val id = resources.getIdentifier("config_wallpaperMaxScale", "dimen", "android")
+        return try {
+            resources.getFloat(id).toDouble().coerceIn(1.0, 1.5)
+        } catch (e: Resources.NotFoundException) {
+            1.0
+        }
     }
 
     /**

@@ -226,7 +226,7 @@ The owner picked these together with section 27, from a list of ideas. Branch `f
 ## 30. The name, the wallpaper, a lock and photos to study from, 2026-12-26
 The owner picked these from a list of ideas.
 1. A notebook's whole name on phones: it's on a line of its own above the buttons, which had left it no room. A long one gets two lines, and holding it shows whatever still doesn't fit. Tablets, and phones held on their side, have it beside the buttons as before. Branch `feature/notebook-name`. Done (2026-12-26)
-2. The class schedule's picture as the phone's wallpaper, without going through the gallery: Wallpaper, beside Save and Share, asks for the lock screen, the home screen or both. The picture is drawn anew as big as the phone's screen, and short phones get more room for the lock screen's clock. The message says what to do when a phone, such as one of Xiaomi's, keeps a lock screen of its own. A new wallpaper no longer closes what's open. Android only. Branch `feature/schedule-wallpaper`. Done (2026-12-26)
+2. The class schedule's picture as the phone's wallpaper, without going through the gallery: Wallpaper, beside Save and Share, asks for the lock screen, the home screen or both. The picture is drawn anew as big as the phone's screen, with only its background on the edges phones cut off, and short phones get more room for the lock screen's clock. The message says what to do when a phone, such as one of Xiaomi's, keeps a lock screen of its own. A new wallpaper no longer closes what's open. Android only. Branch `feature/schedule-wallpaper`. Done (2026-12-26)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

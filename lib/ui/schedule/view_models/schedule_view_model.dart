@@ -37,11 +37,13 @@ typedef Found = ({int found, int added});
 enum PhotoSource { camera, gallery }
 
 /// Draws a schedule's picture, with the user's photo if it has one, as a
-/// PNG. It's as wide and high as `pixels` says, or its look's size.
+/// PNG. It's as wide and high as `pixels` says, or its look's size. A phone
+/// that shows it `zoom` times as large as its screen still shows all of it.
 typedef PictureDrawer = Future<Uint8List> Function(
   ClassSchedule schedule, {
   OpenedPhoto? photo,
   (int, int)? pixels,
+  double zoom,
 });
 
 /// The class schedule maker: reading a study load, checking its classes,
@@ -595,7 +597,7 @@ class ScheduleViewModel extends ChangeNotifier {
     return _busy(() async {
       final screen = await _wallpapers.screen();
       if (screen == null) return WallpaperAnswer.refused;
-      var (width, height) = screen;
+      var (:width, :height, :zoom) = screen;
       if (phone && width > height) (width, height) = (height, width);
       final picture = await draw(
         schedule.copyWith(
@@ -605,6 +607,7 @@ class ScheduleViewModel extends ChangeNotifier {
         ),
         photo: photo,
         pixels: (width, height),
+        zoom: zoom,
       );
       return _wallpapers.set(picture, place);
     });

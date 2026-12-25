@@ -125,17 +125,28 @@ class SchedulePainter extends CustomPainter {
 }
 
 /// [schedule]'s picture as a PNG, as wide and high as [pixels] says, or its
-/// look's size.
+/// look's size. As a wallpaper that the phone shows [zoom] times as large as
+/// its screen, it's all on the part that can be seen, with only its
+/// background around that.
 Future<Uint8List> schedulePng(
   ClassSchedule schedule, {
   OpenedPhoto? photo,
   (int, int)? pixels,
+  double zoom = 1,
 }) async {
   final size = schedule.look.size;
   final (width, height) = pixels ?? (size.width, size.height);
+  // In whole pixels, for sharp edges.
+  double unseen(int side) => ((side - side / zoom) / 2).ceilToDouble();
+  final (left, top) = (unseen(width), unseen(height));
   final recorder = ui.PictureRecorder();
-  final bounds = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
-  paintSchedule(Canvas(recorder, bounds), bounds.size, schedule, photo: photo);
+  paintSchedule(
+    Canvas(recorder)..translate(left, top),
+    Size(width - 2 * left, height - 2 * top),
+    schedule,
+    photo: photo,
+    around: EdgeInsets.symmetric(horizontal: left, vertical: top),
+  );
   final picture = recorder.endRecording();
   final image = await picture.toImage(width, height);
   try {
