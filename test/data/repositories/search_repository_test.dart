@@ -186,6 +186,11 @@ void main() {
     await search.readChangedPages();
     expect(await search.search('photosynthesis'), isEmpty);
 
+    final pictureWords = PictureWordsRepository(
+      db,
+      imageRepository: images,
+      scanner: scanner,
+    );
     final updated = SearchRepository(
       db,
       notebookRepository: notebooks,
@@ -195,19 +200,15 @@ void main() {
         pdfRepository: pdfs,
         handwritingRepository: HandwritingRepository(reader: handwriting),
         settingsRepository: SettingsRepository(db),
+        pictureWordsRepository: pictureWords,
       ),
-      pictureWordsRepository: PictureWordsRepository(
-        db,
-        imageRepository: images,
-        pageRepository: pages,
-        scanner: scanner,
-      ),
+      pictureWordsRepository: pictureWords,
     );
     await updated.readChangedPages();
 
     final match = (await updated.search('photosynthesis')).single;
     expect(match.notebookTitle, 'Biology');
-    expect(match.after, ' needs light');
+    expect(match.after, ' needs light My notes');
     expect(await updated.findInNotebook(notebook.id, 'needs'), hasLength(1));
     expect(await updated.search('my notes'), hasLength(1));
 

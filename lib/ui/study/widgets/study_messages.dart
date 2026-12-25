@@ -39,8 +39,12 @@ Future<void> makeWithAi<T>(
     tell(
       error.notebookText.handwritingUnread
           ? "This notebook's handwriting can't be read yet. $_handwritingLeftOut"
+          : error.notebookText.hasPictures
+          ? "No words could be read in this notebook's pictures. Sharp photos "
+                'of printed pages work best. Neat handwriting can work too, but '
+                "joined-up letters mostly don't."
           : 'This notebook has no words to study yet. Type or write some '
-                'notes first.',
+                'notes first, or add photos of printed pages.',
     );
   } on AiException catch (error) {
     tell(aiProblemText(error));

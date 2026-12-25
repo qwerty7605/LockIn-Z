@@ -21,12 +21,8 @@ void main() {
   late String notebookId;
   late String pageId;
 
-  PictureWordsRepository newRepository() => PictureWordsRepository(
-    db,
-    imageRepository: images,
-    pageRepository: pages,
-    scanner: scanner,
-  );
+  PictureWordsRepository newRepository() =>
+      PictureWordsRepository(db, imageRepository: images, scanner: scanner);
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
@@ -43,11 +39,10 @@ void main() {
   });
   tearDown(() => db.close());
 
-  /// Puts a picture 200 by 100 with [lines] on the page, [y] from its top.
+  /// Puts a picture 200 by 100 with [lines] on the page.
   Future<PageImage> place(
     String id,
     List<ScannedLine> lines, {
-    double y = 0,
     ImageCrop crop = ImageCrop.whole,
   }) async {
     final file = await images.importBytes(
@@ -61,7 +56,7 @@ void main() {
       pageId: pageId,
       fileId: file.id,
       x: 0,
-      y: y,
+      y: 0,
       width: 200,
       height: 100,
       crop: crop,
@@ -71,68 +66,68 @@ void main() {
     return image;
   }
 
-  test(
-    'reads the words in the pictures on a page, from the top down',
-    () async {
-      await place('low', [ScannedLine.box('Osmosis', 10, 10, 90, 20)], y: 300);
-      await place('high', [
-        ScannedLine.box('Cell parts', 10, 10, 90, 20),
-        ScannedLine.box('The nucleus', 10, 40, 90, 50),
-      ]);
-      expect(await words.unreadPages(), {pageId});
+  test('reads the words in a picture, line by line', () async {
+    final picture = await place('cells', [
+      ScannedLine.box('Cell parts', 10, 10, 90, 20),
+      ScannedLine.box('The nucleus', 10, 40, 90, 50),
+    ]);
+    expect(await words.unreadPages(), {pageId});
 
-      expect(await words.wordsOn(pageId), 'Cell parts\nThe nucleus\nOsmosis');
+    expect(await words.wordsIn(picture), 'Cell parts\nThe nucleus');
 
-      expect(await words.unreadPages(), isEmpty);
-      expect(scanner.scanned, hasLength(2));
-    },
-  );
+    expect(await words.unreadPages(), isEmpty);
+    expect(scanner.scanned, hasLength(1));
+  });
 
   test('reads each picture once, even after the app restarts', () async {
-    await place('a', [ScannedLine.box('Mitosis', 10, 10, 90, 20)]);
-    await words.wordsOn(pageId);
+    final picture = await place('a', [
+      ScannedLine.box('Mitosis', 10, 10, 90, 20),
+    ]);
+    await words.wordsIn(picture);
 
-    expect(await words.wordsOn(pageId), 'Mitosis');
-    expect(await newRepository().wordsOn(pageId), 'Mitosis');
+    expect(await words.wordsIn(picture), 'Mitosis');
+    expect(await newRepository().wordsIn(picture), 'Mitosis');
     expect(await newRepository().unreadPages(), isEmpty);
     expect(scanner.scanned, hasLength(1));
 
     // One without words too.
-    await place('b', const []);
-    await words.wordsOn(pageId);
+    expect(await words.wordsIn(await place('b', const [])), '');
     expect(await words.unreadPages(), isEmpty);
   });
 
   test('leaves out what is cropped off', () async {
-    await place('a', [
+    final picture = await place('a', [
       ScannedLine.box('Top line', 10, 10, 90, 20),
       ScannedLine.box('Bottom line', 10, 80, 90, 90),
     ], crop: const ImageCrop(0, 0.5, 1, 1));
 
-    expect(await words.wordsOn(pageId), 'Bottom line');
+    expect(await words.wordsIn(picture), 'Bottom line');
   });
 
   test("tries a picture that couldn't be read again only once the app "
       'restarts', () async {
-    await place('a', [ScannedLine.box('Mitosis', 10, 10, 90, 20)]);
+    final picture = await place('a', [
+      ScannedLine.box('Mitosis', 10, 10, 90, 20),
+    ]);
     scanner.error = Exception('not ready');
 
-    expect(await words.wordsOn(pageId), '');
+    expect(await words.wordsIn(picture), '');
     expect(await words.unreadPages(), isEmpty);
-    expect(await words.wordsOn(pageId), '');
+    expect(await words.wordsIn(picture), '');
     expect(scanner.scanned, hasLength(1));
 
     scanner.error = null;
     final restarted = newRepository();
     expect(await restarted.unreadPages(), {pageId});
-    expect(await restarted.wordsOn(pageId), 'Mitosis');
+    expect(await restarted.wordsIn(picture), 'Mitosis');
   });
 
   test("forgets the words of pictures that are gone, and leaves other "
       'settings alone', () async {
     final gone = await place('gone', [ScannedLine.box('Old', 0, 0, 9, 9)]);
-    await place('kept', [ScannedLine.box('New', 0, 0, 9, 9)], y: 200);
-    await words.wordsOn(pageId);
+    final kept = await place('kept', [ScannedLine.box('New', 0, 0, 9, 9)]);
+    await words.wordsIn(gone);
+    await words.wordsIn(kept);
     await db
         .into(db.settings)
         .insert(const SettingRow(key: 'search_engine', value: '"google"'));
@@ -147,7 +142,7 @@ void main() {
     expect(keys, hasLength(2));
     expect(keys, contains('search_engine'));
     expect(keys, isNot(contains('picture_words:${gone.fileId}')));
-    expect(await words.wordsOn(pageId), 'New');
+    expect(await words.wordsIn(kept), 'New');
     expect(scanner.scanned, hasLength(2));
   });
 }

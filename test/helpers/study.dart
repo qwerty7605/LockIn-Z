@@ -1,17 +1,23 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/ai_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/ui/study/view_models/study_view_model.dart';
 import 'package:lockin_z/ui/study/widgets/study_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,12 +25,16 @@ import 'package:provider/provider.dart';
 
 import 'ai.dart';
 import 'handwriting.dart';
+import 'images.dart';
 import 'pdf.dart';
+import 'photos.dart';
 
-/// The study tools of [db], asking [openAi].
+/// The study tools of [db], asking [openAi]. They get the words in pictures
+/// from [pictureWords].
 StudyRepository studyRepository(
   AppDatabase db, {
   required FakeOpenAi openAi,
+  PictureWordsRepository? pictureWords,
   DateTime Function()? clock,
 }) => StudyRepository(
   db,
@@ -36,9 +46,56 @@ StudyRepository studyRepository(
       reader: FakeHandwritingReader(),
     ),
     settingsRepository: SettingsRepository(db),
+    pictureWordsRepository: pictureWords,
   ),
   clock: clock,
 );
+
+/// Puts a photo on the first page of notebook [notebookId], [y] from its
+/// top, in which the phone reads [words]. Returns what reads it, and the
+/// photo.
+Future<(PictureWordsRepository, Uint8List)> placePhoto(
+  AppDatabase db,
+  String notebookId,
+  List<String> words, {
+  double y = 0,
+}) async {
+  final pages = PageRepository(db);
+  final images = ImageRepository(
+    db,
+    MemoryImageStore(),
+    decoder: FakePictureDecoder(),
+  );
+  final photo = fakeImage(200, 100);
+  final file = await images.importBytes(notebookId, photo, name: 'Photo.png');
+  await pages.applyChange(
+    PageChange(
+      addedImages: [
+        PageImage(
+          id: 'photo at $y',
+          pageId: (await pages.getPages(notebookId)).first.id,
+          fileId: file.id,
+          x: 0,
+          y: y,
+          width: 200,
+          height: 100,
+          addedAt: DateTime.utc(2026, 12, 26),
+        ),
+      ],
+    ),
+  );
+  final scanner = FakeTextScanner();
+  scanner.lines['/images/${file.id}.png'] = [
+    for (final (index, line) in words.indexed)
+      ScannedLine.box(line, 10, 10.0 * index, 190, 10.0 * index + 8),
+  ];
+  final reader = PictureWordsRepository(
+    db,
+    imageRepository: images,
+    scanner: scanner,
+  );
+  return (reader, photo);
+}
 
 /// A notebook named [title] whose first page has [notes] typed on it.
 Future<Notebook> notebookWith(
@@ -106,6 +163,7 @@ Future<void> pumpStudy(
   AppDatabase db,
   String notebookId, {
   required FakeOpenAi openAi,
+  PictureWordsRepository? pictureWords,
 }) async {
   tester.view
     ..physicalSize = const Size(412, 915)
@@ -115,7 +173,11 @@ Future<void> pumpStudy(
     MaterialApp(
       home: ChangeNotifierProvider(
         create: (_) => StudyViewModel(
-          studyRepository: studyRepository(db, openAi: openAi),
+          studyRepository: studyRepository(
+            db,
+            openAi: openAi,
+            pictureWords: pictureWords,
+          ),
           aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
           settingsRepository: SettingsRepository(db),
           notebookRepository: NotebookRepository(db),

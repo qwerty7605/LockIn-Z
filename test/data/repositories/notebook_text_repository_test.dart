@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -16,6 +17,7 @@ import 'package:material_ui/material_ui.dart' show Size;
 
 import '../../helpers/handwriting.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/study.dart';
 
 void main() {
   late AppDatabase db;
@@ -143,6 +145,55 @@ void main() {
     final text = await notebookText.read(notebook.id);
 
     expect(text.text, 'Page 1\nLecture 3: Cells\nExam!');
+  });
+
+  group('the words in pictures', () {
+    NotebookTextRepository reading(PictureWordsRepository pictureWords) =>
+        NotebookTextRepository(
+          pageRepository: pages,
+          pdfRepository: pdfs,
+          handwritingRepository: HandwritingRepository(reader: handwriting),
+          settingsRepository: SettingsRepository(db),
+          pictureWordsRepository: pictureWords,
+        );
+
+    test('are read where the picture is among the notes', () async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final page = (await pages.getPages(notebook.id)).single;
+      final (photos, _) = await placePhoto(db, notebook.id, [
+        'Cell parts',
+        'The nucleus',
+      ], y: 100);
+      await pages.applyChange(
+        PageChange(
+          addedTexts: [
+            typed(page.id, 'Lecture 3', y: 50),
+            typed(page.id, 'Exam!', y: 140),
+          ],
+        ),
+      );
+
+      final text = await reading(photos).read(notebook.id);
+
+      const words = 'Lecture 3\nCell parts\nThe nucleus\nExam!';
+      expect(text.text, 'Page 1\n$words');
+      expect(text.pages, [(number: 1, length: words.length)]);
+      expect(text.hasPictures, isTrue);
+    });
+
+    test('are enough to study from', () async {
+      final notebook = await NotebookRepository(db).createNotebook('Handout');
+      final (photos, _) = await placePhoto(db, notebook.id, ['Osmosis']);
+      expect((await reading(photos).read(notebook.id)).text, 'Page 1\nOsmosis');
+    });
+
+    test('may be none', () async {
+      final notebook = await NotebookRepository(db).createNotebook('Cats');
+      final (photos, _) = await placePhoto(db, notebook.id, const []);
+      final text = await reading(photos).read(notebook.id);
+      expect(text.isEmpty, isTrue);
+      expect(text.hasPictures, isTrue);
+    });
   });
 
   test('cuts off what the AI could not read at once', () async {
