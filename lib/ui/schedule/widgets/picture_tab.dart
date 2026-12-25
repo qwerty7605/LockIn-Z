@@ -717,8 +717,13 @@ class _WallpaperSheet extends StatelessWidget {
                 Text('Use as wallpaper', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 4),
                 Text(
-                  'It takes the place of the one you have now, and fits your '
-                  "${deviceName(context)}'s screen.",
+                  // Tablets have one wallpaper for both ways they're held.
+                  deviceName(context) == 'tablet'
+                      ? 'It takes the place of the one you have now, and fits '
+                            "your tablet's screen the way you hold it now. "
+                            'When you turn it, only part of the picture shows.'
+                      : 'It takes the place of the one you have now, and fits '
+                            "your phone's screen.",
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

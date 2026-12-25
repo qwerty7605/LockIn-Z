@@ -492,6 +492,7 @@ void main() {
     Future<void> use(String place, WallpaperAnswer answer, String says) async {
       screen.wallpapers.answer = answer;
       await screen.tap(find.byTooltip('Use as wallpaper'));
+      expect(find.textContaining("and fits your phone's screen."), findsOne);
       await tester.tap(find.text(place));
       await screen.waitFor(find.textContaining(says));
     }
@@ -524,6 +525,27 @@ void main() {
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
     expect(screen.wallpapers.taken, hasLength(3));
+  });
+
+  _testScreen("a tablet's wallpaper is for the way it's held, and says so", (
+    tester,
+    screen,
+  ) async {
+    screen.wallpapers.size = (1280, 800);
+    await screen.open(size: _tablet);
+    await screen.tap(find.byTooltip('Use as wallpaper'));
+    expect(
+      find.text(
+        "It takes the place of the one you have now, and fits your tablet's "
+        'screen the way you hold it now. When you turn it, only part of the '
+        'picture shows.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Both'));
+    await screen.waitFor(find.textContaining('show your classes now.'));
+    final header = headerOf(screen.wallpapers.taken.single.$1)!;
+    expect((header.width, header.height), (1280, 800));
   });
 
   _testScreen("a phone whose wallpaper can't be changed has no button for it", (
