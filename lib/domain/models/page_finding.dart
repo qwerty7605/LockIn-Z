@@ -19,7 +19,7 @@ PhotoCorners? findPage(Uint8List gray, int width, int height) {
   final fine = _Picture.of(gray, width, height).blurred();
   final step = math.max(1, (math.max(width, height) / 160).round());
   final coarse = fine.smaller(step).blurred();
-  final found = _Search(coarse).best();
+  final found = _Search(coarse, fine, step).best();
   if (found == null) return null;
   final sides = [
     for (var i = 0; i < 4; i++)
@@ -231,9 +231,171 @@ typedef _Found = ({
   bool brighterInside,
 });
 
+/// Looks at what's around a page that may have been found. If there's writing
+/// out there, it's likely part of a bigger page: a printed picture, a box, or
+/// what's between a line of bold letters and the edge of a shadow. Taking
+/// that for the page would cut the rest of it off.
+class _Surroundings {
+  _Surroundings(_Picture picture)
+    : columns = picture.width ~/ _cell,
+      rows = picture.height ~/ _cell {
+    final _Picture(:width, :height) = picture;
+    final values = Uint8List.fromList([
+      for (final value in picture.values) value.round().clamp(0, 255),
+    ]);
+    // Fills in what's thin and dark, as writing is; bigger dark things stay.
+    var filled = values;
+    for (final largest in [true, false]) {
+      filled = _extremes(filled, width, height, 1, width, largest: largest);
+      filled = _extremes(filled, height, width, width, 1, largest: largest);
+    }
+    brightness = Uint8List(columns * rows);
+    writing = Uint8List(columns * rows);
+    for (var row = 0; row < rows; row++) {
+      for (var column = 0; column < columns; column++) {
+        final start = row * _cell * width + column * _cell;
+        var thin = 0;
+        for (var y = 0; y < _cell; y++) {
+          for (
+            var at = start + y * width;
+            at < start + y * width + _cell;
+            at++
+          ) {
+            if (values[at] * 100 < filled[at] * 85 && filled[at] > 40) thin++;
+          }
+        }
+        final cell = row * columns + column;
+        writing[cell] = thin;
+        // Any pixel of it will do, as there are many cells.
+        brightness[cell] = values[start + (_cell ~/ 2) * (width + 1)];
+      }
+    }
+  }
+
+  /// The side of the squares the picture is looked at in, in pixels.
+  static const _cell = 8;
+
+  /// How far from bright paper the middle of a thin stroke can be, in pixels.
+  static const _stroke = 5;
+
+  final int columns;
+  final int rows;
+
+  /// How bright a pixel in each cell is.
+  late final Uint8List brightness;
+
+  /// How many pixels of each cell are thin and darker than what's on both
+  /// sides of them.
+  late final Uint8List writing;
+
+  /// What's around [corners]: how much of it is writing, as a share, and how
+  /// bright what's inside is beside it.
+  ({double writing, double inside}) around(List<Point<double>> corners) {
+    final sides = <({double x, double y, double dx, double dy})>[];
+    for (var i = 0; i < 4; i++) {
+      final (from, to) = (corners[i], corners[(i + 1) % 4]);
+      final length = math.max(1e-6, from.distanceTo(to));
+      sides.add((
+        x: from.x,
+        y: from.y,
+        dx: (to.x - from.x) / length,
+        dy: (to.y - from.y) / length,
+      ));
+    }
+    // Along its sides are its frame and its shadow.
+    const margin = _cell * 1.5;
+    final (inside, outside) = (Int32List(256), Int32List(256));
+    var (allInside, allOutside, thin) = (0, 0, 0);
+    for (var row = 0; row < rows; row++) {
+      final y = (row + 0.5) * _cell;
+      for (var column = 0; column < columns; column++) {
+        final x = (column + 0.5) * _cell;
+        var into = double.infinity;
+        for (final side in sides) {
+          into = math.min(
+            into,
+            (y - side.y) * side.dx - (x - side.x) * side.dy,
+          );
+        }
+        final cell = row * columns + column;
+        if (into > margin) {
+          inside[brightness[cell]]++;
+          allInside++;
+        } else if (into < -margin) {
+          outside[brightness[cell]]++;
+          allOutside++;
+          thin += writing[cell];
+        }
+      }
+    }
+    if (allOutside == 0) return (writing: 0, inside: 1);
+    return (
+      writing: thin / (allOutside * _cell * _cell),
+      inside:
+          _middle(inside, allInside) /
+          math.max(1, _middle(outside, allOutside)),
+    );
+  }
+
+  /// The value half of the [all] values that [counts] counts are below.
+  static int _middle(Int32List counts, int all) {
+    var seen = 0;
+    for (var value = 0; value < 256; value++) {
+      seen += counts[value];
+      if (seen * 2 >= all) return value;
+    }
+    return 255;
+  }
+
+  /// Gives each of [values] the largest or smallest within [_stroke] of it
+  /// along its line. There are [lines] lines, each starting [between] after
+  /// the one before, of [length] values that are [apart] from one another.
+  static Uint8List _extremes(
+    Uint8List values,
+    int length,
+    int lines,
+    int apart,
+    int between, {
+    required bool largest,
+  }) {
+    const reach = _stroke * 2 + 1;
+    final result = Uint8List(values.length);
+    // The most so far in each stretch of [reach], from its start and from its
+    // end: any [reach] values are the end of one and the start of the next.
+    final (fromStart, fromEnd) = (Uint8List(length), Uint8List(length));
+    // The smallest of the values is the largest of what's left to 255.
+    final flip = largest ? 0 : 255;
+    for (var line = 0; line < lines; line++) {
+      final start = line * between;
+      for (var first = 0; first < length; first += reach) {
+        final end = math.min(first + reach, length);
+        var most = 0;
+        for (var i = first; i < end; i++) {
+          final value = values[start + i * apart] ^ flip;
+          if (value > most) most = value;
+          fromStart[i] = most;
+        }
+        most = 0;
+        for (var i = end - 1; i >= first; i--) {
+          final value = values[start + i * apart] ^ flip;
+          if (value > most) most = value;
+          fromEnd[i] = most;
+        }
+      }
+      for (var i = 0; i < length; i++) {
+        final before = fromEnd[i < _stroke ? 0 : i - _stroke];
+        final after =
+            fromStart[i + _stroke < length ? i + _stroke : length - 1];
+        result[start + i * apart] = (before > after ? before : after) ^ flip;
+      }
+    }
+    return result;
+  }
+}
+
 /// Looks for four lines around something in a small picture.
 class _Search {
-  _Search(this.picture)
+  _Search(this.picture, this._fine, this._step)
     : width = picture.width,
       height = picture.height,
       acrossChange = Float32List(picture.values.length),
@@ -272,6 +434,11 @@ class _Search {
   final _Picture picture;
   final int width;
   final int height;
+
+  /// The picture before it was made [_step] times smaller.
+  final _Picture _fine;
+  final int _step;
+  late final _surroundings = _Surroundings(_fine);
 
   /// How fast each pixel gets brighter to the right, and downward.
   final Float32List acrossChange;
@@ -340,7 +507,11 @@ class _Search {
               final score = _score(corners, onEdge, brighterInside, most);
               if (score == null) continue;
               // A page over a table printed on it.
-              final weighed = score * (0.55 + 0.45 * math.sqrt(area.area));
+              final size = 0.55 + 0.45 * math.sqrt(area.area);
+              if (score * size <= most) continue;
+              final likely = _likely(score, corners, brighterInside);
+              if (likely < _least) continue;
+              final weighed = likely * size;
               if (weighed <= most) continue;
               most = weighed;
               found = (
@@ -354,6 +525,30 @@ class _Search {
       }
     }
     return found;
+  }
+
+  /// The least a page's score can be.
+  static const _least = 0.66;
+
+  /// [score] made smaller, down to 0, the likelier it is that what's between
+  /// [corners] is only a part of a page, by what's around it.
+  double _likely(
+    double score,
+    List<Point<double>> corners,
+    bool brighterInside,
+  ) {
+    final (:writing, :inside) = _surroundings.around([
+      for (final corner in corners) _scaled(corner, _step),
+    ]);
+    if (!brighterInside) {
+      // Around a board or a screen there's no writing, and it's dark nearly
+      // everywhere, unlike a block of bold letters.
+      return writing < 0.015 && inside < 0.7 ? score : 0;
+    }
+    // A page can lie on others, but then its edges are clear all around.
+    final unclear = ((0.96 - score) / 0.06).clamp(0.0, 1.0);
+    final written = ((writing - 0.01) / 0.03).clamp(0.0, 1.0);
+    return score * (1 - 0.3 * unclear * written);
   }
 
   /// How much of the way around [corners] is an edge with the page on the
@@ -418,7 +613,7 @@ class _Search {
       if (share < 0.5) return null;
       sum += share;
     }
-    return sum / 4 < 0.66 ? null : sum / 4;
+    return sum / 4 < _least ? null : sum / 4;
   }
 
   /// [line], found to about a degree, moved and turned to fit the edge it
