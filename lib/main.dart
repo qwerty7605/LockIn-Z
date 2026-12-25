@@ -9,6 +9,7 @@ import 'app.dart';
 import 'config/dependencies.dart';
 import 'data/database/app_database.dart';
 import 'data/repositories/settings_repository.dart';
+import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
 import 'data/services/android_file_picker.dart';
 import 'data/services/home_screen_widget.dart';
@@ -53,14 +54,17 @@ Future<void> main() async {
         ),
   );
   final database = AppDatabase();
-  // Before the first frame, so a dark look doesn't start light.
-  final look = await SettingsRepository(database)
-      .appLook()
-      .catchError((Object _) => const AppLook());
+  final settings = SettingsRepository(database);
+  // Before the first frame, so a dark look doesn't start light, and a locked
+  // app shows nothing of what's in it.
+  final (look, lock) = await (
+    settings.appLook().catchError((Object _) => const AppLook()),
+    settings.appLock().catchError((Object _) => const AppLock()),
+  ).wait;
   runApp(
     MultiProvider(
       providers: appProviders(database),
-      child: LockInZApp(look: look),
+      child: LockInZApp(look: look, lock: lock),
     ),
   );
 }

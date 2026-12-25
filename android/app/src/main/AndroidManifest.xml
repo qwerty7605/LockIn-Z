@@ -29,6 +29,9 @@
     <!-- A class schedule's picture as the phone's wallpaper, when the user
          taps that. The app can't see the wallpaper there is. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Unlocks the app with the phone's fingerprint or face, once the user
+         locks it: see AppLock.kt. The app only hears whether it was theirs. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- The LockIn Z folder in Documents, and class schedule pictures in
          the gallery, on Android 10 and older. Later versions let apps keep
          files there without asking. -->

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/app_lock.dart';
 import '../../domain/models/app_look.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
@@ -59,6 +60,7 @@ class SettingsRepository {
   static const _coverPictures = 'cover_pictures';
   static const _schedulePhotos = 'schedule_photos';
   static const _notebookStart = 'new_notebooks';
+  static const _appLock = 'app_lock';
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -79,6 +81,12 @@ class SettingsRepository {
 
   Future<void> setPageLooks(PageLooks value) =>
       _write(_pageLooks, value.toJson());
+
+  /// Whether the user has the app locked. It isn't in backups: this phone
+  /// may have a fingerprint, and the next one no lock at all.
+  Future<AppLock> appLock() async => AppLock.fromJson(await _read(_appLock));
+
+  Future<void> setAppLock(AppLock value) => _write(_appLock, value.toJson());
 
   /// How the user wants to be reminded of what's in the planner. Emits
   /// again when it changes.
