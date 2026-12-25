@@ -34,6 +34,7 @@ import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
+import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
@@ -960,6 +961,17 @@ class _Walk {
       await finger.up();
       await tap(find.text('Turn right'));
       await see('straighten a photo, turned');
+      if (size.height < 500) {
+        await tap(find.byTooltip('How the page looks'));
+        await see('how the page looks');
+      }
+      // In the menu, the choice takes the tap and not its words.
+      final inMenu = find.widgetWithText(
+        CheckedPopupMenuItem<PageLook>,
+        'White paper',
+      );
+      await tap(inMenu.evaluate().isEmpty ? find.text('White paper') : inMenu);
+      await see('straighten a photo, white');
       await tap(find.text('Done'));
       await see('a photo on a page');
     }

@@ -62,6 +62,7 @@ void main() {
       await settings.toolBarPreferences();
       await settings.notebookStart();
       await settings.appLook();
+      await settings.pageLooks();
       await settings.library();
       await settings.searchEngine();
       await settings.watchStudyTimer().first;

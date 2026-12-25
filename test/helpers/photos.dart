@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:lockin_z/data/services/photo_picker.dart';
 import 'package:lockin_z/data/services/photo_straightener.dart';
 import 'package:lockin_z/data/services/text_scanner.dart';
+import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 
@@ -59,8 +60,16 @@ class FakePhotoStraightener implements PhotoStraightener {
   /// What straightening throws, if anything.
   Object? error;
 
+  /// What straightening waits for, if anything.
+  Future<void>? wait;
+
   /// The corners of what was straightened, in order.
   final straightened = <PhotoCorners>[];
+
+  /// The looks given to what was straightened, in order, and to what was
+  /// shown before.
+  final looks = <PageLook>[];
+  final previews = <(PhotoCorners, PageLook)>[];
 
   /// What it makes of any photo: a picture 600 by 800 pixels.
   static final picture = fakeImage(600, 800, format: 'jpeg');
@@ -69,10 +78,29 @@ class FakePhotoStraightener implements PhotoStraightener {
   Future<PhotoCorners?> findPage(ui.Image photo) async => page;
 
   @override
-  Future<Uint8List> straighten(ui.Image photo, PhotoCorners corners) async {
+  Future<Uint8List> straighten(
+    ui.Image photo,
+    PhotoCorners corners, {
+    PageLook look = PageLook.photo,
+  }) async {
+    await wait;
     if (error case final error?) throw error;
     straightened.add(corners);
+    looks.add(look);
     return picture;
+  }
+
+  @override
+  Future<ui.Image> preview(
+    ui.Image photo,
+    PhotoCorners corners, {
+    PageLook look = PageLook.photo,
+  }) async {
+    if (error case final error?) throw error;
+    previews.add((corners, look));
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xFFFFFFFF), ui.BlendMode.src);
+    return recorder.endRecording().toImageSync(60, 80);
   }
 }
 

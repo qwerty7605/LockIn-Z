@@ -7,14 +7,18 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../domain/models/page_look.dart';
 import '../../../domain/models/photo_corners.dart';
+import '../../core/page_look_choice.dart';
 import '../../core/screen_title.dart';
 import '../view_models/straighten_view_model.dart';
 
+export '../view_models/straighten_view_model.dart' show PickedPage;
+
 /// Opens the straighten screen on the photo [loadPhoto] gives, and returns
-/// a picture of the page or board in it seen straight on, as a JPEG file;
-/// null if the user cancels. It starts with [corners] picked, or else looks
-/// for the page.
+/// a picture of the page or board in it seen straight on, with the look
+/// picked, as a JPEG file; null if the user cancels. It starts with [corners]
+/// picked, or else looks for the page.
 ///
 /// Unless [wholeToo], the whole photo as it is isn't an answer, for a
 /// picture that's already on a page.
@@ -32,19 +36,58 @@ Future<Uint8List?> showStraightenScreen(
         context.read(),
         photo: loadPhoto(),
         corners: corners,
+        remembersLook: wholeToo,
       ),
       child: StraightenScreen(wholeToo: wholeToo),
     ),
   ),
 );
 
+/// Opens the straighten screen, called [title], on the photo [loadPhoto]
+/// gives, and returns what the user picks of it; null if they cancel. It
+/// starts with [corners] picked on the photo turned [turns] quarter turns
+/// clockwise, or else looks for the page, and with [look].
+Future<PickedPage?> pickPageOnPhoto(
+  BuildContext context, {
+  required String title,
+  required Future<ui.Image> Function() loadPhoto,
+  required PhotoCorners? corners,
+  required int turns,
+  required PageLook look,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<PickedPage>(
+    fullscreenDialog: true,
+    builder: (_) => ChangeNotifierProvider(
+      create: (context) => StraightenViewModel(
+        context.read(),
+        photo: loadPhoto(),
+        corners: corners,
+        turns: turns,
+        look: look,
+      ),
+      child: StraightenScreen(title: title, makesPicture: false),
+    ),
+  ),
+);
+
 /// A photo with a corner to drag onto each corner of the page or board in
-/// it. While one is dragged, a circle shows what's under the finger, larger.
+/// it, and the ways the page can look. While a corner is dragged, a circle
+/// shows what's under the finger, larger.
 class StraightenScreen extends StatelessWidget {
-  const StraightenScreen({super.key, this.wholeToo = true});
+  const StraightenScreen({
+    super.key,
+    this.title = 'Straighten',
+    this.wholeToo = true,
+    this.makesPicture = true,
+  });
+
+  final String title;
 
   /// Whether the whole photo as it is can be picked too.
   final bool wholeToo;
+
+  /// Whether it returns a picture of the page, and not only what's picked.
+  final bool makesPicture;
 
   /// Room around the photo, so its corners can be taken.
   static const _margin = 24.0;
@@ -56,7 +99,12 @@ class StraightenScreen extends StatelessWidget {
   Future<void> _finish(BuildContext context) async {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final straight = await context.read<StraightenViewModel>().straighten();
+    final viewModel = context.read<StraightenViewModel>();
+    if (!makesPicture) {
+      navigator.pop(viewModel.picked);
+      return;
+    }
+    final straight = await viewModel.straighten();
     if (!context.mounted) return;
     if (straight != null) {
       navigator.pop(straight);
@@ -72,7 +120,11 @@ class StraightenScreen extends StatelessWidget {
     final viewModel = context.watch<StraightenViewModel>();
     final photo = viewModel.photo;
     final busy = photo == null || viewModel.working;
-    final changed = !viewModel.corners.isWhole || viewModel.turns != 0;
+    final changed =
+        !viewModel.corners.isWhole ||
+        viewModel.turns != 0 ||
+        viewModel.look != PageLook.photo;
+    final onLookPicked = busy ? null : viewModel.setLook;
     final isShort = MediaQuery.sizeOf(context).height < _shortHeight;
     final buttons = [
       TextButton.icon(
@@ -102,9 +154,12 @@ class StraightenScreen extends StatelessWidget {
           icon: const Icon(LucideIcons.x),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const ScreenTitle('Straighten'),
+        title: ScreenTitle(title),
         actions: [
-          if (isShort) ...buttons,
+          if (isShort) ...[
+            PageLookMenu(look: viewModel.look, onPicked: onLookPicked),
+            ...buttons,
+          ],
           if (viewModel.working)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
@@ -145,6 +200,13 @@ class StraightenScreen extends StatelessWidget {
                             : 'Drag the circles to the corners of the page or '
                                   'board.',
                         textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: PageLookChoice(
+                        look: viewModel.look,
+                        onPicked: onLookPicked,
                       ),
                     ),
                     Padding(
@@ -209,6 +271,7 @@ class _Photo extends StatelessWidget {
                 photo: photo,
                 turns: viewModel.turns,
                 corners: viewModel.corners,
+                page: viewModel.preview,
                 dragging: viewModel.dragging,
                 shown: shown,
                 color: Theme.of(context).colorScheme.primary,
@@ -222,13 +285,15 @@ class _Photo extends StatelessWidget {
 }
 
 /// Paints [photo], turned by [turns], in [shown], dimmed outside [corners],
-/// with a ring on each corner. While [dragging] one, a circle away from the
-/// finger shows the photo around it larger.
+/// with a ring on each corner, and [page] between them if there's one. While
+/// [dragging] one, a circle away from the finger shows the photo around it
+/// larger.
 class StraightenPainter extends CustomPainter {
   StraightenPainter({
     required this.photo,
     required this.turns,
     required this.corners,
+    this.page,
     required this.dragging,
     required this.shown,
     required this.color,
@@ -237,6 +302,9 @@ class StraightenPainter extends CustomPainter {
   final ui.Image photo;
   final int turns;
   final PhotoCorners corners;
+
+  /// The page seen straight on, with the look it'll have.
+  final ui.Image? page;
   final int? dragging;
   final Rect shown;
 
@@ -262,6 +330,7 @@ class StraightenPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final points = _points;
     _paintPhoto(canvas);
+    if (page case final page?) _paintPage(canvas, page);
     canvas.drawPath(
       Path()
         ..fillType = PathFillType.evenOdd
@@ -299,6 +368,30 @@ class StraightenPainter extends CustomPainter {
           width: upright.width,
           height: upright.height,
         ),
+        _photoPaint,
+      )
+      ..restore();
+  }
+
+  /// Paints [page] onto the photo, as it lies there.
+  void _paintPage(Canvas canvas, ui.Image page) {
+    final m = corners.fromStraight;
+    canvas
+      ..save()
+      ..translate(shown.left, shown.top)
+      ..scale(shown.width, shown.height)
+      ..transform(
+        Float64List.fromList([
+          m[0], m[3], 0, m[6], //
+          m[1], m[4], 0, m[7],
+          0, 0, 1, 0,
+          m[2], m[5], 0, m[8],
+        ]),
+      )
+      ..drawImageRect(
+        page,
+        Rect.fromLTWH(0, 0, page.width.toDouble(), page.height.toDouble()),
+        const Rect.fromLTWH(0, 0, 1, 1),
         _photoPaint,
       )
       ..restore();
@@ -349,6 +442,7 @@ class StraightenPainter extends CustomPainter {
       oldDelegate.photo != photo ||
       oldDelegate.turns != turns ||
       oldDelegate.corners != corners ||
+      oldDelegate.page != page ||
       oldDelegate.dragging != dragging ||
       oldDelegate.shown != shown ||
       oldDelegate.color != color;

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -133,6 +134,66 @@ void main() {
     final painter = _painter(tester);
     expect(painter.turns, 1);
     expect(painter.shown.width / painter.shown.height, closeTo(0.5, 1e-9));
+  });
+
+  testWidgets('gives the page a look, and starts with it next time', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(_painter(tester).page, isNull);
+
+    await tester.tap(find.text('White paper'));
+    await tester.pumpAndSettle();
+    expect(_painter(tester).page, isNotNull);
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(straightener.looks, [PageLook.whitePaper]);
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, 'White paper'),
+    );
+    expect(chip.selected, isTrue);
+  });
+
+  testWidgets('has the looks in a menu on a phone on its side', (tester) async {
+    tester.view
+      ..physicalSize = const Size(640, 360)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    expect(find.byType(ChoiceChip), findsNothing);
+
+    await tester.tap(find.byTooltip('How the page looks'));
+    await tester.pumpAndSettle();
+    // The menu item takes the tap, not its text.
+    await tester.tap(find.text('Black and white'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(straightener.looks, [PageLook.blackAndWhite]);
+  });
+
+  testWidgets('a look is a change to a picture on a page already', (
+    tester,
+  ) async {
+    straightener.page = null;
+    await open(tester, wholeToo: false);
+    expect(canFinish(tester), isFalse);
+
+    await tester.tap(find.text('White paper'));
+    await tester.pumpAndSettle();
+    expect(canFinish(tester), isTrue);
+
+    // The next picture starts as it is.
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(canFinish(tester), isFalse);
   });
 
   testWidgets('cancels', (tester) async {
