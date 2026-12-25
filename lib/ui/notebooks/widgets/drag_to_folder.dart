@@ -1,12 +1,10 @@
-import 'dart:math' as math;
-
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
+import '../../core/edge_scroller.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_card.dart';
@@ -45,18 +43,8 @@ class HoldToDrag extends StatefulWidget {
 
 class _HoldToDragState extends State<HoldToDrag>
     with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
-  /// How near the list's top or bottom the finger scrolls it.
-  static const _edge = 88.0;
-
-  /// How fast it scrolls with the finger at the edge or past it, a second.
-  static const _fastest = 1100.0;
-
   bool _dragging = false;
-  Ticker? _ticker;
-  Duration _scrolledAt = Duration.zero;
-
-  /// How far the list scrolls a second: up when it's less than 0.
-  double _speed = 0;
+  late final _scroller = EdgeScroller(this);
 
   // Kept while it's dragged, though the list scrolls away from it: it hears
   // where the finger is.
@@ -70,48 +58,16 @@ class _HoldToDragState extends State<HoldToDrag>
     widget.onDragging(true);
   }
 
-  void _move(DragUpdateDetails details) {
-    final list = Scrollable.of(context).context.findRenderObject();
-    if (list is! RenderBox || !list.hasSize) return;
-    final height = list.size.height;
-    final edge = math.min(_edge, height / 4);
-    final y = list.globalToLocal(details.globalPosition).dy;
-    // Faster the nearer it is.
-    final near = y < edge
-        ? (y - edge) / edge
-        : y > height - edge
-        ? (y - height + edge) / edge
-        : 0.0;
-    _speed = near.clamp(-1, 1) * _fastest;
-    if (_speed == 0) {
-      _ticker?.stop();
-    } else if (!(_ticker ??= createTicker(_scroll)).isActive) {
-      _scrolledAt = Duration.zero;
-      _ticker!.start();
-    }
-  }
-
-  void _scroll(Duration elapsed) {
-    final passed = elapsed - _scrolledAt;
-    _scrolledAt = elapsed;
-    final position = Scrollable.of(context).position;
-    final to =
-        (position.pixels +
-                _speed * passed.inMicroseconds / Duration.microsecondsPerSecond)
-            .clamp(position.minScrollExtent, position.maxScrollExtent);
-    if (to != position.pixels) position.jumpTo(to);
-  }
-
   void _end() {
     _dragging = false;
-    _ticker?.stop();
+    _scroller.stop();
     if (mounted) updateKeepAlive();
     widget.onDragging(false);
   }
 
   @override
   void dispose() {
-    _ticker?.dispose();
+    _scroller.dispose();
     super.dispose();
   }
 
@@ -123,7 +79,8 @@ class _HoldToDragState extends State<HoldToDrag>
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: _start,
-      onDragUpdate: _move,
+      onDragUpdate: (details) =>
+          _scroller.follow(details.globalPosition, Scrollable.of(context)),
       // One of these always comes, also when the card is gone by then.
       onDragCompleted: _end,
       onDraggableCanceled: (_, _) => _end(),
