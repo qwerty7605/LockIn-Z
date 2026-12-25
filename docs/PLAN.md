@@ -223,6 +223,10 @@ The owner picked these together with section 27, from a list of ideas. Branch `f
 4. The form says when it will ring, such as "Rings tomorrow at 8:30 AM.", or that its time has passed. The planner says "Alarm" or "Reminder" with the time under each entry, and that one comes during a class. "Ring during classes too" in Alarms makes those ring as well.
 5. Alarms has a button of its own at the top of the planner. It warns when the phone's alarm volume is low, with "Turn up", and when the phone doesn't let the app set alarms, which the app also asks for once an entry that rings is saved. On phones, "Kinds and colors" and the phone's calendar moved to a menu there.
 
+## 30. The name, the wallpaper, a lock and photos to study from, 2026-12-26
+The owner picked these from a list of ideas.
+1. A notebook's whole name on phones: it's on a line of its own above the buttons, which had left it no room. A long one gets two lines, and holding it shows whatever still doesn't fit. Tablets, and phones held on their side, have it beside the buttons as before. Branch `feature/notebook-name`. Done (2026-12-26)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

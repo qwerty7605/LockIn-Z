@@ -42,6 +42,7 @@ import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
+import 'name_above_bar.dart';
 import 'page_canvas.dart';
 import 'paste_bar.dart';
 import 'find_bar.dart';
@@ -1667,226 +1668,230 @@ class _EditorScreenState extends State<EditorScreen> {
         viewModel.isRecording &&
         MediaQuery.sizeOf(context).width <
             kToolbarHeight + 7 * kMinInteractiveDimension;
+    final name = notebook?.title ?? '';
+    // A phone held upright has no room for it beside the buttons.
+    final nameIsAbove = MediaQuery.sizeOf(context).width < 500;
+    final bar = AppBar(
+      primary: !nameIsAbove,
+      toolbarHeight: nameIsAbove ? kMinInteractiveDimension : null,
+      scrolledUnderElevation: nameIsAbove ? 0 : null,
+      title: nameIsAbove ? null : Text(name),
+      actions: [
+        if (!isPhone) const StudyTimerButton(onlyWhenActive: true),
+        if (canEdit && !searchInMenu)
+          IconButton(
+            tooltip: showBrowser ? 'Close web search' : 'Web search',
+            isSelected: showBrowser,
+            icon: const Icon(LucideIcons.globe),
+            onPressed: () => _toggleBrowser(isPhone: isPhone),
+          ),
+        if (canEdit && viewModel.isRecording) ...[
+          viewModel.isRecordingPaused
+              ? IconButton(
+                  tooltip: 'Resume recording',
+                  icon: const Icon(LucideIcons.mic),
+                  onPressed: () => _resumeRecording(viewModel),
+                )
+              : IconButton(
+                  tooltip: 'Pause recording',
+                  icon: const Icon(Icons.pause),
+                  onPressed: () => _pauseRecording(viewModel),
+                ),
+          IconButton(
+            tooltip: 'Stop recording',
+            icon: Icon(
+              Icons.stop_circle,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => _stopRecording(viewModel),
+          ),
+        ] else if (canEdit)
+          IconButton(
+            tooltip: 'Record',
+            icon: const Icon(LucideIcons.mic),
+            onPressed: () => _startRecording(viewModel),
+          ),
+        IconButton(
+          tooltip: 'Bookmarks',
+          isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
+          icon: const Icon(LucideIcons.bookmark),
+          selectedIcon: const Icon(LucideIcons.bookmarkCheck),
+          onPressed: () => showBookmarksSheet(
+            context,
+            viewModel,
+            goTo: (index) => _scroller.currentState?.showPage(index),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Undo',
+          icon: const Icon(LucideIcons.undo2),
+          onPressed: viewModel.canUndo ? viewModel.undo : null,
+        ),
+        IconButton(
+          tooltip: 'Redo',
+          icon: const Icon(LucideIcons.redo2),
+          onPressed: viewModel.canRedo ? viewModel.redo : null,
+        ),
+        PopupMenuButton<_MenuItem>(
+          tooltip: 'More options',
+          onSelected: (item) =>
+              _onMenuItem(item, viewModel, place, isPhone: isPhone),
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: _MenuItem.study,
+              child: MenuLabel(LucideIcons.graduationCap, 'Study'),
+            ),
+            const PopupMenuItem(
+              value: _MenuItem.studyTimer,
+              child: MenuLabel(LucideIcons.timer, 'Study timer'),
+            ),
+            if (canEdit && searchInMenu)
+              const PopupMenuItem(
+                value: _MenuItem.webSearch,
+                child: MenuLabel(LucideIcons.globe, 'Web search'),
+              ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: _MenuItem.drawWithFinger,
+              child: MenuLabel(
+                LucideIcons.pointer,
+                'Draw with finger',
+                checked: viewModel.drawWithFinger,
+              ),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.autoText,
+              enabled: canEdit,
+              child: MenuLabel(
+                LucideIcons.scanText,
+                'Writing to text',
+                checked: viewModel.textPreferences.auto,
+              ),
+            ),
+            const PopupMenuItem(
+              value: _MenuItem.drawingSettings,
+              child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.toolBar,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.toolCase, 'Toolbar'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.addPage,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.pageDesigns,
+              enabled: canEdit,
+              child: const MenuLabel(
+                LucideIcons.layoutTemplate,
+                'Page designs',
+              ),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.find,
+              enabled: canEdit && context.read<SearchRepository?>() != null,
+              child: const MenuLabel(LucideIcons.search, 'Find in notebook'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.pages,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.layoutGrid, 'All pages'),
+            ),
+            if (_isWide(context))
+              PopupMenuItem(
+                value: _MenuItem.twoPages,
+                child: MenuLabel(
+                  LucideIcons.bookOpen,
+                  'Two pages side by side',
+                  checked: viewModel.twoPages,
+                ),
+              ),
+            PopupMenuItem(
+              value: _MenuItem.deletePage,
+              enabled: canEdit && viewModel.pages.length > 1,
+              child: const MenuLabel(LucideIcons.fileX, 'Delete page'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.paper,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.notebookText, 'Paper'),
+            ),
+            if (viewModel.plannerIsDated)
+              PopupMenuItem(
+                value: _MenuItem.dayPages,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.calendarCog, 'Day pages'),
+              ),
+            if (viewModel.plannerHasTabs)
+              PopupMenuItem(
+                value: _MenuItem.ownTabs,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.panelTop, 'Your tabs'),
+              ),
+            PopupMenuItem(
+              value: _MenuItem.takePhoto,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.camera, 'Take a photo'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.scanPages,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.scanText, 'Scan pages'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.insertImage,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.paste,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.clipboardPaste, 'Paste'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.stickers,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.recordings,
+              enabled:
+                  canEdit &&
+                  viewModel.recordings.isNotEmpty &&
+                  !viewModel.isRecording,
+              child: const MenuLabel(LucideIcons.audioLines, 'Recordings'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.versions,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.history, 'Version history'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.exportPdf,
+              enabled: canEdit && !viewModel.isExporting,
+              child: const MenuLabel(LucideIcons.fileDown, 'Export PDF'),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.sharePageImage,
+              enabled: canEdit && !viewModel.isExporting,
+              child: const MenuLabel(LucideIcons.share2, 'Share page as image'),
+            ),
+          ],
+        ),
+      ],
+      bottom: canEdit && place == ToolBarPlace.top
+          ? PreferredSize(
+              preferredSize: levelBar.preferredSize,
+              child: Center(child: levelBar),
+            )
+          : null,
+    );
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      appBar: AppBar(
-        title: Text(notebook?.title ?? ''),
-        actions: [
-          if (!isPhone) const StudyTimerButton(onlyWhenActive: true),
-          if (canEdit && !searchInMenu)
-            IconButton(
-              tooltip: showBrowser ? 'Close web search' : 'Web search',
-              isSelected: showBrowser,
-              icon: const Icon(LucideIcons.globe),
-              onPressed: () => _toggleBrowser(isPhone: isPhone),
-            ),
-          if (canEdit && viewModel.isRecording) ...[
-            viewModel.isRecordingPaused
-                ? IconButton(
-                    tooltip: 'Resume recording',
-                    icon: const Icon(LucideIcons.mic),
-                    onPressed: () => _resumeRecording(viewModel),
-                  )
-                : IconButton(
-                    tooltip: 'Pause recording',
-                    icon: const Icon(Icons.pause),
-                    onPressed: () => _pauseRecording(viewModel),
-                  ),
-            IconButton(
-              tooltip: 'Stop recording',
-              icon: Icon(
-                Icons.stop_circle,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: () => _stopRecording(viewModel),
-            ),
-          ] else if (canEdit)
-            IconButton(
-              tooltip: 'Record',
-              icon: const Icon(LucideIcons.mic),
-              onPressed: () => _startRecording(viewModel),
-            ),
-          IconButton(
-            tooltip: 'Bookmarks',
-            isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
-            icon: const Icon(LucideIcons.bookmark),
-            selectedIcon: const Icon(LucideIcons.bookmarkCheck),
-            onPressed: () => showBookmarksSheet(
-              context,
-              viewModel,
-              goTo: (index) => _scroller.currentState?.showPage(index),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Undo',
-            icon: const Icon(LucideIcons.undo2),
-            onPressed: viewModel.canUndo ? viewModel.undo : null,
-          ),
-          IconButton(
-            tooltip: 'Redo',
-            icon: const Icon(LucideIcons.redo2),
-            onPressed: viewModel.canRedo ? viewModel.redo : null,
-          ),
-          PopupMenuButton<_MenuItem>(
-            tooltip: 'More options',
-            onSelected: (item) =>
-                _onMenuItem(item, viewModel, place, isPhone: isPhone),
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: _MenuItem.study,
-                child: MenuLabel(LucideIcons.graduationCap, 'Study'),
-              ),
-              const PopupMenuItem(
-                value: _MenuItem.studyTimer,
-                child: MenuLabel(LucideIcons.timer, 'Study timer'),
-              ),
-              if (canEdit && searchInMenu)
-                const PopupMenuItem(
-                  value: _MenuItem.webSearch,
-                  child: MenuLabel(LucideIcons.globe, 'Web search'),
-                ),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: _MenuItem.drawWithFinger,
-                child: MenuLabel(
-                  LucideIcons.pointer,
-                  'Draw with finger',
-                  checked: viewModel.drawWithFinger,
-                ),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.autoText,
-                enabled: canEdit,
-                child: MenuLabel(
-                  LucideIcons.scanText,
-                  'Writing to text',
-                  checked: viewModel.textPreferences.auto,
-                ),
-              ),
-              const PopupMenuItem(
-                value: _MenuItem.drawingSettings,
-                child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.toolBar,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.toolCase, 'Toolbar'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.addPage,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.pageDesigns,
-                enabled: canEdit,
-                child: const MenuLabel(
-                  LucideIcons.layoutTemplate,
-                  'Page designs',
-                ),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.find,
-                enabled: canEdit && context.read<SearchRepository?>() != null,
-                child: const MenuLabel(LucideIcons.search, 'Find in notebook'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.pages,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.layoutGrid, 'All pages'),
-              ),
-              if (_isWide(context))
-                PopupMenuItem(
-                  value: _MenuItem.twoPages,
-                  child: MenuLabel(
-                    LucideIcons.bookOpen,
-                    'Two pages side by side',
-                    checked: viewModel.twoPages,
-                  ),
-                ),
-              PopupMenuItem(
-                value: _MenuItem.deletePage,
-                enabled: canEdit && viewModel.pages.length > 1,
-                child: const MenuLabel(LucideIcons.fileX, 'Delete page'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.paper,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.notebookText, 'Paper'),
-              ),
-              if (viewModel.plannerIsDated)
-                PopupMenuItem(
-                  value: _MenuItem.dayPages,
-                  enabled: canEdit,
-                  child: const MenuLabel(LucideIcons.calendarCog, 'Day pages'),
-                ),
-              if (viewModel.plannerHasTabs)
-                PopupMenuItem(
-                  value: _MenuItem.ownTabs,
-                  enabled: canEdit,
-                  child: const MenuLabel(LucideIcons.panelTop, 'Your tabs'),
-                ),
-              PopupMenuItem(
-                value: _MenuItem.takePhoto,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.camera, 'Take a photo'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.scanPages,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.scanText, 'Scan pages'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.insertImage,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.paste,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.clipboardPaste, 'Paste'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.stickers,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.recordings,
-                enabled:
-                    canEdit &&
-                    viewModel.recordings.isNotEmpty &&
-                    !viewModel.isRecording,
-                child: const MenuLabel(LucideIcons.audioLines, 'Recordings'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.versions,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.history, 'Version history'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.exportPdf,
-                enabled: canEdit && !viewModel.isExporting,
-                child: const MenuLabel(LucideIcons.fileDown, 'Export PDF'),
-              ),
-              PopupMenuItem(
-                value: _MenuItem.sharePageImage,
-                enabled: canEdit && !viewModel.isExporting,
-                child: const MenuLabel(
-                  LucideIcons.share2,
-                  'Share page as image',
-                ),
-              ),
-            ],
-          ),
-        ],
-        bottom: canEdit && place == ToolBarPlace.top
-            ? PreferredSize(
-                preferredSize: levelBar.preferredSize,
-                child: Center(child: levelBar),
-              )
-            : null,
-      ),
+      appBar: nameIsAbove ? nameAboveBar(context, name: name, bar: bar) : bar,
       body: body,
       // None rather than an empty one, which would let the pages reach
       // under the system's own bar.
