@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -324,6 +326,41 @@ void main() {
       final replaced = (await study(openAi).summary(notebook.id))!;
       expect(replaced.sections.single.heading, 'Energy');
       expect(replaced.createdAt, now);
+    });
+
+    test('get the words in a photo, and never the photo', () async {
+      final notebook = await notebookWith(db, 'My notes');
+      final (photos, photo) = await placePhoto(db, notebook.id, [
+        'Osmosis moves water.',
+      ], y: 100);
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Osmosis',
+              'points': ['It moves water.'],
+            },
+          ],
+        }),
+      );
+
+      await studyRepository(
+        db,
+        openAi: openAi,
+        pictureWords: photos,
+      ).makeSummary(notebook.id);
+
+      final request = openAi.requests.single;
+      expect(
+        notesOf(openAi.chats.single),
+        'Page 1\nMy notes\nOsmosis moves water.',
+      );
+      expect(request.body, isNot(contains(base64Encode(photo))));
+      expect(request.body, isNot(contains('image')));
+      for (final message in openAi.chats.single['messages'] as List) {
+        // Only words: pictures would come as a list of parts.
+        expect((message as Map)['content'], isA<String>());
+      }
     });
 
     test("aren't made of a notebook with no words", () async {

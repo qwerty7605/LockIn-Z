@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/ai.dart';
@@ -100,6 +101,30 @@ void main() {
     await tester.tap(find.text('Make again'));
     await tester.pumpAndSettle();
     expect(find.text('Only ATP. In simple words'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says when there are only pictures without words', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Cats');
+    final (photos, _) = await placePhoto(db, notebook.id, const []);
+    final openAi = FakeOpenAi();
+    await pumpStudy(
+      tester,
+      db,
+      notebook.id,
+      openAi: openAi,
+      pictureWords: photos,
+    );
+
+    await tester.tap(find.text('Make summary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make it'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('No words could be read'), findsOneWidget);
+    expect(openAi.requests, isEmpty);
   });
 
   testWidgetsWithDatabase('says why nothing was made', (tester, db) async {

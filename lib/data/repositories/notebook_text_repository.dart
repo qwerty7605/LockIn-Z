@@ -6,19 +6,21 @@ import '../../domain/models/outside_text.dart';
 import 'handwriting_repository.dart';
 import 'page_repository.dart';
 import 'pdf_repository.dart';
+import 'picture_words_repository.dart';
 import 'settings_repository.dart';
 
 /// The language handwriting is read in, and whether it's on the phone.
 typedef HandwritingLanguage = ({String language, bool canRead});
 
-/// Reads all the words in a notebook: typed text, handwriting and the text
-/// of PDF pages.
+/// Reads all the words in a notebook: typed text, handwriting, the text of
+/// PDF pages and the words in pictures.
 class NotebookTextRepository {
   NotebookTextRepository({
     required this._pageRepository,
     required this._pdfRepository,
     required this._handwritingRepository,
     required this._settingsRepository,
+    this._pictureWordsRepository,
   });
 
   final PageRepository _pageRepository;
@@ -26,17 +28,21 @@ class NotebookTextRepository {
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settingsRepository;
 
+  /// Reads the words in pictures; none in some tests.
+  final PictureWordsRepository? _pictureWordsRepository;
+
   /// About 75,000 tokens: a long textbook chapter, well within what the AI
   /// reads at once, for about a cent with gpt-6-luna.
   static const maxLength = 300000;
 
   /// The words on [notebookId]'s pages, page by page. Each page's PDF text
-  /// comes first, then its typed text and handwriting from the top down.
-  /// Handwriting is read in the language picked for it, if that's on the
-  /// phone.
+  /// comes first, then its typed text, handwriting and the words in its
+  /// pictures from the top down. Handwriting is read in the language picked
+  /// for it, if that's on the phone.
   Future<NotebookText> read(String notebookId) async {
     final reader = await handwritingLanguage();
     var handwritingUnread = false;
+    var hasPictures = false;
     final pdfTexts = <String, List<String>>{};
     final parts = <String>[];
     final pagesRead = <NotesPage>[];
@@ -49,6 +55,7 @@ class NotebookTextRepository {
         content: content,
       );
       handwritingUnread |= words.handwritingUnread;
+      hasPictures |= content.images.isNotEmpty;
       if (words.text.isNotEmpty) {
         parts.add('Page ${page.position + 1}\n${words.text}');
         pagesRead.add((number: page.position + 1, length: words.text.length));
@@ -60,6 +67,7 @@ class NotebookTextRepository {
         text,
         pages: pagesRead,
         handwritingUnread: handwritingUnread,
+        hasPictures: hasPictures,
       );
     }
     // Only the pages whose words start before the cut, the last shortened.
@@ -79,6 +87,7 @@ class NotebookTextRepository {
       pages: kept,
       cutShort: true,
       handwritingUnread: handwritingUnread,
+      hasPictures: hasPictures,
     );
   }
 
@@ -91,10 +100,12 @@ class NotebookTextRepository {
     );
   }
 
-  /// The words on [page]: its PDF text first, then its typed text and
-  /// handwriting from the top down. [pdfTexts] keeps each PDF's text for
-  /// the next pages. [content] is what's on the page, if it's been read
-  /// already. Says if there's handwriting it couldn't read.
+  /// The words on [page]: its PDF text first, then its typed text,
+  /// handwriting and the words in its pictures from the top down, so notes
+  /// on a photographed page come after what's printed there. [pdfTexts]
+  /// keeps each PDF's text for the next pages. [content] is what's on the
+  /// page, if it's been read already. Says if there's handwriting it
+  /// couldn't read.
   Future<({String text, bool handwritingUnread})> pageWords(
     NotebookPage page, {
     required HandwritingLanguage reader,
@@ -124,6 +135,14 @@ class NotebookTextRepository {
         }
       } on Exception {
         handwritingUnread = true;
+      }
+    }
+    if (_pictureWordsRepository case final pictures?) {
+      for (final image
+          in content?.images ?? await _pageRepository.getImages(page.id)) {
+        final words = await pictures.wordsIn(image);
+        if (words.isEmpty) continue;
+        pieces.add((top: image.y, left: image.x, text: words));
       }
     }
     pieces.sort(

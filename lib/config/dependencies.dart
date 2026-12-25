@@ -196,12 +196,20 @@ List<SingleChildWidget> appProviders(
       create: (_) => const HandwritingRepository(),
     ),
     Provider<FontRepository>(create: (_) => FontRepository(fonts)),
+    Provider<PictureWordsRepository>(
+      create: (context) => PictureWordsRepository(
+        database,
+        imageRepository: context.read(),
+        scanner: textScanner,
+      ),
+    ),
     Provider<NotebookTextRepository>(
-      create: (_) => NotebookTextRepository(
+      create: (context) => NotebookTextRepository(
         pageRepository: PageRepository(database),
         pdfRepository: PdfRepository(database, pdfs),
         handwritingRepository: const HandwritingRepository(),
         settingsRepository: SettingsRepository(database),
+        pictureWordsRepository: context.read(),
       ),
     ),
     Provider<FriendsRepository>(
@@ -245,12 +253,7 @@ List<SingleChildWidget> appProviders(
         notebookRepository: NotebookRepository(database),
         pageRepository: PageRepository(database),
         notebookTextRepository: context.read(),
-        pictureWordsRepository: PictureWordsRepository(
-          database,
-          imageRepository: context.read(),
-          pageRepository: PageRepository(database),
-          scanner: textScanner,
-        ),
+        pictureWordsRepository: context.read(),
       ),
     ),
     Provider<AiRepository>(

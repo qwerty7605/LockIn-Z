@@ -25,7 +25,7 @@ class SearchRepository {
   final PageRepository _pageRepository;
   final NotebookTextRepository _notebookTextRepository;
 
-  /// Reads the words in pictures; none in some tests.
+  /// Knows which pictures' words weren't read yet; none in some tests.
   final PictureWordsRepository? _pictureWordsRepository;
 
   /// The most pages a search returns.
@@ -109,17 +109,13 @@ class SearchRepository {
         pdfTexts: pdfTexts,
       );
       unread |= words.handwritingUnread;
-      final inPictures = await pictures?.wordsOn(page.id) ?? '';
       await _db
           .into(_db.pageWords)
           .insertOnConflictUpdate(
             PageWordsRow(
               pageId: page.id,
               notebookId: page.notebookId,
-              words: [
-                if (words.text.isNotEmpty) words.text,
-                if (inPictures.isNotEmpty) inPictures,
-              ].join('\n'),
+              words: words.text,
               pageUpdatedAt: changedAt[page.id]!,
               handwritingRead: !words.handwritingUnread,
             ),

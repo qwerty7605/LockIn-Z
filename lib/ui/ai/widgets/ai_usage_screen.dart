@@ -38,7 +38,9 @@ class AiUsageScreen extends StatelessWidget {
                           viewModel.isAvailable
                               ? 'Summaries, quizzes and flashcards are made by '
                                     "ChatGPT (${viewModel.model}). To make them, "
-                                    "your notes' text is sent to OpenAI."
+                                    "your notes' words are sent to OpenAI, also "
+                                    'those in PDFs and photos. The photos '
+                                    'themselves are never sent.'
                               : "Study tools aren't switched on in this copy "
                                     'of the app.',
                         ),

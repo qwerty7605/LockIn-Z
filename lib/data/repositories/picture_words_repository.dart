@@ -6,16 +6,14 @@ import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
 import '../services/text_scanner.dart';
 import 'image_repository.dart';
-import 'page_repository.dart';
 
 /// The words in the pictures on notebooks' pages, such as photos of
-/// handouts, so search finds them. They're read on the device, once for
-/// each picture, and kept until its file goes.
+/// handouts, for search and the study tools. They're read on the device,
+/// once for each picture, and kept until its file goes.
 class PictureWordsRepository {
   PictureWordsRepository(
     this._db, {
     required this._imageRepository,
-    required this._pageRepository,
     this._scanner = const MlKitTextScanner(),
   });
 
@@ -23,7 +21,6 @@ class PictureWordsRepository {
 
   final AppDatabase _db;
   final ImageRepository _imageRepository;
-  final PageRepository _pageRepository;
   final TextScanner _scanner;
 
   /// Files that couldn't be read. They're tried again the next time the app
@@ -51,17 +48,11 @@ class PictureWordsRepository {
     };
   }
 
-  /// The words that show in the pictures on page [pageId], picture by
-  /// picture from the top down. What's cropped off isn't included.
-  Future<String> wordsOn(String pageId) async {
-    final images = await _pageRepository.getImages(pageId)
-      ..sort((a, b) => a.y != b.y ? a.y.compareTo(b.y) : a.x.compareTo(b.x));
-    return [
-      for (final image in images)
-        for (final line in await _linesOf(image.fileId))
-          if (_shows(image.crop, line)) line.text,
-    ].join('\n');
-  }
+  /// The words that show in [image]. What's cropped off isn't included.
+  Future<String> wordsIn(PageImage image) async => [
+    for (final line in await _linesOf(image.fileId))
+      if (_shows(image.crop, line)) line.text,
+  ].join('\n');
 
   static bool _shows(ImageCrop crop, _Line line) =>
       line.x >= crop.left &&

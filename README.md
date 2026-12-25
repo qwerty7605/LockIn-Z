@@ -39,7 +39,7 @@ The notes in the screenshots are made up.
 - Export any notebook as a PDF, with the text of imported PDFs still selectable
 
 **Studying**
-- Summaries, flashcards and multiple-choice quizzes made from your notes by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
+- Summaries, flashcards and multiple-choice quizzes made from your notes, PDFs and photographed handouts by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
 - Flashcard reviews scheduled with FSRS (spaced repetition)
 - A focus timer, study-time charts and streaks, and Study with friends: see who's studying now and compare study time
 - Class schedules read from a photo of a study load on the device, turned into a picture and set as the phone's wallpaper: 55 designs, or your own, with every color, font, background and drawing to change
