@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -33,12 +34,30 @@ class PictureDecoder {
     }
   }
 
+  /// The biggest file opened, in bytes: more than phones' cameras make.
+  static const _maxFileSize = 128 << 20;
+
   /// The image file at [path], to draw, made smaller if needed to have at
-  /// most [maxPixels] pixels.
-  Future<ui.Image> decode(String path, {required int maxPixels}) async => _read(
-    await ui.ImmutableBuffer.fromFilePath(path),
-    (descriptor) => _decode(descriptor, maxPixels: maxPixels),
-  );
+  /// most [maxPixels] pixels. Throws if opening it would fill the phone's
+  /// memory: the user may pick a picture that someone sent them.
+  Future<ui.Image> decode(String path, {required int maxPixels}) async {
+    if (await File(path).length() > _maxFileSize) {
+      throw StateError('The file is too big');
+    }
+    final header = headerOfFile(path);
+    if (header != null && !isOpenable(header)) {
+      throw StateError('The picture is too big: $header');
+    }
+    return _read(
+      await ui.ImmutableBuffer.fromFilePath(path),
+      (descriptor) => _decode(
+        descriptor,
+        maxPixels: maxPixels,
+        // Other formats are opened whole.
+        most: header == null ? mostWholePixels : mostPixels,
+      ),
+    );
+  }
 
   static Future<T> _read<T>(
     ui.ImmutableBuffer buffer,
@@ -59,10 +78,11 @@ class PictureDecoder {
   static Future<ui.Image> _decode(
     ui.ImageDescriptor descriptor, {
     required int maxPixels,
+    int most = mostPixels,
   }) async {
     final width = descriptor.width;
     final height = descriptor.height;
-    if (width * height > mostPixels) {
+    if (width * height > most) {
       throw StateError('The picture is too big: $width x $height');
     }
     final scale = math.min(1.0, math.sqrt(maxPixels / (width * height)));

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../../domain/models/page_look.dart';
 import '../../domain/models/photo_corners.dart';
 import '../services/photo_picker.dart';
 import '../services/photo_straightener.dart';
@@ -91,9 +92,27 @@ class PhotoRepository {
   Future<PhotoCorners?> findPage(ui.Image photo) =>
       _straightener.findPage(photo);
 
-  /// What's between [corners] in [photo] seen straight on, as a JPEG file.
-  Future<Uint8List> straighten(ui.Image photo, PhotoCorners corners) =>
-      _straightener.straighten(photo, corners);
+  /// What's between [corners] in [photo] seen straight on, with [look], as a
+  /// JPEG file.
+  Future<Uint8List> straighten(
+    ui.Image photo,
+    PhotoCorners corners, {
+    PageLook look = PageLook.photo,
+  }) => _straightener.straighten(photo, corners, look: look);
+
+  /// What [straighten] makes, small, to show while the user picks.
+  Future<ui.Image> preview(
+    ui.Image photo,
+    PhotoCorners corners, {
+    PageLook look = PageLook.photo,
+  }) => _straightener.preview(photo, corners, look: look);
+
+  /// The look picked last for a photo that went on a page.
+  Future<PageLook> look() async => (await _settings.pageLooks()).photo;
+
+  Future<void> setLook(PageLook look) async => _settings.setPageLooks(
+    (await _settings.pageLooks()).copyWith(photo: look),
+  );
 
   /// Deletes the app's copy of the photo at [path].
   Future<void> forget(String path) => _picker.forget(path);

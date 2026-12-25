@@ -103,6 +103,7 @@ void main() {
 
   test('watchNotebook emits null for a missing notebook', () async {
     expect(await repository.watchNotebook('missing').first, isNull);
+    expect(await repository.hasNotebook('missing'), isFalse);
   });
 
   test('Recently deleted hides notebooks, gives them back, and deletes '

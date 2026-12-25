@@ -25,15 +25,22 @@ class NotebookRepository {
   /// first. Emits again after each change.
   Stream<List<Notebook>> watchNotebooks() {
     final query = _db.select(_db.notebooks)
-      ..where(
-        (n) => notExistsQuery(
-          _db.select(_db.binnedNotebooks)
-            ..where((binned) => binned.notebookId.equalsExp(n.id)),
-        ),
-      )
+      ..where(_isNotBinned)
       ..orderBy([(n) => OrderingTerm.desc(n.updatedAt)]);
     return query.watch().map((rows) => rows.map(_toModel).toList());
   }
+
+  /// Whether there's a notebook with [id] that isn't in Recently deleted.
+  Future<bool> hasNotebook(String id) async {
+    final query = _db.select(_db.notebooks)
+      ..where((n) => n.id.equals(id) & _isNotBinned(n));
+    return await query.getSingleOrNull() != null;
+  }
+
+  Expression<bool> _isNotBinned($NotebooksTable n) => notExistsQuery(
+    _db.select(_db.binnedNotebooks)
+      ..where((binned) => binned.notebookId.equalsExp(n.id)),
+  );
 
   /// The notebook with [id]. Emits null if it doesn't exist or gets deleted.
   Stream<Notebook?> watchNotebook(String id) {

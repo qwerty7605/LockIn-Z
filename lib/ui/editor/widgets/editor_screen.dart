@@ -140,6 +140,7 @@ class _EditorScreenState extends State<EditorScreen> {
     unawaited(
       viewModel.ready.then((_) {
         if (viewModel.leavesOutPdf) unawaited(_offerLeftOutPdf(viewModel));
+        unawaited(_continueScan(viewModel));
         return _addLostPhoto(viewModel);
       }),
     );
@@ -378,6 +379,7 @@ class _EditorScreenState extends State<EditorScreen> {
       wideBar: !isPhone,
     ),
     _MenuItem.takePhoto => _takePhoto(viewModel),
+    _MenuItem.scanPages => _scanPages(viewModel),
     _MenuItem.insertImage => _insertImages(viewModel),
     _MenuItem.paste => _paste(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
@@ -404,6 +406,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.studyTimer => showStudyTimer(context),
         ToolBarShortcut.exportPdf => _exportPdf(viewModel),
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
+        ToolBarShortcut.scanPages => _scanPages(viewModel),
       };
 
   /// Takes a photo with the camera, and puts it on the page in view.
@@ -463,6 +466,87 @@ class _EditorScreenState extends State<EditorScreen> {
       }
     } finally {
       await viewModel.forgetPhoto(path);
+    }
+  }
+
+  /// Whether pages photographed before are being added.
+  bool _addsPages = false;
+
+  /// Lets the user photograph pages in one go, and adds them after the page
+  /// in view.
+  Future<void> _scanPages(EditorViewModel viewModel) async {
+    if (_addsPages) return;
+    try {
+      await viewModel.startScan();
+      if (mounted) await _openScan(viewModel);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
+  }
+
+  Future<void> _openScan(EditorViewModel viewModel) async {
+    final isDone = await context.push<bool>(Routes.scanPath);
+    if (isDone == true && mounted) await _addScannedPages(viewModel);
+  }
+
+  /// Goes on with pages photographed for this notebook that aren't in it yet:
+  /// a new one made for them, or if the app was closed meanwhile.
+  Future<void> _continueScan(EditorViewModel viewModel) async {
+    try {
+      final scan = await viewModel.scanUnderWay();
+      if (scan == null || !mounted) return;
+      await (scan.isFinished
+          ? _addScannedPages(viewModel)
+          : _openScan(viewModel));
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
+  }
+
+  Future<void> _addScannedPages(EditorViewModel viewModel) async {
+    if (_addsPages) return;
+    _addsPages = true;
+    final messenger = ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Adding the pages…'),
+          duration: Duration(minutes: 1),
+        ),
+      );
+    try {
+      final added = await viewModel.addScannedPages();
+      messenger.clearSnackBars();
+      if (added == null || !mounted) return;
+      final (:first, :count) = added;
+      // Scroll once the new pages are laid out.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scroller.currentState?.showPage(first),
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(count == 1 ? 'Added 1 page.' : 'Added $count pages.'),
+        ),
+      );
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text(
+              "Couldn't add all the pages. The others aren't lost.",
+            ),
+            action: SnackBarAction(
+              label: 'Try again',
+              onPressed: () {
+                if (mounted) unawaited(_addScannedPages(viewModel));
+              },
+            ),
+          ),
+        );
+    } finally {
+      _addsPages = false;
     }
   }
 
@@ -1743,6 +1827,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: const MenuLabel(LucideIcons.camera, 'Take a photo'),
               ),
               PopupMenuItem(
+                value: _MenuItem.scanPages,
+                enabled: canEdit,
+                child: const MenuLabel(LucideIcons.scanText, 'Scan pages'),
+              ),
+              PopupMenuItem(
                 value: _MenuItem.insertImage,
                 enabled: canEdit,
                 child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
@@ -1965,6 +2054,7 @@ enum _MenuItem {
   dayPages,
   ownTabs,
   takePhoto,
+  scanPages,
   insertImage,
   paste,
   stickers,

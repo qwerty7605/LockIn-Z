@@ -1,61 +1,27 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lockin_z/app.dart';
-import 'package:lockin_z/config/dependencies.dart';
-import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
+import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/look/widgets/look_screen.dart';
 import 'package:lockin_z/ui/timer/widgets/focus_screen.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
-import 'helpers/fonts.dart';
+import 'helpers/app.dart';
 import 'helpers/database.dart';
 import 'helpers/drive.dart';
-import 'helpers/images.dart';
-import 'helpers/pdf.dart';
+import 'helpers/hostile_notebook.dart';
 import 'helpers/photos.dart';
-import 'helpers/recording.dart';
-import 'helpers/reminders.dart';
 import 'helpers/study_sounds.dart';
-
-Future<void> _pumpApp(
-  WidgetTester tester,
-  AppDatabase db, {
-  FakeGoogleAccount? googleAccount,
-  FakeStudySoundPlayer? studySoundPlayer,
-  FakePhotoPicker? photoPicker,
-  bool isFirstTime = false,
-}) async {
-  if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
-  await tester.pumpWidget(
-    MultiProvider(
-      providers: appProviders(
-        db,
-        pdfStore: MemoryPdfStore(),
-        recordingStore: MemoryRecordingStore(),
-        imageStore: MemoryImageStore(),
-        coverStore: MemoryImageStore(),
-        schedulePhotoStore: MemoryImageStore(),
-        fontStore: MemoryFontStore(),
-        pictureDecoder: FakePictureDecoder(),
-        googleAccount: googleAccount,
-        reminders: FakeReminders(),
-        studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
-        photoPicker: photoPicker ?? FakePhotoPicker(),
-      ),
-      child: const LockInZApp(),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
 
 void main() {
   testWidgetsWithDatabase('opens on the notebook list', (tester, db) async {
-    await _pumpApp(tester, db);
+    await pumpApp(tester, db);
 
     expect(find.text('LockIn Z'), findsOneWidget);
     expect(find.text('No notebooks yet'), findsOneWidget);
@@ -67,7 +33,7 @@ void main() {
     await SettingsRepository(db).setPhotoNotebook(notebook.id);
     final camera = FakePhotoPicker(lost: 'lost.jpg')..looksUntilLost = 3;
 
-    await _pumpApp(tester, db, photoPicker: camera);
+    await pumpApp(tester, db, photoPicker: camera);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
@@ -79,13 +45,133 @@ void main() {
     expect(camera.forgotten, ['lost.jpg']);
   });
 
+  group('pages being photographed when the app was closed', () {
+    final page = {
+      'id': hostileId(1),
+      'corners': [0, 0, 1, 0, 1, 1, 0, 1],
+      'look': 'whitePaper',
+      'picture': hostileId(2),
+    };
+    MemoryScanStore store(Map<String, Object?> scan) =>
+        MemoryScanStore(list: jsonEncode(scan))
+          ..pictures[hostileId(2)] = FakePhotoStraightener.picture
+          ..pictures[hostileId(4)] = FakePhotoStraightener.picture;
+
+    testWidgetsWithDatabase('come back with the one taken then', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final camera = FakePhotoPicker()
+        ..lostOnes = ['lost.jpg']
+        ..looksUntilLost = 3;
+
+      await pumpApp(
+        tester,
+        db,
+        photoPicker: camera,
+        scanStore: store({
+          'notebook': notebook.id,
+          'pages': [page],
+          'taking': true,
+        }),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 pages'), findsOneWidget);
+      await tester.tap(find.text('Add 2 pages'));
+      await tester.pumpAndSettle();
+      expect(find.text('Added 2 pages.'), findsOneWidget);
+      expect(find.text('Biology'), findsOneWidget);
+      final pages = await PageRepository(db).getPages(notebook.id);
+      expect(pages, hasLength(3));
+      expect(pages[1].id, hostileId(1));
+    });
+
+    testWidgetsWithDatabase('go in the notebook, if the user was done', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final first = (await PageRepository(db).getPages(notebook.id)).single;
+      // The first of them was saved already.
+      await PageRepository(db).insertPage(
+        NotebookPage(id: hostileId(1), notebookId: notebook.id, position: 1),
+      );
+      final scans = store({
+        'notebook': notebook.id,
+        'after': first.id,
+        'finished': true,
+        'pages': [
+          page,
+          {...page, 'id': hostileId(3), 'picture': hostileId(4)},
+        ],
+      });
+
+      await pumpApp(tester, db, scanStore: scans);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PageCanvas), findsWidgets);
+      expect(
+        [
+          for (final page in await PageRepository(db).getPages(notebook.id))
+            page.id,
+        ],
+        [first.id, hostileId(1), hostileId(3)],
+      );
+      expect(scans.list, isNull);
+      expect(scans.pictures, isEmpty);
+    });
+
+    testWidgetsWithDatabase('get a new notebook if theirs is gone', (
+      tester,
+      db,
+    ) async {
+      await pumpApp(
+        tester,
+        db,
+        scanStore: store({
+          'notebook': hostileId(9),
+          'finished': true,
+          'pages': [page],
+        }),
+      );
+
+      expect(find.text('1 page'), findsOneWidget);
+      await tester.tap(find.text('Make a notebook'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+
+      final notebook = (await db.select(db.notebooks).get()).single;
+      expect(notebook.title, startsWith('Scan, '));
+      expect(await PageRepository(db).getPages(notebook.id), hasLength(1));
+      // The notebook saves as it closes.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgetsWithDatabase('are left alone when what was saved is damaged', (
+      tester,
+      db,
+    ) async {
+      final scans = MemoryScanStore(list: '{"pages": [');
+
+      await pumpApp(tester, db, scanStore: scans);
+
+      expect(find.text('No notebooks yet'), findsOneWidget);
+      expect(scans.list, isNull);
+    });
+  });
+
   testWidgetsWithDatabase('stays light when the phone is in dark mode', (
     tester,
     db,
   ) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    await _pumpApp(tester, db);
+    await pumpApp(tester, db);
 
     final context = tester.element(find.text('No notebooks yet'));
     expect(Theme.of(context).brightness, Brightness.light);
@@ -94,7 +180,7 @@ void main() {
 
   testWidgetsWithDatabase('takes the color, dark look and word size '
       'picked, and keeps them', (tester, db) async {
-    await _pumpApp(tester, db);
+    await pumpApp(tester, db);
     ThemeData theme() => Theme.of(tester.element(find.byType(Scaffold).last));
 
     await tester.tap(find.byTooltip('Menu'));
@@ -152,7 +238,7 @@ void main() {
   testWidgetsWithDatabase('shows the study timer over the whole screen, '
       'with a calm sound while focus runs', (tester, db) async {
     final sounds = FakeStudySoundPlayer();
-    await _pumpApp(tester, db, studySoundPlayer: sounds);
+    await pumpApp(tester, db, studySoundPlayer: sounds);
     Future<void> settle() async {
       // Saving the timer really waits; the database needs real time.
       await tester.runAsync(
@@ -200,7 +286,7 @@ void main() {
         .setAppLook(const AppLook(dark: DarkLook.withPhone));
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    await _pumpApp(tester, db);
+    await pumpApp(tester, db);
 
     final context = tester.element(find.text('No notebooks yet'));
     expect(Theme.of(context).brightness, Brightness.dark);
@@ -210,7 +296,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpApp(tester, db, isFirstTime: true);
+    await pumpApp(tester, db, isFirstTime: true);
 
     expect(find.text('What it uses on your tablet'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
@@ -220,7 +306,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpApp(tester, db, googleAccount: FakeGoogleAccount());
+    await pumpApp(tester, db, googleAccount: FakeGoogleAccount());
 
     await tester.tap(find.text('Agree and sign in'));
     await tester.pumpAndSettle();
@@ -235,7 +321,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpApp(tester, db);
+    await pumpApp(tester, db);
 
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();

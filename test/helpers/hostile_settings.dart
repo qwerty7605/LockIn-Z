@@ -13,6 +13,7 @@ import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
+import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
@@ -66,6 +67,7 @@ Future<Map<String, Object?>> goodSettings({
     ),
   );
   await settings.setColorPreferences(await settings.colorPreferences());
+  await settings.setPageLooks(const PageLooks(photo: PageLook.whitePaper));
   PlanItem item(String title, PlanKind kind, Repeat repeat) => PlanItem(
     id: '',
     title: title,

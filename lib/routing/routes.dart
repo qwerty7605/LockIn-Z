@@ -22,6 +22,12 @@ abstract final class Routes {
   static String versionsPath(String notebookId) =>
       '/notebooks/$notebookId/versions';
 
+  /// Photographing pages in one go, pushed over [notebooks] for a new
+  /// notebook, or over a notebook for that one.
+  static const scan = 'scan';
+
+  static const scanPath = '/scan';
+
   /// What the app uses on the device, pushed over [notebooks] the first
   /// time it opens.
   static const permissions = 'permissions';

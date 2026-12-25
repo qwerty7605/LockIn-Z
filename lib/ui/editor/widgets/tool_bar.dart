@@ -57,6 +57,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.studyTimer => 'Study timer',
     ToolBarShortcut.exportPdf => 'Export PDF',
     ToolBarShortcut.sharePage => 'Share page as image',
+    ToolBarShortcut.scanPages => 'Scan pages',
   };
 
   IconData get icon => switch (this) {
@@ -74,6 +75,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.studyTimer => LucideIcons.timer,
     ToolBarShortcut.exportPdf => LucideIcons.fileDown,
     ToolBarShortcut.sharePage => LucideIcons.share2,
+    ToolBarShortcut.scanPages => LucideIcons.scanText,
   };
 }
 

@@ -30,6 +30,7 @@ The notes in the screenshots are made up.
 - Blank, lined, grid, dotted, Cornell, checklist and music paper, with any spacing and colors
 - Typed text in your choice of font, and handwriting turned into text on the device
 - Pictures dragged in from other apps, pasted or inserted, then cropped and turned; a sticker collection
+- Handouts, notes and boards photographed many pages in one go, cut out, made straight and white like a scan, all on the device
 - Undo that still works after the app is closed, version history, bookmarks, a page overview, and search through typed text, PDF text and handwriting
 - An optional writing sound, like a pen on paper, made by the app itself
 

@@ -16,6 +16,7 @@ import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/photo_repository.dart';
+import '../../../data/repositories/scan_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
 import '../../../data/repositories/phone_calendar_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
@@ -43,6 +44,7 @@ import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/scan.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
@@ -103,6 +105,7 @@ class EditorViewModel extends ChangeNotifier {
     this._writingSound,
     this._designRepository,
     this._photoRepository,
+    this._scanRepository,
     this._clipRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -152,6 +155,7 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Takes photos for the notebook's pages; none in some tests.
   final PhotoRepository? _photoRepository;
+  final ScanRepository? _scanRepository;
 
   /// Keeps what's copied from pages, to paste; none in some tests.
   final PageClipRepository? _clipRepository;
@@ -2508,6 +2512,152 @@ class EditorViewModel extends ChangeNotifier {
       name: 'Photo',
     );
     _placeImages(page, [file], center: center, pointsPerPixel: pointsPerPixel);
+  }
+
+  /// Starts photographing pages in one go, to go after the one being viewed.
+  Future<void> startScan() async {
+    await _scanRepository?.start(
+      notebookId: notebookId,
+      afterPageId: _pages.isEmpty ? null : _pages[_currentPage].pageId,
+    );
+  }
+
+  /// The pages photographed for this notebook that aren't in it yet; null if
+  /// there are none.
+  Future<Scan?> scanUnderWay() async {
+    final scan = await _scanRepository?.current();
+    return scan != null && scan.isUnderWay && scan.notebookId == notebookId
+        ? scan
+        : null;
+  }
+
+  /// Adds the pages photographed, each filled with its picture, after the one
+  /// that was being viewed, and makes the first of them the page being
+  /// viewed. Returns its index and how many there are.
+  ///
+  /// Each photo goes once its page is saved, so if the app is closed in
+  /// between, or this fails, the others are added next time and none twice.
+  Future<({int first, int count})?> addScannedPages() async {
+    final scans = _scanRepository;
+    final scan = await scanUnderWay();
+    if (scans == null || scan == null || _disposed) return null;
+    var before = scan.afterPageId;
+    final added = <String>[];
+    for (final scanned in scan.pages) {
+      final pictureId = scanned.pictureId;
+      if (pictureId == null) continue;
+      if (_pages.every((page) => page.pageId != scanned.id)) {
+        final file = await _imageRepository.importBytes(
+          notebookId,
+          await scans.readPicture(pictureId),
+          name: 'Page',
+        );
+        if (_disposed) return null;
+        final after = _pages.indexWhere((page) => page.pageId == before);
+        await _insertPicturePage(
+          scanned.id,
+          file,
+          after: after >= 0 ? after : _currentPage,
+        );
+      }
+      before = scanned.id;
+      added.add(scanned.id);
+      await scans.added(scanned.id);
+      if (_disposed) return null;
+    }
+    if (added.isEmpty) return null;
+    if (scan.isNewNotebook) await _deleteStartPage(except: added);
+    final first = _pages.indexWhere((page) => page.pageId == added.first);
+    if (_disposed || first < 0) return null;
+    _currentPage = first;
+    notifyListeners();
+    return (first: first, count: added.length);
+  }
+
+  /// How wide a page made from a picture can be, in points, to be as wide as
+  /// those around it.
+  static const _pictureWidths = (300.0, 1300.0);
+
+  /// Adds page [id], filled with the picture in [file], after the page at
+  /// [after], and saves it. It's as wide as that one, and as high as the
+  /// picture needs. Throws if it can't be saved, and leaves the page out.
+  Future<void> _insertPicturePage(
+    String id,
+    ImageFile file, {
+    required int after,
+  }) async {
+    final (narrowest, widest) = _pictureWidths;
+    final beside = after < _pages.length ? _pages[after].width : 0;
+    final width = beside >= narrowest && beside <= widest
+        ? beside.toDouble()
+        : NotebookPage.a4Width;
+    final height = (width * file.height / file.width).clamp(
+      width / 3,
+      width * 3,
+    );
+    final scale = math.min(width / file.width, height / file.height);
+    final size = Size(file.width * scale, file.height * scale);
+    final image = PageImage(
+      id: _uuid.v7(),
+      pageId: id,
+      fileId: file.id,
+      x: (width - size.width) / 2,
+      y: (height - size.height) / 2,
+      width: size.width,
+      height: size.height,
+      addedAt: _clock(),
+    );
+    final index = math.min(after + 1, _pages.length);
+    final page = NotebookPage(
+      id: id,
+      notebookId: notebookId,
+      position: index,
+      width: width,
+      height: height,
+    );
+    final ink = PageInk(
+      id,
+      const [],
+      images: [image],
+      width: width,
+      height: height,
+    );
+    _pages = [..._pages]..insert(index, ink);
+    if (index <= _currentPage) _currentPage++;
+    notifyListeners();
+    var saved = false;
+    await _enqueue(() async {
+      await _pageRepository.insertPage(
+        page,
+        content: PageChange(addedImages: [image]),
+      );
+      saved = true;
+    });
+    if (saved) return;
+    if (!_disposed) {
+      final at = _pages.indexOf(ink);
+      _pages = [..._pages]..remove(ink);
+      if (at >= 0 && at < _currentPage) _currentPage--;
+      notifyListeners();
+      ink.dispose();
+    }
+    throw StateError("Couldn't save the page");
+  }
+
+  /// Deletes the page a new notebook starts with, once there are pages from
+  /// photos in it, unless something is on it already.
+  Future<void> _deleteStartPage({required List<String> except}) async {
+    final start = _pages.first;
+    if (except.contains(start.pageId)) return;
+    await _saving;
+    final content = await _pageRepository.getContent(start.pageId);
+    if (_disposed ||
+        content.strokes.isNotEmpty ||
+        content.images.isNotEmpty ||
+        content.texts.isNotEmpty) {
+      return;
+    }
+    deletePage(start);
   }
 
   /// Puts the images in [files] on [page], centered on [center], in page

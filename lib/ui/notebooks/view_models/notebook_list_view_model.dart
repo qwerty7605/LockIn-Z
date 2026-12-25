@@ -14,6 +14,7 @@ import '../../../data/repositories/phone_backup_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/scan_repository.dart';
 import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/schedule_photo_repository.dart';
@@ -53,6 +54,7 @@ class NotebookListViewModel extends ChangeNotifier {
     this._searchRepository,
     this._coverRepository,
     this._schedulePhotoRepository,
+    this._scanRepository,
     this._designRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -123,6 +125,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final SearchRepository? _searchRepository;
   final CoverRepository? _coverRepository;
   final SchedulePhotoRepository? _schedulePhotoRepository;
+  final ScanRepository? _scanRepository;
   final PageDesignRepository? _designRepository;
 
   /// Where each cover picture is kept, by picture ID, once known.
@@ -737,6 +740,9 @@ class NotebookListViewModel extends ChangeNotifier {
 
   Future<void> renameNotebook(String id, String title) =>
       _notebookRepository.renameNotebook(id, title);
+
+  /// Starts photographing pages for a new notebook in the folder being shown.
+  Future<void> startScan() async => _scanRepository?.start(folderId: _folderId);
 
   /// Makes a notebook from the PDF at [path], named after [fileName], with
   /// one page per PDF page, in the folder being shown. Returns null if the file isn't a PDF the app

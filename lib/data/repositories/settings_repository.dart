@@ -6,6 +6,7 @@ import '../../domain/models/color_preferences.dart';
 import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
 import '../../domain/models/outside_values.dart';
+import '../../domain/models/page_look.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
@@ -44,6 +45,7 @@ class SettingsRepository {
   static const _shareSubject = 'share_subject';
   static const _look = 'app_look';
   static const _photoNotebook = 'photo_notebook';
+  static const _pageLooks = 'page_looks';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -68,6 +70,13 @@ class SettingsRepository {
 
   Future<void> setPhotoNotebook(String? notebookId) =>
       _write(_photoNotebook, notebookId);
+
+  /// The looks picked last for photographed pages.
+  Future<PageLooks> pageLooks() async =>
+      PageLooks.fromJson(await _read(_pageLooks));
+
+  Future<void> setPageLooks(PageLooks value) =>
+      _write(_pageLooks, value.toJson());
 
   /// Whether friends see which subject the user is studying.
   Future<bool> shareSubject() async =>
@@ -247,6 +256,7 @@ class SettingsRepository {
       _text: (await textPreferences()).toJson(),
       _searchEngine: (await searchEngine()).name,
       _look: (await appLook()).toJson(),
+      _pageLooks: (await pageLooks()).toJson(),
       _notebookStart: (await notebookStart()).toJson(),
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
@@ -322,6 +332,9 @@ class SettingsRepository {
     }
     if (settings.containsKey(_look)) {
       await setAppLook(AppLook.fromJson(settings[_look]));
+    }
+    if (settings.containsKey(_pageLooks)) {
+      await setPageLooks(PageLooks.fromJson(settings[_pageLooks]));
     }
     // Folders made here since stay, beside those from the backup.
     if (settings.containsKey(_library)) {

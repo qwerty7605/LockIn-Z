@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/services/photo_straightener.dart';
+import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 
 /// Where the page is in [_photo].
@@ -127,6 +128,83 @@ void main() {
     expect(_colorAt(picture, 0.8, 0.8), '010');
     expect(_colorAt(picture, 0.2, 0.8), '001');
     expect(_colorAt(picture, 0.2, 0.2), '110');
+  });
+
+  test('makes the page white, or black and white', () async {
+    // The page in a dim yellow light, with a red line across it.
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)
+      ..drawColor(const ui.Color(0xFF332211), ui.BlendMode.src)
+      ..drawRect(
+        const ui.Rect.fromLTRB(100, 100, 500, 700),
+        ui.Paint()..color = const ui.Color(0xFFC8B98C),
+      )
+      ..drawRect(
+        const ui.Rect.fromLTRB(150, 392, 450, 400),
+        ui.Paint()..color = const ui.Color(0xFFA03020),
+      );
+    expect(canvas, isNotNull);
+    final drawn = recorder.endRecording();
+    final photo = await drawn.toImage(600, 800);
+    drawn.dispose();
+    addTearDown(photo.dispose);
+    const corners = PhotoCorners(
+      topLeft: Point(100 / 600, 100 / 800),
+      topRight: Point(500 / 600, 100 / 800),
+      bottomRight: Point(500 / 600, 700 / 800),
+      bottomLeft: Point(100 / 600, 700 / 800),
+    );
+
+    Future<(img.Pixel, img.Pixel)> paperAndLine(PageLook look) async {
+      final picture = img.decodeJpg(
+        await straightener.straighten(photo, corners, look: look),
+      )!;
+      return (
+        picture.getPixel(picture.width ~/ 2, picture.height ~/ 4),
+        picture.getPixel(
+          picture.width ~/ 2,
+          (picture.height * (396 - 100) / 600).round(),
+        ),
+      );
+    }
+
+    final (plain, _) = await paperAndLine(PageLook.photo);
+    expect(plain.b, lessThan(170));
+
+    final (white, red) = await paperAndLine(PageLook.whitePaper);
+    expect([white.r, white.g, white.b], everyElement(greaterThan(245)));
+    expect(red.r - red.g, greaterThan(60));
+
+    final (gray, dark) = await paperAndLine(PageLook.blackAndWhite);
+    expect([gray.r, gray.g, gray.b], everyElement(greaterThan(245)));
+    expect(dark.r - dark.g, inInclusiveRange(-6, 6));
+    expect(dark.r, lessThan(150));
+  });
+
+  test('shows a page with its look, small', () async {
+    final photo = await _photo();
+    addTearDown(photo.dispose);
+
+    final preview = await straightener.preview(
+      photo,
+      _page,
+      look: PageLook.whitePaper,
+    );
+    addTearDown(preview.dispose);
+
+    // As big as in the photo, which is small already.
+    final size = _page.straightenedSize(900, 600, maxSide: 1000);
+    expect((preview.width, preview.height), (size.width, size.height));
+    final pixels = (await preview.toByteData())!;
+    int at(double x, double y) => pixels.getUint32(
+      ((y * preview.height).floor() * preview.width +
+              (x * preview.width).floor()) *
+          4,
+    );
+    expect(at(0.5, 0.5), 0xFFFFFFFF);
+    // The red quarter is still red.
+    expect(at(0.2, 0.2) >>> 24, greaterThan(150));
+    expect((at(0.2, 0.2) >> 16) & 0xFF, lessThan(110));
   });
 
   test('keeps every pixel of a photo that is straight already', () {

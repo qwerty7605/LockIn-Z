@@ -11,12 +11,14 @@ const _height = 640;
 
 /// A photo of what's between [page]'s corners on a desk: [inside] and
 /// [outside] say how bright each is, brighter to the right as light from a
-/// window makes it, with some grain and lines of writing [ink] dark.
+/// window makes it, with some grain and lines of writing [ink] dark. With
+/// [inkAround], there's writing that dark all around it too.
 Uint8List _photo(
   PhotoCorners? page, {
   int inside = 215,
   int outside = 90,
   int ink = 50,
+  int? inkAround,
 }) {
   final random = math.Random(3);
   final gray = Uint8List(_width * _height);
@@ -32,6 +34,7 @@ Uint8List _photo(
       var light = isIn ? inside : outside;
       final isLine = y % 24 < 7 && (x ~/ 5).isEven && x % 130 > 20;
       if (isIn && isLine && at.x > 0.3 && at.x < 0.65) light = ink;
+      if (!isIn && isLine && inkAround != null) light = inkAround;
       final shade = 0.75 + 0.25 * x / _width;
       gray[y * _width + x] = (light * shade + random.nextInt(13) - 6)
           .round()
@@ -85,6 +88,29 @@ void main() {
     expect(found.bottomRight.distanceTo(past.bottomRight), lessThan(0.02));
     expect(found.topLeft.x, lessThan(0.03));
     expect(found.bottomLeft.x, lessThan(0.03));
+  });
+
+  test("doesn't take a dark picture on a page for a board", () {
+    const picture = PhotoCorners(
+      topLeft: Point(0.2, 0.35),
+      topRight: Point(0.8, 0.35),
+      bottomRight: Point(0.8, 0.8),
+      bottomLeft: Point(0.2, 0.8),
+    );
+    PhotoCorners? find({int? inkAround}) => findPage(
+      _photo(picture, inside: 60, outside: 215, ink: 60, inkAround: inkAround),
+      _width,
+      _height,
+    );
+
+    _expectNear(find(), picture);
+    expect(find(inkAround: 50), isNull);
+  });
+
+  test('finds a page that lies on others', () {
+    final photo = _photo(page, inside: 230, outside: 150, inkAround: 100);
+
+    _expectNear(findPage(photo, _width, _height), page);
   });
 
   test('finds nothing where no page has an edge', () {
