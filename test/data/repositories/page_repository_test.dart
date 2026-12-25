@@ -532,6 +532,48 @@ void main() {
       );
     });
 
+    test('adds a page with what is on it, or neither', () async {
+      await db
+          .into(db.imageFiles)
+          .insert(
+            ImageFileRow(
+              id: 'file',
+              notebookId: notebook.id,
+              name: 'Page.jpg',
+              format: ImageFormat.jpeg,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      PageImage image(String id, String fileId) => PageImage(
+        id: id,
+        pageId: 'b',
+        fileId: fileId,
+        x: 0,
+        y: 0,
+        width: 60,
+        height: 80,
+        addedAt: now,
+      );
+
+      // Its picture is gone, so the page isn't added without it.
+      await expectLater(
+        pages.insertPage(
+          page('b', 0),
+          content: PageChange(addedImages: [image('one', 'missing')]),
+        ),
+        throwsA(anything),
+      );
+      expect(await order(), [(pageId, 0)]);
+
+      await pages.insertPage(
+        page('b', 0),
+        content: PageChange(addedImages: [image('one', 'file')]),
+      );
+      expect(await order(), [('b', 0), (pageId, 1)]);
+      expect((await pages.getImages('b')).single.id, 'one');
+    });
+
     test('deleting a page removes its ink and moves later pages up', () async {
       await pages.insertPage(page('b', 1));
       await pages.insertPage(page('c', 2));

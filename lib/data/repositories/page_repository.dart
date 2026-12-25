@@ -52,8 +52,9 @@ class PageRepository {
     );
   }
 
-  /// Adds [page] at its position, moving the pages from there on down one.
-  Future<void> insertPage(NotebookPage page) async {
+  /// Adds [page] at its position, moving the pages from there on down one,
+  /// with [content] on it, if there's any: both are saved, or neither.
+  Future<void> insertPage(NotebookPage page, {PageChange? content}) async {
     final now = _clock();
     await _db.transaction(() async {
       await (_db.update(_db.pages)..where(
@@ -87,6 +88,7 @@ class PageRepository {
               updatedAt: now,
             ),
           );
+      if (content != null) await applyChange(content);
       await _touchNotebook(page.notebookId, now);
     });
   }

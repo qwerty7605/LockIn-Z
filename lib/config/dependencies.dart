@@ -27,6 +27,7 @@ import '../data/repositories/recording_repository.dart';
 import '../data/repositories/cover_repository.dart';
 import '../data/repositories/friends_repository.dart';
 import '../data/repositories/home_widget_repository.dart';
+import '../data/repositories/scan_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/storage_repository.dart';
@@ -51,9 +52,11 @@ import '../data/services/open_ai.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/phone_folder.dart';
 import '../data/services/photo_picker.dart';
+import '../data/services/photo_straightener.dart';
 import '../data/services/picture_decoder.dart';
 import '../data/services/recording_store.dart';
 import '../data/services/reminders.dart';
+import '../data/services/scan_store.dart';
 import '../data/services/study_sound_player.dart';
 import '../data/services/text_scanner.dart';
 import '../ui/editor/notebook_pdf.dart';
@@ -61,11 +64,11 @@ import '../ui/editor/notebook_pdf.dart';
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
 /// [stickerStore], [coverStore], [schedulePhotoStore], [fontStore],
-/// [phoneFolder] and [notebookArchive] that keep no files, a
-/// [pictureDecoder] that needs no
-/// real images, a [photoPicker] that opens no camera, a [textScanner] that
-/// reads no real pictures, a [googleAccount] that signs in to no one, an
-/// [openAi] that sends nothing, and a [studySoundPlayer] that plays nothing.
+/// [scanStore], [phoneFolder] and [notebookArchive] that keep no files, a
+/// [pictureDecoder] that needs no real images, a [photoPicker] that opens no
+/// camera, a [photoStraightener] and a [textScanner] that work on no real
+/// pictures, a [googleAccount] that signs in to no one, an [openAi] that
+/// sends nothing, and a [studySoundPlayer] that plays nothing.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -75,9 +78,11 @@ List<SingleChildWidget> appProviders(
   ImageStore? coverStore,
   ImageStore? schedulePhotoStore,
   FontStore? fontStore,
+  ScanStore? scanStore,
   PhoneFolder? phoneFolder,
   PictureDecoder pictureDecoder = const PictureDecoder(),
   PhotoPicker? photoPicker,
+  PhotoStraightener photoStraightener = const PhotoStraightener(),
   NotebookArchive? notebookArchive,
   GoogleAccount? googleAccount,
   OpenAi? openAi,
@@ -131,6 +136,16 @@ List<SingleChildWidget> appProviders(
       create: (_) => PhotoRepository(
         SettingsRepository(database),
         picker: photoPicker,
+        decoder: pictureDecoder,
+        straightener: photoStraightener,
+      ),
+    ),
+    Provider<ScanRepository>(
+      create: (context) => ScanRepository(
+        context.read(),
+        SettingsRepository(database),
+        picker: photoPicker,
+        store: scanStore,
         decoder: pictureDecoder,
       ),
     ),

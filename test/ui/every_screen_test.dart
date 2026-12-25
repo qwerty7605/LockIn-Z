@@ -15,6 +15,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/photo_repository.dart';
+import 'package:lockin_z/data/repositories/scan_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
@@ -198,6 +199,7 @@ class _Walk {
   late String _planner;
   final _alarms = FakeAlarms();
   final _backups = FakePhoneBackups();
+  final _camera = FakePhotoPicker();
   var _count = 0;
 
   /// Adds what [details] says went wrong to [problems].
@@ -266,9 +268,18 @@ class _Walk {
             Provider<PhotoRepository>(
               create: (_) => PhotoRepository(
                 SettingsRepository(db),
-                picker: FakePhotoPicker(),
+                picker: _camera,
                 decoder: _HandoutPhoto(),
                 straightener: FakePhotoStraightener(page: _HandoutPhoto.page),
+              ),
+            ),
+            Provider<ScanRepository>(
+              create: (context) => ScanRepository(
+                context.read(),
+                SettingsRepository(db),
+                picker: _camera,
+                store: MemoryScanStore(),
+                decoder: _HandoutPhoto(),
               ),
             ),
           ],
@@ -585,6 +596,7 @@ class _Walk {
     await _otherScreens();
     await _timer();
     await _notebook();
+    await _scan();
     await _plannerNotebook();
     await _study();
     // The last notebook saves itself before the database closes.
@@ -1009,6 +1021,34 @@ class _Walk {
     await tap(find.byTooltip('Study timer'));
     await tap(find.text('Stop'));
     await back();
+  }
+
+  Future<void> _scan() async {
+    await go(Routes.notebook(_notes));
+    if (!await more('Scan pages')) return;
+    await see('scan pages');
+    _camera.chosen = [for (var i = 1; i < 8; i++) 'IMG_$i.jpg'];
+    await tap(find.text('Choose pictures'));
+    await see('scanned pages');
+    await toEnd();
+    await see('scanned pages, end');
+    await tap(find.byTooltip('Remove page 7'));
+    await see('scanned pages, one removed');
+    await tap(find.bySemanticsLabel('Page 6'));
+    await see('a scanned page');
+    await tap(find.byTooltip('Cancel'));
+    await tap(find.byTooltip('Close'));
+    await see('throw the pages away?');
+    await tap(find.text('Throw away'));
+
+    await go(Routes.scanPath);
+    _camera.chosen = ['IMG_1.jpg'];
+    await tap(find.text('Choose pictures'));
+    await see('a scan for a new notebook');
+    await tap(find.text('Make a notebook'));
+    await see('name the scanned notebook');
+    await tap(find.text('Create'));
+    await see('scanned notebook');
   }
 
   Future<void> _plannerNotebook() async {

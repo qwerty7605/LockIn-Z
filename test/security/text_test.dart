@@ -30,6 +30,7 @@ import '../helpers/hostile_notebook.dart';
 import '../helpers/hostile_settings.dart';
 import '../helpers/images.dart';
 import '../helpers/pdf.dart';
+import '../helpers/photos.dart';
 import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
 import '../helpers/phone_folder.dart';
@@ -158,6 +159,7 @@ void main() {
               coverStore: MemoryImageStore(),
               schedulePhotoStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
+              scanStore: MemoryScanStore(),
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
               reminders: FakeReminders(),
@@ -224,6 +226,7 @@ void main() {
         Routes.backupPath,
         Routes.phoneRestorePath,
         Routes.driveBackupPath,
+        Routes.scanPath,
       ]) {
         final time = Stopwatch()..start();
         router.go(route);

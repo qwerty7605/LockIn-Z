@@ -29,6 +29,8 @@ import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
 import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
+import '../ui/scan/view_models/scan_view_model.dart';
+import '../ui/scan/widgets/scan_screen.dart';
 import '../ui/storage/view_models/storage_view_model.dart';
 import '../ui/storage/widgets/storage_screen.dart';
 import '../ui/study/view_models/study_view_model.dart';
@@ -67,6 +69,7 @@ GoRouter createRouter() => GoRouter(
           coverRepository: context.read(),
           schedulePhotoRepository: context.read(),
           designRepository: context.read(),
+          scanRepository: context.read(),
         ),
         child: const NotebookListScreen(),
       ),
@@ -83,6 +86,7 @@ GoRouter createRouter() => GoRouter(
                   recordingRepository: context.read(),
                   imageRepository: context.read(),
                   photoRepository: context.read(),
+                  scanRepository: context.read(),
                   clipRepository: context.read(),
                   stickerRepository: context.read(),
                   fontRepository: context.read(),
@@ -147,6 +151,17 @@ GoRouter createRouter() => GoRouter(
               settingsRepository: context.read(),
             ),
             child: const PermissionsScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.scan,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => ScanViewModel(
+              scanRepository: context.read(),
+              notebookRepository: context.read(),
+              settingsRepository: context.read(),
+            ),
+            child: const ScanScreen(),
           ),
         ),
         GoRoute(

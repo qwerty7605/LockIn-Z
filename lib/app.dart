@@ -7,7 +7,9 @@ import 'package:provider/provider.dart';
 
 import 'data/repositories/home_widget_repository.dart';
 import 'data/repositories/pdf_repository.dart';
+import 'data/repositories/notebook_repository.dart';
 import 'data/repositories/photo_repository.dart';
+import 'data/repositories/scan_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_look.dart';
 import 'routing/router.dart';
@@ -57,10 +59,14 @@ class _LockInZAppState extends State<LockInZApp> {
     unawaited(_openLostPhoto());
   }
 
-  /// Goes back to the notebook a photo was taken for, if Android closed the
-  /// app to give the camera its memory. The notebook then shows the photo.
+  /// Goes back to where a photo was taken, if Android closed the app to give
+  /// the camera its memory: the notebook it was for, which then shows it, or
+  /// the pages photographed in one go, also if the app was closed some other
+  /// way before they were in a notebook.
   Future<void> _openLostPhoto() async {
     try {
+      if (await _openScan()) return;
+      if (!mounted) return;
       final notebookId = await context
           .read<PhotoRepository>()
           .notebookOfLostPhoto();
@@ -76,6 +82,25 @@ class _LockInZAppState extends State<LockInZApp> {
         ),
       );
     }
+  }
+
+  /// Goes on with the pages photographed before, if there are any. Returns
+  /// whether there are.
+  Future<bool> _openScan() async {
+    final scans = context.read<ScanRepository>();
+    final notebooks = context.read<NotebookRepository>();
+    final scan = await scans.current();
+    if (scan == null || !scan.isUnderWay) return false;
+    if (scan.notebookId case final notebookId?) {
+      if (await notebooks.hasNotebook(notebookId)) {
+        if (mounted) _router.go(Routes.notebook(notebookId));
+        return true;
+      }
+      // The notebook is gone, so they get one of their own.
+      await scans.start();
+    }
+    if (mounted) unawaited(_router.push(Routes.scanPath));
+    return true;
   }
 
   /// Goes where a home screen widget was tapped: the timer's opens the

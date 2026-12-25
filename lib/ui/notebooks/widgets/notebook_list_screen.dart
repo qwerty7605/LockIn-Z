@@ -948,14 +948,17 @@ Future<void> _createPlanner(BuildContext context) async {
   }
 }
 
-enum _CreateAction { notebook, planner, folder, pdf, notebookFile }
+enum _CreateAction { notebook, planner, folder, pdf, scan, notebookFile }
 
-/// What the + button makes: a notebook, a folder, or a notebook from a PDF
-/// or a notebook file, in the folder being shown.
+/// What the + button makes: a notebook, a folder, or a notebook from a PDF,
+/// photos or a notebook file, in the folder being shown.
 Future<void> _showCreateMenu(BuildContext context) async {
   final action = await showModalBottomSheet<_CreateAction>(
     context: context,
     showDragHandle: true,
+    // As high as the choices need: they'd be cut off at half the screen.
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (context) => SafeArea(
       // Phones on their side may not fit every choice.
       child: SingleChildScrollView(
@@ -988,6 +991,12 @@ Future<void> _showCreateMenu(BuildContext context) async {
                 'Write on a PDF',
               ),
               (
+                _CreateAction.scan,
+                LucideIcons.scanText,
+                'Scan pages',
+                'Turn photos of handouts and notes into pages',
+              ),
+              (
                 _CreateAction.notebookFile,
                 LucideIcons.folderOpen,
                 'Open notebook file',
@@ -1016,9 +1025,19 @@ Future<void> _showCreateMenu(BuildContext context) async {
       await _createFolder(context);
     case _CreateAction.pdf:
       await _importPdf(context);
+    case _CreateAction.scan:
+      await _scanPages(context);
     case _CreateAction.notebookFile:
       await _pickNotebookFile(context);
   }
+}
+
+/// Lets the user photograph pages, which then open as a new notebook.
+Future<void> _scanPages(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final router = GoRouter.of(context);
+  await _tryOrTell(context, viewModel.startScan, "Couldn't start.");
+  unawaited(router.push(Routes.scanPath));
 }
 
 Future<void> _createFolder(BuildContext context) async {

@@ -25,6 +25,7 @@ enum ToolBarShortcut {
   studyTimer,
   exportPdf,
   sharePage,
+  scanPages,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.

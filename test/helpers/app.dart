@@ -1,0 +1,51 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/app.dart';
+import 'package:lockin_z/config/dependencies.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:provider/provider.dart';
+
+import 'drive.dart';
+import 'fonts.dart';
+import 'images.dart';
+import 'pdf.dart';
+import 'photos.dart';
+import 'recording.dart';
+import 'reminders.dart';
+import 'study_sounds.dart';
+
+/// Shows the app as it is once it has started, with nothing real behind it.
+Future<void> pumpApp(
+  WidgetTester tester,
+  AppDatabase db, {
+  FakeGoogleAccount? googleAccount,
+  FakeStudySoundPlayer? studySoundPlayer,
+  FakePhotoPicker? photoPicker,
+  FakePhotoStraightener? photoStraightener,
+  MemoryScanStore? scanStore,
+  bool isFirstTime = false,
+}) async {
+  if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: appProviders(
+        db,
+        pdfStore: MemoryPdfStore(),
+        recordingStore: MemoryRecordingStore(),
+        imageStore: MemoryImageStore(),
+        coverStore: MemoryImageStore(),
+        schedulePhotoStore: MemoryImageStore(),
+        fontStore: MemoryFontStore(),
+        pictureDecoder: FakePictureDecoder(),
+        googleAccount: googleAccount,
+        reminders: FakeReminders(),
+        studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
+        photoPicker: photoPicker ?? FakePhotoPicker(),
+        photoStraightener: photoStraightener ?? FakePhotoStraightener(),
+        scanStore: scanStore ?? MemoryScanStore(),
+      ),
+      child: const LockInZApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
