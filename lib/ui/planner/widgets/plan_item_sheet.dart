@@ -6,6 +6,7 @@ import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/repeat.dart';
 import '../../../domain/models/subject.dart';
 import '../../alarms/widgets/reminder_fields.dart';
+import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
 
 /// What the user did in the entry form.
@@ -245,6 +246,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   }
 
   Future<void> _pickDate() async {
+    closeKeyboard();
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
@@ -275,6 +277,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   }
 
   Future<void> _pickLastDay() async {
+    closeKeyboard();
     final picked = await showDatePicker(
       context: context,
       initialDate: _lastDay ?? _date,
@@ -291,6 +294,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   }
 
   Future<void> _pickUntil() async {
+    closeKeyboard();
     final picked = await showDatePicker(
       context: context,
       initialDate:
@@ -329,6 +333,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
   });
 
   Future<void> _pickTime({required bool end}) async {
+    closeKeyboard();
     final picked = await showTimePicker(
       context: context,
       initialTime: end ? (_end ?? _start) : _start,
@@ -552,6 +557,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                       ),
                     ),
                 ],
+                onTap: closeKeyboard,
                 onChanged: (value) => setState(() => _subjectId = value),
               ),
             ],
@@ -575,6 +581,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
                       ),
                     ),
                 ],
+                onTap: closeKeyboard,
                 onChanged: (value) => setState(() => _notebookId = value),
               ),
             ],
@@ -666,6 +673,7 @@ class _RepeatChoice extends StatelessWidget {
                       child: Text('Every ${every.one}'),
                     ),
                 ],
+                onTap: closeKeyboard,
                 onChanged: onEvery,
               ),
             ),
