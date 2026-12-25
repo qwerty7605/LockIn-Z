@@ -4,24 +4,31 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// One time the phone rings: [at], for what [title] says, which [starts]
-/// then.
+/// then. What lasts [allDay] starts with the day.
 @immutable
 class Alarm {
-  const Alarm({required this.at, required this.title, required this.starts});
+  const Alarm({
+    required this.at,
+    required this.title,
+    required this.starts,
+    this.allDay = false,
+  });
 
   final DateTime at;
   final String title;
   final DateTime starts;
+  final bool allDay;
 
   @override
   bool operator ==(Object other) =>
       other is Alarm &&
       other.at == at &&
       other.title == title &&
-      other.starts == starts;
+      other.starts == starts &&
+      other.allDay == allDay;
 
   @override
-  int get hashCode => Object.hash(at, title, starts);
+  int get hashCode => Object.hash(at, title, starts, allDay);
 
   @override
   String toString() => 'Alarm($at, $title, $starts)';
@@ -38,12 +45,13 @@ class AlarmState {
     this.canRing = true,
     this.onTime = true,
     this.fullScreen = true,
+    this.volume = 1,
     this.sound = '',
     this.maker = '',
     this.silenced,
   });
 
-  /// Whether they ring at all, which they do as notifications.
+  /// Whether they ring at all: the notification to stop one by has to show.
   final bool canRing;
 
   /// Whether they ring on the minute, not some minutes late.
@@ -51,6 +59,13 @@ class AlarmState {
 
   /// Whether one fills the screen when the phone is locked.
   final bool fullScreen;
+
+  /// How loud the phone's alarms are, from 0 to 1. The buttons on its side
+  /// often don't change this.
+  final double volume;
+
+  /// Whether that's too soft to hear in another room.
+  bool get isSoft => volume < 0.3;
 
   /// What the phone calls their sound.
   final String sound;
@@ -72,13 +87,14 @@ class AlarmState {
       other.canRing == canRing &&
       other.onTime == onTime &&
       other.fullScreen == fullScreen &&
+      other.volume == volume &&
       other.sound == sound &&
       other.maker == maker &&
       other.silenced == silenced;
 
   @override
   int get hashCode =>
-      Object.hash(canRing, onTime, fullScreen, sound, maker, silenced);
+      Object.hash(canRing, onTime, fullScreen, volume, sound, maker, silenced);
 }
 
 /// Alarms that ring on the phone until they're stopped, with the app closed
@@ -106,6 +122,9 @@ abstract interface class Alarms {
   /// locked phone.
   Future<void> askForFullScreen();
 
+  /// Makes the phone's alarms easy to hear, and shows how loud they are.
+  Future<void> turnUp();
+
   /// Forgets [AlarmState.silenced], once the user has seen it.
   Future<void> forgetSilenced();
 }
@@ -124,6 +143,7 @@ class _PhoneAlarms implements Alarms {
         'at': alarm.at.millisecondsSinceEpoch,
         'title': alarm.title,
         'starts': alarm.starts.millisecondsSinceEpoch,
+        'allDay': alarm.allDay,
       },
   ]);
 
@@ -134,6 +154,7 @@ class _PhoneAlarms implements Alarms {
       canRing: state?['canRing'] != false,
       onTime: state?['onTime'] != false,
       fullScreen: state?['fullScreen'] != false,
+      volume: (state?['volume'] as num?)?.toDouble() ?? 1,
       sound: state?['sound'] as String? ?? '',
       maker: (state?['maker'] as String? ?? '').toLowerCase(),
       silenced: switch (state) {
@@ -160,6 +181,9 @@ class _PhoneAlarms implements Alarms {
   @override
   Future<void> askForFullScreen() =>
       _channel.invokeMethod<void>('askForFullScreen');
+
+  @override
+  Future<void> turnUp() => _channel.invokeMethod<void>('turnUp');
 
   @override
   Future<void> forgetSilenced() =>

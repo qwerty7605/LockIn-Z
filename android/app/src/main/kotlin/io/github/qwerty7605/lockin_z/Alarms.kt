@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -18,6 +19,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import java.util.Calendar
 import java.util.Date
 import kotlin.math.roundToInt
 import org.json.JSONArray
@@ -26,16 +28,25 @@ import org.json.JSONObject
 
 /**
  * One time the phone rings: at [at], for what [title] says, which starts at
- * [starts], or for a test if that's null. Times are in milliseconds since
- * 1970. [id] tells it from the others there are.
+ * [starts], or for a test if that's null. What lasts [allDay] starts with
+ * the day. Times are in milliseconds since 1970. [id] tells it from the
+ * others there are.
  */
-internal data class Alarm(val id: Int, val at: Long, val title: String, val starts: Long?) {
+internal data class Alarm(
+    val id: Int,
+    val at: Long,
+    val title: String,
+    val starts: Long?,
+    val allDay: Boolean = false,
+) {
     fun toJson(): JSONObject =
         JSONObject().put("id", id).put("at", at).put("title", title).putOpt("starts", starts)
+            .put("allDay", allDay)
 
     /** Puts it in [intent], for [of] to take out again. */
     fun into(intent: Intent): Intent =
         intent.putExtra("id", id).putExtra("at", at).putExtra("title", title)
+            .putExtra("allDay", allDay)
             .apply { if (starts != null) putExtra("starts", starts) }
 
     companion object {
@@ -45,6 +56,7 @@ internal data class Alarm(val id: Int, val at: Long, val title: String, val star
                 json.getLong("at"),
                 json.getString("title"),
                 if (json.has("starts")) json.getLong("starts") else null,
+                json.optBoolean("allDay"),
             )
 
         fun of(intent: Intent) =
@@ -53,6 +65,7 @@ internal data class Alarm(val id: Int, val at: Long, val title: String, val star
                 intent.getLongExtra("at", 0),
                 intent.getStringExtra("title").orEmpty(),
                 if (intent.hasExtra("starts")) intent.getLongExtra("starts", 0) else null,
+                intent.getBooleanExtra("allDay", false),
             )
     }
 }
@@ -60,10 +73,9 @@ internal data class Alarm(val id: Int, val at: Long, val title: String, val star
 /**
  * Rings for classes and what else is in the planner, with the app closed too.
  *
- * Android's own alarm clock wakes [AlarmReceiver] when it's time. What rings
- * is a notification whose sound Android repeats until it's gone, so it goes
- * on even if the phone ends this app meanwhile. On a locked phone
- * [AlarmActivity] fills the screen.
+ * Android's own alarm clock wakes [AlarmReceiver] when it's time. Then
+ * [AlarmService] makes the noise, with a notification to stop it by. On a
+ * locked phone [AlarmActivity] fills the screen.
  *
  * The alarms are kept where they can be read before the phone is unlocked
  * for the first time after a restart, so they ring then too.
@@ -117,42 +129,49 @@ internal class Alarms(context: Context) {
 
     /** Rings for [alarm], whose time has come. */
     fun ring(alarm: Alarm) {
+        // With nothing on the screen to stop it by, it'd only be noise.
+        val rings = canRing()
         change {
             planned = planned - alarm
             later = later - alarm
             if (later.isEmpty()) notifications.cancel(TAG, SNOOZED_NOTE)
-            ringing = ringing + alarm.copy(at = System.currentTimeMillis())
-            notifications.notify(TAG, alarm.id, ringingNotification(alarm))
+            if (rings) ringing = ringing + alarm.copy(at = System.currentTimeMillis())
         }
+        if (!rings) return
+        if (!isOnTime() || !AlarmService.start(context)) ringAlone()
         AlarmActivity.refresh()
+    }
+
+    /**
+     * Has the notification itself ring for what [AlarmService] may not: as
+     * loud as the phone lets one be, which is better than nothing.
+     */
+    fun ringAlone() {
+        val ringing = ringing()
+        if (ringing.isEmpty()) return
+        notifications.notify(RINGING_NOTE, ringingNotification(ringing, hasSound = true))
     }
 
     /** What rings now, the last to start first. */
     fun ringing(): List<Alarm> = synchronized(LOCK) { lists().ringing.reversed() }
 
     /** Stops what rings. */
-    fun stop() {
-        change { hush() }
-        AlarmActivity.refresh()
-    }
+    fun stop() = finish { hush() }
 
     /** Stops what rings, to ring again in a few minutes. */
-    fun snooze() {
-        change {
-            val snoozed = hush()
-            if (snoozed.isEmpty()) return@change
-            val at = System.currentTimeMillis() + SNOOZE_MINUTES * MINUTE
-            ringLater(snoozed, at)
-            notifications.notify(
-                TAG,
-                SNOOZED_NOTE,
-                note("Snoozed until ${time(at)}", snoozed.joinToString(", ") { it.title })
-                    .setOngoing(true)
-                    .addAction(action("Stop", AlarmReceiver.UNSNOOZE))
-                    .build(),
-            )
-        }
-        AlarmActivity.refresh()
+    fun snooze() = finish {
+        val snoozed = hush()
+        if (snoozed.isEmpty()) return@finish
+        val at = System.currentTimeMillis() + SNOOZE_MINUTES * MINUTE
+        ringLater(snoozed, at)
+        notifications.notify(
+            TAG,
+            SNOOZED_NOTE,
+            note("Snoozed until ${time(at)}", snoozed.joinToString(", ") { it.title })
+                .setOngoing(true)
+                .addAction(action("Stop", AlarmReceiver.UNSNOOZE))
+                .build(),
+        )
     }
 
     /** Has what was snoozed not ring again. */
@@ -163,17 +182,18 @@ internal class Alarms(context: Context) {
     }
 
     /**
-     * Notes that the alarm [id] doesn't ring any more: the user swiped it
-     * away, or nobody was there to stop it [until] it ended by itself.
+     * Stops what rings, as the user swiped it away, or nobody was there to
+     * stop it [until] it had to end.
      */
-    fun ended(id: Int, until: Long) {
-        change {
-            val ended = ringing.firstOrNull { it.id == id } ?: return@change
-            ringing = ringing - ended
-            // Before Android 8, it goes on until it's taken away here.
-            notifications.cancel(TAG, id)
-            if (System.currentTimeMillis() >= until - SECOND) missed(ended)
-        }
+    fun ended(until: Long) = finish {
+        val rang = hush()
+        if (System.currentTimeMillis() >= until - SECOND) rang.forEach(::missed)
+    }
+
+    /** Has nothing ring any more, as [work] does, and shows that. */
+    private fun finish(work: Lists.() -> Unit) {
+        change(work)
+        AlarmService.refresh()
         AlarmActivity.refresh()
     }
 
@@ -193,6 +213,7 @@ internal class Alarms(context: Context) {
             "canRing" to canRing(),
             "onTime" to isOnTime(),
             "fullScreen" to mayFillScreen(),
+            "volume" to volume(),
             "sound" to soundTitle(),
             "maker" to Build.MANUFACTURER,
             "silencedTitle" to kept.getString(SILENCED_TITLE, null),
@@ -204,6 +225,28 @@ internal class Alarms(context: Context) {
         kept.edit().remove(SILENCED_TITLE).remove(SILENCED_AT).commit()
     }
 
+    /** How loud the phone's alarms are, from 0 to 1. */
+    private fun volume(): Double {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val most = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        return audio.getStreamVolume(AudioManager.STREAM_ALARM) / most.coerceAtLeast(1).toDouble()
+    }
+
+    /** Makes the phone's alarms easy to hear, and shows how loud they are. */
+    fun turnUp() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val loud = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * 3 / 4
+        try {
+            audio.setStreamVolume(
+                AudioManager.STREAM_ALARM,
+                maxOf(loud, audio.getStreamVolume(AudioManager.STREAM_ALARM)),
+                AudioManager.FLAG_SHOW_UI,
+            )
+        } catch (e: SecurityException) {
+            // Do Not Disturb keeps it as it is.
+        }
+    }
+
     /** The sound the user picked for alarms, or else the phone's own for them. */
     fun chosenSound(): Uri =
         kept.getString(SOUND, null)?.let(Uri::parse) ?: Settings.System.DEFAULT_ALARM_ALERT_URI
@@ -212,7 +255,7 @@ internal class Alarms(context: Context) {
      * What alarms sound like now: [chosenSound] if it can be played, or what
      * comes closest. One Android can't play is silent, and nobody wakes up.
      */
-    private fun sound(): Uri {
+    fun sound(): Uri {
         val chosen = chosenSound()
         // Not there before the phone is first unlocked, or once it's deleted.
         if (chosen != Settings.System.DEFAULT_ALARM_ALERT_URI && canPlay(chosen)) return chosen
@@ -260,9 +303,16 @@ internal class Alarms(context: Context) {
         return if (isLocked && hides) "Alarm" else alarm.title
     }
 
-    /** When what starts at [starts] does, said from now. */
-    fun whenText(starts: Long?): String {
-        if (starts == null) return "This is how your alarms ring."
+    /** When what [alarm] is for starts, said from now. */
+    fun whenText(alarm: Alarm): String {
+        val starts = alarm.starts ?: return "This is how your alarms ring."
+        if (alarm.allDay) {
+            return when (val days = daysUntil(starts)) {
+                0 -> "Today"
+                1 -> "Tomorrow"
+                else -> if (days > 0) "In $days days" else "Since ${date(starts)}"
+            }
+        }
         val minutes = ((starts - System.currentTimeMillis()) / MINUTE.toDouble()).roundToInt()
         val hours = minutes / 60
         return when {
@@ -275,9 +325,23 @@ internal class Alarms(context: Context) {
         }
     }
 
+    /** The days from today to the one that begins at [day]. */
+    private fun daysUntil(day: Long): Int {
+        val today =
+            Calendar.getInstance().apply {
+                for (part in listOf(Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND)) {
+                    set(part, 0)
+                }
+            }
+        return ((day - today.timeInMillis) / DateUtils.DAY_IN_MILLIS.toDouble()).roundToInt()
+    }
+
     private fun time(at: Long): String = DateFormat.getTimeFormat(context).format(Date(at))
 
-    private val beeps: Uri = Uri.parse("android.resource://${context.packageName}/${R.raw.timer_beeps}")
+    private fun date(at: Long): String = DateFormat.getMediumDateFormat(context).format(Date(at))
+
+    /** The app's own, which every phone can play. */
+    val beeps: Uri = Uri.parse("android.resource://${context.packageName}/${R.raw.timer_beeps}")
 
     /** What the phone calls the sound alarms make now. */
     private fun soundTitle(): String? {
@@ -297,12 +361,12 @@ internal class Alarms(context: Context) {
             false
         }
 
-    /** Whether the phone shows the app's notifications, which are what rings. */
+    /** Whether the phone shows the app's notifications, to stop alarms by. */
     private fun canRing(): Boolean {
         if (!notifications.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        val channel = notifications.getNotificationChannel(channelId()) ?: return true
-        return channel.importance >= NotificationManager.IMPORTANCE_DEFAULT
+        val channel = notifications.getNotificationChannel(RINGING_CHANNEL) ?: return true
+        return channel.importance > NotificationManager.IMPORTANCE_NONE
     }
 
     /** Whether the phone rings on the minute. */
@@ -315,9 +379,8 @@ internal class Alarms(context: Context) {
 
     /** Takes away what rings, and returns it. */
     private fun Lists.hush(): List<Alarm> {
-        // Whatever the list says, no alarm may go on after Stop.
-        val shown = notifications.activeNotifications.filter { it.tag == TAG && it.id > 0 }.map { it.id }
-        (shown + ringing.map { it.id }).toSet().forEach { notifications.cancel(TAG, it) }
+        // The service's own goes with the service.
+        notifications.cancel(RINGING_NOTE)
         return ringing.also { ringing = emptyList() }
     }
 
@@ -365,13 +428,15 @@ internal class Alarms(context: Context) {
         clock.cancel(broadcast(alarm.id, intent(AlarmReceiver.RING)))
     }
 
-    private fun ringingNotification(alarm: Alarm): Notification {
+    /**
+     * What to stop [ringing] by, the last to start first. It [hasSound] of
+     * its own where [AlarmService] can't make one.
+     */
+    fun ringingNotification(ringing: List<Alarm>, hasSound: Boolean): Notification {
+        val last = ringing.firstOrNull()
         val until = System.currentTimeMillis() + RINGS_FOR
         val ended =
-            broadcast(
-                alarm.id,
-                intent(AlarmReceiver.ENDED).putExtra("id", alarm.id).putExtra("until", until),
-            )
+            if (hasSound) intent(AlarmReceiver.ENDED).putExtra("until", until) else intent(AlarmReceiver.STOP)
         val open =
             PendingIntent.getActivity(
                 context,
@@ -379,25 +444,37 @@ internal class Alarms(context: Context) {
                 Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE,
             )
-        val channel = alarmChannel()
+        val channel = if (hasSound) soundChannel() else ringingChannel()
+        val others = ringing.drop(1).map { it.title }.distinct()
         val builder =
             builder(channel)
-                .setContentTitle(alarm.title)
-                .setContentText(whenText(alarm.starts))
+                .setContentTitle(last?.title ?: "Alarm")
+                .setContentText(
+                    (listOfNotNull(last?.let(::whenText)) + others).joinToString(" · "),
+                )
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(open)
                 .setFullScreenIntent(open, true)
-                .setDeleteIntent(ended)
+                .setDeleteIntent(broadcast(0, ended))
                 .addAction(action("Stop", AlarmReceiver.STOP))
                 .addAction(action("Snooze $SNOOZE_MINUTES min", AlarmReceiver.SNOOZE))
                 // For phones that hide what notifications say while locked.
                 .setPublicVersion(builder(channel).setContentTitle("Alarm").build())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android may wait 10 seconds otherwise.
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            builder.setPriority(Notification.PRIORITY_MAX)
+        }
+        if (!hasSound) return builder.build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             builder.setTimeoutAfter(RINGS_FOR)
         } else {
-            clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, ended)
+            clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, broadcast(0, ended))
             @Suppress("DEPRECATION")
-            builder.setPriority(Notification.PRIORITY_MAX).setSound(sound(), RINGING_SOUND).setVibrate(BUZZ)
+            builder.setSound(sound(), RINGING_SOUND).setVibrate(BUZZ)
         }
         // Repeats the sound and the buzzing until it's gone.
         return builder.build().apply { flags = flags or Notification.FLAG_INSISTENT }
@@ -405,7 +482,7 @@ internal class Alarms(context: Context) {
 
     /** Says that [alarm] rang with nobody there, or that the phone was off. */
     private fun missed(alarm: Alarm) {
-        val text = alarm.starts?.let { "${alarm.title}, ${time(it)}" } ?: alarm.title
+        val text = alarm.starts?.takeIf { !alarm.allDay }?.let { "${alarm.title}, ${time(it)}" } ?: alarm.title
         notifications.notify(TAG, -alarm.id, note("Missed alarm", text).setAutoCancel(true).build())
     }
 
@@ -427,13 +504,29 @@ internal class Alarms(context: Context) {
             .setPublicVersion(builder(NOTES_CHANNEL).setContentTitle(title).build())
     }
 
-    /** The channel with the sound alarms make now. */
-    private fun alarmChannel(): String {
+    /** The channel of what rings while [AlarmService] makes the noise. */
+    private fun ringingChannel(): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notifications.createNotificationChannel(
+                NotificationChannel(RINGING_CHANNEL, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Ring until they're stopped"
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+            )
+            // What rang before the service did would be there twice.
+            notifications.deleteNotificationChannel(channelId())
+        }
+        return RINGING_CHANNEL
+    }
+
+    /** The channel of what rings by itself, with the sound alarms make now. */
+    private fun soundChannel(): String {
         val id = channelId()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notifications.createNotificationChannel(
-                NotificationChannel(id, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Ring until they're stopped"
+                NotificationChannel(id, "Late alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Ring when LockIn Z may not set alarms on the minute"
                     setSound(sound(), RINGING_SOUND)
                     enableVibration(true)
                     vibrationPattern = BUZZ
@@ -520,11 +613,18 @@ internal class Alarms(context: Context) {
         private const val HOUR = 60 * MINUTE
 
         /** How long an alarm rings with nobody there to stop it. */
-        private const val RINGS_FOR = 3 * MINUTE
+        const val RINGS_FOR = 3 * MINUTE
 
         /**
-         * Keeps the notifications apart from the app's others. One that rings
-         * has the alarm's ID, and the note that it was missed the same below 0.
+         * The ID of what rings: a service's notification has no tag. The
+         * reminders' IDs start far above, and recording has 1.
+         */
+        const val RINGING_NOTE = 2
+        private const val RINGING_CHANNEL = "alarm_ringing"
+
+        /**
+         * Keeps the notes apart from the app's other notifications. That an
+         * alarm was missed has its ID below 0.
          */
         private const val TAG = "alarm"
         private const val SNOOZED_NOTE = 0
@@ -540,8 +640,8 @@ internal class Alarms(context: Context) {
         /** What Android plays for the default alarm sound, also while locked. */
         private val COPY_OF_DEFAULT = Uri.parse("content://settings/system/alarm_alert_cache")
 
-        private val BUZZ = longArrayOf(0, 600, 400, 600, 1200)
-        private val RINGING_SOUND =
+        val BUZZ = longArrayOf(0, 600, 400, 600, 1200)
+        val RINGING_SOUND: AudioAttributes =
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

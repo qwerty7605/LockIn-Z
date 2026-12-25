@@ -60,6 +60,7 @@ internal class AlarmCalls :
                             at = (each["at"] as Number).toLong(),
                             title = each["title"] as String,
                             starts = (each["starts"] as Number).toLong(),
+                            allDay = each["allDay"] == true,
                         )
                     }
                 work(result) { alarms.plan(wanted) }
@@ -67,6 +68,7 @@ internal class AlarmCalls :
             "state" -> work(result) { alarms.state() }
             "test" -> work(result) { alarms.test((call.arguments as Number).toLong()) }
             "forgetSilenced" -> work(result) { alarms.forgetSilenced() }
+            "turnUp" -> work(result) { alarms.turnUp() }
             "pickSound" -> pickSound(alarms, result)
             "askForFullScreen" -> {
                 askForFullScreen()
