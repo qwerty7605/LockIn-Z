@@ -21,7 +21,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | PDF view | `pdfrx` |
 | PDF export | Our own code on PDFium via `pdfium_dart` (`pdfium_flutter` on iOS) |
 | Handwriting to text | `google_mlkit_digital_ink_recognition`, on-device, no math |
-| Photos | `image_picker` takes them, our own code straightens them, `google_mlkit_text_recognition` reads study loads and the words in notes' pictures, on-device; `gal` saves pictures |
+| Photos | `image_picker` takes them, our own code straightens them and makes their paper white, `google_mlkit_text_recognition` reads study loads and the words in notes' pictures, on-device; `gal` saves pictures |
 | Reminders and alarms | `flutter_local_notifications` for reminders. Alarms ring from our own Kotlin (`Alarms.kt`), Android only |
 | Phone's calendar | `device_calendar_plus`, read only, shown in the planner when the user turns it on |
 | Audio | `record` to record, `just_audio` to play |
