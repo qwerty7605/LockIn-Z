@@ -88,7 +88,7 @@ class SchedulePainter extends CustomPainter {
     Color faint(Rect area) =>
         pen.inkOnFill(pen.backdropIn(area)).withValues(alpha: 0.4);
     if (look.clockSpace) {
-      final area = Rect.fromLTWH(0, 0, size.width, size.height * clockShare);
+      final area = Rect.fromLTWH(0, 0, size.width, clockHeightOn(size));
       var y = area.height * 0.3;
       for (final (words, height) in const [('Monday', 4.0), ('10:30', 17.0)]) {
         final painter = pen.words(

@@ -13,13 +13,14 @@ import '../../../helpers/fonts.dart';
 import '../../../helpers/hostile_notebook.dart';
 import '../../../helpers/schedules.dart';
 
-/// Draws [schedule], and returns the pen it was drawn with.
-SchedulePen draw(ClassSchedule schedule, {OpenedPhoto? photo}) {
+/// Draws [schedule] as large as [pixels], or else its look's size, and
+/// returns the pen it was drawn with.
+SchedulePen draw(ClassSchedule schedule, {OpenedPhoto? photo, Size? pixels}) {
   final ScheduleSize(:width, :height) = schedule.look.size;
   final recorder = ui.PictureRecorder();
   final pen = paintSchedule(
     Canvas(recorder),
-    Size(width.toDouble(), height.toDouble()),
+    pixels ?? Size(width.toDouble(), height.toDouble()),
     schedule,
     photo: photo,
   );
@@ -50,8 +51,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadRealFonts);
 
-  for (final size in ScheduleSize.values) {
-    test('every design has room for its words on a ${size.name} picture', () {
+  for (final (picture, size, pixels) in [
+    for (final size in ScheduleSize.values)
+      ('a ${size.name} picture', size, null),
+    // Screens it can be the wallpaper of.
+    ('a short phone', ScheduleSize.phone, const Size(720, 1280)),
+    ('a long phone', ScheduleSize.phone, const Size(1080, 2640)),
+    ('an unfolded phone', ScheduleSize.phone, const Size(1840, 2208)),
+    ('an upright tablet', ScheduleSize.phone, const Size(1200, 1920)),
+    ('a wide tablet', ScheduleSize.tablet, const Size(1920, 1200)),
+  ]) {
+    test('every design has room for its words on $picture', () {
       final problems = <String>[];
       for (final ScheduleTemplate(:name, :design) in scheduleTemplates) {
         final plain = ScheduleLook(design: design, size: size);
@@ -68,10 +78,12 @@ void main() {
         for (final (what, schedule, look) in [
           ('an ordinary week', sampleSchedule, plain),
           ('a crowded week', crowdedSchedule, full),
-          ('one class', emptySchedule, full),
-          ('no classes', const ClassSchedule(id: 'none'), plain),
+          if (pixels == null) ...[
+            ('one class', emptySchedule, full),
+            ('no classes', const ClassSchedule(id: 'none'), plain),
+          ],
         ]) {
-          final pen = draw(schedule.copyWith(look: look));
+          final pen = draw(schedule.copyWith(look: look), pixels: pixels);
           problems.addAll([
             for (final each in misplacedBy(pen)) '$name, $what: $each',
           ]);
