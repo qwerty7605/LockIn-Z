@@ -4,6 +4,9 @@ import 'package:lockin_z/data/services/phone_folder.dart';
 
 /// Stands in for the folder in the device's Documents folder.
 class FakePhoneFolder implements PhoneFolder {
+  @override
+  var isAvailable = true;
+
   /// Whether the user lets the app keep files in it.
   var isAllowed = true;
 
@@ -23,6 +26,22 @@ class FakePhoneFolder implements PhoneFolder {
     if (isAllowed) isNew = false;
     return isAllowed;
   }
+
+  /// The folder's path on the computer the tests run on; null if it's only
+  /// pretended to be there.
+  String? root;
+
+  @override
+  Future<String?> path() async => isAllowed ? root : null;
+
+  /// How much room the device has left.
+  var free = 1 << 40;
+
+  @override
+  Future<int> freeBytes() async => free;
+
+  @override
+  Future<bool> has(String path) async => files.contains(path);
 
   /// What [size] gives.
   var bytes = 0;

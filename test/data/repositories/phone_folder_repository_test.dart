@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -261,6 +261,57 @@ void main() {
     root().deleteSync(recursive: true);
     await repository.update();
     expect(copies().keys, {'Cells/a.pdf', 'Cells/b.pdf'});
+  });
+
+  test('copies them again when asked', () async {
+    final biology = await addNotebook('Biology');
+    await addPdf(biology, 'a');
+    await addPdf(biology, 'b');
+    await addPdf(await addNotebook('Physics'), 'c');
+    await repository.update();
+    File('${root().path}/Biology/a.pdf').deleteSync();
+    File('${root().path}/Physics/c.pdf').deleteSync();
+
+    await repository.copyAgain();
+    expect(copies().keys, {'Biology/a.pdf', 'Biology/b.pdf', 'Physics/c.pdf'});
+
+    // That once, and not from then on.
+    File('${root().path}/Biology/b.pdf').deleteSync();
+    await repository.update();
+    expect(copies().keys, {'Biology/a.pdf', 'Physics/c.pdf'});
+  });
+
+  test('says where the copies are, and how many files have none', () async {
+    final biology = await addNotebook('Biology');
+    await addPdf(biology, 'a');
+    await addRecording(biology, 'b');
+    await addImage(biology, 'c');
+    expect((await repository.copies())!.missing, 3);
+    await repository.update();
+
+    final all = (await repository.copies())!;
+    expect(all.paths, {
+      'a': 'Biology/a.pdf',
+      'b': 'Biology/Recordings/2026-12-17 14-00-00.m4a',
+      'c': 'Biology/Images/Image.png',
+    });
+    expect(all.missing, 0);
+
+    File('${root().path}/Biology/a.pdf').deleteSync();
+    final rest = (await repository.copies())!;
+    expect(rest.paths.keys, {'b', 'c'});
+    expect(rest.missing, 1);
+
+    allowed = false;
+    expect(await repository.copies(), isNull);
+  });
+
+  test('leaves the folder of the backups to them', () async {
+    await addPdf(await addNotebook('backup'), 'a');
+
+    await repository.update();
+
+    expect(copies().keys, {'backup (2)/a.pdf'});
   });
 
   test('uses the copies from before the app was installed again', () async {

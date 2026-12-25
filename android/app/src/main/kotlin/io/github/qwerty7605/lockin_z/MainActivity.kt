@@ -47,6 +47,9 @@ class MainActivity : FlutterActivity() {
 
     private val copies = FileCopies(this)
 
+    /** For backup_place.dart. */
+    private var pickedFolder: PickedFolder? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val sent = takeOut(intent)
         // A recreated activity gets the intent it was started with again,
@@ -212,6 +215,7 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        pickedFolder = PickedFolder(this, messenger)
         // For phone_clipboard.dart.
         MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -303,6 +307,10 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         // Plugins ask too, with their own numbers.
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PickedFolder.REQUEST) {
+            pickedFolder?.onPicked(resultCode, data)
+            return
+        }
         if (requestCode != PICK_REQUEST) return
         val result = picking ?: return
         picking = null
@@ -331,6 +339,7 @@ class MainActivity : FlutterActivity() {
         // Recording happens in Flutter, which ends with this screen.
         stopService(recordingService())
         copies.close()
+        pickedFolder?.close()
         super.onDestroy()
     }
 

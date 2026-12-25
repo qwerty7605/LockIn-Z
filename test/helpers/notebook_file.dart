@@ -38,17 +38,27 @@ class FakeNotebookArchive implements NotebookArchive {
     required Map<String, Uint8List> entries,
     Map<String, String> compressedFiles = const {},
     Map<String, String> files = const {},
+    UnchangedEntries? unchanged,
   }) async {
     if (writeError case final error?) throw error;
     written[path] = (
       entries: {
         ...entries,
+        if (unchanged case (path: final from, :final names)?)
+          for (final name in names) name: written[from]!.entries[name]!,
         for (final MapEntry(key: name, value: source)
             in compressedFiles.entries)
           name: staged[source]!,
       },
       files: files,
     );
+  }
+
+  @override
+  Future<void> check(String path) async {
+    if (!written.containsKey(path)) {
+      throw const FormatException('Not a ZIP archive');
+    }
   }
 
   @override

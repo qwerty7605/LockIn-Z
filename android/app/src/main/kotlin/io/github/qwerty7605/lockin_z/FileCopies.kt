@@ -1,6 +1,7 @@
 package io.github.qwerty7605.lockin_z
 
 import android.app.Activity
+import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
@@ -11,6 +12,42 @@ import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+
+/** There's too little room on the phone for a copy. */
+class NoRoom : IOException("The file is too big")
+
+/** The most copied of one file, and the room always left. */
+private const val MOST_COPIED = 16L shl 30
+private const val LEFT_FREE = 200L shl 20
+private const val COPIED_AT_ONCE = 64 shl 10
+
+/**
+ * Copies the file at [uri] to [target], a little at a time, as big ones don't
+ * fit in memory whole. Throws [NoRoom] if it's too big. If it fails, nothing
+ * is left at [target].
+ */
+internal fun ContentResolver.copyTo(target: File, uri: Uri) {
+    val input = openInputStream(uri) ?: throw IOException("Can't read $uri")
+    try {
+        input.use { from ->
+            target.outputStream().use { to ->
+                val piece = ByteArray(COPIED_AT_ONCE)
+                var copied = 0L
+                while (true) {
+                    val read = from.read(piece)
+                    if (read < 0) break
+                    copied += read
+                    // Others may be filling the device at the same time.
+                    if (copied > MOST_COPIED || target.usableSpace < LEFT_FREE) throw NoRoom()
+                    to.write(piece, 0, read)
+                }
+            }
+        }
+    } catch (e: Exception) {
+        target.delete()
+        throw e
+    }
+}
 
 /**
  * Copies files of other apps into this app's cache, where Flutter can read
@@ -57,9 +94,8 @@ class FileCopies(private val activity: Activity) {
     }
 
     /**
-     * Copies the file another app has at [uri] into [folder], a little at a
-     * time, as big ones don't fit in memory whole. Answers its path and name,
-     * or [fallback] if it has none. For [make].
+     * Copies the file another app has at [uri] into [folder]. Answers its
+     * path and name, or [fallback] if it has none. For [make].
      */
     fun copy(uri: Uri, folder: File, fallback: String): Map<String, String> {
         // A path may lead to a file only this app can read.
@@ -67,28 +103,7 @@ class FileCopies(private val activity: Activity) {
         val name = displayName(uri, fallback)
         folder.mkdirs()
         val copy = File(folder, name)
-        val input = activity.contentResolver.openInputStream(uri) ?: error("Can't read $uri")
-        try {
-            input.use { from ->
-                copy.outputStream().use { to ->
-                    val piece = ByteArray(COPIED_AT_ONCE)
-                    var copied = 0L
-                    while (true) {
-                        val read = from.read(piece)
-                        if (read < 0) break
-                        copied += read
-                        // Others may be filling the device at the same time.
-                        if (copied > MOST_COPIED || folder.usableSpace < LEFT_FREE) {
-                            throw IOException("The file is too big")
-                        }
-                        to.write(piece, 0, read)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            copy.delete()
-            throw e
-        }
+        activity.contentResolver.copyTo(copy, uri)
         return mapOf("path" to copy.path, "name" to name)
     }
 
@@ -153,11 +168,6 @@ class FileCopies(private val activity: Activity) {
 
     private companion object {
         const val MOST_AT_ONCE = 8
-
-        /** The most copied of one file, and the room always left. */
-        const val MOST_COPIED = 16L shl 30
-        const val LEFT_FREE = 200L shl 20
-        const val COPIED_AT_ONCE = 64 shl 10
 
         /** The longest name a copy gets, in bytes. */
         const val LONGEST_NAME = 200
