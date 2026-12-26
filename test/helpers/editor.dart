@@ -31,6 +31,7 @@ import 'photos.dart';
 import 'recording.dart';
 import 'web.dart';
 import 'reminders.dart';
+import 'study.dart';
 
 /// Opens the notebook [notebookId] in the editor, on a screen of [size].
 Future<void> pumpEditor(
@@ -54,6 +55,7 @@ Future<void> pumpEditor(
   PageClipRepository? clips,
   FakePhotoPicker? photoPicker,
   FakePhotoStraightener? straightener,
+  FakeScannedPdf? scannedPdf,
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -91,23 +93,25 @@ Future<void> pumpEditor(
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
         Provider(
-          create: (_) => SearchRepository(
-            db,
-            notebookRepository: NotebookRepository(db),
-            pageRepository: PageRepository(db),
-            notebookTextRepository: NotebookTextRepository(
-              pageRepository: PageRepository(db),
-              pdfRepository: PdfRepository(
-                db,
-                MemoryPdfStore(),
-                reader: pdfReader ?? FakePdfReader(),
-              ),
-              handwritingRepository: HandwritingRepository(
-                reader: handwriting ?? FakeHandwritingReader(),
-              ),
-              settingsRepository: SettingsRepository(db),
-            ),
-          ),
+          create: (_) => scannedPdf != null
+              ? searchRepository(db, scannedPdf)
+              : SearchRepository(
+                  db,
+                  notebookRepository: NotebookRepository(db),
+                  pageRepository: PageRepository(db),
+                  notebookTextRepository: NotebookTextRepository(
+                    pageRepository: PageRepository(db),
+                    pdfRepository: PdfRepository(
+                      db,
+                      MemoryPdfStore(),
+                      reader: pdfReader ?? FakePdfReader(),
+                    ),
+                    handwritingRepository: HandwritingRepository(
+                      reader: handwriting ?? FakeHandwritingReader(),
+                    ),
+                    settingsRepository: SettingsRepository(db),
+                  ),
+                ),
         ),
       ],
       child: MaterialApp(
@@ -127,8 +131,8 @@ Future<void> pumpEditor(
               pageRepository: PageRepository(db),
               pdfRepository: PdfRepository(
                 db,
-                pdfStore ?? MemoryPdfStore(),
-                reader: pdfReader ?? FakePdfReader(),
+                pdfStore ?? scannedPdf?.store ?? MemoryPdfStore(),
+                reader: pdfReader ?? scannedPdf?.reader ?? FakePdfReader(),
                 writer: FakePdfWriter(),
               ),
               recordingRepository: (recordingParts ?? FakeRecordingParts())

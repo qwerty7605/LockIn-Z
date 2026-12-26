@@ -13,6 +13,7 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_scan_words_repository.dart';
 import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/data/services/device_permissions.dart';
@@ -64,6 +65,24 @@ class FakeScannedPdf {
   Future<Notebook> import() =>
       pdfs.importPdf('/handout.pdf', fileName: 'Handout.pdf');
 }
+
+/// Searches the notebooks of [db], and reads the scanned pages of [pdf]. A new
+/// one is as after starting the app again.
+SearchRepository searchRepository(AppDatabase db, FakeScannedPdf pdf) =>
+    SearchRepository(
+      db,
+      notebookRepository: NotebookRepository(db),
+      pageRepository: PageRepository(db),
+      notebookTextRepository: NotebookTextRepository(
+        pageRepository: PageRepository(db),
+        pdfRepository: pdf.pdfs,
+        handwritingRepository: HandwritingRepository(
+          reader: FakeHandwritingReader(),
+        ),
+        settingsRepository: SettingsRepository(db),
+      ),
+      pdfScanWordsRepository: pdf.newRepository(),
+    );
 
 /// The study tools of [db], asking [openAi]. They get the words in pictures
 /// from [pictureWords], and those of PDFs from [scannedPdf].

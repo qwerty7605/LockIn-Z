@@ -2,6 +2,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/scan_reading_progress.dart';
+import '../../core/while_on_screen.dart';
 import '../view_models/find_view_model.dart';
 
 /// A bar to find words on a notebook's pages and step between the pages
@@ -51,7 +53,8 @@ class _FindBarState extends State<FindBar> {
     } else {
       status = '${viewModel.index + 1} of ${viewModel.matches.length}';
     }
-    return Material(
+    final scans = viewModel.readingScans;
+    final bar = Material(
       elevation: 3,
       color: theme.colorScheme.surfaceContainerHigh,
       child: Padding(
@@ -81,16 +84,12 @@ class _FindBarState extends State<FindBar> {
                 IconButton(
                   tooltip: 'Previous match',
                   icon: const Icon(LucideIcons.chevronUp),
-                  onPressed: viewModel.matches.length > 1
-                      ? viewModel.previous
-                      : null,
+                  onPressed: viewModel.canStep ? viewModel.previous : null,
                 ),
                 IconButton(
                   tooltip: 'Next match',
                   icon: const Icon(LucideIcons.chevronDown),
-                  onPressed: viewModel.matches.length > 1
-                      ? viewModel.next
-                      : null,
+                  onPressed: viewModel.canStep ? viewModel.next : null,
                 ),
                 IconButton(
                   tooltip: 'Close find',
@@ -136,9 +135,17 @@ class _FindBarState extends State<FindBar> {
                   style: theme.textTheme.bodySmall,
                 ),
               ),
+            if (scans != null &&
+                scans.total > 0 &&
+                viewModel.query.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
+                child: ScanReadingProgress(scans),
+              ),
           ],
         ),
       ),
     );
+    return WhileOnScreen(onChanged: viewModel.setShows, child: bar);
   }
 }

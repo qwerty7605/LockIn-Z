@@ -13,9 +13,13 @@ import '../services/pdf_reader.dart';
 import '../services/text_scanner.dart';
 import 'pdf_repository.dart';
 
+/// A scanned page that wasn't read yet, and the few words the PDF has there
+/// as text.
+typedef UnreadScan = ({PdfPageRef page, String ownText});
+
 /// The words on pages of PDFs that are only pictures, such as scans, for
-/// the study tools. They're read on the device, once for each page, and
-/// kept until the PDF goes.
+/// the study tools and search. They're read on the device, once for each
+/// page, and kept until the PDF goes.
 class PdfScanWordsRepository {
   PdfScanWordsRepository(
     this._db, {
@@ -59,6 +63,74 @@ class PdfScanWordsRepository {
 
   /// Starts reading scanned pages. Close it when done.
   PdfScanReader start() => PdfScanReader._(this);
+
+  /// Which of [pages] nobody has read yet, each once and in the same order.
+  /// Those with enough text of their own to be no scans are noted, so their
+  /// PDFs aren't opened again to find out. Pages that couldn't be read are
+  /// left out until the app starts again. Before each PDF it asks whether to
+  /// [goOn], and returns null if not.
+  Future<List<UnreadScan>?> unread(
+    Iterable<PdfPageRef> pages, {
+    required bool Function() goOn,
+  }) async {
+    final words = _db.pdfScanWords;
+    final known = {
+      for (final row in await (_db.selectOnly(
+        words,
+      )..addColumns([words.pdfFileId, words.pageIndex])).get())
+        PdfPageRef(
+          fileId: row.read(words.pdfFileId)!,
+          index: row.read(words.pageIndex)!,
+        ),
+    };
+    final left = {
+      for (final page in pages)
+        if (!known.contains(page) && !_failed.contains(page)) page,
+    };
+    final scans = <PdfPageRef, String>{};
+    for (final fileId in {for (final page in left) page.fileId}) {
+      if (!goOn()) return null;
+      final texts = await _ownTexts(fileId);
+      final noScans = <PdfScanWordsRow>[];
+      for (final page in left) {
+        // The PDF may not open now, or be shorter than it was.
+        if (page.fileId != fileId || page.index >= texts.length) continue;
+        final ownText = texts[page.index];
+        if (_letters(ownText) < enoughLetters) {
+          scans[page] = ownText;
+        } else {
+          noScans.add(
+            PdfScanWordsRow(
+              pdfFileId: fileId,
+              pageIndex: page.index,
+              words: '',
+            ),
+          );
+        }
+      }
+      await _db.batch(
+        (batch) =>
+            batch.insertAll(words, noScans, mode: InsertMode.insertOrIgnore),
+      );
+    }
+    return [
+      for (final page in left)
+        if (scans[page] case final ownText?) (page: page, ownText: ownText),
+    ];
+  }
+
+  /// The text of each page of a PDF; none if it can't be read.
+  Future<List<String>> _ownTexts(String fileId) async {
+    try {
+      return await _pdfRepository.pageTexts(fileId);
+    } on Exception {
+      return const [];
+    }
+  }
+
+  static final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+  static int _letters(String text) => _letter.allMatches(text).length;
 
   Future<String?> _kept(PdfPageRef page) async =>
       (await (_db.select(_db.pdfScanWords)..where(
@@ -218,9 +290,7 @@ class PdfScanReader {
     return letters.indexOf(letters.reduce(math.max));
   }
 
-  static final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
-
-  static int _letters(String text) => _letter.allMatches(text).length;
+  static int _letters(String text) => PdfScanWordsRepository._letters(text);
 
   /// Closes the PDFs it opened.
   Future<void> close() async {

@@ -238,7 +238,7 @@ The owner picked this from a list of ideas. Branch `feature/scanned-pdfs`. Done 
 1. The study tools now read PDFs whose pages are only pictures: scanned books, photocopies, and photos saved as a PDF. The device reads the words itself, offline and for free, and only the words go to the AI, with the notebook's others. So a scanned page costs as much as any page of a PDF: about ₱0.01 for a summary, 50 flashcards and a 50-question quiz together.
 2. The Study screen says which page is being read, and the screen stays on meanwhile. Each page is read only once, so the next summary, flashcards or quiz start right away. Leaving the screen stops the reading, before anything goes to the AI, and what was read is kept.
 3. Pages lying on their side or upside down are read too, pages where the only real text is the name of the app or website the scan is from, and very long pages, such as a website saved as one page.
-4. Not read: joined-up handwriting, mostly, and letters other than Latin ones. On pages with real text, words inside the pictures are left out. Search doesn't look through scanned pages.
+4. Not read: joined-up handwriting, mostly, and letters other than Latin ones. On pages with real text, words inside the pictures are left out. Search looks through scanned pages since section 36.
 
 ## 33. PDFs and pictures straight from other apps, 2026-12-27
 The owner picked seven things from a list of ideas; sections 33 to 39 are those. Branch `feature/open-from-other-apps`. Done (2026-12-27)
@@ -267,6 +267,14 @@ Branch `feature/flashcard-reminder`. Done (2026-12-27)
 4. The switch is also in a notebook's Study screen, under Smart review, and at the end of a review.
 5. Without Smart review no card is ever due, so there's nothing to remind of. The screen says so, with a button to turn it on.
 6. The next 14 reminders are set on the phone ahead of time, and set again after every review. So it works offline and with the app closed, and someone who stops using the app isn't reminded forever.
+
+## 36. Search in scanned PDFs, 2026-12-27
+Branch `feature/search-in-scans`. Done (2026-12-27)
+1. Search on the home screen and "Find in notebook" find words on PDF pages that are only pictures too: scanned books, photocopies, and photos saved as a PDF. The device reads them itself, offline and for free.
+2. Everything else is found right away, as before. Scanned pages take a second or two each, so they're read while the search is open, the most recently edited notebook first. What's found on them joins the results as it's read, below the rest so nothing moves under a finger, and a line at the bottom says how far it is: "Reading scanned pages: 12 of 300".
+3. Each page is read only once, for search and the study tools together. Closing the search or opening a notebook from it stops the reading, and the next search goes on from there.
+4. In "Find in notebook" the first match found shows its page, unless the user has started to scroll or write meanwhile; then it waits for a tap on "Next match".
+5. Not found: joined-up handwriting, mostly, letters other than Latin ones, and words in pictures on PDF pages that have real text too.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

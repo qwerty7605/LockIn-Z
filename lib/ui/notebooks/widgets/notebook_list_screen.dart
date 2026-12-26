@@ -11,9 +11,11 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/scan_reading_progress.dart';
 import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
 import '../../core/try_or_tell.dart';
+import '../../core/while_on_screen.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
@@ -136,7 +138,8 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       body =
           results.isEmpty &&
               viewModel.noteMatches.isEmpty &&
-              viewModel.readingNotes == null
+              viewModel.readingNotes == null &&
+              viewModel.readingScans == null
           ? _Message(
               icon: LucideIcons.searchX,
               title: 'Nothing found',
@@ -225,15 +228,18 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         ),
                       ),
                 title: _searching
-                    ? TextField(
-                        controller: _search,
-                        autofocus: true,
-                        textInputAction: TextInputAction.search,
-                        decoration: const InputDecoration(
-                          hintText: 'Search notebooks and notes',
-                          border: InputBorder.none,
+                    ? WhileOnScreen(
+                        onChanged: viewModel.setSearchShows,
+                        child: TextField(
+                          controller: _search,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          decoration: const InputDecoration(
+                            hintText: 'Search notebooks and notes',
+                            border: InputBorder.none,
+                          ),
+                          onChanged: viewModel.setSearch,
                         ),
-                        onChanged: viewModel.setSearch,
                       )
                     : folder == null
                     ? const ScreenTitle('LockIn Z')
@@ -315,11 +321,14 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               if (folder != null && !_searching && viewModel.label == null)
                 _FolderPath(viewModel: viewModel),
               Expanded(child: body),
+              if (viewModel.isSearching)
+                _ScansBeingRead(viewModel.readingScans),
             ],
           ),
         ),
-        // Phones get the compact button; tablets have room for a label.
-        floatingActionButton: selecting
+        // Phones get the compact button; tablets have room for a label. It
+        // would cover what's found.
+        floatingActionButton: selecting || _searching
             ? null
             : isPhone
             ? FloatingActionButton(
@@ -752,6 +761,32 @@ class _LibraryGridState extends State<_LibraryGrid> {
   }
 }
 
+/// Says, below what's found, how far reading the scanned pages has come. It
+/// comes and goes without moving the list.
+class _ScansBeingRead extends StatelessWidget {
+  const _ScansBeingRead(this.progress);
+
+  final ({int done, int total})? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    if (progress == null || progress.total == 0) return const SizedBox.shrink();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding:
+              const EdgeInsets.fromLTRB(16, 8, 16, 12) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          child: ScanReadingProgress(progress),
+        ),
+      ],
+    );
+  }
+}
+
 /// Pages whose words have what's searched for, under the notebooks found
 /// by name.
 List<Widget> _noteMatchSlivers(
@@ -762,6 +797,7 @@ List<Widget> _noteMatchSlivers(
   final theme = Theme.of(context);
   final matches = viewModel.noteMatches;
   final reading = viewModel.readingNotes;
+  final scans = viewModel.readingScans;
   final side = isPhone ? 12.0 : 24.0;
   return [
     SliverPadding(
@@ -797,7 +833,11 @@ List<Widget> _noteMatchSlivers(
         padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
         sliver: SliverToBoxAdapter(
           child: Text(
-            'No pages with that.',
+            scans == null
+                ? 'No pages with that.'
+                : scans.total == 0
+                ? 'Looking…'
+                : 'Nothing yet.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

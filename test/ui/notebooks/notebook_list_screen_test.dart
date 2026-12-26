@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +62,7 @@ import '../../helpers/phone_folder.dart';
 import '../../helpers/phone_lock.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
+import '../../helpers/study.dart';
 
 /// Pixel 9 and Pixel Tablet (landscape) screen sizes, in logical pixels.
 const _phone = Size(412, 915);
@@ -80,6 +83,7 @@ Future<void> _pumpScreen(
   MemoryImageStore? coverStore,
   FakePhoneBackups? phoneBackups,
   DateTime Function()? clock,
+  FakeScannedPdf? scannedPdf,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
@@ -141,23 +145,25 @@ Future<void> _pumpScreen(
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
             clock: clock,
             designRepository: PageDesignRepository(db),
-            searchRepository: SearchRepository(
-              db,
-              notebookRepository: NotebookRepository(db),
-              pageRepository: PageRepository(db),
-              notebookTextRepository: NotebookTextRepository(
-                pageRepository: PageRepository(db),
-                pdfRepository: PdfRepository(
-                  db,
-                  pdfStore,
-                  reader: FakePdfReader(),
-                ),
-                handwritingRepository: HandwritingRepository(
-                  reader: FakeHandwritingReader(),
-                ),
-                settingsRepository: SettingsRepository(db),
-              ),
-            ),
+            searchRepository: scannedPdf != null
+                ? searchRepository(db, scannedPdf)
+                : SearchRepository(
+                    db,
+                    notebookRepository: NotebookRepository(db),
+                    pageRepository: PageRepository(db),
+                    notebookTextRepository: NotebookTextRepository(
+                      pageRepository: PageRepository(db),
+                      pdfRepository: PdfRepository(
+                        db,
+                        pdfStore,
+                        reader: FakePdfReader(),
+                      ),
+                      handwritingRepository: HandwritingRepository(
+                        reader: FakeHandwritingReader(),
+                      ),
+                      settingsRepository: SettingsRepository(db),
+                    ),
+                  ),
           ),
           child: const NotebookListScreen(),
         ),
@@ -240,7 +246,10 @@ Future<void> _pumpScreen(
 }
 
 /// Waits until the notes are read for searching, and searched.
-Future<void> _waitForNoteSearch(WidgetTester tester) async {
+Future<void> _waitForNoteSearch(
+  WidgetTester tester, {
+  bool settles = true,
+}) async {
   final viewModel = Provider.of<NotebookListViewModel>(
     tester.element(find.byType(NotebookListScreen)),
     listen: false,
@@ -250,7 +259,7 @@ Future<void> _waitForNoteSearch(WidgetTester tester) async {
     await tester.pump(NotebookListViewModel.noteSearchDelay);
     return viewModel.readingNotes == null;
   });
-  await tester.pumpAndSettle();
+  if (settles) await tester.pumpAndSettle();
 }
 
 /// Stands in for the system's file picker, which tests can't open.
@@ -1846,6 +1855,172 @@ void main() {
     await tester.tap(find.text('Physics · page 2'));
     await tester.pumpAndSettle();
     expect(find.text('Editor for ${notebook.id}1'), findsOneWidget);
+  });
+
+  /// Pumps until [found], with time for the database.
+  Future<void> until(WidgetTester tester, bool Function() found) =>
+      readFilesUntil(tester, () async {
+        await tester.pump(const Duration(milliseconds: 50));
+        return found();
+      });
+
+  testWidgetsWithDatabase('search finds words on scanned pages as they are '
+      'read', (tester, db) async {
+    final pdf = FakeScannedPdf(db, [
+      ['Osmosis moves water.'],
+      ['Diffusion, then osmosis.'],
+    ]);
+    await pdf.import();
+    var page = Completer<void>();
+    pdf.scanner.wait = page.future;
+    await _pumpScreen(tester, db, scannedPdf: pdf);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'osmosis');
+    await _waitForNoteSearch(tester, settles: false);
+    await until(tester, () => pdf.scanner.scanned.length == 1);
+
+    // Nothing was read yet, but it may still find some.
+    expect(find.text('Nothing yet.'), findsOneWidget);
+    expect(find.text('Reading scanned pages: 1 of 2'), findsOneWidget);
+
+    final first = page;
+    page = Completer();
+    pdf.scanner.wait = page.future;
+    first.complete();
+    await until(
+      tester,
+      () => find.text('Handout · page 1').evaluate().isNotEmpty,
+    );
+    expect(find.text('Handout · page 2'), findsNothing);
+    expect(find.text('Reading scanned pages: 2 of 2'), findsOneWidget);
+
+    page.complete();
+    await until(
+      tester,
+      () => find.text('Handout · page 2').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Reading scanned pages'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('what is found later comes below, and says when '
+      'there is nothing', (tester, db) async {
+    final pdf = FakeScannedPdf(db, [
+      ['Osmosis moves water.'],
+    ]);
+    // The scan's notebook was edited last, so its pages come first.
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final pages = PageRepository(db);
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          PageText(
+            id: 't',
+            pageId: (await pages.getPages(notebook.id)).single.id,
+            content: 'My notes on osmosis',
+            fontSize: 12,
+            color: 0xFF000000,
+            x: 40,
+            y: 40,
+            width: 200,
+            height: 20,
+            addedAt: DateTime.utc(2026, 12, 20),
+          ),
+        ],
+      ),
+    );
+    await pdf.import();
+    await (db.update(db.notebooks)..where((row) => row.title.equals('Handout')))
+        .write(NotebooksCompanion(updatedAt: Value(DateTime.utc(2030))));
+    final page = Completer<void>();
+    pdf.scanner.wait = page.future;
+    await _pumpScreen(tester, db, scannedPdf: pdf);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'osmosis');
+    await _waitForNoteSearch(tester, settles: false);
+    await until(
+      tester,
+      () => find.text('Biology · page 1').evaluate().isNotEmpty,
+    );
+    final before = tester.getTopLeft(find.text('Biology · page 1'));
+
+    page.complete();
+    await until(
+      tester,
+      () => find.text('Handout · page 1').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Biology · page 1')), before);
+    expect(
+      tester.getTopLeft(find.text('Handout · page 1')).dy,
+      greaterThan(before.dy),
+    );
+
+    // Sorted once the words change.
+    await tester.enterText(find.byType(TextField), 'osmos');
+    await _waitForNoteSearch(tester);
+    await readFiles(tester);
+    expect(
+      tester.getTopLeft(find.text('Handout · page 1')).dy,
+      lessThan(tester.getTopLeft(find.text('Biology · page 1')).dy),
+    );
+
+    await tester.enterText(find.byType(TextField), 'osmosisx');
+    await _waitForNoteSearch(tester);
+    await readFiles(tester);
+    expect(find.text('Nothing found'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('scanned pages are read only while the search '
+      'shows', (tester, db) async {
+    final pdf = FakeScannedPdf(db, [
+      for (var page = 0; page < 4; page++) ['Osmosis $page'],
+    ]);
+    await pdf.import();
+    var page = Completer<void>();
+    pdf.scanner.wait = page.future;
+
+    /// Finishes the page being read. Returns whether the next one is.
+    Future<bool> readPage() async {
+      final count = pdf.scanner.scanned.length;
+      final done = page;
+      page = Completer();
+      pdf.scanner.wait = page.future;
+      done.complete();
+      await readFiles(tester);
+      await readFiles(tester);
+      return pdf.scanner.scanned.length > count;
+    }
+
+    await _pumpScreen(tester, db, scannedPdf: pdf);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'osmosis');
+    await _waitForNoteSearch(tester, settles: false);
+    await until(tester, () => pdf.scanner.scanned.length == 1);
+    expect(await readPage(), isTrue);
+
+    // A page opens over it.
+    await tester.tap(find.text('Handout · page 1'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Editor for'), findsOneWidget);
+    expect(await readPage(), isFalse);
+
+    // Back at the search, it goes on with the third.
+    tester.element(find.textContaining('Editor for')).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await until(tester, () => pdf.scanner.scanned.length == 3);
+    expect(find.text('Reading scanned pages: 1 of 2'), findsOneWidget);
+
+    // The search closes.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    expect(await readPage(), isFalse);
+    expect(pdf.scanner.scanned, hasLength(3));
   });
 
   testWidgetsWithDatabase('labels group notebooks across folders, and covers '
