@@ -30,6 +30,7 @@ import '../../../domain/models/opened_file.dart';
 import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
 import '../../../domain/models/phone_backup.dart';
+import '../../core/scan_reading.dart';
 
 /// The folder each of some notebooks and folders is in, by their IDs; null
 /// for the home screen.
@@ -128,6 +129,13 @@ class NotebookListViewModel extends ChangeNotifier {
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
   final SearchRepository? _searchRepository;
+  late final ScanReading? _scans = switch (_searchRepository) {
+    null => null,
+    final search => ScanReading(
+      search,
+      onRead: _addFound,
+    )..addListener(notifyListeners),
+  };
   final CoverRepository? _coverRepository;
   final SchedulePhotoRepository? _schedulePhotoRepository;
   final ScanRepository? _scanRepository;
@@ -275,8 +283,28 @@ class NotebookListViewModel extends ChangeNotifier {
   /// on the phone.
   bool get handwritingUnread => _handwritingUnread;
 
+  /// How far reading the scanned pages has come, while it's reading. What's
+  /// found on them joins [noteMatches] meanwhile.
+  ({int done, int total})? get readingScans => _scans?.progress;
+
+  /// Whether the search is open, and nothing's open over it.
+  bool _searchShows = false;
+
+  /// Reads scanned pages only while the user looks at the search: each takes
+  /// a second or two, and work for the phone.
+  void setSearchShows(bool value) {
+    if (value == _searchShows) return;
+    _searchShows = value;
+    if (!value) {
+      _scans?.stop();
+    } else if (_reading == null) {
+      unawaited(_scans?.start());
+    }
+  }
+
   /// Gets the notes ready to search: reads the words of pages that changed
-  /// since the last search.
+  /// since the last search. After those come the scanned pages, if
+  /// [setSearchShows] says so.
   Future<void> startSearching() async {
     final search = _searchRepository;
     if (search == null || _reading != null) return;
@@ -297,6 +325,7 @@ class NotebookListViewModel extends ChangeNotifier {
       if (!_isDisposed) notifyListeners();
     }
     await _searchNotes();
+    if (_searchShows && !_isDisposed) unawaited(_scans?.start());
   }
 
   Future<void> _searchNotes() async {
@@ -307,6 +336,33 @@ class NotebookListViewModel extends ChangeNotifier {
       final matches = await search.search(query);
       if (_isDisposed || query != _search) return;
       _noteMatches = matches;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Adds what was found since, below the rest: the list may not move under
+  /// the user's finger.
+  Future<void> _addFound() async {
+    final search = _searchRepository;
+    final query = _search;
+    if (search == null || !isSearching) return;
+    try {
+      final matches = await search.search(query);
+      if (_isDisposed || query != _search) return;
+      final known = {
+        for (final match in _noteMatches) (match.notebookId, match.pageIndex),
+      };
+      final found = [
+        for (final match in matches)
+          if (!known.contains((match.notebookId, match.pageIndex))) match,
+      ];
+      if (found.isEmpty) return;
+      _noteMatches = [
+        ..._noteMatches,
+        ...found,
+      ].take(SearchRepository.maxMatches).toList();
       notifyListeners();
     } catch (error, stackTrace) {
       _report(error, stackTrace);
@@ -1161,6 +1217,7 @@ class NotebookListViewModel extends ChangeNotifier {
     _folderTimer?.cancel();
     _phoneBackupTimer?.cancel();
     _noteSearch?.cancel();
+    _scans?.dispose();
     super.dispose();
   }
 }

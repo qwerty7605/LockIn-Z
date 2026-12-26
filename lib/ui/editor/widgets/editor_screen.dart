@@ -1297,23 +1297,26 @@ class _EditorScreenState extends State<EditorScreen> {
       final overPages = Stack(
         children: [
           Positioned.fill(
-            child: PageScroller(
-              key: _scroller,
-              pageAspectRatios: [
-                for (final page in pages) page.width / page.height,
-              ],
-              pageKey: (index) => ValueKey(pages[index].pageId),
-              pageColumns: viewModel.twoPages && _isWide(context)
-                  ? viewModel.pageColumns
-                  : null,
-              margin: isPhone ? 12 : 32,
-              panWithOneFinger: !viewModel.drawWithFinger,
-              holdsFingers: () => viewModel.dragsWithFinger,
-              quickTouches: viewModel.quickTouches.used,
-              onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
-              onCurrentPageChanged: viewModel.setCurrentPage,
-              pageBuilder: (context, index) =>
-                  _pageCanvas(viewModel, pages[index]),
+            child: Listener(
+              onPointerDown: (_) => _finder?.pagesTouched(),
+              child: PageScroller(
+                key: _scroller,
+                pageAspectRatios: [
+                  for (final page in pages) page.width / page.height,
+                ],
+                pageKey: (index) => ValueKey(pages[index].pageId),
+                pageColumns: viewModel.twoPages && _isWide(context)
+                    ? viewModel.pageColumns
+                    : null,
+                margin: isPhone ? 12 : 32,
+                panWithOneFinger: !viewModel.drawWithFinger,
+                holdsFingers: () => viewModel.dragsWithFinger,
+                quickTouches: viewModel.quickTouches.used,
+                onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
+                onCurrentPageChanged: viewModel.setCurrentPage,
+                pageBuilder: (context, index) =>
+                    _pageCanvas(viewModel, pages[index]),
+              ),
             ),
           ),
           if (viewModel.isExporting)

@@ -274,6 +274,7 @@ List<SingleChildWidget> appProviders(
         pageRepository: PageRepository(database),
         notebookTextRepository: context.read(),
         pictureWordsRepository: context.read(),
+        pdfScanWordsRepository: context.read(),
       ),
     ),
     Provider<AiRepository>(

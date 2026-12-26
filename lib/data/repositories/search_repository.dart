@@ -1,16 +1,18 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/note_match.dart';
+import '../../domain/models/notebook.dart';
 import '../../domain/models/outside_text.dart';
 import '../database/app_database.dart';
 import 'notebook_repository.dart';
 import 'notebook_text_repository.dart';
 import 'page_repository.dart';
+import 'pdf_scan_words_repository.dart';
 import 'picture_words_repository.dart';
 
-/// Searches the words in notebooks: PDF text, typed text, handwriting and
-/// the words in pictures. Each page's words are read once and kept until
-/// the page changes.
+/// Searches the words in notebooks: PDF text, typed text, handwriting, and
+/// the words in pictures and on scanned pages. Each page's words are read
+/// once and kept until the page changes.
 class SearchRepository {
   SearchRepository(
     this._db, {
@@ -18,6 +20,7 @@ class SearchRepository {
     required this._pageRepository,
     required this._notebookTextRepository,
     this._pictureWordsRepository,
+    this._pdfScanWordsRepository,
   });
 
   final AppDatabase _db;
@@ -27,6 +30,9 @@ class SearchRepository {
 
   /// Knows which pictures' words weren't read yet; none in some tests.
   final PictureWordsRepository? _pictureWordsRepository;
+
+  /// Reads PDF pages that are only pictures; none in some tests.
+  final PdfScanWordsRepository? _pdfScanWordsRepository;
 
   /// The most pages a search returns.
   static const maxMatches = 100;
@@ -125,42 +131,63 @@ class SearchRepository {
     return unread;
   }
 
+  /// Reads the scanned pages of PDFs that nobody has read yet, or only those
+  /// in [notebookId], in the order searching finds them. That takes a second
+  /// or two for each, so it comes after [readChangedPages], and what's found
+  /// so far can show meanwhile.
+  ///
+  /// Before each page, and once after the last, [onProgress] gets how many
+  /// are done out of how many there are, none while it looks for them, and
+  /// says whether to go on. Returns whether it got through all of them;
+  /// those read stay read.
+  Future<bool> readScannedPages({
+    required bool Function(int done, int total) onProgress,
+    String? notebookId,
+  }) async {
+    final scans = _pdfScanWordsRepository;
+    if (scans == null) return true;
+    final unread = await scans.unread([
+      for (final notebook in await _notebookRepository.watchNotebooks().first)
+        if (notebookId == null || notebook.id == notebookId)
+          for (final page in await _pageRepository.getPages(notebook.id))
+            ?page.pdf,
+    ], goOn: () => onProgress(0, 0));
+    if (unread == null) return false;
+    PdfScanReader? reader;
+    String? fileId;
+    try {
+      for (final (index, (:page, :ownText)) in unread.indexed) {
+        if (!onProgress(index, unread.length)) return false;
+        if (page.fileId != fileId) {
+          // One PDF open at a time: there can be hundreds.
+          await reader?.close();
+          reader = scans.start();
+          fileId = page.fileId;
+        }
+        await reader!.wordsOn(page, ownText);
+      }
+      if (unread.isNotEmpty) onProgress(unread.length, unread.length);
+      return true;
+    } finally {
+      await reader?.close();
+    }
+  }
+
   /// Pages whose kept words contain [query], whatever the case, in
   /// notebooks not in Recently deleted: notebook by notebook, most recently
   /// edited first, then page by page.
   Future<List<NoteMatch>> search(String query) async {
     final words = query.trim();
     if (words.isEmpty) return const [];
-    final pattern = '%${_escape(words)}%';
     final notebooks = {
       for (final notebook in await _notebookRepository.watchNotebooks().first)
         notebook.id: notebook,
     };
-    final matches = <NoteMatch>[];
-    // LIKE with ESCAPE, so % and _ are searched for as themselves.
-    for (final row
-        in await _db
-            .customSelect(
-              'SELECT w.notebook_id AS notebook_id, w.words AS words, '
-              'p.position AS position FROM page_words w '
-              'JOIN pages p ON p.id = w.page_id '
-              "WHERE w.words LIKE ? ESCAPE '\\' "
-              'ORDER BY p.position',
-              variables: [Variable.withString(pattern)],
-              readsFrom: {_db.pageWords, _db.pages},
-            )
-            .get()) {
-      final notebook = notebooks[row.read<String>('notebook_id')];
-      if (notebook == null) continue;
-      final match = _match(
-        row.read<String>('words'),
-        words,
-        notebookId: notebook.id,
-        notebookTitle: notebook.title,
-        pageIndex: row.read<int>('position'),
-      );
-      if (match != null) matches.add(match);
-    }
+    final matches = [
+      for (final row in await _pagesWith(words).get())
+        if (notebooks[row.read<String>('notebook_id')] case final notebook?)
+          ?_matchOn(row, words, notebook),
+    ];
     final order = notebooks.keys.toList();
     matches.sort((a, b) {
       final byNotebook = order
@@ -184,28 +211,48 @@ class SearchRepository {
         .firstOrNull;
     if (notebook == null) return const [];
     return [
-      for (final row
-          in await _db
-              .customSelect(
-                'SELECT w.words AS words, p.position AS position '
-                'FROM page_words w JOIN pages p ON p.id = w.page_id '
-                "WHERE w.notebook_id = ? AND w.words LIKE ? ESCAPE '\\' "
-                'ORDER BY p.position',
-                variables: [
-                  Variable.withString(notebookId),
-                  Variable.withString('%${_escape(words)}%'),
-                ],
-                readsFrom: {_db.pageWords, _db.pages},
-              )
-              .get())
-        ?_match(
-          row.read<String>('words'),
-          words,
-          notebookId: notebook.id,
-          notebookTitle: notebook.title,
-          pageIndex: row.read<int>('position'),
-        ),
+      for (final row in await _pagesWith(words, notebookId: notebookId).get())
+        ?_matchOn(row, words, notebook),
     ];
+  }
+
+  /// The pages that have [words] among what they say or what was read on
+  /// their scan, in page order, or only those of [notebookId].
+  Selectable<QueryRow> _pagesWith(String words, {String? notebookId}) {
+    // LIKE with ESCAPE, so % and _ are searched for as themselves.
+    final pattern = Variable.withString('%${_escape(words)}%');
+    return _db.customSelect(
+      'SELECT p.notebook_id AS notebook_id, p.position AS position, '
+      'w.words AS words, s.words AS scan_words FROM pages p '
+      'LEFT JOIN page_words w ON w.page_id = p.id '
+      'LEFT JOIN pdf_scan_words s ON s.pdf_file_id = p.pdf_file_id '
+      'AND s.page_index = p.pdf_page_index '
+      "WHERE (w.words LIKE ? ESCAPE '\\' OR s.words LIKE ? ESCAPE '\\') "
+      '${notebookId == null ? '' : 'AND p.notebook_id = ? '}'
+      'ORDER BY p.position',
+      variables: [
+        pattern,
+        pattern,
+        if (notebookId != null) Variable.withString(notebookId),
+      ],
+      readsFrom: {_db.pages, _db.pageWords, _db.pdfScanWords},
+    );
+  }
+
+  /// The match on the page of [row]. What's written there or in the PDF
+  /// itself comes before what was read on a scan.
+  static NoteMatch? _matchOn(QueryRow row, String words, Notebook notebook) {
+    for (final column in const ['words', 'scan_words']) {
+      final match = _match(
+        row.read<String?>(column) ?? '',
+        words,
+        notebookId: notebook.id,
+        notebookTitle: notebook.title,
+        pageIndex: row.read<int>('position'),
+      );
+      if (match != null) return match;
+    }
+    return null;
   }
 
   /// The first place in [text] that has [words], with what's around it;

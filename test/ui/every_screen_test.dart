@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -19,6 +20,7 @@ import 'package:lockin_z/data/repositories/scan_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
+import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
@@ -58,6 +60,7 @@ import '../helpers/alarms.dart';
 import '../helpers/app_files.dart';
 import '../helpers/database.dart';
 import '../helpers/drive.dart';
+import '../helpers/files.dart';
 import '../helpers/fonts.dart';
 import '../helpers/friends.dart';
 import '../helpers/home_screen_widget.dart';
@@ -128,6 +131,25 @@ void main() {
         expect(walk.problems.toSet(), isEmpty);
       });
     }
+  }
+}
+
+/// Searches the notebooks, and is always at the same scanned page.
+class _EndlessScans extends SearchRepository {
+  _EndlessScans(
+    super._db, {
+    required super.notebookRepository,
+    required super.pageRepository,
+    required super.notebookTextRepository,
+  });
+
+  @override
+  Future<bool> readScannedPages({
+    required bool Function(int done, int total) onProgress,
+    String? notebookId,
+  }) {
+    onProgress(11, 300);
+    return Completer<bool>().future;
   }
 }
 
@@ -280,6 +302,14 @@ class _Walk {
               ),
             ),
             Provider<PhoneBackupRepository>(create: (_) => _backups),
+            Provider<SearchRepository>(
+              create: (context) => _EndlessScans(
+                db,
+                notebookRepository: context.read(),
+                pageRepository: context.read(),
+                notebookTextRepository: context.read(),
+              ),
+            ),
             Provider<PhotoRepository>(
               create: (_) => PhotoRepository(
                 SettingsRepository(db),
@@ -685,6 +715,12 @@ class _Walk {
     await back();
     await tap(find.byTooltip('Search'));
     await see('search');
+    for (final words in ['mito', 'Not in any note']) {
+      await tester.enterText(find.byType(TextField), words);
+      await settle();
+      await readFiles(tester);
+      await see('search for $words');
+    }
     await tap(find.byTooltip('Back'));
     _opened.open(sentFile('/board.jpg', FileKind.picture));
     await see('a picture from another app');
@@ -1042,6 +1078,12 @@ class _Walk {
     ]) {
       if (!await more(label)) continue;
       await see(label);
+      if (label == 'Find in notebook') {
+        await tester.enterText(find.byType(TextField), 'Mitochondria');
+        await settle();
+        await readFiles(tester);
+        await see('$label, found');
+      }
       await toEnd();
       await see('$label, end');
       await back();
