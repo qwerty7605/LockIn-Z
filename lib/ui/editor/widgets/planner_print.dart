@@ -5,6 +5,7 @@ import '../../../domain/models/days_off.dart';
 import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
+import '../../../domain/models/plan_days.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_stats.dart';
 import '../../../domain/models/subject.dart';
@@ -1660,12 +1661,8 @@ String _clock(DateTime time, {required bool clock24}) {
 
 /// [day]'s entries in order: all-day ones first. Classes are left out when
 /// there's no class, as [daysOff] says.
-List<PlanItem> _entriesOn(
-  List<PlanItem> items,
-  DateTime day,
-  DaysOff daysOff,
-) => [
-  for (final item in DaysOff.inOrder(items, day))
+List<PlanItem> _entriesOn(PlanDays items, DateTime day, DaysOff daysOff) => [
+  for (final item in items.inOrder(day))
     if (!daysOff.cancels(item, day)) item,
 ];
 
@@ -1705,7 +1702,7 @@ _dayEntries(
   final rows = <PlanItem>[];
   final used = <int, int>{};
   final layout = template.day;
-  for (final item in _entriesOn(items, day, DaysOff(items))) {
+  for (final item in _entriesOn(PlanDays(items), day, DaysOff(items))) {
     final start = item.startOn(day).toLocal();
     final atHour =
         parts.schedule != null &&
@@ -1763,6 +1760,7 @@ List<PageText> plannerEntries(
   if (template.undated || !template.kind.isDated) return const [];
   final body = _bodyOf(template, page);
   final labels = <PageText>[];
+  final byDay = PlanDays(items);
   final daysOff = DaysOff(items);
   final stats = StudyStats(focusLog, subjectLog: subjectLog);
   String? studied(DateTime day) {
@@ -1797,7 +1795,7 @@ List<PageText> plannerEntries(
           final cell = column.width;
           final x = column.left + 3;
           var y = top + r * rowHeight + 16;
-          final entries = _entriesOn(items, day, daysOff);
+          final entries = _entriesOn(byDay, day, daysOff);
           for (final (i, item) in entries.indexed) {
             if (i == most - 1 && entries.length > most) {
               labels.add(
@@ -1867,7 +1865,7 @@ List<PageText> plannerEntries(
           );
         }
         var y = box.top + 26;
-        for (final item in _entriesOn(items, day, daysOff)) {
+        for (final item in _entriesOn(byDay, day, daysOff)) {
           if (y + 9 > box.bottom) break;
           labels.add(
             _label(

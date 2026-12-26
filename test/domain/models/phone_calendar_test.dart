@@ -143,4 +143,15 @@ void main() {
       {'7': true},
     );
   });
+
+  test("a calendar with the Philippines' holidays is known by its name", () {
+    bool isIt(String name) =>
+        PhoneCalendar(id: '1', name: name, color: 0).isPhilippineHolidays;
+    expect(isIt('Holidays in Philippines'), isTrue);
+    expect(isIt('Philippine Holidays'), isTrue);
+    expect(isIt('Mga Holiday sa Pilipinas'), isTrue);
+    expect(isIt('Holidays in Japan'), isFalse);
+    expect(isIt('Philippine History'), isFalse);
+    expect(isIt('Holidays'), isFalse);
+  });
 }

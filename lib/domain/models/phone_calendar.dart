@@ -22,6 +22,17 @@ class PhoneCalendar {
 
   /// Whether the phone's own calendar app hides it.
   final bool hiddenOnPhone;
+
+  /// Whether it has the Philippines' holidays, like Google Calendar's
+  /// "Holidays in Philippines", by its name.
+  bool get isPhilippineHolidays =>
+      _holidays.hasMatch(name) && _philippines.hasMatch(name);
+
+  static final _holidays = RegExp('holiday|pista', caseSensitive: false);
+  static final _philippines = RegExp(
+    'philippine|pilipinas|pilipino',
+    caseSensitive: false,
+  );
 }
 
 /// An event in one of the phone's calendars, once: an event that repeats
@@ -65,9 +76,12 @@ class PhoneCalendarSettings {
   /// a choice shows unless the phone's own calendar app hides it.
   final Map<String, bool> choices;
 
-  /// Whether the planner shows [calendar].
-  bool shows(PhoneCalendar calendar) =>
-      choices[calendar.id] ?? !calendar.hiddenOnPhone;
+  /// Whether the planner shows [calendar]. When it shows the holidays by
+  /// itself, as [ownHolidays] says, a calendar with the same ones doesn't
+  /// show unless the user wants it to, or they'd all be there twice.
+  bool shows(PhoneCalendar calendar, {bool ownHolidays = false}) =>
+      choices[calendar.id] ??
+      !(calendar.hiddenOnPhone || ownHolidays && calendar.isPhilippineHolidays);
 
   PhoneCalendarSettings copyWith({bool? on, Map<String, bool>? choices}) =>
       PhoneCalendarSettings(

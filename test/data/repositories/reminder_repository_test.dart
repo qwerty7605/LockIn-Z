@@ -9,6 +9,7 @@ import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/reminders.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/day_reminder.dart';
+import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
@@ -191,6 +192,42 @@ void _alarms() {
       ]);
       expect(rings('Math').first, DateTime(2027, 1, 11, 7, 30));
       expect(rings('Math'), hasLength(7));
+    });
+
+    test('stay quiet on holidays shown, but not on a date that may '
+        'move', () async {
+      // Each on the weekday of its holiday, from the week before.
+      final kagitingan = DateTime(2027, 4, 9, 8);
+      final eid = DateTime(2027, 3, 10, 8);
+      final from = ReminderRepository(
+        reminders,
+        alarms: alarms,
+        clock: () => DateTime(2027, 3, 1, 6).toUtc(),
+      );
+      final classes = [
+        item('Math', DateTime(2027, 3, 5, 8), repeat: Repeat.weekly),
+        item('Art', DateTime(2027, 3, 3, 8), repeat: Repeat.weekly),
+        item('Exam', kagitingan, kind: PlanKind.exam),
+      ];
+      Future<void> set(HolidaySettings holidays) =>
+          from.syncPlanner([...classes, ...holidays.itemsAround(now)]);
+      bool ringsFor(String title, DateTime start) =>
+          rings(title).contains(start.subtract(const Duration(minutes: 30)));
+
+      await set(const HolidaySettings());
+      expect(ringsFor('Math', kagitingan), isTrue);
+
+      await set(const HolidaySettings(on: true));
+      expect(ringsFor('Math', kagitingan), isFalse);
+      expect(ringsFor('Math', DateTime(2027, 4, 16, 8)), isTrue);
+      // Good Friday.
+      expect(ringsFor('Math', DateTime(2027, 3, 26, 8)), isFalse);
+      // Only classes are off.
+      expect(ringsFor('Exam', kagitingan), isTrue);
+      expect(ringsFor('Art', eid), isTrue);
+
+      await set(const HolidaySettings(on: true, noClass: false));
+      expect(ringsFor('Math', kagitingan), isTrue);
     });
 
     test('only remind in the middle of another class', () async {

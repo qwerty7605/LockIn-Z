@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/day_reminder.dart';
+import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
@@ -104,6 +105,14 @@ Future<Map<String, Object?>> goodSettings({
       PlanKind.due,
       Repeat.weekly,
     ).copyWith(allDay: true, remindBefore: const DayReminder(1).before),
+  );
+  await planner.saveHolidays(
+    const HolidaySettings(
+      on: true,
+      asked: true,
+      hidden: {'edsa'},
+      dayOff: {'rizal': false, 'eidAlFitr 2027-03-10': true},
+    ),
   );
   final schedules = ScheduleRepository(db);
   final design = scheduleDesignOf('catNap')!;

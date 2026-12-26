@@ -1,14 +1,11 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
-import 'package:lockin_z/data/repositories/schedule_repository.dart';
-import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
@@ -17,90 +14,15 @@ import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/subject.dart';
-import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/planner/view_models/planner_view_model.dart';
-import 'package:lockin_z/ui/planner/widgets/planner_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/alarms.dart';
 import '../../helpers/database.dart';
 import '../../helpers/phone_calendar.dart';
+import '../../helpers/planner.dart';
 import '../../helpers/reminders.dart';
-
-Future<FakeReminders> _pumpPlanner(
-  WidgetTester tester,
-  AppDatabase db, {
-  PhoneCalendarRepository? phoneCalendar,
-  FakeAlarms? alarms,
-  DateTime? day,
-  Size size = const Size(1280, 800),
-}) async {
-  tester.view
-    ..physicalSize = size
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final reminders = FakeReminders();
-  final reminderRepository = ReminderRepository(
-    reminders,
-    alarms: alarms,
-    settings: SettingsRepository(db),
-  );
-  final router = GoRouter(
-    initialLocation: Routes.plannerPath,
-    routes: [
-      GoRoute(
-        path: Routes.notebooks,
-        builder: (context, state) => const Text('Notebooks'),
-        routes: [
-          GoRoute(
-            path: Routes.planner,
-            builder: (context, state) => ChangeNotifierProvider(
-              create: (_) => PlannerViewModel(
-                plannerRepository: PlannerRepository(db),
-                notebookRepository: NotebookRepository(db),
-                reminderRepository: reminderRepository,
-                subjectRepository: SubjectRepository(db),
-                phoneCalendarRepository: phoneCalendar,
-                day: day,
-              ),
-              child: const PlannerScreen(),
-            ),
-          ),
-          GoRoute(
-            path: Routes.editor,
-            builder: (context, state) =>
-                Text('Editor for ${state.pathParameters['id']}'),
-          ),
-        ],
-      ),
-    ],
-  );
-  addTearDown(router.dispose);
-  await tester.pumpWidget(
-    MultiProvider(
-      providers: [
-        Provider.value(value: reminderRepository),
-        // For the alarms' sheet.
-        Provider(create: (_) => PlannerRepository(db)),
-        Provider(create: (_) => ScheduleRepository(db)),
-      ],
-      child: MaterialApp.router(routerConfig: router),
-    ),
-  );
-  await tester.pumpAndSettle();
-  return reminders;
-}
-
-/// Waits for the database and the phone's calendar, which need real time.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 3; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 30)),
-    );
-    await tester.pumpAndSettle();
-  }
-}
 
 void main() {
   testWidgetsWithDatabase(
@@ -136,63 +58,63 @@ void main() {
           ),
         ],
       );
-      await _pumpPlanner(
+      await pumpPlanner(
         tester,
         db,
         phoneCalendar: PhoneCalendarRepository(db, service: phone),
         day: day,
       );
-      await _settle(tester);
+      await settle(tester);
       expect(find.textContaining('Nothing planned'), findsOneWidget);
 
       await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Show it in the planner'), findsOneWidget);
       await tester.tap(find.text('Show it in the planner'));
-      await _settle(tester);
+      await settle(tester);
       expect(phone.asked, 1);
       expect(find.text('Calendars'), findsOneWidget);
       expect(find.text('student@example.com'), findsOneWidget);
 
       // Holidays hidden, then shown again.
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Holidays'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Org meeting'), findsOneWidget);
       expect(find.text('Founding Day'), findsNothing);
       expect(find.textContaining('4:00 PM – 5:00 PM · School'), findsOneWidget);
       expect(find.text('Room 204'), findsOneWidget);
 
       await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Holidays'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Founding Day'), findsOneWidget);
       expect(find.textContaining('All day · Holidays'), findsOneWidget);
 
       // Tapping one opens it in the phone's calendar app.
       await tester.tap(find.text('Org meeting'));
-      await _settle(tester);
+      await settle(tester);
       expect(phone.shown, ['a@1']);
       expect(await PlannerRepository(db).items(), isEmpty);
 
       // Turned off, it goes, and the phone's settings can take back the OK.
       await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('Show it in the planner'));
-      await _settle(tester);
+      await settle(tester);
       expect(
         find.text('LockIn Z may still read your calendar.'),
         findsOneWidget,
       );
       await tester.tap(find.text('Settings'));
-      await _settle(tester);
+      await settle(tester);
       expect(phone.settingsOpened, 1);
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Org meeting'), findsNothing);
       expect(find.text('Founding Day'), findsNothing);
     },
@@ -202,16 +124,16 @@ void main() {
     "the phone's calendar stays off when the phone says no",
     (tester, db) async {
       final phone = FakePhoneCalendar(answer: CalendarAccess.notAsked);
-      await _pumpPlanner(
+      await pumpPlanner(
         tester,
         db,
         phoneCalendar: PhoneCalendarRepository(db, service: phone),
       );
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('Show it in the planner'));
-      await _settle(tester);
+      await settle(tester);
       expect(
         find.text("Without your OK, LockIn Z can't show your calendar."),
         findsOneWidget,
@@ -224,7 +146,7 @@ void main() {
       // Turned down for good: only the phone's settings can allow it.
       phone.allowed = CalendarAccess.denied;
       await tester.tap(find.text('Show it in the planner'));
-      await _settle(tester);
+      await settle(tester);
       expect(
         find.text("LockIn Z isn't allowed to read your calendar."),
         findsOneWidget,
@@ -238,7 +160,7 @@ void main() {
     'adds an exam with a reminder, ticks off a to-do, and links a notebook',
     (tester, db) async {
       final biology = await NotebookRepository(db).createNotebook('Biology');
-      final reminders = await _pumpPlanner(tester, db);
+      final reminders = await pumpPlanner(tester, db);
       expect(find.textContaining('Nothing planned'), findsOneWidget);
 
       await tester.tap(find.text('Add'));
@@ -291,7 +213,7 @@ void main() {
         updatedAt: now,
       ),
     );
-    await _pumpPlanner(tester, db);
+    await pumpPlanner(tester, db);
 
     await tester.tap(find.bySemanticsLabel('Done: Read chapter 3'));
     await tester.pumpAndSettle();
@@ -315,7 +237,7 @@ void main() {
         updatedAt: now,
       ),
     );
-    await _pumpPlanner(tester, db);
+    await pumpPlanner(tester, db);
 
     await tester.tap(find.text('Quiz review').first);
     await tester.pumpAndSettle();
@@ -354,7 +276,7 @@ void main() {
         updatedAt: now,
       ),
     );
-    await _pumpPlanner(tester, db);
+    await pumpPlanner(tester, db);
 
     expect(find.textContaining('Class · Math'), findsNothing);
     expect(find.textContaining('Class'), findsWidgets);
@@ -377,25 +299,25 @@ void main() {
           updatedAt: now.toUtc(),
         ),
       );
-      final reminders = await _pumpPlanner(
+      final reminders = await pumpPlanner(
         tester,
         db,
         alarms: alarms,
         day: tomorrow,
       );
-      await _settle(tester);
+      await settle(tester);
       expect(find.textContaining('Class · Reminder 8:00 AM'), findsOneWidget);
       expect(find.textContaining('Next alarm'), findsNothing);
       expect(reminders.scheduled, hasLength(1));
 
       await tester.tap(find.text('Biology'));
-      await _settle(tester);
+      await settle(tester);
       await tester.ensureVisible(find.text('Ring like an alarm'));
       await tester.tap(find.text('Ring like an alarm'));
-      await _settle(tester);
+      await settle(tester);
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
-      await _settle(tester);
+      await settle(tester);
       expect(find.textContaining('Class · Alarm 8:00 AM'), findsOneWidget);
       expect(find.text('Next alarm: tomorrow, 8:00 AM'), findsOneWidget);
       expect(find.text('Class: Biology'), findsOneWidget);
@@ -410,13 +332,13 @@ void main() {
       tester.binding
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text("Alarms can't ring yet"));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Allow'), findsOneWidget);
       alarms.phone = const AlarmState();
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text("Alarms can't ring yet"), findsNothing);
 
       // Or hardly anyone could hear it.
@@ -424,19 +346,19 @@ void main() {
       tester.binding
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('Your alarm volume is low'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('Turn up'));
-      await _settle(tester);
+      await settle(tester);
       expect(alarms.turnedUp, 1);
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Your alarm volume is low'), findsNothing);
 
       // No class that day: no alarm.
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
-      await _settle(tester);
+      await settle(tester);
       expect(alarms.ringing, isEmpty);
       expect(find.textContaining('Next alarm'), findsNothing);
       await tester.pump(const Duration(seconds: 5));
@@ -451,7 +373,7 @@ void main() {
     final alarms = FakeAlarms();
     final now = DateTime.now();
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
-    final reminders = await _pumpPlanner(
+    final reminders = await pumpPlanner(
       tester,
       db,
       alarms: alarms,
@@ -459,23 +381,23 @@ void main() {
     );
     Future<void> add(String title, {bool allDay = false}) async {
       await tester.tap(find.text('Add'));
-      await _settle(tester);
+      await settle(tester);
       await tester.enterText(find.byType(TextField).first, title);
       if (allDay) await tester.tap(find.text('All day').last);
-      await _settle(tester);
+      await settle(tester);
       await tester.ensureVisible(find.text('No reminder'));
       await tester.tap(find.text('No reminder'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(
         find.text(allDay ? '1 day before' : '30 minutes before').last,
       );
-      await _settle(tester);
+      await settle(tester);
     }
 
     Future<void> save() async {
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
-      await _settle(tester);
+      await settle(tester);
     }
 
     await add('Review');
@@ -491,7 +413,7 @@ void main() {
     await add('Read');
     await tester.ensureVisible(find.text('Ring like an alarm'));
     await tester.tap(find.text('Ring like an alarm'));
-    await _settle(tester);
+    await settle(tester);
     expect(find.text('Comes tomorrow at 8:30 AM.'), findsOneWidget);
     await save();
     expect(alarms.ringing, hasLength(1));
@@ -500,9 +422,9 @@ void main() {
     // Today at 8:00 AM, for the whole of tomorrow.
     await add('Fair', allDay: true);
     await tester.tap(find.text('8:00 AM'));
-    await _settle(tester);
+    await settle(tester);
     await tester.tap(find.text('Cancel').last);
-    await _settle(tester);
+    await settle(tester);
     await save();
     final fair = (await PlannerRepository(
       db,
@@ -512,11 +434,11 @@ void main() {
 
     // Not any more, from here on.
     await tester.tap(find.byTooltip('Alarms'));
-    await _settle(tester);
+    await settle(tester);
     await tester.tap(find.text('New reminders ring'));
-    await _settle(tester);
+    await settle(tester);
     await tester.tapAt(const Offset(20, 20));
-    await _settle(tester);
+    await settle(tester);
     await add('Nap');
     expect(find.text('Comes tomorrow at 8:30 AM.'), findsOneWidget);
   });
@@ -546,8 +468,8 @@ void main() {
       await planner.add(
         item('Yesterday', tomorrow.subtract(const Duration(hours: 40))),
       );
-      await _pumpPlanner(tester, db, alarms: alarms, day: tomorrow);
-      await _settle(tester);
+      await pumpPlanner(tester, db, alarms: alarms, day: tomorrow);
+      await settle(tester);
       expect(find.textContaining('Alarm 7:30 AM'), findsOneWidget);
       expect(
         find.textContaining('Reminder 8:30 AM (during a class)'),
@@ -557,11 +479,11 @@ void main() {
 
       // The user wants it all the same.
       await tester.tap(find.byTooltip('Alarms'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('Ring during classes too'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.textContaining('Alarm 8:30 AM'), findsOneWidget);
       expect(alarms.ringing.map((alarm) => alarm.title), [
         'Class: Biology',
@@ -572,9 +494,9 @@ void main() {
           .element(find.text('Biology'))
           .read<PlannerViewModel>()
           .selectDay(DateTime(now.year, now.month, now.day - 1));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('Yesterday'));
-      await _settle(tester);
+      await settle(tester);
       expect(
         find.text('Too late for this one: its time has passed.'),
         findsOneWidget,
@@ -586,7 +508,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpPlanner(
+    await pumpPlanner(
       tester,
       db,
       alarms: FakeAlarms(),
@@ -597,10 +519,10 @@ void main() {
     expect(find.byTooltip('Alarms'), findsOneWidget);
     expect(find.byTooltip('Kinds and colors'), findsNothing);
     await tester.tap(find.byTooltip('More'));
-    await _settle(tester);
+    await settle(tester);
     expect(find.text("Your phone's calendar"), findsOneWidget);
     await tester.tap(find.text('Kinds and colors'));
-    await _settle(tester);
+    await settle(tester);
     expect(find.text('New kind'), findsOneWidget);
   });
 
@@ -611,13 +533,13 @@ void main() {
         ..phone = AlarmState(
           silenced: (title: 'Class: Math', at: DateTime.utc(2026, 12, 21)),
         );
-      await _pumpPlanner(tester, db, alarms: alarms);
-      await _settle(tester);
+      await pumpPlanner(tester, db, alarms: alarms);
+      await settle(tester);
       await tester.tap(find.text("An alarm didn't ring"));
-      await _settle(tester);
+      await settle(tester);
       expect(find.textContaining('Class: Math'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text("An alarm didn't ring"), findsNothing);
     },
   );
@@ -733,11 +655,11 @@ void main() {
       db,
     ) async {
       await addClass(db);
-      await _pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day);
       expect(isCrossed(tester), isFalse);
 
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
-      await _settle(tester);
+      await settle(tester);
       expect(
         find.text('No class on Mon, Jan 11. Class reminders stay quiet.'),
         findsOneWidget,
@@ -757,7 +679,7 @@ void main() {
       );
 
       await tester.tap(find.text('Undo'));
-      await _settle(tester);
+      await settle(tester);
       expect(await PlannerRepository(db).items(), hasLength(1));
       expect(isCrossed(tester), isFalse);
       expect(find.widgetWithText(TextButton, 'No class'), findsOneWidget);
@@ -768,18 +690,18 @@ void main() {
       db,
     ) async {
       await addClass(db);
-      await _pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day);
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.text('18'));
-      await _settle(tester);
+      await settle(tester);
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
-      await _settle(tester);
+      await settle(tester);
       expect(find.textContaining('No class on Mon, Jan 11.'), findsNothing);
       expect(find.textContaining('No class on Mon, Jan 18.'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));
-      await _settle(tester);
+      await settle(tester);
       final off = (await PlannerRepository(
         db,
       ).items()).singleWhere((item) => item.kind.isDayOff);
@@ -791,7 +713,7 @@ void main() {
       db,
     ) async {
       await addClass(db);
-      await _pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day);
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'No class'));
@@ -820,7 +742,7 @@ void main() {
       expect(find.text('Repeats'), findsNothing);
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
-      await _settle(tester);
+      await settle(tester);
 
       final off = (await PlannerRepository(
         db,
@@ -838,7 +760,7 @@ void main() {
       await tester.enterText(reason, 'Semestral break');
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
-      await _settle(tester);
+      await settle(tester);
       expect(find.text('Semestral break'), findsOneWidget);
       expect(find.text('All day · No class · Jan 11 – Jan 20'), findsOneWidget);
     });
@@ -860,7 +782,7 @@ void main() {
           updatedAt: day,
         ),
       );
-      await _pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day);
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Teacher is away');
@@ -873,7 +795,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
-      await _settle(tester);
+      await settle(tester);
 
       expect(find.text('Teacher is away'), findsOneWidget);
       expect(find.text('All day · No class · Only Biology'), findsOneWidget);
@@ -899,7 +821,7 @@ void main() {
           updatedAt: day,
         ),
       );
-      await _pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day);
       // Nothing that day would be off.
       expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
 
@@ -919,7 +841,7 @@ void main() {
       await tester.pumpAndSettle();
       expect((await repository.items()).single.kind.stopsOnDaysOff, isTrue);
       await tester.tapAt(const Offset(640, 20));
-      await _settle(tester);
+      await settle(tester);
       expect(find.widgetWithText(TextButton, 'No class'), findsOneWidget);
     });
   });
@@ -928,7 +850,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpPlanner(tester, db);
+    await pumpPlanner(tester, db);
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Capstone');
@@ -1076,7 +998,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _pumpPlanner(tester, db);
+    await pumpPlanner(tester, db);
     await tester.tap(find.byTooltip('Kinds and colors'));
     await tester.pumpAndSettle();
     expect(find.text('Kinds and colors'), findsOneWidget);

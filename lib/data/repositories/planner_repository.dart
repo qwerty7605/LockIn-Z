@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/day_reminder.dart';
+import '../../domain/models/holiday_settings.dart';
 import '../../domain/models/outside_text.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/plan_item.dart';
@@ -26,26 +27,89 @@ class PlannerRepository {
   /// The setting the kinds of entry are kept in.
   static const kindsKey = 'plan_kinds';
 
-  /// Every entry, earliest first, with its kind as the user has it. Emits
-  /// again after each change to the entries or the kinds.
+  /// The setting the user's choices for holidays are kept in.
+  static const holidaysKey = 'holidays';
+
+  /// Every entry, earliest first, with its kind as the user has it, and the
+  /// holidays if they're shown. Emits again after each change to the
+  /// entries, the kinds or the holidays.
   Stream<List<PlanItem>> watchItems() {
     final query = _db.select(_db.planItems)
       ..orderBy([(item) => OrderingTerm.asc(item.startsAt)]);
-    return _latest(query.watch(), watchKinds(), _toModels);
+    return _latest(
+      _latest(query.watch(), watchKinds(), _toModels),
+      watchHolidays(),
+      _withHolidays,
+    );
   }
 
-  Future<List<PlanItem>> items() async =>
-      _toModels(await _db.select(_db.planItems).get(), await kinds());
+  /// The same, once.
+  Future<List<PlanItem>> items() async {
+    final query = _db.select(_db.planItems)
+      ..orderBy([(item) => OrderingTerm.asc(item.startsAt)]);
+    return _withHolidays(
+      _toModels(await query.get(), await kinds()),
+      await holidays(),
+    );
+  }
+
+  /// The user's choices for holidays. Emits again when they change.
+  Stream<HolidaySettings> watchHolidays() =>
+      _settingRow(holidaysKey)
+          .watchSingleOrNull()
+          .map((row) => row?.value)
+          .distinct()
+          .map(_holidaysFrom);
+
+  Future<HolidaySettings> holidays() async =>
+      _holidaysFrom((await _settingRow(holidaysKey).getSingleOrNull())?.value);
+
+  Future<void> saveHolidays(HolidaySettings settings) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(
+        SettingRow(key: holidaysKey, value: jsonEncode(settings.toJson())),
+      );
+
+  static HolidaySettings _holidaysFrom(String? value) {
+    if (value == null) return const HolidaySettings();
+    try {
+      return HolidaySettings.fromJson(jsonDecode(value));
+    } on FormatException {
+      return const HolidaySettings();
+    }
+  }
+
+  /// [items] with the holidays [settings] show among them, all of them
+  /// earliest first.
+  List<PlanItem> _withHolidays(List<PlanItem> items, HolidaySettings settings) {
+    if (!settings.on) return items;
+    final all = <PlanItem>[];
+    final holidays = settings.itemsAround(_clock().toLocal()).iterator;
+    var more = holidays.moveNext();
+    for (final item in items) {
+      while (more && !holidays.current.startsAt.isAfter(item.startsAt)) {
+        all.add(holidays.current);
+        more = holidays.moveNext();
+      }
+      all.add(item);
+    }
+    while (more) {
+      all.add(holidays.current);
+      more = holidays.moveNext();
+    }
+    return all;
+  }
 
   /// The kinds of entry, in the user's order. Emits again when they change.
-  Stream<List<PlanKind>> watchKinds() => _kindsRow()
-      .watchSingleOrNull()
-      .map((row) => row?.value)
-      .distinct()
-      .map(_kindsFrom);
+  Stream<List<PlanKind>> watchKinds() =>
+      _settingRow(kindsKey)
+          .watchSingleOrNull()
+          .map((row) => row?.value)
+          .distinct()
+          .map(_kindsFrom);
 
   Future<List<PlanKind>> kinds() async =>
-      _kindsFrom((await _kindsRow().getSingleOrNull())?.value);
+      _kindsFrom((await _settingRow(kindsKey).getSingleOrNull())?.value);
 
   /// Saves [kind]: a new kind if its ID is empty, otherwise the kind with
   /// its ID. Returns it as saved.
@@ -121,8 +185,8 @@ class PlannerRepository {
     await _writeKinds([...here, ...added].take(PlanKind.maxKinds).toList());
   }
 
-  SimpleSelectStatement<$SettingsTable, SettingRow> _kindsRow() =>
-      _db.select(_db.settings)..where((row) => row.key.equals(kindsKey));
+  SimpleSelectStatement<$SettingsTable, SettingRow> _settingRow(String key) =>
+      _db.select(_db.settings)..where((row) => row.key.equals(key));
 
   Future<void> _writeKinds(List<PlanKind> kinds) => _db
       .into(_db.settings)

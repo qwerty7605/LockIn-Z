@@ -68,6 +68,9 @@ class PlanKind {
   /// Whether this kind is one of the phone's calendars.
   bool get isFromPhone => id.startsWith(phonePrefix);
 
+  /// The ID of the kind holidays are, whose looks `HolidaySettings` has.
+  static const holidayId = 'holiday';
+
   /// At most this many kinds.
   static const maxKinds = 30;
 
@@ -239,6 +242,13 @@ class PlanItem {
 
   /// Whether this shows an event from the phone's calendar.
   bool get isFromPhone => id.startsWith(phonePrefix);
+
+  /// How the IDs of entries showing holidays start. They're never saved: the
+  /// app knows the dates. See `HolidaySettings`.
+  static const holidayPrefix = 'holiday:';
+
+  /// Whether this shows a holiday.
+  bool get isHoliday => id.startsWith(holidayPrefix);
 
   /// The phone's ID for the event this shows, if it shows one.
   String? get phoneEventId {

@@ -1,5 +1,6 @@
 import '../../helpers/images.dart';
 
+import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
@@ -140,6 +141,14 @@ void main() {
       scan: PageLook.blackAndWhite,
     );
     await settings.setPageLooks(pageLooks);
+    const holidays = HolidaySettings(
+      on: true,
+      asked: true,
+      color: 0xFF00796B,
+      hidden: {'edsa'},
+      dayOff: {'chineseNewYear': false},
+    );
+    await PlannerRepository(db).saveHolidays(holidays);
     final design = (await PageDesignRepository(db).save(
       name: 'Lab report',
       paper: const PagePaper(style: PaperStyle.grid),
@@ -161,6 +170,7 @@ void main() {
     expect(await other.notebookStart(), start);
     expect(await other.appLook(), look);
     expect(await other.pageLooks(), pageLooks);
+    expect(await PlannerRepository(otherDb).holidays(), holidays);
     expect(await PageDesignRepository(otherDb).designs(), [design]);
     expect(await other.drawWithFinger(), isTrue);
   });

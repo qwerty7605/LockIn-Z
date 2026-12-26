@@ -13,6 +13,7 @@ import '../../alarms/widgets/late_words.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/planner_view_model.dart';
+import 'holidays_sheet.dart';
 import 'kinds_sheet.dart';
 import 'month_calendar.dart';
 import 'phone_calendar_sheet.dart';
@@ -69,12 +70,13 @@ class _PlannerScreenState extends State<PlannerScreen> {
         onSelected: viewModel.selectDay,
         onMoveMonth: viewModel.moveMonth,
       );
-      final problems = [
+      final notices = [
         if (viewModel.alarmsBlocked ||
             viewModel.alarmSilenced ||
             viewModel.alarmsSoft)
           _SilentAlarms(viewModel),
         if (viewModel.remindersLate) _LateReminders(viewModel),
+        if (viewModel.offersHolidays) _HolidaysOffer(viewModel),
       ];
       final comingUp = _ComingUp(viewModel: viewModel);
       final day = _DayPlan(viewModel: viewModel);
@@ -83,7 +85,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           ? ListView(
               padding: EdgeInsets.fromLTRB(8, 0, 8, 96 + bar),
               children: [
-                ...problems,
+                ...notices,
                 calendar,
                 const Divider(height: 24),
                 day,
@@ -98,7 +100,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bar),
                     children: [
-                      ...problems,
+                      ...notices,
                       calendar,
                       const SizedBox(height: 16),
                       comingUp,
@@ -120,6 +122,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
         name: 'Kinds and colors',
         icon: LucideIcons.palette,
         open: () => unawaited(showKindsSheet(context, viewModel)),
+      ),
+      (
+        name: 'Philippine holidays',
+        icon: LucideIcons.treePalm,
+        open: () => unawaited(showHolidaysSheet(context, viewModel)),
       ),
       if (viewModel.canShowPhoneCalendar)
         (
@@ -148,7 +155,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
               icon: const Icon(LucideIcons.alarmClock),
             ),
           // Phones have no room for all of them.
-          if (isPhone && more.length > 1)
+          if (isPhone)
             PopupMenuButton<VoidCallback>(
               tooltip: 'More',
               icon: const Icon(LucideIcons.ellipsisVertical),
@@ -180,6 +187,18 @@ class _PlannerScreenState extends State<PlannerScreen> {
               label: const Text('Add'),
             ),
     );
+  }
+}
+
+/// Opens what [item] is: the form for the user's own, and for others what's
+/// known of them.
+void _open(BuildContext context, PlannerViewModel viewModel, PlanItem item) {
+  if (item.isFromPhone) {
+    unawaited(_openPhoneEvent(context, viewModel, item));
+  } else if (!item.isHoliday) {
+    unawaited(_edit(context, item));
+  } else if (viewModel.holidayOf(item) case final holiday?) {
+    unawaited(showHolidaySheet(context, viewModel, holiday, all: true));
   }
 }
 
@@ -364,32 +383,36 @@ class _PlanTile extends StatelessWidget {
     final notebook = viewModel.notebookTitle(item.notebookId);
     final canTick = item.kind.canBeDone && !item.repeats;
     final isOff = viewModel.isOff(item, day);
+    final holiday = viewModel.holidayOf(item);
     final details = [
-      if (isOff) 'No class',
-      when,
-      // A day off named after its kind says it once, and so does a class
-      // named after its subject.
-      if (item.kind.label != item.title) item.kind.label,
-      if (viewModel.subjectOf(item.subjectId) case final subject?
-          when subject.name.trim().toLowerCase() !=
-              item.title.trim().toLowerCase())
-        item.kind.isDayOff ? 'Only ${subject.name}' : subject.name,
-      if ((item.kind.isDayOff, item.lastDate) case (true, final last?))
-        '${localizations.formatShortMonthDay(item.firstDate)} – '
-            '${localizations.formatShortMonthDay(last)}'
-      else if (item.repeat case final repeat?)
-        repeat.describe(item.firstDate),
-      if (!isOff)
-        if (viewModel.reminderOn(item, day) case final reminder?)
-          _reminderWords(context, reminder),
+      if (holiday != null) ...[
+        holiday.type.label,
+        if (holiday.isExpected) 'Not declared yet',
+      ] else ...[
+        if (isOff) 'No class',
+        when,
+        // A day off named after its kind says it once, and so does a class
+        // named after its subject.
+        if (item.kind.label != item.title) item.kind.label,
+        if (viewModel.subjectOf(item.subjectId) case final subject?
+            when subject.name.trim().toLowerCase() !=
+                item.title.trim().toLowerCase())
+          item.kind.isDayOff ? 'Only ${subject.name}' : subject.name,
+        if ((item.kind.isDayOff, item.lastDate) case (true, final last?))
+          '${localizations.formatShortMonthDay(item.firstDate)} – '
+              '${localizations.formatShortMonthDay(last)}'
+        else if (item.repeat case final repeat?)
+          repeat.describe(item.firstDate),
+        if (!isOff)
+          if (viewModel.reminderOn(item, day) case final reminder?)
+            _reminderWords(context, reminder),
+      ],
     ].join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => item.isFromPhone
-            ? _openPhoneEvent(context, viewModel, item)
-            : _edit(context, item),
+        onTap: () => _open(context, viewModel, item),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -518,6 +541,22 @@ class _ComingUp extends StatelessWidget {
               onTap: () => _openAlarms(context, viewModel),
             ),
           ),
+        if (viewModel.nextHoliday case final holiday?)
+          ListTile(
+            dense: true,
+            leading: CircleAvatar(
+              radius: 6,
+              backgroundColor: Color(viewModel.holidays.color),
+            ),
+            title: Text(holiday.name),
+            subtitle: Text(
+              holiday.isExpected
+                  ? 'Next holiday · Not declared yet'
+                  : 'Next holiday',
+            ),
+            trailing: Text(_howSoon(holiday.date)),
+            onTap: () => viewModel.selectDay(holiday.date),
+          ),
         if (soon.isEmpty)
           Padding(
             padding: const EdgeInsets.all(8),
@@ -537,16 +576,18 @@ class _ComingUp extends StatelessWidget {
             ),
             title: Text(item.title),
             subtitle: Text(item.kind.label),
-            trailing: Text(switch (viewModel.daysUntil(start)) {
-              0 => 'Today',
-              1 => 'Tomorrow',
-              final days => 'In $days days',
-            }),
+            trailing: Text(_howSoon(start)),
             onTap: () => viewModel.selectDay(start.toLocal()),
           ),
       ],
     );
   }
+
+  String _howSoon(DateTime time) => switch (viewModel.daysUntil(time)) {
+    0 => 'Today',
+    1 => 'Tomorrow',
+    final days => 'In $days days',
+  };
 
   String _when(BuildContext context, Alarm alarm) {
     final localizations = MaterialLocalizations.of(context);
@@ -604,6 +645,67 @@ class _LateReminders extends StatelessWidget {
       trailing: TextButton(
         onPressed: viewModel.allowExactReminders,
         child: const Text('Allow'),
+      ),
+    ),
+  );
+}
+
+/// Asks, once, whether the user wants the Philippines' holidays.
+class _HolidaysOffer extends StatelessWidget {
+  const _HolidaysOffer(this.viewModel);
+
+  final PlannerViewModel viewModel;
+
+  void _answer(BuildContext context, {required bool on}) {
+    unawaited(
+      viewModel.setHolidays(viewModel.holidays.copyWith(on: on, asked: true)),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          on
+              ? 'Holidays are in your planner. Change them under Philippine '
+                    'holidays.'
+              : 'You can still turn them on under Philippine holidays.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ListTile(
+            leading: Icon(LucideIcons.treePalm),
+            title: Text('Show Philippine holidays?'),
+            subtitle: Text(
+              "There's no class on them, so your classes' reminders and "
+              'alarms stay quiet.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => _answer(context, on: false),
+                  child: const Text('Not now'),
+                ),
+                FilledButton(
+                  onPressed: () => _answer(context, on: true),
+                  child: const Text('Show them'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     ),
   );

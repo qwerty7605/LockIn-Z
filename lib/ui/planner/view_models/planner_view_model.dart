@@ -9,10 +9,14 @@ import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
 import '../../../data/services/alarms.dart';
 import '../../../data/services/phone_calendar_service.dart';
+import '../../../data/services/phone_region.dart';
 import '../../../domain/models/class_times.dart';
 import '../../../domain/models/days_off.dart';
+import '../../../domain/models/holiday_settings.dart';
+import '../../../domain/models/holidays.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/phone_calendar.dart';
+import '../../../domain/models/plan_days.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/reminder_preferences.dart';
 import '../../../domain/models/subject.dart';
@@ -32,6 +36,7 @@ class PlannerViewModel extends ChangeNotifier {
     required this._reminderRepository,
     SubjectRepository? subjectRepository,
     PhoneCalendarRepository? phoneCalendarRepository,
+    this._phoneRegion,
     DateTime Function()? clock,
     DateTime? day,
   }) : _phoneCalendar = phoneCalendarRepository,
@@ -43,6 +48,7 @@ class PlannerViewModel extends ChangeNotifier {
       (items) {
         final first = _isLoading;
         _items = items;
+        _days = null;
         _daysOff = DaysOff(items);
         _classes = ClassTimes(items, _daysOff);
         _isLoading = false;
@@ -65,6 +71,13 @@ class PlannerViewModel extends ChangeNotifier {
     }, onError: _report);
     _kindsSubscription = _plannerRepository.watchKinds().listen((kinds) {
       _kinds = kinds;
+      notifyListeners();
+    }, onError: _report);
+    _holidaysSubscription = _plannerRepository.watchHolidays().listen((
+      holidays,
+    ) {
+      _holidays = holidays;
+      _holidaysKnown = true;
       notifyListeners();
     }, onError: _report);
     _notebooksSubscription = _notebookRepository.watchNotebooks().listen((
@@ -95,10 +108,12 @@ class PlannerViewModel extends ChangeNotifier {
   final NotebookRepository _notebookRepository;
   final ReminderRepository _reminderRepository;
   final PhoneCalendarRepository? _phoneCalendar;
+  final PhoneRegion? _phoneRegion;
   final DateTime Function() _clock;
   late final StreamSubscription<List<PlanItem>> _itemsSubscription;
   late final StreamSubscription<List<Notebook>> _notebooksSubscription;
   late final StreamSubscription<List<PlanKind>> _kindsSubscription;
+  late final StreamSubscription<HolidaySettings> _holidaysSubscription;
   late final StreamSubscription<ReminderPreferences> _preferencesSubscription;
   StreamSubscription<List<Subject>>? _subjectsSubscription;
   StreamSubscription<PhoneCalendarSettings>? _phoneSettingsSubscription;
@@ -119,10 +134,16 @@ class PlannerViewModel extends ChangeNotifier {
   int _phoneReads = 0;
 
   List<PlanItem> _items = const [];
+
+  /// All of the entries by their days, once a day asks for them; null when
+  /// they have changed since.
+  PlanDays? _days;
   DaysOff _daysOff = DaysOff(const []);
   late ClassTimes _classes = ClassTimes(const [], _daysOff);
   ReminderPreferences _preferences = const ReminderPreferences();
   List<PlanKind> _kinds = PlanKind.builtIn;
+  HolidaySettings _holidays = const HolidaySettings();
+  bool _holidaysKnown = false;
   List<Notebook> _notebooks = const [];
   bool _isLoading = true;
   bool _hasError = false;
@@ -193,6 +214,43 @@ class PlannerViewModel extends ChangeNotifier {
     unawaited(_plannerRepository.moveKind(oldIndex, to).catchError(_report));
   }
 
+  /// Whether the planner shows holidays, which ones, and whether there's
+  /// class on them.
+  HolidaySettings get holidays => _holidays;
+
+  /// Whether to ask if the user wants the Philippines' holidays: once, where
+  /// the phone's clock says it's there.
+  bool get offersHolidays =>
+      _holidaysKnown &&
+      !_holidays.on &&
+      !_holidays.asked &&
+      (_phoneRegion?.isPhilippines ?? false);
+
+  /// Changes what the planner does with holidays. Reminders and alarms of
+  /// classes follow.
+  Future<void> setHolidays(HolidaySettings settings) async {
+    final shows = settings.on != _holidays.on;
+    // Shown at once; the stream confirms it. Who turned them on or off has
+    // answered whether they want them.
+    _holidays = shows ? settings.copyWith(asked: true) : settings;
+    notifyListeners();
+    await _plannerRepository.saveHolidays(_holidays);
+    // The phone's calendar may have the same ones.
+    if (shows) await refreshPhoneCalendar();
+    await _syncReminders();
+  }
+
+  /// The holiday [item] shows; null if it shows none.
+  Holiday? holidayOf(PlanItem item) => HolidaySettings.holidayOf(item);
+
+  /// The next time each holiday is, soonest first.
+  List<Holiday> get comingHolidays => PhilippineHolidays.comingUp(_today);
+
+  /// The next holiday the planner shows, from today on; null if it shows
+  /// none.
+  Holiday? get nextHoliday =>
+      _holidays.on ? comingHolidays.where(_holidays.shows).firstOrNull : null;
+
   /// Notebooks entries can be linked to, newest edits first.
   List<Notebook> get notebooks => _notebooks;
 
@@ -236,7 +294,7 @@ class PlannerViewModel extends ChangeNotifier {
   /// [day]'s entries, with the phone's events if it shows them: all-day
   /// ones first, then by time.
   List<PlanItem> itemsOn(DateTime day) =>
-      DaysOff.inOrder([..._items, ..._phoneItems], day);
+      (_days ??= PlanDays([..._items, ..._phoneItems])).inOrder(day);
 
   /// The colors of the kinds of entry on [day], for dots on the calendar.
   /// Classes have none when there's no class.
@@ -350,6 +408,10 @@ class PlannerViewModel extends ChangeNotifier {
   /// The phone's calendars, once [loadPhoneCalendars] has read them.
   List<PhoneCalendar> get phoneCalendars => _phoneCalendars;
 
+  /// Whether the planner shows the phone's [calendar].
+  bool showsPhoneCalendar(PhoneCalendar calendar) =>
+      _phoneSettings.shows(calendar, ownHolidays: _holidays.on);
+
   /// Finds out whether the app may read the phone's calendar, and its
   /// calendars, to choose from.
   Future<void> loadPhoneCalendars() async {
@@ -384,6 +446,7 @@ class PlannerViewModel extends ChangeNotifier {
       }
     } else {
       _phoneItems = const [];
+      _days = null;
     }
     _phoneSettings = _phoneSettings.copyWith(on: on);
     notifyListeners();
@@ -439,6 +502,7 @@ class PlannerViewModel extends ChangeNotifier {
           : const <PlanItem>[];
       if (_isDisposed || read != _phoneReads) return;
       _phoneItems = items;
+      _days = null;
       _phoneFrom = from;
       _phoneTo = to;
       notifyListeners();
@@ -560,6 +624,7 @@ class PlannerViewModel extends ChangeNotifier {
     _itemsSubscription.cancel();
     _notebooksSubscription.cancel();
     _kindsSubscription.cancel();
+    _holidaysSubscription.cancel();
     _preferencesSubscription.cancel();
     _subjectsSubscription?.cancel();
     _phoneSettingsSubscription?.cancel();

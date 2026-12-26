@@ -8,6 +8,7 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
+import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
@@ -106,6 +107,30 @@ void main() {
       );
     },
   );
+
+  test('the widget names a holiday, and leaves its classes out', () {
+    final items = [
+      item(
+        'Cell biology',
+        PlanKind.lesson,
+        DateTime(2026, 12, 9, 9),
+        weekly: true,
+      ),
+      ...const HolidaySettings(on: true).itemsAround(now),
+    ];
+    expect(
+      jsonDecode(HomeWidgetRepository.planText(items, DateTime(2026, 12, 30))),
+      [
+        {'m': -1, 't': 'Holiday · Rizal Day'},
+      ],
+    );
+    expect(
+      jsonDecode(HomeWidgetRepository.planText(items, DateTime(2027, 1, 6))),
+      [
+        {'m': 540, 't': 'Class · Cell biology'},
+      ],
+    );
+  });
 
   group('the timer widget', () {
     Map<String, Object?> shown(StudyTimer timer) =>

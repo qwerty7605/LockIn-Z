@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/domain/models/day_reminder.dart';
+import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 
 void main() {
@@ -92,5 +93,75 @@ void main() {
     ]);
     const year = Duration(days: 366);
     expect(await restored(1 << 40), [year, DayReminder.fixed(year)]);
+  });
+
+  group('holidays', () {
+    setUp(() => planner = PlannerRepository(db, clock: () => now));
+
+    test('come among the entries, earliest first, once turned on', () async {
+      final seen = <List<String>>[];
+      final watching = planner.watchItems().listen(
+        (items) => seen.add([
+          for (final item in items)
+            if (item.firstDate.year == 2027 && item.firstDate.month < 4)
+              item.title,
+        ]),
+      );
+      await planner.add(item());
+      await pumpEventQueue();
+      expect(seen.last, ['Project']);
+
+      await planner.saveHolidays(const HolidaySettings(on: true));
+      await pumpEventQueue();
+      const all = [
+        "New Year's Day",
+        'Project',
+        'Chinese New Year',
+        'EDSA People Power Revolution Anniversary',
+        "Eid'l Fitr",
+        'Maundy Thursday',
+        'Good Friday',
+        'Black Saturday',
+      ];
+      expect(seen.last, all);
+      expect([
+        for (final item in await planner.items())
+          if (item.firstDate.year == 2027 && item.firstDate.month < 4)
+            item.title,
+      ], all);
+      // As they're watched.
+      final items = await planner.items();
+      for (var i = 1; i < items.length; i++) {
+        expect(items[i].startsAt.isBefore(items[i - 1].startsAt), isFalse);
+      }
+
+      await planner.saveHolidays(const HolidaySettings());
+      await pumpEventQueue();
+      expect(seen.last, ['Project']);
+      await watching.cancel();
+    });
+
+    test('are never kept, changed or backed up as entries', () async {
+      await planner.saveHolidays(const HolidaySettings(on: true));
+      final holiday = (await planner.items()).first;
+      await planner.update(holiday.copyWith(title: 'Mine'));
+      await planner.setDone(holiday.id, true);
+      await planner.delete(holiday.id);
+      expect((await planner.items()).first.title, holiday.title);
+      expect(await db.select(db.planItems).get(), isEmpty);
+      expect(await planner.toJson(), isEmpty);
+    });
+
+    test('choices that are damaged are the first ones again', () async {
+      for (final value in ['', '{', '[]', '7', '{"on":"yes"}']) {
+        await db
+            .into(db.settings)
+            .insertOnConflictUpdate(
+              SettingRow(key: PlannerRepository.holidaysKey, value: value),
+            );
+        expect(await planner.holidays(), const HolidaySettings());
+        expect(await planner.items(), isEmpty);
+      }
+    });
   });
 }

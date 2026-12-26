@@ -124,23 +124,4 @@ void main() {
     expect(daysOff.cancels(biology.copyWith(subjectId: null), day), isFalse);
     expect(daysOff.wholeDay(day), isNull);
   });
-
-  test('a day shows days off first, then all-day entries, then by time', () {
-    final day = DateTime(2026, 12, 21);
-    final items = [
-      item('Study', PlanKind.study, DateTime(2026, 12, 21, 19)),
-      item('Fair', PlanKind.event, day, allDay: true),
-      biology,
-      item('Quiz', PlanKind.exam, monday),
-      dayOff(day),
-      item('Tomorrow', PlanKind.event, DateTime(2026, 12, 22), allDay: true),
-    ];
-    expect(DaysOff.inOrder(items, day).map((item) => item.title), [
-      'No class',
-      'Fair',
-      'Biology',
-      'Quiz',
-      'Study',
-    ]);
-  });
 }
