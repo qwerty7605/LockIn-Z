@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -42,6 +43,7 @@ import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
 import '../helpers/phone_region.dart';
 import '../helpers/phone_folder.dart';
+import '../helpers/problems.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
 import '../helpers/study_sounds.dart';
@@ -157,11 +159,26 @@ void main() {
         ],
       );
       final opened = FakeOpenedFiles();
+      final log = MemoryErrorLog(
+        jsonEncode([
+          {
+            'kind': text,
+            'code': text,
+            'part': text,
+            'places': [text, text],
+            'at': now.millisecondsSinceEpoch,
+          },
+        ]),
+      );
+      final problems = someProblems(db, log: log)
+        // The keyboard and the clipboard only give whole letters.
+        ..draft = (words: wellFormed(text), pictures: const []);
       await tester.pumpWidget(
         MultiProvider(
           providers: [
             ...appProviders(
               db,
+              problems: problems,
               pdfStore: MemoryPdfStore(),
               recordingStore: MemoryRecordingStore(),
               imageStore: MemoryImageStore(),
@@ -245,6 +262,8 @@ void main() {
         Routes.phoneRestorePath,
         Routes.driveBackupPath,
         Routes.scanPath,
+        Routes.helpPath,
+        Routes.reportPath,
       ]) {
         final time = Stopwatch()..start();
         router.go(route);
@@ -260,6 +279,11 @@ void main() {
         }
 
         check(route);
+        if (route == Routes.reportPath) {
+          await tester.tap(find.text("See what's sent"));
+          await settle();
+          check("$route, what's sent");
+        }
         if (route != Routes.schedulePath) continue;
         // Its other half, with the names and notes on the picture itself.
         for (final part in ['Picture', 'Words']) {

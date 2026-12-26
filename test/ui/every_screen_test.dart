@@ -18,6 +18,7 @@ import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/scan_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
@@ -32,6 +33,7 @@ import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/noted_error.dart';
 import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
@@ -42,6 +44,7 @@ import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/problem_report.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -76,6 +79,7 @@ import '../helpers/phone_region.dart';
 import '../helpers/phone_folder.dart';
 import '../helpers/phone_lock.dart';
 import '../helpers/photos.dart';
+import '../helpers/problems.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
 import '../helpers/study_sounds.dart';
@@ -234,6 +238,7 @@ class _Walk {
   final _backups = FakePhoneBackups();
   final _camera = FakePhotoPicker();
   final _phoneLock = FakePhoneLock(answer: PhoneLockAnswer.noLock);
+  late ProblemRepository _problems;
   var _count = 0;
 
   /// Adds what [details] says went wrong to [problems].
@@ -269,6 +274,10 @@ class _Walk {
           providers: [
             ...appProviders(
               db,
+              problems: _problems = someProblems(
+                db,
+                device: FakeDeviceInfo(_worriedPhone),
+              ),
               pdfStore: MemoryPdfStore(),
               recordingStore: MemoryRecordingStore(),
               imageStore: MemoryImageStore(),
@@ -947,6 +956,55 @@ class _Walk {
     }
     await _phoneBackups();
     await _friendCodes();
+    await _help();
+  }
+
+  /// Help, and a report with all there can be in it.
+  Future<void> _help() async {
+    await go(Routes.helpPath);
+    await see('help');
+    await toEnd();
+    await see('help, end');
+    await go(Routes.notebooks);
+    await go(Routes.helpPath);
+    await tap(find.text('Pages and pictures'));
+    await see('help, a group');
+    await tester.enterText(find.byType(TextField), 'my alarm did not ring');
+    await see('help, found');
+    await tap(find.text('An alarm or reminder came late, or not at all'));
+    await see('help, a topic');
+    await toEnd();
+    await see('help, a topic, end');
+    await back();
+    await tester.enterText(find.byType(TextField), 'qwxz');
+    await see('help, nothing found');
+
+    await go(Routes.reportPath);
+    await see('report');
+    await go(Routes.notebooks);
+    final photo = photoWithDetails(orientation: 1);
+    final picture = (
+      bytes: photo,
+      format: ImageFormat.jpeg,
+      width: 40,
+      height: 30,
+    );
+    _problems
+      ..note(StateError('Not shown'), StackTrace.current, part: 'editor')
+      ..draft = (
+        words:
+            'I wrote on a PDF of 300 pages from Messenger, and after a while '
+            'the page went white.\n\nIt came back when I closed it.',
+        pictures: [picture, picture],
+      );
+    await go(Routes.reportPath);
+    await readFiles(tester);
+    await see('report, written');
+    await downTo(find.text("See what's sent"));
+    await tap(find.text("See what's sent"));
+    await see("report, what's sent");
+    await toEnd();
+    await see("report, what's sent, end");
   }
 
   /// The backups on this device, with all there can be on their screens.
@@ -1695,6 +1753,30 @@ class _Walk {
   }
 
   final _files = FakeAppFiles();
+
+  /// A phone with something to report.
+  static final _worriedPhone = DeviceFacts(
+    system: 'Android 16',
+    model: 'samsung SM-S938B',
+    appVersion: '1.0.0 (2001)',
+    updatedAt: DateTime(2026, 12, 20),
+    memory: 12000000000,
+    freeRoom: 900000000,
+    closings: [
+      (at: DateTime(2026, 12, 27, 8, 5), reason: ClosingReason.nativeCrash),
+      (at: DateTime(2026, 12, 26, 20), reason: ClosingReason.noMemory),
+    ],
+    crashes: [
+      NotedError(
+        kind: 'java.lang.OutOfMemoryError',
+        part: 'Android',
+        places: const [
+          'io.github.qwerty7605.lockin_z.OpenedFiles.copyToOwnFolder:240',
+        ],
+        at: DateTime(2026, 12, 27, 8, 5),
+      ),
+    ],
+  );
 
   static final _friends = <String, Object?>{
     'friends': [

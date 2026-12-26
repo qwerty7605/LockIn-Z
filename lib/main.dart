@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'config/dependencies.dart';
 import 'data/database/app_database.dart';
+import 'data/repositories/problem_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
@@ -17,6 +18,8 @@ import 'home_widget_button.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final database = AppDatabase();
+  final problems = ProblemRepository(database)..noteAll();
   // Big files would close the app otherwise.
   AndroidFilePicker.use();
   LicenseRegistry.addLicense(() async* {
@@ -53,7 +56,6 @@ Future<void> main() async {
           ),
         ),
   );
-  final database = AppDatabase();
   final settings = SettingsRepository(database);
   // Before the first frame, so a dark look doesn't start light, and a locked
   // app shows nothing of what's in it.
@@ -63,7 +65,7 @@ Future<void> main() async {
   ).wait;
   runApp(
     MultiProvider(
-      providers: appProviders(database),
+      providers: appProviders(database, problems: problems),
       child: LockInZApp(look: look, lock: lock),
     ),
   );

@@ -12,7 +12,7 @@ import 'label_widgets.dart';
 
 /// The app's menu, opened with ☰ on the home screen: the parts of the app
 /// first, then what's set up once: labels, the app's look, home screen
-/// widgets, the app's lock, backups, storage and AI usage.
+/// widgets, the app's lock, backups, storage and AI usage; and help last.
 class AppMenu extends StatelessWidget {
   const AppMenu({super.key, required this.screen, this.backupFails = false});
 
@@ -125,6 +125,17 @@ class AppMenu extends StatelessWidget {
               LucideIcons.sparkles,
               'AI usage',
               (context) => context.go(Routes.aiPath),
+            ),
+            const Divider(indent: 16, endIndent: 16, height: 24),
+            item(
+              LucideIcons.circleQuestionMark,
+              'Help',
+              (context) => context.go(Routes.helpPath),
+            ),
+            item(
+              LucideIcons.messageSquareWarning,
+              'Report a problem',
+              (context) => context.go(Routes.reportPath),
             ),
           ],
         ),

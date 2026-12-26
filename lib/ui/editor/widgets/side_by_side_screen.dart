@@ -205,8 +205,8 @@ class _SideBySideScreenState extends State<SideBySideScreen> {
               ),
               child: Semantics(
                 container: true,
-                // Drawn apart, so writing or scrolling in one doesn't draw
-                // the other's ink again.
+                // Drawn apart, so the app needn't go through the other's
+                // ink when something changes in one.
                 child: RepaintBoundary(
                   child: ClipRect(
                     child: Listener(

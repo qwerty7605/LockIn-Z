@@ -20,6 +20,7 @@ import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/pdf_scan_words_repository.dart';
 import '../data/repositories/planner_repository.dart';
+import '../data/repositories/problem_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_backup_repository.dart';
 import '../data/repositories/phone_calendar_repository.dart';
@@ -75,10 +76,11 @@ import '../ui/editor/notebook_pdf.dart';
 /// camera, a [photoStraightener] and a [textScanner] that work on no real
 /// pictures, [openedFiles] that no other app sent, a [googleAccount] that
 /// signs in to no one, an [openAi] that sends nothing, a [studySoundPlayer]
-/// that plays nothing, [wallpapers] of no real phone, and a [phoneRegion]
-/// that's the same wherever the tests run.
+/// that plays nothing, [wallpapers] of no real phone, a [phoneRegion] that's
+/// the same wherever the tests run, and [problems] that keep no file.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
+  ProblemRepository? problems,
   PdfStore? pdfStore,
   RecordingStore? recordingStore,
   ImageStore? imageStore,
@@ -116,6 +118,9 @@ List<SingleChildWidget> appProviders(
     Provider<SettingsRepository>(create: (_) => SettingsRepository(database)),
     Provider<PdfRepository>(create: (_) => PdfRepository(database, pdfs)),
     Provider<UndoRepository>(create: (_) => UndoRepository(database)),
+    Provider<ProblemRepository>(
+      create: (_) => problems ?? ProblemRepository(database),
+    ),
     Provider<PlannerRepository>(create: (_) => PlannerRepository(database)),
     Provider<SubjectRepository>(create: (_) => SubjectRepository(database)),
     Provider<PageDesignRepository>(

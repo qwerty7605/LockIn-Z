@@ -51,6 +51,8 @@ dependencies:
   pdfium_dart: ^0.4.4
   ffi: ^2.2.0
   share_plus: ^13.3.1
+  # pdfrx brings it along anyway.
+  url_launcher: ^6.3.3
   record: ^7.2.0
   just_audio: ^0.10.6
   audio_session: ^0.2.4
@@ -90,6 +92,7 @@ dev_dependencies:
   # getter 'provider'"). Remove this cap once a build_runner release fixes it.
   analyzer: ">=14.3.0 <14.8.0"
   share_plus_platform_interface: ^7.2.0
+  url_launcher_platform_interface: ^2.3.2
   flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the

@@ -1,6 +1,6 @@
 # The Android libraries the app's packages bring along. Made by
 # tool/android_libraries.py, for the pubspec.lock with this fingerprint:
-# b2a0a6d3c080fd6d94f3abc10024c8204da2a50987b28af14c6ccf890d4e631a
+# 8bb063c4317212bbbfba3060795aab178281435d545fe861533c05b204883d2e
 androidx.activity:activity:1.13.0
 androidx.annotation:annotation-experimental:1.4.1
 androidx.annotation:annotation-jvm:1.10.0

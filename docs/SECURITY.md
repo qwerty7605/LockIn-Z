@@ -23,6 +23,7 @@ Please tell us privately: on GitHub, open the **Security** tab and choose **Repo
 | **People on the same Wi-Fi** | Reading or changing what's sent | Everything goes over https, and no code accepts a false certificate. | `project_test.dart` |
 | **What the app is made from** | A changed package or build step, a key in this public repo | Packages, GitHub's steps and Gradle are pinned by their fingerprints. On every push and every week, all of them, with the Android libraries they bring along, are looked up in osv.dev's list of known weaknesses. | `project_test.dart`, `tool/known_weaknesses.py` |
 | **What the user shares** | Finding out where a photo was taken | Photos lose that when they're added, and again in notebooks made to share. | `picture_bytes_test.dart` |
+| **Reports of problems** the user sends | Finding words of notes, names of files or keys in them, as what an error says can hold any of those | The app notes only what kind of error it was and where in the code, never what it says (`noted_error.dart`, `Crashes.kt`). The user sees all that's sent, and picks who gets it; nothing is sent by itself. Nothing in it says whose device it is, and its pictures lose where they were taken. | `report_test.dart`, `report_screen_test.dart` |
 
 ## With every change
 Ask: **what could someone do with this who wants to do harm?** Then:

@@ -131,6 +131,16 @@ abstract final class Routes {
 
   static const lookPath = '/look';
 
+  /// How to do things in the app, nested under [notebooks].
+  static const help = 'help';
+
+  static const helpPath = '/help';
+
+  /// Telling about a problem, nested under [notebooks].
+  static const report = 'report';
+
+  static const reportPath = '/report';
+
   /// The study timer over the whole screen, nested under [notebooks].
   static const focus = 'focus';
 
