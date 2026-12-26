@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
@@ -11,6 +12,7 @@ import 'package:lockin_z/domain/models/app_lock.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/flashcard_reminder.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/look/widgets/look_screen.dart';
 import 'package:lockin_z/ui/timer/widgets/focus_screen.dart';
@@ -33,6 +35,31 @@ void main() {
 
     expect(find.text('LockIn Z'), findsOneWidget);
     expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('shows a notebook opened over another one', (
+    tester,
+    db,
+  ) async {
+    final notebooks = NotebookRepository(db);
+    final biology = await notebooks.createNotebook('Biology');
+    final chemistry = await notebooks.createNotebook('Chemistry');
+    await pumpApp(tester, db);
+    final router = GoRouter.of(tester.element(find.text('Biology')));
+    router.go(Routes.notebook(biology.id));
+    await tester.pumpAndSettle();
+    expect(find.text('Biology'), findsOneWidget);
+
+    // As a PDF from another app does, and a copy of an old version.
+    router.go(Routes.notebook(chemistry.id));
+    await tester.pumpAndSettle();
+    expect(find.text('Chemistry'), findsOneWidget);
+    expect(find.text('Biology'), findsNothing);
+    expect(find.byType(PageCanvas), findsOneWidget);
+
+    // The notebook saves as it closes.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('goes back to the notebook a photo was taken for, if '
