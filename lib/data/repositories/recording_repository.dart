@@ -45,6 +45,10 @@ class RecordingRepository {
   /// The recordings still recording, whose files cleanups leave alone.
   final _recording = <String>{};
 
+  /// Whether something is being recorded into an open notebook now, or the
+  /// recording is paused.
+  bool get isRecording => _recording.isNotEmpty;
+
   /// Finishing recordings and cleanups run one at a time, so no two of
   /// them work on the same files.
   Future<void> _busy = Future.value();

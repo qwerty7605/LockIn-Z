@@ -96,13 +96,3 @@ class NotebookFileException implements Exception {
   @override
   String toString() => 'NotebookFileException(${problem.name}): $cause';
 }
-
-/// A file another app opened with this one, copied into the app.
-class OpenedFile {
-  const OpenedFile({required this.path, required this.name});
-
-  final String path;
-
-  /// The file's name in the other app, such as `Biology.lockinz`.
-  final String name;
-}

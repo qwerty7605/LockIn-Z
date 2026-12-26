@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +13,7 @@ import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
 import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
+import '../../core/try_or_tell.dart';
 import '../../core/layout/window_size.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
@@ -22,6 +22,7 @@ import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
 import 'drag_to_folder.dart';
 import 'folder_widgets.dart';
+import 'import_files.dart';
 import 'new_notebook_sheet.dart';
 import 'notebook_card.dart';
 import 'planner_setup.dart';
@@ -41,17 +42,17 @@ class NotebookListScreen extends StatefulWidget {
 class _NotebookListScreenState extends State<NotebookListScreen> {
   late final NotebookListViewModel _viewModel = context.read();
   late final AppLifecycleListener _lifecycle;
-  bool _openingFile = false;
+  bool _openingFiles = false;
   final _search = TextEditingController();
   bool _searching = false;
 
   @override
   void initState() {
     super.initState();
-    _viewModel.addListener(_openWaitingFile);
+    _viewModel.addListener(_openWaitingFiles);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // The app may have been opened with a file.
-      await _openWaitingFile();
+      await _openWaitingFiles();
       await _askFirstQuestions();
     });
     _lifecycle = AppLifecycleListener(onPause: _viewModel.appPaused);
@@ -61,29 +62,24 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   void dispose() {
     _lifecycle.dispose();
     _search.dispose();
-    _viewModel.removeListener(_openWaitingFile);
+    _viewModel.removeListener(_openWaitingFiles);
     super.dispose();
   }
 
-  /// Imports the file another app opened with this one, if there's one.
-  Future<void> _openWaitingFile() async {
-    if (_openingFile || !mounted || !_viewModel.hasOpenedFile) return;
-    _openingFile = true;
+  /// Opens the files another app sent, if there are any.
+  Future<void> _openWaitingFiles() async {
+    if (_openingFiles || !mounted || !_viewModel.hasOpenedFiles) return;
+    _openingFiles = true;
+    // What was said before, such as about the last file, is over.
+    ScaffoldMessenger.of(context).clearSnackBars();
     try {
-      final file = await _tryOrTell(
-        context,
-        _viewModel.takeOpenedFile,
-        "Couldn't open the file.",
-      );
-      if (file == null || !mounted) return;
-      // A notebook may be open over the list.
-      context.go(Routes.notebooks);
-      await _openNotebookFile(context, file.path, file.name);
+      // More may come meanwhile.
+      while (mounted && _viewModel.hasOpenedFiles) {
+        await openSentFiles(context);
+      }
     } finally {
-      _openingFile = false;
+      _openingFiles = false;
     }
-    // Another may have come meanwhile.
-    await _openWaitingFile();
   }
 
   /// The first time the app opens, asks for what it uses on the device, then
@@ -491,7 +487,7 @@ class _BackupOffer extends StatelessWidget {
     } on DriveBackupException catch (error) {
       tell(driveBackupProblemText(error.problem));
     } catch (error, stackTrace) {
-      _report(error, stackTrace);
+      reportError(error, stackTrace);
       tell("Couldn't back up to Google Drive.");
     }
   }
@@ -722,7 +718,7 @@ class _LibraryGridState extends State<_LibraryGrid> {
                         _shareNotebook(context, notebook, origin),
                     onRename: () => _renameNotebook(context, notebook),
                     onMove: () => _moveNotebook(context, notebook),
-                    onPin: () => _tryOrTell(
+                    onPin: () => tryOrTell(
                       context,
                       () => viewModel.setPinned(
                         notebook.id,
@@ -919,7 +915,7 @@ Future<void> _createNotebook(BuildContext context) async {
     loadDesign: viewModel.designContent,
   );
   if (created == null || !context.mounted) return;
-  final notebook = await _tryOrTell(
+  final notebook = await tryOrTell(
     context,
     () => viewModel.createNotebook(created.name, start: created.start),
     "Couldn't create the notebook.",
@@ -938,7 +934,7 @@ Future<void> _createPlanner(BuildContext context) async {
     spreads: WindowSize.of(context) != WindowSize.compact,
   );
   if (setup == null || !context.mounted) return;
-  final notebook = await _tryOrTell(
+  final notebook = await tryOrTell(
     context,
     () => viewModel.createPlanner(setup.title, setup.pages),
     "Couldn't create the planner.",
@@ -1024,11 +1020,11 @@ Future<void> _showCreateMenu(BuildContext context) async {
     case _CreateAction.folder:
       await _createFolder(context);
     case _CreateAction.pdf:
-      await _importPdf(context);
+      await importPdf(context);
     case _CreateAction.scan:
       await _scanPages(context);
     case _CreateAction.notebookFile:
-      await _pickNotebookFile(context);
+      await pickNotebookFile(context);
   }
 }
 
@@ -1036,7 +1032,7 @@ Future<void> _showCreateMenu(BuildContext context) async {
 Future<void> _scanPages(BuildContext context) async {
   final viewModel = context.read<NotebookListViewModel>();
   final router = GoRouter.of(context);
-  await _tryOrTell(context, viewModel.startScan, "Couldn't start.");
+  await tryOrTell(context, viewModel.startScan, "Couldn't start.");
   unawaited(router.push(Routes.scanPath));
 }
 
@@ -1049,7 +1045,7 @@ Future<void> _createFolder(BuildContext context) async {
     hint: Folder.defaultName,
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.createFolder(name),
     "Couldn't create the folder.",
@@ -1066,7 +1062,7 @@ Future<void> _renameFolder(BuildContext context, Folder folder) async {
     hint: Folder.defaultName,
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.renameFolder(folder.id, name),
     "Couldn't rename the folder.",
@@ -1077,7 +1073,7 @@ Future<void> _recolorFolder(BuildContext context, Folder folder) async {
   final viewModel = context.read<NotebookListViewModel>();
   final color = await pickFolderColor(context, current: folder.shownColor);
   if (color == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.setFolderColor(folder.id, color),
     "Couldn't change the folder's color.",
@@ -1093,7 +1089,7 @@ Future<void> _moveFolder(BuildContext context, Folder folder) async {
     moving: {folder.id},
   );
   if (target == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.moveFolder(folder.id, target.folderId),
     "Couldn't move the folder.",
@@ -1109,7 +1105,7 @@ Future<void> _deleteFolder(BuildContext context, Folder folder) async {
     movesTo: parent == null ? 'Home' : '"${parent.name}"',
   );
   if (!confirmed || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.deleteFolder(folder.id),
     "Couldn't delete the folder.",
@@ -1124,7 +1120,7 @@ Future<void> _moveNotebook(BuildContext context, Notebook notebook) async {
     from: MoveTarget.of(viewModel.library.folderOf(notebook.id)),
   );
   if (target == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.moveNotebook(notebook.id, target.folderId),
     "Couldn't move the notebook.",
@@ -1154,7 +1150,7 @@ Future<void> _moveSelectedTo(BuildContext context, String? folderId) async {
   final messenger = ScaffoldMessenger.of(context);
   final count = viewModel.selectedCount;
   final place = viewModel.library.folders[folderId]?.name ?? 'Home';
-  final were = await _tryOrTell(
+  final were = await tryOrTell(
     context,
     () => viewModel.moveSelected(folderId),
     count == 1 ? "Couldn't move it." : "Couldn't move them.",
@@ -1199,7 +1195,7 @@ Future<void> _deleteSelected(BuildContext context) async {
     );
     if (!confirmed || !context.mounted) return;
   }
-  final binned = await _tryOrTell(
+  final binned = await tryOrTell(
     context,
     viewModel.deleteSelected,
     "Couldn't delete them.",
@@ -1221,146 +1217,6 @@ Future<void> _deleteSelected(BuildContext context) async {
   );
 }
 
-const _pdfFiles = XTypeGroup(
-  label: 'PDF',
-  extensions: ['pdf'],
-  mimeTypes: ['application/pdf'],
-  uniformTypeIdentifiers: ['com.adobe.pdf'],
-);
-
-Future<void> _importPdf(BuildContext context) async {
-  final viewModel = context.read<NotebookListViewModel>();
-  final file = await _tryOrTell(
-    context,
-    () => openFile(acceptedTypeGroups: const [_pdfFiles]),
-    "Couldn't open the file picker.",
-  );
-  if (file == null || !context.mounted) return;
-  final messenger = ScaffoldMessenger.of(context);
-  var failed = false;
-  final notebook = await _tryOrTell(
-    context,
-    () => viewModel.importPdf(file.path, fileName: file.name),
-    "Couldn't import the PDF.",
-    onError: () => failed = true,
-  );
-  if (failed) return;
-  if (notebook == null) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          "${file.name} couldn't be opened. It may be damaged or locked "
-          'with a password.',
-        ),
-      ),
-    );
-  } else if (context.mounted) {
-    context.go(Routes.notebook(notebook.id));
-  }
-}
-
-const _notebookFiles = XTypeGroup(
-  label: 'LockIn Z notebooks',
-  extensions: [NotebookFile.extension],
-  mimeTypes: NotebookFile.mimeTypes,
-  // iOS has no type for notebook files until the app declares one.
-  uniformTypeIdentifiers: ['public.data'],
-);
-
-Future<void> _pickNotebookFile(BuildContext context) async {
-  final file = await _tryOrTell(
-    context,
-    () => openFile(acceptedTypeGroups: const [_notebookFiles]),
-    "Couldn't open the file picker.",
-  );
-  if (file == null || !context.mounted) return;
-  await _openNotebookFile(context, file.path, file.name);
-}
-
-/// Imports the notebook file at [path], called [name], asking first what to
-/// do with notebooks that are here already. Opens the notebook if it's one.
-Future<void> _openNotebookFile(
-  BuildContext context,
-  String path,
-  String name,
-) async {
-  final viewModel = context.read<NotebookListViewModel>();
-  final messenger = ScaffoldMessenger.of(context);
-  void tell(String message) =>
-      messenger.showSnackBar(SnackBar(content: Text(message)));
-  void explain(NotebookFileException error) => tell(switch (error.problem) {
-    NotebookFileProblem.tooNew =>
-      '$name was made with a newer version of LockIn Z. Update the app '
-          'to open it.',
-    NotebookFileProblem.unreadable =>
-      "$name couldn't be opened. It may be damaged, or not a LockIn Z "
-          'notebook file.',
-  });
-
-  final NotebookFileSummary summary;
-  try {
-    summary = await viewModel.readNotebookFile(path);
-  } on NotebookFileException catch (error) {
-    explain(error);
-    return;
-  } catch (error, stackTrace) {
-    _report(error, stackTrace);
-    tell("Couldn't open $name.");
-    return;
-  }
-  if (summary.notebooks.isEmpty) {
-    tell('$name has no notebooks in it.');
-    return;
-  }
-  if (summary.filesElsewhere > 0) {
-    if (!context.mounted) return;
-    switch (await askAboutFilesElsewhere(context, summary.filesElsewhere)) {
-      case FilesElsewhere.bringBack:
-        if (context.mounted) {
-          unawaited(context.push(Routes.phoneRestorePath));
-        }
-        return;
-      case FilesElsewhere.leaveOut:
-        break;
-      case null:
-        return;
-    }
-  }
-  var existing = ExistingNotebooks.keepBoth;
-  if (summary.existing.isNotEmpty) {
-    if (!context.mounted) return;
-    final choice = await askAboutExistingNotebooks(context, summary.existing);
-    if (choice == null) return;
-    existing = choice;
-  }
-  final List<Notebook> notebooks;
-  try {
-    notebooks = await viewModel.importNotebookFile(path, existing: existing);
-  } on NotebookFileException catch (error) {
-    explain(error);
-    return;
-  } catch (error, stackTrace) {
-    _report(error, stackTrace);
-    tell("Couldn't import $name.");
-    return;
-  }
-  final count = notebooks.length == 1
-      ? '1 notebook'
-      : '${notebooks.length} notebooks';
-  if (summary.hasSettings) {
-    tell(
-      summary.hasStickers
-          ? 'Restored $count, your stickers, and your planner, folders and '
-                'settings.'
-          : 'Restored $count and your planner, folders and settings.',
-    );
-  } else if (notebooks case [final notebook] when context.mounted) {
-    context.go(Routes.notebook(notebook.id));
-  } else {
-    tell('Imported $count.');
-  }
-}
-
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
   final name = await showNotebookNameDialog(
@@ -1370,7 +1226,7 @@ Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
     initialName: notebook.title,
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.renameNotebook(notebook.id, name),
     "Couldn't rename the notebook.",
@@ -1383,13 +1239,13 @@ Future<void> _shareNotebook(
   Rect origin,
 ) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final path = await _tryOrTell(
+  final path = await tryOrTell(
     context,
     () => viewModel.exportNotebook(notebook.id),
     "Couldn't make the notebook file.",
   );
   if (path == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => SharePlus.instance.share(
       ShareParams(
@@ -1405,7 +1261,7 @@ Future<void> _shareNotebook(
 Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
   final messenger = ScaffoldMessenger.of(context);
-  final moved = await _tryOrTell(context, () async {
+  final moved = await tryOrTell(context, () async {
     await viewModel.moveToBin(notebook.id);
     return true;
   }, "Couldn't delete the notebook.");
@@ -1422,26 +1278,3 @@ Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
     ),
   );
 }
-
-/// Runs [action]. If it fails, reports the error, shows [failureMessage],
-/// calls [onError] and returns null.
-Future<T?> _tryOrTell<T>(
-  BuildContext context,
-  Future<T> Function() action,
-  String failureMessage, {
-  VoidCallback? onError,
-}) async {
-  final messenger = ScaffoldMessenger.of(context);
-  try {
-    return await action();
-  } catch (error, stackTrace) {
-    _report(error, stackTrace);
-    messenger.showSnackBar(SnackBar(content: Text(failureMessage)));
-    onError?.call();
-    return null;
-  }
-}
-
-void _report(Object error, StackTrace stackTrace) => FlutterError.reportError(
-  FlutterErrorDetails(exception: error, stack: stackTrace),
-);

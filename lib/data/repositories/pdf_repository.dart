@@ -1,7 +1,7 @@
 import 'dart:math' show max;
-import 'dart:typed_data';
 import 'dart:ui' show Rect, Size;
 
+import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
@@ -82,6 +82,45 @@ class PdfRepository {
           rethrow;
         }
       });
+
+  /// The notebook made from the same PDF as the file at [path], the one
+  /// edited last if there are more, and the PDF's ID; null if there's none.
+  /// Those in Recently deleted don't count, nor those without a page of the
+  /// PDF left.
+  Future<({Notebook notebook, String fileId})?> notebookWith(
+    String path,
+  ) async {
+    final kept = await _db.select(_db.pdfFiles).get();
+    final same = await _store.sameAs(path, [for (final file in kept) file.id]);
+    if (same.isEmpty) return null;
+    final query =
+        _db.select(_db.notebooks).join([
+            innerJoin(
+              _db.pages,
+              _db.pages.notebookId.equalsExp(_db.notebooks.id) &
+                  _db.pages.pdfFileId.isIn(same),
+            ),
+            leftOuterJoin(
+              _db.binnedNotebooks,
+              _db.binnedNotebooks.notebookId.equalsExp(_db.notebooks.id),
+            ),
+          ])
+          ..where(_db.binnedNotebooks.notebookId.isNull())
+          ..orderBy([OrderingTerm.desc(_db.notebooks.updatedAt)])
+          ..limit(1);
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    final notebook = row.readTable(_db.notebooks);
+    return (
+      notebook: Notebook(
+        id: notebook.id,
+        title: notebook.title,
+        createdAt: notebook.createdAt,
+        updatedAt: notebook.updatedAt,
+      ),
+      fileId: row.readTable(_db.pages).pdfFileId!,
+    );
+  }
 
   /// Where the kept copy of the PDF with [fileId] is.
   Future<String> pathOf(String fileId) => _store.pathOf(fileId);

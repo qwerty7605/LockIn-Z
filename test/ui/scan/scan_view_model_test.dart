@@ -135,6 +135,30 @@ void main() {
     expect(scan.pages.every((page) => page.pictureId != null), isTrue);
   });
 
+  test('takes in pictures another app shares meanwhile', () async {
+    await scans.start(notebookId: 'notes');
+    final viewModel = await open();
+    picker.chosen = ['a.jpg'];
+    await viewModel.choosePictures();
+    expect(viewModel.pages, hasLength(1));
+
+    await scans.addShared(['b.jpg', 'c.jpg']);
+    await pumpEventQueue();
+    expect(viewModel.pages, hasLength(3));
+    expect(viewModel.readyPages, 3);
+    expect(viewModel.isNewNotebook, isFalse);
+
+    // The screen takes a moment to close. Ones that come meanwhile are kept.
+    for (final page in [...viewModel.pages]) {
+      await viewModel.remove(page);
+    }
+    await scans.startWith(['d.jpg']);
+    viewModel.dispose();
+    await pumpEventQueue();
+    expect((await scans.current())!.pages, hasLength(1));
+    expect(reported, isEmpty);
+  });
+
   test('waits for the last pictures', () async {
     final viewModel = await open();
     addTearDown(viewModel.dispose);

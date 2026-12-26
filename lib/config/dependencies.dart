@@ -12,6 +12,7 @@ import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
 import '../data/repositories/notebook_text_repository.dart';
+import '../data/repositories/opened_file_repository.dart';
 import '../data/repositories/page_clip_repository.dart';
 import '../data/repositories/page_design_repository.dart';
 import '../data/repositories/page_repository.dart';
@@ -50,6 +51,7 @@ import '../data/services/home_screen_widget.dart';
 import '../data/services/image_store.dart';
 import '../data/services/notebook_archive.dart';
 import '../data/services/open_ai.dart';
+import '../data/services/opened_files.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/phone_folder.dart';
 import '../data/services/photo_picker.dart';
@@ -69,9 +71,9 @@ import '../ui/editor/notebook_pdf.dart';
 /// [scanStore], [phoneFolder] and [notebookArchive] that keep no files, a
 /// [pictureDecoder] that needs no real images, a [photoPicker] that opens no
 /// camera, a [photoStraightener] and a [textScanner] that work on no real
-/// pictures, a [googleAccount] that signs in to no one, an [openAi] that
-/// sends nothing, a [studySoundPlayer] that plays nothing, and [wallpapers]
-/// of no real phone.
+/// pictures, [openedFiles] that no other app sent, a [googleAccount] that
+/// signs in to no one, an [openAi] that sends nothing, a [studySoundPlayer]
+/// that plays nothing, and [wallpapers] of no real phone.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -87,6 +89,7 @@ List<SingleChildWidget> appProviders(
   PhotoPicker? photoPicker,
   PhotoStraightener photoStraightener = const PhotoStraightener(),
   NotebookArchive? notebookArchive,
+  OpenedFiles? openedFiles,
   GoogleAccount? googleAccount,
   OpenAi? openAi,
   Reminders? reminders,
@@ -157,6 +160,9 @@ List<SingleChildWidget> appProviders(
         store: scanStore,
         decoder: pictureDecoder,
       ),
+    ),
+    Provider<OpenedFileRepository>(
+      create: (_) => OpenedFileRepository(files: openedFiles),
     ),
     ChangeNotifierProvider<PageClipRepository>(
       create: (_) => PageClipRepository(),

@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:provider/provider.dart';
 
 import 'drive.dart';
 import 'fonts.dart';
 import 'images.dart';
+import 'opened_files.dart';
 import 'pdf.dart';
 import 'phone_keyboard.dart';
 import 'phone_lock.dart';
@@ -26,6 +28,8 @@ Future<void> pumpApp(
   FakePhotoPicker? photoPicker,
   FakePhotoStraightener? photoStraightener,
   MemoryScanStore? scanStore,
+  FakeOpenedFiles? openedFiles,
+  RecordingRepository? recordings,
   FakePhoneLock? phoneLock,
   FakePhoneKeyboard? phoneKeyboard,
   bool isFirstTime = false,
@@ -39,22 +43,26 @@ Future<void> pumpApp(
   }
   await tester.pumpWidget(
     MultiProvider(
-      providers: appProviders(
-        db,
-        pdfStore: MemoryPdfStore(),
-        recordingStore: MemoryRecordingStore(),
-        imageStore: MemoryImageStore(),
-        coverStore: MemoryImageStore(),
-        schedulePhotoStore: MemoryImageStore(),
-        fontStore: MemoryFontStore(),
-        pictureDecoder: FakePictureDecoder(),
-        googleAccount: googleAccount,
-        reminders: FakeReminders(),
-        studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
-        photoPicker: photoPicker ?? FakePhotoPicker(),
-        photoStraightener: photoStraightener ?? FakePhotoStraightener(),
-        scanStore: scanStore ?? MemoryScanStore(),
-      ),
+      providers: [
+        ...appProviders(
+          db,
+          pdfStore: MemoryPdfStore(),
+          recordingStore: MemoryRecordingStore(),
+          imageStore: MemoryImageStore(),
+          coverStore: MemoryImageStore(),
+          schedulePhotoStore: MemoryImageStore(),
+          fontStore: MemoryFontStore(),
+          pictureDecoder: FakePictureDecoder(),
+          googleAccount: googleAccount,
+          reminders: FakeReminders(),
+          studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
+          photoPicker: photoPicker ?? FakePhotoPicker(),
+          photoStraightener: photoStraightener ?? FakePhotoStraightener(),
+          scanStore: scanStore ?? MemoryScanStore(),
+          openedFiles: openedFiles ?? FakeOpenedFiles(),
+        ),
+        if (recordings != null) Provider.value(value: recordings),
+      ],
       child: LockInZApp(
         lock: lock,
         phoneLock: phoneLock ?? FakePhoneLock(),

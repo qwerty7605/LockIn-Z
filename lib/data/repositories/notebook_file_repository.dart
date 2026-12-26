@@ -21,7 +21,6 @@ import '../services/font_file.dart';
 import '../services/font_store.dart';
 import '../services/image_store.dart';
 import '../services/notebook_archive.dart';
-import '../services/opened_files.dart';
 import '../services/pdf_store.dart';
 import '../services/picture_bytes.dart';
 import '../services/picture_files.dart';
@@ -107,7 +106,6 @@ class NotebookFileRepository {
     ImageStore? stickerStore,
     FontStore? fontStore,
     NotebookArchive? archive,
-    OpenedFiles? openedFiles,
     StagingFolder? backupStaging,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -116,7 +114,6 @@ class NotebookFileRepository {
        _stickerStore = stickerStore ?? ImageStore.stickers(),
        _fontStore = fontStore ?? FontStore(),
        _archive = archive ?? NotebookArchive(),
-       _openedFiles = openedFiles ?? OpenedFiles(),
        _backupStaging =
            backupStaging ?? StagingFolder.temporary('backup-staging'),
        _clock = clock ?? (() => DateTime.now().toUtc());
@@ -154,7 +151,6 @@ class NotebookFileRepository {
   final ImageStore _stickerStore;
   final FontStore _fontStore;
   final NotebookArchive _archive;
-  final OpenedFiles _openedFiles;
 
   /// Apart from the archive's own, as a backup may be made while the user
   /// shares a notebook.
@@ -785,14 +781,6 @@ class NotebookFileRepository {
       await _deleteImported();
     }
   });
-
-  /// Fires when another app opens a file with this one while it runs. Take
-  /// the file with [takeOpenedFile].
-  Stream<void> get filesOpened => _openedFiles.opened;
-
-  /// The copy of the file another app opened with this one; null if there's
-  /// none, or it was taken already.
-  Future<OpenedFile?> takeOpenedFile() => _openedFiles.take();
 
   /// The notebooks the manifest of the notebook file at [path] lists.
   Future<List<_ManifestEntry>> _readManifest(String path) async {

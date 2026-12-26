@@ -27,15 +27,6 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
-    /** For opened_files.dart. */
-    private var openedFiles: MethodChannel? = null
-
-    /**
-     * The path and name of the copy of the last file another app opened with
-     * this one, or why there's none, until Flutter takes it.
-     */
-    private var openedFile: Result<Map<String, String>>? = null
-
     /** For dropped_images.dart. */
     private var droppedImages: MethodChannel? = null
 
@@ -47,6 +38,9 @@ class MainActivity : FlutterActivity() {
     private var picking: MethodChannel.Result? = null
 
     private val copies = FileCopies(this)
+
+    /** For opened_files.dart. */
+    private val openedFiles = OpenedFiles(copies)
 
     /** For backup_place.dart. */
     private var pickedFolder: PickedFolder? = null
@@ -67,7 +61,7 @@ class MainActivity : FlutterActivity() {
         if (savedInstanceState == null) {
             // They were used then, and big PDFs take room.
             copies.deleteLeft("opened", "picked", "dropped", "pasted")
-            open(sent)
+            openedFiles.open(sent)
         }
         super.onCreate(savedInstanceState)
         val flutterView = findViewById<View>(FLUTTER_VIEW_ID) ?: return
@@ -291,22 +285,14 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        openedFiles =
-            MethodChannel(messenger, "lockin_z/opened_files").apply {
-                setMethodCallHandler { call, result ->
-                    when (call.method) {
-                        "take" -> takeOpenedFile(result)
-                        else -> result.notImplemented()
-                    }
-                }
-            }
+        openedFiles.answer(messenger)
     }
 
     override fun onNewIntent(intent: Intent) {
         lock?.openedAnew()
         val sent = takeOut(intent)
         super.onNewIntent(intent)
-        open(sent)
+        openedFiles.open(sent)
     }
 
     /**
@@ -314,7 +300,7 @@ class MainActivity : FlutterActivity() {
      * returns a copy that still has it. Any app can open this one with
      * anything in there: what has Flutter start with something else than
      * the app's first screen, or what closes or hangs the app as soon as
-     * it's read. Only [fileIn] needs any of it.
+     * it's read. Only [openedFiles] needs any of it.
      */
     private fun takeOut(intent: Intent?): Intent? {
         val sent = intent?.let(::Intent)
@@ -562,67 +548,6 @@ class MainActivity : FlutterActivity() {
             AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true
             else -> false
         }
-
-    /**
-     * The file [sent] opens or shares with this app, if any. Not for the
-     * main thread: before Android 13, asking for one thing another app sent
-     * reads all of it, which may take all memory or never end.
-     */
-    private fun fileIn(sent: Intent): Uri? {
-        val file = if (sent.action == Intent.ACTION_VIEW) {
-            sent.data
-        } else {
-            try {
-                // Finds only Android's own classes, not the app's libraries'.
-                sent.setExtrasClassLoader(Uri::class.java.classLoader)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    sent.getParcelableExtra(Intent.EXTRA_STREAM)
-                }
-            } catch (e: Throwable) {
-                // Not a file, but something made to close the app.
-                null
-            }
-        }
-        return file?.takeIf { it.scheme == "content" }
-    }
-
-    /**
-     * Copies the file [sent] opens or shares with this app, if any, then
-     * tells Flutter it's there.
-     */
-    private fun open(sent: Intent?) {
-        if (sent == null ||
-            sent.action !in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND) ||
-            sent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        ) {
-            return
-        }
-        copies.make("opened", {
-            copies.copy(fileIn(sent) ?: throw NoFile(), it, fallback = "Notebook.lockinz")
-        }) { file ->
-            if (file.exceptionOrNull() is NoFile) return@make
-            openedFile = file
-            openedFiles?.invokeMethod("opened", null)
-        }
-    }
-
-    /** What another app sent has no file this one can open. */
-    private class NoFile : Exception()
-
-    /**
-     * Answers the path and name of the opened file's copy; null if there's
-     * none, or not yet.
-     */
-    private fun takeOpenedFile(result: MethodChannel.Result) {
-        val file = openedFile ?: return result.success(null)
-        openedFile = null
-        // Flutter takes one once it's done with the one before.
-        if (file.isSuccess) copies.deleteOld("opened", keep = 1)
-        file.fold(result::success) { result.error("not_opened", it.message, null) }
-    }
 
     /** Starts the service, or tells it whether recording is paused. */
     private fun startRecordingService(paused: Boolean, result: MethodChannel.Result) {

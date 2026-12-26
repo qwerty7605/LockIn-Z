@@ -116,6 +116,9 @@ class _EditorScreenState extends State<EditorScreen> {
     _imagesDropped = viewModel.onImagesDropped.listen(
       (drop) => _addDroppedImages(viewModel, drop),
     );
+    unawaited(
+      viewModel.takeSharedPictures((files) => _addImages(viewModel, files)),
+    );
     _soundLost = viewModel.onSoundLost.listen(_explainNoSound);
     _textWanted = viewModel.onTextWanted.listen(
       (wanted) => _typeText(viewModel, wanted),

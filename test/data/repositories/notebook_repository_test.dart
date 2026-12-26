@@ -31,6 +31,23 @@ void main() {
     expect(page.position, 0);
   });
 
+  test("knows a notebook's last page", () async {
+    final notebook = await repository.createNotebook('Biology');
+    await repository.createNotebook('Chemistry');
+    final pages = PageRepository(db);
+    final first = (await pages.getPages(notebook.id)).single;
+    expect(await repository.lastPageOf(notebook.id), first.id);
+
+    await pages.insertPage(
+      NotebookPage(id: 'last', notebookId: notebook.id, position: 1),
+    );
+    await pages.insertPage(
+      NotebookPage(id: 'middle', notebookId: notebook.id, position: 1),
+    );
+    expect(await repository.lastPageOf(notebook.id), 'last');
+    expect(await repository.lastPageOf('missing'), isNull);
+  });
+
   test(
     "a notebook's first page starts with the paper and size given",
     () async {

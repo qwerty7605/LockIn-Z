@@ -102,6 +102,12 @@ class MemoryPdfStore implements PdfStore {
       files.putIfAbsent(fileId, () => sourcePath);
 
   @override
+  Future<List<String>> sameAs(String path, Iterable<String> fileIds) async => [
+    for (final fileId in fileIds)
+      if (files[fileId] == path) fileId,
+  ];
+
+  @override
   Future<void> delete(String fileId) async => files.remove(fileId);
 
   @override
