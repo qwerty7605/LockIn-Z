@@ -10,6 +10,7 @@ import 'drive.dart';
 import 'fonts.dart';
 import 'images.dart';
 import 'pdf.dart';
+import 'phone_keyboard.dart';
 import 'phone_lock.dart';
 import 'photos.dart';
 import 'recording.dart';
@@ -26,6 +27,7 @@ Future<void> pumpApp(
   FakePhotoStraightener? photoStraightener,
   MemoryScanStore? scanStore,
   FakePhoneLock? phoneLock,
+  FakePhoneKeyboard? phoneKeyboard,
   bool isFirstTime = false,
 }) async {
   final settings = SettingsRepository(db);
@@ -53,7 +55,11 @@ Future<void> pumpApp(
         photoStraightener: photoStraightener ?? FakePhotoStraightener(),
         scanStore: scanStore ?? MemoryScanStore(),
       ),
-      child: LockInZApp(lock: lock, phoneLock: phoneLock ?? FakePhoneLock()),
+      child: LockInZApp(
+        lock: lock,
+        phoneLock: phoneLock ?? FakePhoneLock(),
+        phoneKeyboard: phoneKeyboard ?? FakePhoneKeyboard(),
+      ),
     ),
   );
   await tester.pumpAndSettle();

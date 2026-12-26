@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:drift/native.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../helpers/app.dart';
 import '../helpers/database.dart';
+import '../helpers/phone_keyboard.dart';
 import '../helpers/phone_lock.dart';
 
 /// Someone has the user's phone in their hands, unlocked, and tries to get
@@ -96,13 +99,17 @@ void main() {
   ) async {
     await keep(db);
     phone.answer = PhoneLockAnswer.unlocked;
-    await pumpApp(tester, db, phoneLock: phone);
+    final keyboard = FakePhoneKeyboard();
+    await pumpApp(tester, db, phoneLock: phone, phoneKeyboard: keyboard);
     // Where the search field has the keyboard.
     await tester.tap(find.byTooltip('Search'));
     await wait(tester);
     await tester.enterText(find.byType(EditableText), 'a');
     await wait(tester);
     expect(tester.testTextInput.hasAnyClients, isTrue);
+    // After this, a finger there would bring up all its keys.
+    await tester.tap(find.byType(TextField), kind: PointerDeviceKind.stylus);
+    await wait(tester);
 
     phone.answer = PhoneLockAnswer.cancelled;
     await lockAgain(tester);
@@ -123,6 +130,7 @@ void main() {
     ]) {
       await tester.sendKeyEvent(key);
     }
+    expect(keyboard.timesStarted, 0);
     expect(await tester.binding.handlePopRoute(), isTrue);
     expect(phone.timesLeft, 1);
     await wait(tester);

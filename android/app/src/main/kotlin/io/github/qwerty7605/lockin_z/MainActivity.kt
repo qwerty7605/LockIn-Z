@@ -282,6 +282,7 @@ class MainActivity : FlutterActivity() {
         pickedFolder = PickedFolder(this, messenger)
         wallpapers = Wallpapers(this, messenger)
         lock = AppLock(this, messenger)
+        PhoneKeyboard(this, messenger)
         // For phone_clipboard.dart.
         MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {

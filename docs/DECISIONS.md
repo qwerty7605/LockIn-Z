@@ -218,6 +218,15 @@ Many phones can lock single apps themselves (Xiaomi's under Settings â†’ Apps â†
 ## The study tools get the words in pictures (2026-12-26)
 Until now they didn't, to send no more than people expect. The owner asked for it if it wasn't costly. It isn't: the phone reads the words itself, as it does for search, so a photographed page is as many words as the same page from a PDF. OpenAI could look at the pictures, which would also read joined-up handwriting in them, but then faces and whatever else is in a photo would be sent too. The app says that the words in photos go along. The website's privacy policy has to say so before others get this version.
 
+## A finger gets the keyboard back after a pen (2026-12-26)
+When a pen taps a text box, Google's keyboard makes room to write there by hand and shows only a small bar. It picks the bar or the keys by what tapped last, but only when Android tells it that another text box was opened. Flutter draws all its text boxes in one Android view, so for Android it's always the same one, and the bar stayed for fingers too. All apps share the keyboard, so closing the app didn't help, and a pen in another app did the same.
+
+`FingerKeyboard`, around the whole app, notices when a finger picks a text box after a pen did. `PhoneKeyboard.kt` then moves Android's focus to an empty view and back at once. That makes it another text box for Android, while Flutter notices nothing, so the words and the cursor stay. Asking for a restart, closing and opening the keyboard, and swapping in a password field for a moment didn't work.
+
+The app can't know what a pen did in another app. So on devices with a pen, once the app comes to the front, it looks half a second after a finger picked a text box whether the keyboard took room from the app. If it didn't, its keys aren't there. Preparing the keyboard at the first touch was quicker, but then the next pen saw all the keys for a second before the bar.
+
+Writing by hand stays on, as it is by default on Android and the iPad, without a switch of our own: Android has one.
+
 ## The phone keeps a backup by itself, in Documents (2026-12-25)
 The owner picked an automatic backup, for people who never set up Google Drive. On Android only two places stay when an app is deleted: shared folders such as Documents, and the app's data if the user says so while deleting it (`hasFragileUserData`), a question few people would understand at that moment, and which doesn't help when the data is damaged. The app already kept copies of PDFs, pictures and recordings in Documents, so the backup goes beside them and leaves those out. That makes it small enough for one a day: a 300-page notebook full of handwriting takes about 38 MB, most take far less. Seven days are kept, since a mistake is often noticed days later.
 
