@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../data/repositories/image_repository.dart'
     show WebImageException;
+import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
@@ -36,6 +37,7 @@ import '../ink/ink_pointer.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
+import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
 import 'own_tabs_sheet.dart';
@@ -45,6 +47,7 @@ import 'floating_tool_bar.dart';
 import 'name_above_bar.dart';
 import 'page_canvas.dart';
 import 'paste_bar.dart';
+import 'pen_watch.dart';
 import 'find_bar.dart';
 import 'page_designs_sheet.dart';
 import 'page_overview.dart';
@@ -60,6 +63,8 @@ import '../../../domain/models/page_text.dart';
 import 'text_choices.dart';
 import 'tool_bar.dart';
 import 'tool_bar_sheet.dart';
+import 'zoom_box.dart';
+import 'zoom_frame.dart';
 
 /// Where the user writes: the open notebook's pages in a column on a desk
 /// background, which scrolls and zooms. Phones give the pages nearly the
@@ -67,7 +72,7 @@ import 'tool_bar_sheet.dart';
 /// user put them: along a side, or floating over the pages. Until then
 /// phones have them at the bottom, where thumbs reach, and tablets at the
 /// top. Web search opens beside the pages on tablets, and over them on
-/// phones.
+/// phones, and the zoom box along the bottom.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, this.initialPage});
 
@@ -104,6 +109,14 @@ class _EditorScreenState extends State<EditorScreen> {
   /// Finds words on the pages, while the find bar is open.
   FindViewModel? _finder;
   StreamSubscription<int>? _finderPages;
+
+  /// The zoom box, while it's open, and the page it was last on.
+  ZoomBoxViewModel? _zoomBox;
+  StreamSubscription<void>? _zoomBoxMoves;
+  String? _zoomBoxPage;
+
+  /// Where pens are, on the pages and in the zoom box.
+  final _pens = PenWatch();
 
   /// Whether [EditorScreen.initialPage] still needs showing.
   late bool _initialPageWaiting = widget.initialPage != null;
@@ -302,6 +315,8 @@ class _EditorScreenState extends State<EditorScreen> {
     unawaited(_webLinks.cancel());
     unawaited(_planEntries.cancel());
     _finder?.dispose();
+    unawaited(_zoomBoxMoves?.cancel());
+    _zoomBox?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
@@ -370,6 +385,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.pages => _openPageOverview(),
     _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
     _MenuItem.find => _openFind(),
+    _MenuItem.zoomBox => _toggleZoomBox(viewModel),
     _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
       !viewModel.drawWithFinger,
     ),
@@ -416,6 +432,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.exportPdf => _exportPdf(viewModel),
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
         ToolBarShortcut.scanPages => _scanPages(viewModel),
+        ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
       };
 
   /// Takes a photo with the camera, and puts it on the page in view.
@@ -1169,6 +1186,81 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// Opens the zoom box where the user is, or closes it.
+  Future<void> _toggleZoomBox(EditorViewModel viewModel) async {
+    if (_zoomBox != null) return _closeZoomBox();
+    final repository = context.read<SettingsRepository>();
+    final settings = await repository.zoomBox();
+    if (!mounted || _zoomBox != null || viewModel.pages.isEmpty) return;
+    final zoomBox = ZoomBoxViewModel(
+      settingsRepository: repository,
+      pages: () => viewModel.pages,
+      settings: settings,
+    );
+    _zoomBoxPage = null;
+    _zoomBoxMoves = zoomBox.moves.listen((_) => _showZoomFrame(zoomBox));
+    _bringZoomBox(zoomBox, viewModel);
+    setState(() => _zoomBox = zoomBox);
+  }
+
+  void _closeZoomBox() {
+    unawaited(_zoomBoxMoves?.cancel());
+    _zoomBox?.dispose();
+    setState(() {
+      _zoomBox = null;
+      _zoomBoxMoves = null;
+    });
+  }
+
+  /// Puts [zoomBox] on the page in view.
+  void _bringZoomBox(ZoomBoxViewModel zoomBox, EditorViewModel viewModel) {
+    final index = viewModel.currentPage;
+    final page = viewModel.pages[index];
+    final part = _scroller.currentState?.partInView(index);
+    zoomBox.openOn(
+      page,
+      inView: part == null
+          ? null
+          : Rect.fromLTRB(
+              part.left * page.width,
+              part.top * page.height,
+              part.right * page.width,
+              part.bottom * page.height,
+            ),
+    );
+  }
+
+  /// Scrolls the pages along with [zoomBox], so what's written in it shows
+  /// on them.
+  void _showZoomFrame(ZoomBoxViewModel zoomBox) {
+    final (page, frame) = (zoomBox.page, zoomBox.frame);
+    final scroller = _scroller.currentState;
+    if (page == null || frame == null || scroller == null) return;
+    // A page it goes on to shows from its top.
+    final turned = _zoomBoxPage != null && _zoomBoxPage != page.pageId;
+    _zoomBoxPage = page.pageId;
+    if (zoomBox.isHeld) return;
+    final index = zoomBox.pageIndex;
+    if (turned) scroller.showPage(index);
+    scroller.reveal(index, frame.share);
+  }
+
+  /// The page at [globalPosition], or else the one [zoomBox] is on, and
+  /// where on it that is, in points.
+  (PageInk, Offset)? _pageUnder(
+    Offset globalPosition,
+    ZoomBoxViewModel zoomBox,
+    EditorViewModel viewModel,
+  ) {
+    final scroller = _scroller.currentState;
+    final point =
+        scroller?.pointAt(globalPosition) ??
+        scroller?.pointOnPage(zoomBox.pageIndex, globalPosition);
+    if (point == null || point.index >= viewModel.pages.length) return null;
+    final page = viewModel.pages[point.index];
+    return (page, point.offset * (page.width / point.pageSize.width));
+  }
+
   /// What the last quick touch did, shown for a moment.
   String? _touchHint;
   Timer? _touchHintTimer;
@@ -1197,6 +1289,7 @@ class _EditorScreenState extends State<EditorScreen> {
       QuickTouchAction.previousPage =>
         page > 0 && _run(() => _scroller.currentState?.showPage(page - 1)),
       QuickTouchAction.allPages => _run(_openPageOverview),
+      QuickTouchAction.zoomBox => _run(() => _toggleZoomBox(viewModel)),
     };
     if (!done) return;
     unawaited(HapticFeedback.selectionClick());
@@ -1310,12 +1403,25 @@ class _EditorScreenState extends State<EditorScreen> {
                     : null,
                 margin: isPhone ? 12 : 32,
                 panWithOneFinger: !viewModel.drawWithFinger,
-                holdsFingers: () => viewModel.dragsWithFinger,
+                holdsFingers: () =>
+                    viewModel.dragsWithFinger || (_zoomBox?.isHeld ?? false),
+                pens: _pens,
                 quickTouches: viewModel.quickTouches.used,
                 onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
                 onCurrentPageChanged: viewModel.setCurrentPage,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
+                overlayBuilder: switch (_zoomBox) {
+                  null => null,
+                  final zoomBox => (context, view, pageRect) => ZoomFrameOnPage(
+                    zoomBox: zoomBox,
+                    view: view,
+                    pageRect: pageRect,
+                    pageAt: (at) => _pageUnder(at, zoomBox, viewModel),
+                    scrollBy: (distance) =>
+                        _scroller.currentState?.scrollBy(distance),
+                  ),
+                },
               ),
             ),
           ),
@@ -1432,6 +1538,24 @@ class _EditorScreenState extends State<EditorScreen> {
                   onPaste: () => _pasteCopy(viewModel),
                   onClose: viewModel.forgetCopy,
                 ),
+              ),
+            )
+          else if (_zoomBox case final zoomBox?)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: ListenableBuilder(
+                listenable: zoomBox,
+                builder: (context, _) => zoomBox.isInView
+                    ? const SizedBox.shrink()
+                    : Center(
+                        child: FilledButton.icon(
+                          icon: const Icon(LucideIcons.scanSearch),
+                          label: const Text('Bring the zoom box here'),
+                          onPressed: () => _bringZoomBox(zoomBox, viewModel),
+                        ),
+                      ),
               ),
             ),
         ],
@@ -1774,6 +1898,15 @@ class _EditorScreenState extends State<EditorScreen> {
                 checked: viewModel.textPreferences.auto,
               ),
             ),
+            PopupMenuItem(
+              value: _MenuItem.zoomBox,
+              enabled: canEdit,
+              child: MenuLabel(
+                LucideIcons.scanSearch,
+                'Zoom box',
+                checked: _zoomBox != null,
+              ),
+            ),
             const PopupMenuItem(
               value: _MenuItem.drawingSettings,
               child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
@@ -1895,37 +2028,74 @@ class _EditorScreenState extends State<EditorScreen> {
             )
           : null,
     );
+    final topBar = nameIsAbove
+        ? nameAboveBar(context, name: name, bar: bar)
+        : bar;
+    final toolsBelow = place == ToolBarPlace.bottom;
+    final zoomBox = canEdit ? _zoomBox : null;
+    // Whatever is last keeps clear of the system's own bar.
+    final below = [
+      if (viewModel.isListening)
+        MediaQuery.removePadding(
+          context: context,
+          removeBottom: toolsBelow || zoomBox != null,
+          child: PlayerBar(viewModel: viewModel),
+        ),
+      if (toolsBelow)
+        Material(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          child: SafeArea(
+            top: false,
+            bottom: zoomBox == null,
+            child: SizedBox(
+              height: levelBar.preferredSize.height,
+              child: Center(child: levelBar),
+            ),
+          ),
+        ),
+    ];
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      appBar: nameIsAbove ? nameAboveBar(context, name: name, bar: bar) : bar,
+      appBar: topBar,
       body: body,
       // None rather than an empty one, which would let the pages reach
       // under the system's own bar.
-      bottomNavigationBar:
-          !canEdit || (place != ToolBarPlace.bottom && !viewModel.isListening)
+      bottomNavigationBar: !canEdit || (below.isEmpty && zoomBox == null)
           ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (viewModel.isListening)
-                  // Above the tools, which keep the bottom inset.
-                  MediaQuery.removePadding(
-                    context: context,
-                    removeBottom: place == ToolBarPlace.bottom,
-                    child: PlayerBar(viewModel: viewModel),
+          : zoomBox == null
+          ? Column(mainAxisSize: MainAxisSize.min, children: below)
+          : LayoutBuilder(
+              builder: (context, constraints) => ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: math.max(
+                    0,
+                    constraints.maxHeight -
+                        topBar.preferredSize.height -
+                        MediaQuery.paddingOf(context).top,
                   ),
-                if (place == ToolBarPlace.bottom)
-                  Material(
-                    color: Theme.of(context).colorScheme.surfaceContainer,
-                    child: SafeArea(
-                      top: false,
-                      child: SizedBox(
-                        height: levelBar.preferredSize.height,
-                        child: Center(child: levelBar),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ...below,
+                    // Under the tools, so a hand that writes in it doesn't
+                    // rest on them. It shares what's left with the pages.
+                    Flexible(
+                      child: LayoutBuilder(
+                        builder: (context, left) => ZoomBox(
+                          zoomBox: zoomBox,
+                          editor: viewModel,
+                          room: left.maxHeight,
+                          pens: _pens,
+                          onQuickTouch: (touch) =>
+                              _onQuickTouch(touch, viewModel),
+                          onClose: _closeZoomBox,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
     );
   }
@@ -2061,6 +2231,7 @@ enum _MenuItem {
   find,
   drawWithFinger,
   autoText,
+  zoomBox,
   drawingSettings,
   toolBar,
   addPage,

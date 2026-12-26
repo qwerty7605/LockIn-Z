@@ -31,6 +31,7 @@ import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/domain/models/zoom_box.dart';
 
 void main() {
   late AppDatabase db;
@@ -206,6 +207,29 @@ void main() {
     expect(saved.place, ToolBarPlace.floating);
     expect((saved.x, saved.y, saved.vertical), (0.25, 0.75, false));
     expect((await settings.userSettings()).keys, isNot(contains('tool_bar')));
+  });
+
+  test('remembers how the zoom box is set up, on this device only', () async {
+    final first = await settings.zoomBox();
+    expect(first.zoom, ZoomBoxSettings.defaultZoom);
+    expect((first.height, first.movesOn, first.isKnown), (null, true, false));
+
+    await settings.setZoomBox(
+      const ZoomBoxSettings(
+        zoom: 5,
+        height: 0.5,
+        movesOn: false,
+        pause: Duration(seconds: 1),
+        lineMm: 12,
+        isKnown: true,
+      ),
+    );
+
+    final saved = await SettingsRepository(db).zoomBox();
+    expect((saved.zoom, saved.height, saved.lineMm), (5, 0.5, 12));
+    expect((saved.movesOn, saved.isKnown), (false, true));
+    expect(saved.pause, const Duration(seconds: 1));
+    expect((await settings.userSettings()).keys, isNot(contains('zoom_box')));
   });
 
   test('a damaged tool bar place falls back to the default', () {

@@ -3076,13 +3076,15 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The fingers on the pages now.
-  final _fingersDown = <int>{};
+  /// The fingers on the pages now, and whether each is in the zoom box.
+  final _fingersDown = <int, bool>{};
 
-  /// A pointer touched [page].
-  void pointerDown(PageInk page, InkPointer pointer) {
+  /// A pointer touched [page], or [inZoomBox] what that shows of it. There
+  /// fingers write until a pen is used, also while the hand is picked, which
+  /// is to scroll the pages.
+  void pointerDown(PageInk page, InkPointer pointer, {bool inZoomBox = false}) {
     final finger = pointer.kind == PointerDeviceKind.touch;
-    if (finger) _fingersDown.add(pointer.pointer);
+    if (finger) _fingersDown[pointer.pointer] = inZoomBox;
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
@@ -3095,8 +3097,20 @@ class EditorViewModel extends ChangeNotifier {
       if (pointer.isPen) _notePenUsed();
       return;
     }
-    final gesture = _gesture;
-    if (finger && _fingersDown.length > 1) {
+    var gesture = _gesture;
+    if (finger && gesture != null && !gesture.isPen) {
+      // A finger in the zoom box writes while another rests on the pages,
+      // such as the thumb of the hand that holds the phone.
+      final writesInBox = _fingersDown[gesture.pointer] ?? false;
+      if (writesInBox && !inZoomBox) return;
+      if (inZoomBox && !writesInBox) {
+        _tapeTap = null;
+        _cancelGesture();
+        gesture = null;
+      }
+    }
+    if (finger &&
+        _fingersDown.values.where((inBox) => inBox == inZoomBox).length > 1) {
       // Fingers together are a gesture, such as a pinch or a two-finger
       // tap: none of them draws, ticks or follows a link.
       _tapeTap = null;
@@ -3118,13 +3132,20 @@ class EditorViewModel extends ChangeNotifier {
       if (!gesture.isPen) _cancelGesture();
       return;
     }
-    if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) {
+    if (finger && !_drawWithFinger && !(inZoomBox && handPicked)) {
       // Fingers don't draw, but they can move what's selected.
       _startSelectionDrag(page, pointer);
       return;
     }
     _startGesture(page, pointer);
   }
+
+  /// Whether the gesture of [pointer] is writing, rather than erasing,
+  /// selecting or drawing a shape.
+  bool isWriting(int pointer) =>
+      _gesture is _StrokeDraft &&
+      _gesture?.pointer == pointer &&
+      tool.canSteady;
 
   /// The longest and furthest a touch lasts and moves as a tap.
   static const _tapTime = Duration(milliseconds: 400);

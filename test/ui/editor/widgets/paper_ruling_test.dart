@@ -29,6 +29,76 @@ void main() {
     expect(time.elapsed, lessThan(const Duration(seconds: 5)));
   });
 
+  group('writing', () {
+    /// The lines across the page of [style], from the top.
+    List<double> linesOf(PaperStyle style) => {
+      for (final group in marks(style))
+        if (!group.areDots)
+          for (var i = 0; i + 1 < group.points.length; i += 2)
+            if (group.points[i].dy == group.points[i + 1].dy)
+              group.points[i].dy,
+    }.toList()..sort();
+
+    test('goes from line to line on paper with lines', () {
+      for (final style in [
+        PaperStyle.lined,
+        PaperStyle.cornell,
+        PaperStyle.checklist,
+        PaperStyle.twoColumns,
+        PaperStyle.calligraphy,
+        PaperStyle.handwriting,
+        PaperStyle.music,
+      ]) {
+        final paper = PagePaper(style: style);
+        final lines = linesOf(style);
+        final next = writingLineOn(paper, usual: 5);
+        // From any line, but the last ones, the next is a line as well.
+        for (final line in lines.where((line) => line < 500)) {
+          expect(
+            lines.any((other) => (other - line - next).abs() < 0.001),
+            isTrue,
+            reason: '${style.name} from $line by $next',
+          );
+        }
+      }
+    });
+
+    test('goes down whole squares, or as far as the user picked', () {
+      const grid = PagePaper(style: PaperStyle.grid);
+      final square = grid.spacingPoints;
+      expect(writingLineOn(grid, usual: square * 2.2), square * 2);
+      expect(writingLineOn(grid, usual: 1), square);
+      expect(
+        writingLineOn(const PagePaper(style: PaperStyle.blank), usual: 25),
+        25,
+      );
+    });
+
+    test('starts on a line, right of the margin', () {
+      for (final style in PaperStyle.values) {
+        final (:left, :line) = writingStartOn(PagePaper(style: style), a4);
+        expect(left, inInclusiveRange(0, a4.width / 2));
+        if (line == null) continue;
+        expect(
+          linesOf(style).any((other) => (other - line).abs() < 0.001),
+          isTrue,
+          reason: style.name,
+        );
+      }
+      expect(
+        writingStartOn(const PagePaper(style: PaperStyle.lined), a4).left,
+        paperMarginLine,
+      );
+    });
+
+    test('starts away from the edges on paper without lines', () {
+      const blank = PagePaper(style: PaperStyle.blank);
+      expect(writingStartOn(blank, a4), (left: 36, line: null));
+      // Less on small pages.
+      expect(writingStartOn(blank, const Size(200, 300)).left, 20);
+    });
+  });
+
   test('every style stays on the page', () {
     for (final style in PaperStyle.values) {
       for (final group in marks(style)) {

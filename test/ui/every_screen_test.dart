@@ -51,6 +51,9 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/backup/widgets/backup_questions.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
+import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
+import 'package:lockin_z/ui/editor/widgets/zoom_frame.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -1092,6 +1095,30 @@ class _Walk {
     await tap(find.byTooltip('Bookmarks'));
     await see('bookmarks');
     await back();
+    if (await more('Zoom box')) {
+      await see('Zoom box');
+      final box = tester.getRect(find.byType(ZoomBox));
+      await tester.dragFrom(box.center, const Offset(60, 10));
+      await settle();
+      await see('Zoom box, written in');
+      // At the page's end, while its top is in view.
+      final frame = find.descendant(
+        of: find.byType(ZoomFrameOnPage),
+        matching: find.byType(Listener),
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.dragFrom(tester.getCenter(frame), const Offset(0, 300));
+        await settle();
+      }
+      tester.state<PageScrollerState>(find.byType(PageScroller)).showPage(0);
+      await settle();
+      await see('Zoom box, elsewhere');
+      await tap(find.text('Bring the zoom box here'));
+      await tap(find.byTooltip('Zoom box settings'));
+      await see('Zoom box settings');
+      await back();
+      await tap(find.byTooltip('Close the zoom box'));
+    }
     if (await more('Take a photo')) {
       await see('straighten a photo');
       final paint = find.byWidgetPredicate(

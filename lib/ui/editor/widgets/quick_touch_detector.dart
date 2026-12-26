@@ -4,15 +4,19 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 
 import '../../../domain/models/quick_touches.dart';
+import 'pen_watch.dart';
 
 /// Finds quick touches among the touches on the pages: quick taps with two
 /// or three fingers, two such taps with two, swipes with three, and one
 /// finger held still. Fingers that move, stay long, or come while a pen is
 /// writing, as a palm does, are let be, so they still draw, scroll and zoom.
 class QuickTouchDetector {
-  QuickTouchDetector({required this.onTouch});
+  QuickTouchDetector({required this.onTouch, required this.pens});
 
   final void Function(QuickTouch touch) onTouch;
+
+  /// Where pens are, also outside the place whose touches these are.
+  final PenWatch pens;
 
   /// The touches to look for. A two-finger tap waits to see if a second
   /// follows only while two of them do something too.
@@ -25,9 +29,6 @@ class QuickTouchDetector {
   static const doubleTapGap = Duration(milliseconds: 300);
   static const holdTime = Duration(milliseconds: 550);
 
-  /// How long after the pen touches fingers are taken for a palm.
-  static const penQuiet = Duration(milliseconds: 600);
-
   /// How far a finger may move, in logical pixels, and still tap or hold.
   static const slop = 24.0;
 
@@ -37,9 +38,7 @@ class QuickTouchDetector {
   /// Where each finger down landed, and where it is now.
   final _landed = <int, Offset>{};
   final _now = <int, Offset>{};
-  final _pens = <int>{};
   Duration _start = Duration.zero;
-  Duration? _penAt;
 
   /// The most fingers down at once since the first landed.
   int _most = 0;
@@ -56,14 +55,9 @@ class QuickTouchDetector {
   /// The most fingers down at once in the touch going on now; 0 if none.
   int get fingers => _landed.isEmpty ? 0 : _most;
 
-  static bool _isPen(PointerEvent event) =>
-      event.kind == PointerDeviceKind.stylus ||
-      event.kind == PointerDeviceKind.invertedStylus;
-
   void down(PointerDownEvent event) {
-    if (_isPen(event)) {
-      _pens.add(event.pointer);
-      _penAt = event.timeStamp;
+    pens.follow(event);
+    if (PenWatch.isPen(event)) {
       _over = true;
       _stopHold();
       _settleFirstTap();
@@ -74,9 +68,7 @@ class QuickTouchDetector {
       _start = event.timeStamp;
       _most = 0;
       _moved = false;
-      _over =
-          _pens.isNotEmpty ||
-          (_penAt != null && event.timeStamp - _penAt! < penQuiet);
+      _over = pens.restsAt(event.timeStamp);
       if (_firstTap) {
         // The second tap has as long as a tap takes to end.
         _waitingTap?.cancel();
@@ -92,7 +84,7 @@ class QuickTouchDetector {
         !_over &&
         touches.contains(QuickTouch.fingerHold)) {
       _hold = Timer(holdTime, () {
-        if (_landed.length == 1 && !_moved && !_over) {
+        if (_landed.length == 1 && !_moved && !_over && !pens.isDown) {
           _over = true;
           onTouch(QuickTouch.fingerHold);
         }
@@ -101,10 +93,7 @@ class QuickTouchDetector {
   }
 
   void move(PointerMoveEvent event) {
-    if (_isPen(event)) {
-      _penAt = event.timeStamp;
-      return;
-    }
+    pens.follow(event);
     final landed = _landed[event.pointer];
     if (landed == null) return;
     _now[event.pointer] = event.position;
@@ -127,15 +116,16 @@ class QuickTouchDetector {
   }
 
   void _lift(PointerEvent event) {
-    if (_pens.remove(event.pointer)) {
-      _penAt = event.timeStamp;
-      return;
-    }
+    pens.follow(event);
     if (_landed.remove(event.pointer) == null) return;
     _now.remove(event.pointer);
     if (_landed.isNotEmpty) return;
     _stopHold();
-    final tap = !_over && !_moved && event.timeStamp - _start <= tapTime;
+    final tap =
+        !_over &&
+        !_moved &&
+        event.timeStamp - _start <= tapTime &&
+        !pens.restsAt(event.timeStamp);
     if (tap && _most == 2 && _firstTap) {
       _firstTap = false;
       _waitingTap?.cancel();
@@ -168,7 +158,7 @@ class QuickTouchDetector {
         : -shift.dy > swipeDistance && along > 2 * across
         ? QuickTouch.threeFingerSwipeUp
         : null;
-    if (swipe != null && touches.contains(swipe)) {
+    if (swipe != null && touches.contains(swipe) && !pens.isDown) {
       _over = true;
       onTouch(swipe);
     }

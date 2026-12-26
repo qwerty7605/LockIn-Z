@@ -590,6 +590,8 @@ void main() {
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Recordings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Recordings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1:30'));
@@ -619,6 +621,8 @@ void main() {
     await (await parts.repository(db).startRecording(notebook.id)).stop();
     await pumpEditor(tester, db, notebook.id, recordingParts: parts);
     await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Recordings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recordings'));
     await tester.pumpAndSettle();

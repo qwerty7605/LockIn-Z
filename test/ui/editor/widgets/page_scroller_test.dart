@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/quick_touches.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
+import 'package:lockin_z/ui/editor/widgets/pen_watch.dart';
 import 'package:lockin_z/ui/editor/widgets/quick_touch_detector.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +35,8 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
   Set<QuickTouch> quickTouches = const {},
   ValueChanged<QuickTouch>? onQuickTouch,
   GlobalKey<PageScrollerState>? shown,
+  PenWatch? pens,
+  Widget Function(BuildContext, Size, Rect? Function(int))? overlayBuilder,
 }) async {
   tester.view
     ..physicalSize = view
@@ -53,6 +56,8 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
         pageColumns: pageColumns,
         quickTouches: quickTouches,
         onQuickTouch: onQuickTouch,
+        pens: pens,
+        overlayBuilder: overlayBuilder,
         pageBuilder: (context, index) => ColoredBox(
           color: const Color(0xFFFFFFFF),
           child: Text('Page $index'),
@@ -803,6 +808,135 @@ void main() {
       await hold();
       expect(touches, hasLength(1));
     });
+  });
+
+  testWidgets('shows a part of a page with as little scrolling as it takes', (
+    tester,
+  ) async {
+    final key = await _pumpScroller(tester);
+    final state = key.currentState!;
+    // The second page starts at 544 of the view's 800.
+    Future<Offset> after(int index, Rect part) async {
+      state.reveal(index, part);
+      await tester.pump();
+      return _page(tester, index).topLeft;
+    }
+
+    final second = _page(tester, 1).topLeft;
+    expect(state.partInView(1)!.bottom, closeTo((800 - 544) / 520, 0.01));
+    expect(state.partInView(4), isNull);
+    expect(await after(1, const Rect.fromLTWH(0.2, 0.1, 0.2, 0.1)), second);
+
+    // Further down, to the bottom of the view with some room under it.
+    const low = Rect.fromLTWH(0.2, 0.7, 0.2, 0.1);
+    await after(1, low);
+    final page = _page(tester, 1);
+    expect(page.top + 0.8 * page.height, closeTo(800 - 24, 0.01));
+    // And back up, to the top.
+    await after(0, const Rect.fromLTWH(0.2, 0.1, 0.2, 0.1));
+    final first = _page(tester, 0);
+    expect(first.top + 0.1 * first.height, closeTo(24, 0.01));
+
+    // Something bigger than the view shows from its start.
+    await after(2, const Rect.fromLTWH(0, 0.2, 1, 2.5));
+    final third = _page(tester, 2);
+    expect(third.top + 0.2 * third.height, closeTo(24, 0.01));
+    // Nothing there.
+    state
+      ..reveal(-1, low)
+      ..reveal(99, low);
+    await tester.pump();
+    expect(_page(tester, 2), third);
+  });
+
+  testWidgets('scrolls by a distance, as far as the pages go', (tester) async {
+    final key = await _pumpScroller(tester);
+    final before = _page(tester, 0);
+    key.currentState!.scrollBy(-50);
+    await tester.pump();
+    expect(_page(tester, 0), before);
+    key.currentState!.scrollBy(120);
+    await tester.pump();
+    expect(_page(tester, 0), before.translate(0, -120));
+    key.currentState!.scrollBy(1e9);
+    await tester.pump();
+    expect(_page(tester, 9).bottom, closeTo(800 - 16, 0.01));
+  });
+
+  testWidgets('a pen that writes elsewhere makes fingers here a hand', (
+    tester,
+  ) async {
+    final pens = PenWatch();
+    final touches = <QuickTouch>[];
+    final key = await _pumpScroller(
+      tester,
+      pens: pens,
+      quickTouches: const {QuickTouch.twoFingerTap},
+      onQuickTouch: touches.add,
+    );
+    final before = _page(tester, 0);
+    PointerDownEvent pen(int at) => PointerDownEvent(
+      pointer: 900,
+      kind: PointerDeviceKind.stylus,
+      timeStamp: Duration(milliseconds: at),
+    );
+    pens.follow(pen(1000));
+    await _touch(tester, 1, at: 1100, moveBy: const Offset(0, -200));
+    await _touch(tester, 2, at: 1300);
+    expect(_page(tester, 0), before);
+    pens.follow(
+      const PointerUpEvent(
+        pointer: 900,
+        kind: PointerDeviceKind.stylus,
+        timeStamp: Duration(milliseconds: 1500),
+      ),
+    );
+    await _touch(tester, 2, at: 1700);
+    expect(touches, isEmpty);
+
+    await _touch(tester, 2, at: 2600);
+    expect(touches, [QuickTouch.twoFingerTap]);
+    await _touch(tester, 1, at: 4000, moveBy: const Offset(0, -200));
+    expect(_page(tester, 0).top, lessThan(before.top - 100));
+
+    // Also one that lands while they move.
+    await tester.pumpAndSettle();
+    key.currentState!.showPage(1);
+    await tester.pump();
+    final finger = await tester.startGesture(const Offset(200, 400));
+    await finger.moveBy(const Offset(0, -60));
+    await tester.pump();
+    final there = _page(tester, 1);
+    pens.follow(pen(9000));
+    await finger.moveBy(const Offset(0, -60));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(_page(tester, 1), there);
+  });
+
+  testWidgets('what lies over the pages moves along with them', (tester) async {
+    final places = <Rect?>[];
+    final key = await _pumpScroller(
+      tester,
+      overlayBuilder: (context, view, pageRect) {
+        expect(view, const Size(400, 800));
+        expect(pageRect(-1), isNull);
+        expect(pageRect(10), isNull);
+        places.add(pageRect(1));
+        return const SizedBox.shrink();
+      },
+    );
+    expect(places.last, _page(tester, 1));
+    key.currentState!.showPage(1);
+    await tester.pump();
+    expect(places.last, _page(tester, 1));
+    expect(places.last!.top, 16);
+    // Touches beside it still reach the pages.
+    await tester.dragFrom(const Offset(200, 400), const Offset(0, -100));
+    await tester.pump();
+    expect(places.last!.top, lessThan(-50));
+    expect(places.last, _page(tester, 1));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the wheel zooms with Ctrl held', (tester) async {

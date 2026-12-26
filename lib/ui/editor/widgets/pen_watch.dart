@@ -1,0 +1,38 @@
+import 'package:flutter/gestures.dart';
+
+/// Where pens are now, on all the places to write on the screen. Fingers
+/// that touch while one writes, or right after, are a hand that rests: they
+/// don't scroll or tap, also not in another place than the pen's.
+class PenWatch {
+  final _down = <int>{};
+  Duration? _lastAt;
+
+  /// How long after the pen touches fingers are taken for a hand.
+  static const quiet = Duration(milliseconds: 600);
+
+  static bool isPen(PointerEvent event) =>
+      event.kind == PointerDeviceKind.stylus ||
+      event.kind == PointerDeviceKind.invertedStylus;
+
+  /// Whether a pen touches the screen.
+  bool get isDown => _down.isNotEmpty;
+
+  /// Whether fingers that touch at [time], as events have it, are a hand
+  /// that rests.
+  bool restsAt(Duration time) {
+    final lastAt = _lastAt;
+    return isDown || (lastAt != null && time - lastAt < quiet);
+  }
+
+  /// Notes [event], if it's a pen's.
+  void follow(PointerEvent event) {
+    if (!isPen(event)) return;
+    _lastAt = event.timeStamp;
+    switch (event) {
+      case PointerDownEvent():
+        _down.add(event.pointer);
+      case PointerUpEvent() || PointerCancelEvent():
+        _down.remove(event.pointer);
+    }
+  }
+}

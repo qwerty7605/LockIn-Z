@@ -20,6 +20,8 @@ const _tablet = Size(1280, 800);
 Future<void> _pick(WidgetTester tester, String place) async {
   await tester.tap(find.byTooltip('More options'));
   await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Toolbar'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Toolbar'));
   await tester.pumpAndSettle();
   final chip = find.widgetWithText(ChoiceChip, place);

@@ -26,6 +26,7 @@ enum ToolBarShortcut {
   exportPdf,
   sharePage,
   scanPages,
+  zoomBox,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.
