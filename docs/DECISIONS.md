@@ -218,6 +218,15 @@ Many phones can lock single apps themselves (Xiaomi's under Settings â†’ Apps â†
 ## The study tools get the words in pictures (2026-12-26)
 Until now they didn't, to send no more than people expect. The owner asked for it if it wasn't costly. It isn't: the phone reads the words itself, as it does for search, so a photographed page is as many words as the same page from a PDF. OpenAI could look at the pictures, which would also read joined-up handwriting in them, but then faces and whatever else is in a photo would be sent too. The app says that the words in photos go along. The website's privacy policy has to say so before others get this version.
 
+## Scanned pages are read when the study tools need them (2026-12-26)
+A scanned PDF has no text of its own, so the study tools had nothing to go on. ML Kit reads its pages now, as it does photos. That takes far longer than taking the text out of a PDF, so it's done for the study tools only, page by page, no further than the AI gets the notes. Search would have to read whole books before its first answer.
+
+- **What counts as a scan:** a page with no letters of its own, or with fewer than 200 while pictures cover at least half of it. Scanning apps and websites that share notes put their name on every page as real text, which alone would make a page look readable. What's read only takes the place of the PDF's own text if it has clearly more letters, as that has no reading mistakes.
+- **How big pages are drawn:** with 2.8 million pixels, 1,414 by 2,000 for A4. On made-up scans (grainy, crooked, 100 dots an inch, letters of 7 points, two columns, an open book), 97 to 100% of the words were read, 93% on fax-like ones, and twice as many pixels found no more. The pixels go straight to ML Kit: making a PNG file first took over a second a page more on an emulator.
+- **Very long pages**, such as a whole website saved as one page, are read in pieces about as long as A4 paper. In one long picture, ML Kit missed 41% of the words; in pieces, less than 1%. Each piece shares a strip with the next, so no line is cut in two.
+- **Pages lying on their side:** ML Kit reads lines in any direction, but puts them in the wrong order. So the page is drawn again, turned the way most of its letters stand, and the next page is tried that way first.
+- **What's kept:** the words, in a table of their own, until the PDF goes. They aren't in backups, since they can be read again. A page that couldn't be read is tried again the next time the app starts.
+
 ## A finger gets the keyboard back after a pen (2026-12-26)
 When a pen taps a text box, Google's keyboard makes room to write there by hand and shows only a small bar. It picks the bar or the keys by what tapped last, but only when Android tells it that another text box was opened. Flutter draws all its text boxes in one Android view, so for Android it's always the same one, and the bar stayed for fingers too. All apps share the keyboard, so closing the app didn't help, and a pen in another app did the same.
 

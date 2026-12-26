@@ -316,6 +316,17 @@ class _NotedPage implements OpenPdfPage {
       _during(() => _page.drawPng(scale));
 
   @override
+  Future<PagePixels?> drawPixels(
+    Rect area,
+    double scale, {
+    int quarterTurns = 0,
+  }) =>
+      _during(() => _page.drawPixels(area, scale, quarterTurns: quarterTurns));
+
+  @override
+  Future<double> pictureShare() => _during(_page.pictureShare);
+
+  @override
   Future<List<Rect>> letterBoxes() => _during(_page.letterBoxes);
 
   @override

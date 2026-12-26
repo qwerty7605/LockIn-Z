@@ -11326,6 +11326,280 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
   }
 }
 
+class $PdfScanWordsTable extends PdfScanWords
+    with TableInfo<$PdfScanWordsTable, PdfScanWordsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PdfScanWordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _pdfFileIdMeta = const VerificationMeta(
+    'pdfFileId',
+  );
+  @override
+  late final GeneratedColumn<String> pdfFileId = GeneratedColumn<String>(
+    'pdf_file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES pdf_files (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _pageIndexMeta = const VerificationMeta(
+    'pageIndex',
+  );
+  @override
+  late final GeneratedColumn<int> pageIndex = GeneratedColumn<int>(
+    'page_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _wordsMeta = const VerificationMeta('words');
+  @override
+  late final GeneratedColumn<String> words = GeneratedColumn<String>(
+    'words',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [pdfFileId, pageIndex, words];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pdf_scan_words';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PdfScanWordsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('pdf_file_id')) {
+      context.handle(
+        _pdfFileIdMeta,
+        pdfFileId.isAcceptableOrUnknown(data['pdf_file_id']!, _pdfFileIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pdfFileIdMeta);
+    }
+    if (data.containsKey('page_index')) {
+      context.handle(
+        _pageIndexMeta,
+        pageIndex.isAcceptableOrUnknown(data['page_index']!, _pageIndexMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIndexMeta);
+    }
+    if (data.containsKey('words')) {
+      context.handle(
+        _wordsMeta,
+        words.isAcceptableOrUnknown(data['words']!, _wordsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_wordsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {pdfFileId, pageIndex};
+  @override
+  PdfScanWordsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PdfScanWordsRow(
+      pdfFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pdf_file_id'],
+      )!,
+      pageIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_index'],
+      )!,
+      words: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}words'],
+      )!,
+    );
+  }
+
+  @override
+  $PdfScanWordsTable createAlias(String alias) {
+    return $PdfScanWordsTable(attachedDatabase, alias);
+  }
+}
+
+class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
+  final String pdfFileId;
+
+  /// Zero-based page number in that file.
+  final int pageIndex;
+
+  /// Empty if there's nothing to read on the page.
+  final String words;
+  const PdfScanWordsRow({
+    required this.pdfFileId,
+    required this.pageIndex,
+    required this.words,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['pdf_file_id'] = Variable<String>(pdfFileId);
+    map['page_index'] = Variable<int>(pageIndex);
+    map['words'] = Variable<String>(words);
+    return map;
+  }
+
+  PdfScanWordsCompanion toCompanion(bool nullToAbsent) {
+    return PdfScanWordsCompanion(
+      pdfFileId: Value(pdfFileId),
+      pageIndex: Value(pageIndex),
+      words: Value(words),
+    );
+  }
+
+  factory PdfScanWordsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PdfScanWordsRow(
+      pdfFileId: serializer.fromJson<String>(json['pdfFileId']),
+      pageIndex: serializer.fromJson<int>(json['pageIndex']),
+      words: serializer.fromJson<String>(json['words']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'pdfFileId': serializer.toJson<String>(pdfFileId),
+      'pageIndex': serializer.toJson<int>(pageIndex),
+      'words': serializer.toJson<String>(words),
+    };
+  }
+
+  PdfScanWordsRow copyWith({
+    String? pdfFileId,
+    int? pageIndex,
+    String? words,
+  }) => PdfScanWordsRow(
+    pdfFileId: pdfFileId ?? this.pdfFileId,
+    pageIndex: pageIndex ?? this.pageIndex,
+    words: words ?? this.words,
+  );
+  PdfScanWordsRow copyWithCompanion(PdfScanWordsCompanion data) {
+    return PdfScanWordsRow(
+      pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
+      pageIndex: data.pageIndex.present ? data.pageIndex.value : this.pageIndex,
+      words: data.words.present ? data.words.value : this.words,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PdfScanWordsRow(')
+          ..write('pdfFileId: $pdfFileId, ')
+          ..write('pageIndex: $pageIndex, ')
+          ..write('words: $words')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(pdfFileId, pageIndex, words);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PdfScanWordsRow &&
+          other.pdfFileId == this.pdfFileId &&
+          other.pageIndex == this.pageIndex &&
+          other.words == this.words);
+}
+
+class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
+  final Value<String> pdfFileId;
+  final Value<int> pageIndex;
+  final Value<String> words;
+  final Value<int> rowid;
+  const PdfScanWordsCompanion({
+    this.pdfFileId = const Value.absent(),
+    this.pageIndex = const Value.absent(),
+    this.words = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PdfScanWordsCompanion.insert({
+    required String pdfFileId,
+    required int pageIndex,
+    required String words,
+    this.rowid = const Value.absent(),
+  }) : pdfFileId = Value(pdfFileId),
+       pageIndex = Value(pageIndex),
+       words = Value(words);
+  static Insertable<PdfScanWordsRow> custom({
+    Expression<String>? pdfFileId,
+    Expression<int>? pageIndex,
+    Expression<String>? words,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (pdfFileId != null) 'pdf_file_id': pdfFileId,
+      if (pageIndex != null) 'page_index': pageIndex,
+      if (words != null) 'words': words,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PdfScanWordsCompanion copyWith({
+    Value<String>? pdfFileId,
+    Value<int>? pageIndex,
+    Value<String>? words,
+    Value<int>? rowid,
+  }) {
+    return PdfScanWordsCompanion(
+      pdfFileId: pdfFileId ?? this.pdfFileId,
+      pageIndex: pageIndex ?? this.pageIndex,
+      words: words ?? this.words,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (pdfFileId.present) {
+      map['pdf_file_id'] = Variable<String>(pdfFileId.value);
+    }
+    if (pageIndex.present) {
+      map['page_index'] = Variable<int>(pageIndex.value);
+    }
+    if (words.present) {
+      map['words'] = Variable<String>(words.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PdfScanWordsCompanion(')
+          ..write('pdfFileId: $pdfFileId, ')
+          ..write('pageIndex: $pageIndex, ')
+          ..write('words: $words, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -11355,6 +11629,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $PlanItemsTable planItems = $PlanItemsTable(this);
   late final $PageWordsTable pageWords = $PageWordsTable(this);
+  late final $PdfScanWordsTable pdfScanWords = $PdfScanWordsTable(this);
   late final Index pdfFilesByNotebook = Index(
     'pdf_files_by_notebook',
     'CREATE INDEX pdf_files_by_notebook ON pdf_files (notebook_id)',
@@ -11442,6 +11717,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     binnedNotebooks,
     planItems,
     pageWords,
+    pdfScanWords,
     pdfFilesByNotebook,
     pagesByNotebook,
     strokesByPage,
@@ -11578,6 +11854,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('page_words', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'pdf_files',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('pdf_scan_words', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -12765,6 +13048,24 @@ final class $$PdfFilesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$PdfScanWordsTable, List<PdfScanWordsRow>>
+  _pdfScanWordsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.pdfScanWords,
+    aliasName: 'pdf_files__id__pdf_scan_words__pdf_file_id',
+  );
+
+  $$PdfScanWordsTableProcessedTableManager get pdfScanWordsRefs {
+    final manager = $$PdfScanWordsTableTableManager(
+      $_db,
+      $_db.pdfScanWords,
+    ).filter((f) => f.pdfFileId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pdfScanWordsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PdfFilesTableFilterComposer
@@ -12840,6 +13141,31 @@ class $$PdfFilesTableFilterComposer
           }) => $$PagesTableFilterComposer(
             $db: $db,
             $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> pdfScanWordsRefs(
+    Expression<bool> Function($$PdfScanWordsTableFilterComposer f) f,
+  ) {
+    final $$PdfScanWordsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pdfScanWords,
+      getReferencedColumn: (t) => t.pdfFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfScanWordsTableFilterComposer(
+            $db: $db,
+            $table: $db.pdfScanWords,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -12979,6 +13305,31 @@ class $$PdfFilesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> pdfScanWordsRefs<T extends Object>(
+    Expression<T> Function($$PdfScanWordsTableAnnotationComposer a) f,
+  ) {
+    final $$PdfScanWordsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pdfScanWords,
+      getReferencedColumn: (t) => t.pdfFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfScanWordsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pdfScanWords,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PdfFilesTableTableManager
@@ -12994,7 +13345,11 @@ class $$PdfFilesTableTableManager
           $$PdfFilesTableUpdateCompanionBuilder,
           (PdfFileRow, $$PdfFilesTableReferences),
           PdfFileRow,
-          PrefetchHooks Function({bool notebookId, bool pagesRefs})
+          PrefetchHooks Function({
+            bool notebookId,
+            bool pagesRefs,
+            bool pdfScanWordsRefs,
+          })
         > {
   $$PdfFilesTableTableManager(_$AppDatabase db, $PdfFilesTable table)
     : super(
@@ -13051,62 +13406,94 @@ class $$PdfFilesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({notebookId = false, pagesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (pagesRefs) db.pages],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (notebookId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.notebookId,
-                        referencedTable: $$PdfFilesTableReferences
-                            ._notebookIdTable(db),
-                        referencedColumn: $$PdfFilesTableReferences
-                            ._notebookIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                notebookId = false,
+                pagesRefs = false,
+                pdfScanWordsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (pagesRefs) db.pages,
+                    if (pdfScanWordsRefs) db.pdfScanWords,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (notebookId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.notebookId,
+                            referencedTable: $$PdfFilesTableReferences
+                                ._notebookIdTable(db),
+                            referencedColumn: $$PdfFilesTableReferences
+                                ._notebookIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (pagesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PdfFileRow,
+                          $PdfFilesTable,
+                          PageRow,
+                          $PagesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PdfFilesTableReferences
+                              ._pagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PdfFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pagesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'pdf_file_id',
+                          typedResults: items,
+                        ),
+                      if (pdfScanWordsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PdfFileRow,
+                          $PdfFilesTable,
+                          PdfScanWordsRow,
+                          $PdfScanWordsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PdfFilesTableReferences
+                              ._pdfScanWordsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PdfFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pdfScanWordsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'pdf_file_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (pagesRefs)
-                    await $_getPrefetchedDataByColumns<
-                      PdfFileRow,
-                      $PdfFilesTable,
-                      PageRow,
-                      $PagesTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PdfFilesTableReferences
-                          ._pagesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$PdfFilesTableReferences(db, table, p0).pagesRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'pdf_file_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -13123,7 +13510,11 @@ typedef $$PdfFilesTableProcessedTableManager =
       $$PdfFilesTableUpdateCompanionBuilder,
       (PdfFileRow, $$PdfFilesTableReferences),
       PdfFileRow,
-      PrefetchHooks Function({bool notebookId, bool pagesRefs})
+      PrefetchHooks Function({
+        bool notebookId,
+        bool pagesRefs,
+        bool pdfScanWordsRefs,
+      })
     >;
 typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   required String id,
@@ -21202,6 +21593,283 @@ typedef $$PageWordsTableProcessedTableManager =
       PageWordsRow,
       PrefetchHooks Function({bool pageId})
     >;
+typedef $$PdfScanWordsTableCreateCompanionBuilder =
+    PdfScanWordsCompanion Function({
+      required String pdfFileId,
+      required int pageIndex,
+      required String words,
+      Value<int> rowid,
+    });
+typedef $$PdfScanWordsTableUpdateCompanionBuilder =
+    PdfScanWordsCompanion Function({
+      Value<String> pdfFileId,
+      Value<int> pageIndex,
+      Value<String> words,
+      Value<int> rowid,
+    });
+
+final class $$PdfScanWordsTableReferences
+    extends BaseReferences<_$AppDatabase, $PdfScanWordsTable, PdfScanWordsRow> {
+  $$PdfScanWordsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PdfFilesTable _pdfFileIdTable(_$AppDatabase db) =>
+      db.pdfFiles.createAlias('pdf_scan_words__pdf_file_id__pdf_files__id');
+
+  $$PdfFilesTableProcessedTableManager get pdfFileId {
+    final $_column = $_itemColumn<String>('pdf_file_id')!;
+
+    final manager = $$PdfFilesTableTableManager(
+      $_db,
+      $_db.pdfFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_pdfFileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PdfScanWordsTableFilterComposer
+    extends Composer<_$AppDatabase, $PdfScanWordsTable> {
+  $$PdfScanWordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get pageIndex => $composableBuilder(
+    column: $table.pageIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get words => $composableBuilder(
+    column: $table.words,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PdfFilesTableFilterComposer get pdfFileId {
+    final $$PdfFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfScanWordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PdfScanWordsTable> {
+  $$PdfScanWordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get pageIndex => $composableBuilder(
+    column: $table.pageIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get words => $composableBuilder(
+    column: $table.words,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PdfFilesTableOrderingComposer get pdfFileId {
+    final $$PdfFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfScanWordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PdfScanWordsTable> {
+  $$PdfScanWordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get pageIndex =>
+      $composableBuilder(column: $table.pageIndex, builder: (column) => column);
+
+  GeneratedColumn<String> get words =>
+      $composableBuilder(column: $table.words, builder: (column) => column);
+
+  $$PdfFilesTableAnnotationComposer get pdfFileId {
+    final $$PdfFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfScanWordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PdfScanWordsTable,
+          PdfScanWordsRow,
+          $$PdfScanWordsTableFilterComposer,
+          $$PdfScanWordsTableOrderingComposer,
+          $$PdfScanWordsTableAnnotationComposer,
+          $$PdfScanWordsTableCreateCompanionBuilder,
+          $$PdfScanWordsTableUpdateCompanionBuilder,
+          (PdfScanWordsRow, $$PdfScanWordsTableReferences),
+          PdfScanWordsRow,
+          PrefetchHooks Function({bool pdfFileId})
+        > {
+  $$PdfScanWordsTableTableManager(_$AppDatabase db, $PdfScanWordsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PdfScanWordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PdfScanWordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PdfScanWordsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> pdfFileId = const Value.absent(),
+                Value<int> pageIndex = const Value.absent(),
+                Value<String> words = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PdfScanWordsCompanion(
+                pdfFileId: pdfFileId,
+                pageIndex: pageIndex,
+                words: words,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String pdfFileId,
+                required int pageIndex,
+                required String words,
+                Value<int> rowid = const Value.absent(),
+              }) => PdfScanWordsCompanion.insert(
+                pdfFileId: pdfFileId,
+                pageIndex: pageIndex,
+                words: words,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PdfScanWordsTable, PdfScanWordsRow>(table),
+                  $$PdfScanWordsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({pdfFileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (pdfFileId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.pdfFileId,
+                        referencedTable: $$PdfScanWordsTableReferences
+                            ._pdfFileIdTable(db),
+                        referencedColumn: $$PdfScanWordsTableReferences
+                            ._pdfFileIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PdfScanWordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PdfScanWordsTable,
+      PdfScanWordsRow,
+      $$PdfScanWordsTableFilterComposer,
+      $$PdfScanWordsTableOrderingComposer,
+      $$PdfScanWordsTableAnnotationComposer,
+      $$PdfScanWordsTableCreateCompanionBuilder,
+      $$PdfScanWordsTableUpdateCompanionBuilder,
+      (PdfScanWordsRow, $$PdfScanWordsTableReferences),
+      PdfScanWordsRow,
+      PrefetchHooks Function({bool pdfFileId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -21250,4 +21918,6 @@ class $AppDatabaseManager {
       $$PlanItemsTableTableManager(_db, _db.planItems);
   $$PageWordsTableTableManager get pageWords =>
       $$PageWordsTableTableManager(_db, _db.pageWords);
+  $$PdfScanWordsTableTableManager get pdfScanWords =>
+      $$PdfScanWordsTableTableManager(_db, _db.pdfScanWords);
 }

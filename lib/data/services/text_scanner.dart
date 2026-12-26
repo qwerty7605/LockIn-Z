@@ -1,13 +1,19 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import '../../domain/models/schedule_reading.dart';
+import 'pdf_reader.dart';
 
 /// Reads the text in a picture on the device. Nothing is sent anywhere.
 abstract interface class TextScanner {
   /// The lines of text in the picture at [path], and where they are.
   Future<List<ScannedLine>> scan(String path);
+
+  /// The lines of text on the PDF page drawn as [picture], and where they
+  /// are.
+  Future<List<ScannedLine>> scanPixels(PagePixels picture);
 }
 
 /// [TextScanner] with Google's ML Kit, whose model for Latin letters comes
@@ -15,17 +21,45 @@ abstract interface class TextScanner {
 class MlKitTextScanner implements TextScanner {
   const MlKitTextScanner();
 
+  /// Kept until nothing has been read for [_keptFor], so that reading many
+  /// pages doesn't get it ready again for each.
+  static TextRecognizer? _recognizer;
+  static const _keptFor = Duration(seconds: 10);
+  static Timer? _closing;
+  static int _readings = 0;
+
   @override
-  Future<List<ScannedLine>> scan(String path) async {
-    final recognizer = TextRecognizer();
+  Future<List<ScannedLine>> scan(String path) =>
+      _read(InputImage.fromFilePath(path));
+
+  // It expects red first, so red and blue change places: the letters stay
+  // as dark as they were, near enough.
+  @override
+  Future<List<ScannedLine>> scanPixels(PagePixels picture) => _read(
+    InputImage.fromBitmap(
+      bitmap: picture.pixels,
+      width: picture.width,
+      height: picture.height,
+    ),
+  );
+
+  static Future<List<ScannedLine>> _read(InputImage picture) async {
+    _closing?.cancel();
+    _readings++;
+    final recognizer = _recognizer ??= TextRecognizer();
     try {
-      final text = await recognizer.processImage(InputImage.fromFilePath(path));
+      final text = await recognizer.processImage(picture);
       return [
         for (final block in text.blocks)
           for (final line in block.lines) _lineOf(line),
       ];
     } finally {
-      await recognizer.close();
+      if (--_readings == 0) {
+        _closing = Timer(_keptFor, () {
+          _recognizer = null;
+          unawaited(recognizer.close());
+        });
+      }
     }
   }
 

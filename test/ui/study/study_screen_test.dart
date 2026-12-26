@@ -1,5 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/services/screen_awake.dart';
+import 'package:lockin_z/domain/models/notebook_text.dart';
+import 'package:lockin_z/ui/study/widgets/study_messages.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/ai.dart';
@@ -127,6 +133,121 @@ void main() {
     expect(openAi.requests, isEmpty);
   });
 
+  group('a scanned PDF', () {
+    /// What reading each page waits for.
+    late List<Completer<void>> readings;
+
+    Future<FakeOpenAi> startReading(
+      WidgetTester tester,
+      AppDatabase db,
+      FakeScannedPdf scan,
+    ) async {
+      final notebook = await scan.import();
+      readings = [Completer(), Completer()];
+      scan.scanner.wait = readings.first.future;
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Osmosis',
+              'points': ['It moves water.'],
+            },
+          ],
+        }),
+      );
+      await pumpStudy(
+        tester,
+        db,
+        notebook.id,
+        openAi: openAi,
+        scannedPdf: scan,
+      );
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      return openAi;
+    }
+
+    testWidgetsWithDatabase('is read page by page first', (tester, db) async {
+      final scan = FakeScannedPdf(db, [
+        ['Osmosis moves water.'],
+        ['Diffusion moves the rest.'],
+      ]);
+      final openAi = await startReading(tester, db, scan);
+
+      double done() => tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value!;
+
+      expect(find.text('Reading scanned pages: page 1 of 2'), findsOneWidget);
+      expect(find.textContaining('Your phone reads each page'), findsOneWidget);
+      expect(done(), 0);
+
+      scan.scanner.wait = readings.last.future;
+      readings.first.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Reading scanned pages: page 2 of 2'), findsOneWidget);
+      expect(done(), 0.5);
+      expect(openAi.requests, isEmpty);
+
+      readings.last.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Osmosis'), findsOneWidget);
+      expect(find.textContaining('Reading scanned pages'), findsNothing);
+      expect(
+        notesOf(openAi.chats.single),
+        'Page 1\nOsmosis moves water.\n\nPage 2\nDiffusion moves the rest.',
+      );
+    });
+
+    testWidgetsWithDatabase('is read no further once the user leaves', (
+      tester,
+      db,
+    ) async {
+      final scan = FakeScannedPdf(db, [
+        ['Osmosis moves water.'],
+        ['Diffusion moves the rest.'],
+      ]);
+      final openAi = await startReading(tester, db, scan);
+
+      await tester.pumpWidget(const SizedBox());
+      readings.first.complete();
+      await tester.pumpAndSettle();
+
+      expect(scan.scanner.scanned, hasLength(1));
+      expect(scan.reader.opened.single.closed, isTrue);
+      expect(openAi.requests, isEmpty);
+      // What was read is kept for next time.
+      final kept = await db.select(db.pdfScanWords).getSingle();
+      expect(kept.words, 'Osmosis moves water.');
+    });
+
+    testWidgets('keeps the screen on only while its pages are read', (
+      tester,
+    ) async {
+      final screen = _FakeScreenAwake();
+      Future<void> show(ScanProgress? progress) => tester.pumpWidget(
+        MaterialApp(
+          home: Making('Writing…', scanProgress: progress, screenAwake: screen),
+        ),
+      );
+
+      await show(null);
+      expect(screen.asked, isEmpty);
+      await show((page: 1, pages: 2));
+      await show((page: 2, pages: 2));
+      expect(screen.asked, [true]);
+      await show(null);
+      expect(screen.asked, [true, false]);
+
+      // The same if the user leaves in between.
+      await show((page: 1, pages: 2));
+      await tester.pumpWidget(const SizedBox());
+      expect(screen.asked, [true, false, true, false]);
+    });
+  });
+
   testWidgetsWithDatabase('says why nothing was made', (tester, db) async {
     final notebook = await notebookWith(db, 'Notes');
     await pumpStudy(
@@ -144,4 +265,12 @@ void main() {
     expect(find.textContaining('run out of OpenAI credit'), findsOneWidget);
     expect(find.text('Make summary'), findsOneWidget);
   });
+}
+
+/// Keeps what it's asked, in order.
+class _FakeScreenAwake implements ScreenAwake {
+  final asked = <bool>[];
+
+  @override
+  Future<void> keepOn(bool on) async => asked.add(on);
 }

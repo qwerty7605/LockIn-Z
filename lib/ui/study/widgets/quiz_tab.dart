@@ -15,7 +15,10 @@ class QuizTab extends StatelessWidget {
   Widget build(BuildContext context) {
     void make() => askThenMake(context, viewModel, StudyMaking.quiz);
     if (viewModel.isMakingQuiz) {
-      return const Making('Reading your notes and writing a quiz…');
+      return Making(
+        'Reading your notes and writing a quiz…',
+        scanProgress: viewModel.scanProgress,
+      );
     }
     final quiz = viewModel.quiz;
     if (quiz == null) {

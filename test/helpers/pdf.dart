@@ -133,6 +133,12 @@ class FakePdfReader implements PdfReader {
   /// Each page's text.
   List<String> texts = const [];
 
+  /// How much of each page is covered by pictures.
+  List<double> pictureShares = const [];
+
+  /// The pages that can't be drawn into memory, counted from 0.
+  Set<int> undrawable = const {};
+
   /// The PDFs opened, in order.
   final opened = <FakeOpenPdf>[];
 
@@ -153,6 +159,8 @@ class FakePdfReader implements PdfReader {
     final pdf = FakeOpenPdf(path, _sizes());
     for (final (i, page) in pdf.pages.indexed) {
       if (i < links.length) page.pageLinks = links[i];
+      if (i < pictureShares.length) page.share = pictureShares[i];
+      page.isDrawable = !undrawable.contains(i);
     }
     opened.add(pdf);
     return pdf;
@@ -163,7 +171,9 @@ class FakePdfReader implements PdfReader {
 
 class FakeOpenPdf implements OpenPdf {
   FakeOpenPdf(this.path, List<Size> sizes)
-    : pages = [for (final size in sizes) FakeOpenPdfPage(size)];
+    : pages = [
+        for (final (index, size) in sizes.indexed) FakeOpenPdfPage(size, index),
+      ];
 
   final String path;
   bool closed = false;
@@ -177,10 +187,13 @@ class FakeOpenPdf implements OpenPdf {
 
 /// A page that keeps every drawing asked of it.
 class FakeOpenPdfPage implements OpenPdfPage {
-  FakeOpenPdfPage([this.size = const Size(612, 792)]);
+  FakeOpenPdfPage([this.size = const Size(612, 792), this.index = 0]);
 
   @override
   final Size size;
+
+  /// Its place in the PDF, counted from 0.
+  final int index;
 
   /// Whether drawings wait for [FakePdfDrawing.finish] rather than finishing
   /// at once.
@@ -199,6 +212,36 @@ class FakeOpenPdfPage implements OpenPdfPage {
     pngScales.add(scale);
     return png;
   }
+
+  /// The pictures drawn into memory, in order.
+  final pixelDrawings = <({Rect area, double scale, int quarterTurns})>[];
+  bool isDrawable = true;
+
+  /// Gives no real picture, only which page it's of, how that's turned and
+  /// which part it is, for `FakeTextScanner`.
+  @override
+  Future<PagePixels?> drawPixels(
+    Rect area,
+    double scale, {
+    int quarterTurns = 0,
+  }) async {
+    final part = pixelDrawings
+        .where((drawing) => drawing.quarterTurns == quarterTurns)
+        .length;
+    pixelDrawings.add((area: area, scale: scale, quarterTurns: quarterTurns));
+    if (!isDrawable) return null;
+    return (
+      pixels: Uint8List.fromList([index, quarterTurns, part]),
+      width: (area.width * scale).round(),
+      height: (area.height * scale).round(),
+    );
+  }
+
+  /// What [pictureShare] gives.
+  double share = 0;
+
+  @override
+  Future<double> pictureShare() async => share;
 
   /// The letters [letterBoxes] gives.
   List<Rect> letters = const [];

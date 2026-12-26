@@ -71,6 +71,10 @@ abstract interface class OpenPdf {
 /// corner, and the page it goes to, counted from 0, or the web address.
 typedef PdfPageLink = ({List<Rect> areas, int? page, Uri? url});
 
+/// A page drawn into memory: its pixels, row by row from the top left, with
+/// four bytes for each: blue, green, red and how solid it is.
+typedef PagePixels = ({Uint8List pixels, int width, int height});
+
 /// A page of an open PDF.
 abstract interface class OpenPdfPage {
   /// Size in points, as the page shows.
@@ -83,6 +87,20 @@ abstract interface class OpenPdfPage {
   /// Draws the whole page on white at [scale] pixels per point, as a PNG
   /// image. Throws if the page can't be drawn.
   Future<Uint8List> drawPng(double scale);
+
+  /// Draws the part [area] of the page on white at [scale] pixels per point,
+  /// after turning the page by [quarterTurns] clockwise. [area] is in points
+  /// from the turned page's top-left corner. Null if it can't be drawn, or
+  /// takes too long. What the user looks at is drawn first.
+  Future<PagePixels?> drawPixels(
+    Rect area,
+    double scale, {
+    int quarterTurns = 0,
+  });
+
+  /// How much of the page its pictures cover, from 0 to 1: about 1 for a
+  /// scan.
+  Future<double> pictureShare();
 
   /// Where each letter of the page's text is, in points from its top-left
   /// corner; spaces left out. Empty for a page with no text, such as a
@@ -185,6 +203,57 @@ class _PdfrxPage implements OpenPdfPage {
     } finally {
       image.dispose();
     }
+  }
+
+  @override
+  Future<PagePixels?> drawPixels(
+    Rect area,
+    double scale, {
+    int quarterTurns = 0,
+  }) async {
+    final whole = (quarterTurns.isEven ? size : size.flipped) * scale;
+    final width = (area.width * scale).round();
+    final height = (area.height * scale).round();
+    if (width < 1 || height < 1) return null;
+    final cancellation = _page.createCancellationToken();
+    final image = await _limit.during(
+      cancellation,
+      () => _page.render(
+        x: (area.left * scale).round(),
+        y: (area.top * scale).round(),
+        width: width,
+        height: height,
+        fullWidth: whole.width.roundToDouble(),
+        fullHeight: whole.height.roundToDouble(),
+        rotationOverride:
+            PdfPageRotation.values[(_page.rotation.index + quarterTurns) % 4],
+        cancellationToken: cancellation,
+        priority: PdfPageRenderPriority.low,
+      ),
+    );
+    if (image == null) return null;
+    try {
+      return (
+        // The image's own bytes are gone once it's disposed.
+        pixels: Uint8List.fromList(image.pixels),
+        width: image.width,
+        height: image.height,
+      );
+    } finally {
+      image.dispose();
+    }
+  }
+
+  @override
+  Future<double> pictureShare() async {
+    final sheet = Offset.zero & size;
+    if (sheet.isEmpty) return 0;
+    var covered = 0.0;
+    for (final picture in await _page.loadImages()) {
+      final shown = picture.bounds.toRect(page: _page).intersect(sheet);
+      if (!shown.isEmpty) covered += shown.width * shown.height;
+    }
+    return math.min(covered / (sheet.width * sheet.height), 1);
   }
 
   @override

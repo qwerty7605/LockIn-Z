@@ -7,6 +7,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
+import '../../../domain/models/notebook_text.dart';
 import '../../../domain/models/quiz.dart';
 import '../../../domain/models/summary.dart';
 
@@ -48,6 +49,7 @@ class StudyViewModel extends ChangeNotifier {
   int _practiceAt = 0;
   Quiz? _quiz;
   bool _isMakingQuiz = false;
+  ScanProgress? _scanProgress;
   int? _question;
   int? _chosen;
   int _rightAnswers = 0;
@@ -101,6 +103,10 @@ class StudyViewModel extends ChangeNotifier {
   Quiz? get quiz => _quiz;
 
   bool get isMakingQuiz => _isMakingQuiz;
+
+  /// Which scanned page of the notes is being read, before the AI gets
+  /// them; null if none is.
+  ScanProgress? get scanProgress => _scanProgress;
 
   /// Whether the quiz is being taken, or its score shows.
   bool get isTakingQuiz => _question != null;
@@ -177,12 +183,18 @@ class StudyViewModel extends ChangeNotifier {
   }
 
   /// Has the AI summarize the notes, in place of the summary before.
-  /// Throws [NothingToStudyException] or [AiException] if it can't.
+  /// Throws [NothingToStudyException] or [AiException] if it can't, or
+  /// [ReadingStoppedException] if the user left while scanned pages were
+  /// being read.
   Future<Made<NotebookSummary>> makeSummary({String? focus}) => _making(
     () => _isMakingSummary,
     (making) => _isMakingSummary = making,
     () async {
-      final made = await _studyRepository.makeSummary(notebookId, focus: focus);
+      final made = await _studyRepository.makeSummary(
+        notebookId,
+        focus: focus,
+        onScan: _onScan,
+      );
       _summary = made.value;
       return made;
     },
@@ -201,6 +213,7 @@ class StudyViewModel extends ChangeNotifier {
         notebookId,
         focus: focus,
         count: count,
+        onScan: _onScan,
       );
       _flashcards = [..._flashcards, ...made.value];
       return made;
@@ -327,6 +340,7 @@ class StudyViewModel extends ChangeNotifier {
         notebookId,
         focus: focus,
         count: count,
+        onScan: _onScan,
       );
       _quiz = made.value;
       _question = null;
@@ -376,6 +390,14 @@ class StudyViewModel extends ChangeNotifier {
     _question = null;
     _chosen = null;
     _notify();
+  }
+
+  /// Shows which scanned page is being read. That can take minutes, so
+  /// leaving the screen stops it, before anything goes to the AI.
+  bool _onScan(ScanProgress? progress) {
+    _scanProgress = progress;
+    _notify();
+    return !_isDisposed;
   }
 
   static DateTime _now() => DateTime.now().toUtc();
