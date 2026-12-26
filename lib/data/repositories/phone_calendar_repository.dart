@@ -6,6 +6,7 @@ import '../../domain/models/phone_calendar.dart';
 import '../../domain/models/plan_item.dart';
 import '../database/app_database.dart';
 import '../services/phone_calendar_service.dart';
+import 'planner_repository.dart';
 
 /// Shows the phone's calendar in the planner, if the user wants: reads its
 /// events on the phone, and keeps which calendars to show. Nothing from the
@@ -68,9 +69,11 @@ class PhoneCalendarRepository {
   }) async {
     final chosen = settings ?? await this.settings();
     if (!chosen.on) return const [];
+    final ownHolidays = (await PlannerRepository(_db).holidays()).on;
     final calendars = {
       for (final calendar in await this.calendars())
-        if (chosen.shows(calendar)) calendar.id: calendar,
+        if (chosen.shows(calendar, ownHolidays: ownHolidays))
+          calendar.id: calendar,
     };
     if (calendars.isEmpty) return const [];
     return phonePlanItems(

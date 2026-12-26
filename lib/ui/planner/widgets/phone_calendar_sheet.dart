@@ -108,7 +108,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
             ),
           for (final calendar in calendars)
             CheckboxListTile(
-              value: settings.shows(calendar),
+              value: viewModel.showsPhoneCalendar(calendar),
               onChanged: (shown) =>
                   viewModel.setPhoneCalendarShown(calendar, shown ?? false),
               secondary: CircleAvatar(
@@ -116,10 +116,14 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
                 backgroundColor: Color(calendar.color),
               ),
               title: Text(calendar.name),
-              subtitle: switch (calendar.account) {
-                final account? when account != calendar.name => Text(account),
-                _ => null,
-              },
+              subtitle: viewModel.holidays.on && calendar.isPhilippineHolidays
+                  ? const Text('LockIn Z already shows these.')
+                  : switch (calendar.account) {
+                      final account? when account != calendar.name => Text(
+                        account,
+                      ),
+                      _ => null,
+                    },
             ),
         ],
         if (!settings.on && access == CalendarAccess.allowed)

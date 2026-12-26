@@ -54,6 +54,7 @@ import '../data/services/open_ai.dart';
 import '../data/services/opened_files.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/phone_folder.dart';
+import '../data/services/phone_region.dart';
 import '../data/services/photo_picker.dart';
 import '../data/services/photo_straightener.dart';
 import '../data/services/picture_decoder.dart';
@@ -73,7 +74,8 @@ import '../ui/editor/notebook_pdf.dart';
 /// camera, a [photoStraightener] and a [textScanner] that work on no real
 /// pictures, [openedFiles] that no other app sent, a [googleAccount] that
 /// signs in to no one, an [openAi] that sends nothing, a [studySoundPlayer]
-/// that plays nothing, and [wallpapers] of no real phone.
+/// that plays nothing, [wallpapers] of no real phone, and a [phoneRegion]
+/// that's the same wherever the tests run.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   PdfStore? pdfStore,
@@ -99,6 +101,7 @@ List<SingleChildWidget> appProviders(
   HomeScreenWidget homeScreenWidget = const HomeScreenWidget(),
   TextScanner textScanner = const MlKitTextScanner(),
   Wallpapers wallpapers = const Wallpapers(),
+  PhoneRegion phoneRegion = const PhoneRegion(),
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -256,6 +259,7 @@ List<SingleChildWidget> appProviders(
       ),
     ),
     Provider<Wallpapers>.value(value: wallpapers),
+    Provider<PhoneRegion>.value(value: phoneRegion),
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
     Provider<StudySoundRepository>(

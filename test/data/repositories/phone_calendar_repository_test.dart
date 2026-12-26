@@ -2,8 +2,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
+import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
 
 import '../../helpers/phone_calendar.dart';
@@ -96,6 +98,43 @@ void main() {
 
     await repository.open(items.first);
     expect(phone.shown, ['a']);
+  });
+
+  test('holidays the planner shows by itself are not there twice', () async {
+    phone
+      ..allowed = CalendarAccess.allowed
+      ..calendarList.add(
+        const PhoneCalendar(
+          id: '4',
+          name: 'Holidays in Philippines',
+          color: 0xFF0B8043,
+        ),
+      )
+      ..eventList.add(
+        PhoneEvent(
+          id: 'd',
+          calendarId: '4',
+          title: "New Year's Day",
+          start: DateTime(2027, 1, 1),
+          end: DateTime(2027, 1, 2),
+          allDay: true,
+        ),
+      );
+    const on = PhoneCalendarSettings(on: true);
+    await repository.saveSettings(on);
+    Future<List<String>> titles() async => [
+      for (final item in await repository.items(from, to)) item.title,
+    ];
+    expect(await titles(), contains("New Year's Day"));
+
+    final planner = PlannerRepository(db);
+    await planner.saveHolidays(const HolidaySettings(on: true));
+    // The school's own holidays stay.
+    expect(await titles(), ['Org meeting', 'Holiday']);
+
+    // Who wants them twice can have them.
+    await repository.saveSettings(on.copyWith(choices: {'4': true}));
+    expect(await titles(), contains("New Year's Day"));
   });
 
   test('settings are kept, watched, and left out of backups', () async {

@@ -66,6 +66,7 @@ import '../helpers/opened_files.dart';
 import '../helpers/pdf.dart';
 import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
+import '../helpers/phone_region.dart';
 import '../helpers/phone_folder.dart';
 import '../helpers/phone_lock.dart';
 import '../helpers/photos.dart';
@@ -254,6 +255,7 @@ class _Walk {
               reminders: FakeReminders(),
               alarms: _alarms,
               openedFiles: _opened,
+              phoneRegion: const FakePhoneRegion(isPhilippines: true),
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
@@ -747,6 +749,29 @@ class _Walk {
       await see('planner, more');
       await tap(find.text(name));
     }
+
+    await go(Routes.notebooks);
+    await go(Routes.plannerPath);
+    await tap(find.text('Show them'));
+    await see('planner, holidays');
+    await open('Philippine holidays');
+    await see('holidays');
+    await choose("Eid'l Adha");
+    await see('holiday');
+    await back();
+    await toEnd();
+    await see('holidays, end');
+    await back();
+    await downTo(find.textContaining('Next holiday'));
+    await tap(find.textContaining('Next holiday'));
+    await see('planner, a holiday');
+    // Off again: today may be one, and there'd be no class.
+    await open('Philippine holidays');
+    await tap(find.text('Show them in the planner'));
+    await see('holidays, off');
+    await back();
+    await go(Routes.notebooks);
+    await go(Routes.plannerPath);
 
     await open('Kinds and colors');
     await see('kinds');

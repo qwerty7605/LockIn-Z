@@ -14,6 +14,7 @@ import 'opened_files.dart';
 import 'pdf.dart';
 import 'phone_keyboard.dart';
 import 'phone_lock.dart';
+import 'phone_region.dart';
 import 'photos.dart';
 import 'recording.dart';
 import 'reminders.dart';
@@ -60,6 +61,7 @@ Future<void> pumpApp(
           photoStraightener: photoStraightener ?? FakePhotoStraightener(),
           scanStore: scanStore ?? MemoryScanStore(),
           openedFiles: openedFiles ?? FakeOpenedFiles(),
+          phoneRegion: const FakePhoneRegion(),
         ),
         if (recordings != null) Provider.value(value: recordings),
       ],

@@ -4,6 +4,7 @@ import '../../domain/models/app_lock.dart';
 import '../../domain/models/app_look.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
+import '../../domain/models/holiday_settings.dart';
 import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
 import '../../domain/models/outside_values.dart';
@@ -54,6 +55,7 @@ class SettingsRepository {
   static const _studyTime = 'study_time';
   static const _planner = 'planner';
   static const _planKinds = PlannerRepository.kindsKey;
+  static const _holidays = PlannerRepository.holidaysKey;
   static const _subjects = SubjectRepository.key;
   static const _schedules = ScheduleRepository.key;
   static const _scheduleDesigns = ScheduleRepository.designsKey;
@@ -300,6 +302,7 @@ class SettingsRepository {
       PageDesignRepository.listKey: await PageDesignRepository(_db).toJson(),
       _planner: await PlannerRepository(_db).toJson(),
       _planKinds: await PlannerRepository(_db).kindsToJson(),
+      _holidays: (await PlannerRepository(_db).holidays()).toJson(),
       if (covers != null)
         _coverPictures: await _picturesIn(covers, {
           for (final look in library.covers.values) ?look.pictureId,
@@ -419,6 +422,10 @@ class SettingsRepository {
     }
     if (settings.containsKey(_planKinds)) {
       await PlannerRepository(_db).restoreKinds(settings[_planKinds]);
+    }
+    if (settings.containsKey(_holidays)) {
+      await PlannerRepository(_db)
+          .saveHolidays(HolidaySettings.fromJson(settings[_holidays]));
     }
     if (settings.containsKey(_planner)) {
       await PlannerRepository(_db).restore(settings[_planner]);

@@ -17,6 +17,7 @@ import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/plan_days.dart';
 import 'package:lockin_z/ui/schedule/drawing/schedule_drawing.dart';
 
 import '../helpers/alarms.dart';
@@ -86,13 +87,17 @@ void main() {
       final planner = PlannerRepository(db);
       await planner.toJson();
       await planner.kindsToJson();
-      for (final item in await planner.items()) {
+      final items = await planner.items();
+      for (final item in items) {
         item
           ..lastDate
           ..nextReminder(now);
-        for (var day = 1; day <= 42; day++) {
-          final date = DateTime(2026, 12, day);
-          if (item.occursOn(date)) item.endOn(date);
+      }
+      final days = PlanDays(items);
+      for (var day = 1; day <= 42; day++) {
+        final date = DateTime(2026, 12, day);
+        for (final item in days.inOrder(date)) {
+          item.endOn(date);
         }
       }
       await ReminderRepository(

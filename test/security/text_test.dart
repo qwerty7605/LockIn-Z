@@ -39,6 +39,7 @@ import '../helpers/pdf.dart';
 import '../helpers/photos.dart';
 import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
+import '../helpers/phone_region.dart';
 import '../helpers/phone_folder.dart';
 import '../helpers/recording.dart';
 import '../helpers/reminders.dart';
@@ -175,6 +176,7 @@ void main() {
               openAi: FakeOpenAi(),
               homeScreenWidget: FakeHomeScreenWidget(),
               openedFiles: opened,
+              phoneRegion: const FakePhoneRegion(isPhilippines: true),
             ),
             Provider<PhoneCalendarRepository>(
               create: (_) => PhoneCalendarRepository(db, service: calendar),

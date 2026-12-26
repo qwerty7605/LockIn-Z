@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../../domain/models/app_look.dart';
 import '../../domain/models/days_off.dart';
+import '../../domain/models/plan_days.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
@@ -202,7 +203,7 @@ class HomeWidgetRepository {
     }
 
     return jsonEncode([
-      for (final item in DaysOff.inOrder(items, day))
+      for (final item in PlanDays(items).inOrder(day))
         if (!(item.kind.canBeDone && item.done) && !daysOff.cancels(item, day))
           {'m': minutes(item), 't': item.titleWithKind(' · ')},
     ]);

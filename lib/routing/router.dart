@@ -201,6 +201,7 @@ GoRouter createRouter() => GoRouter(
               reminderRepository: context.read(),
               subjectRepository: context.read(),
               phoneCalendarRepository: context.read(),
+              phoneRegion: context.read(),
               // From a planner notebook's page.
               day: DateTime.tryParse(state.uri.queryParameters['day'] ?? ''),
             ),
