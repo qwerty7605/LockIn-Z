@@ -30,6 +30,7 @@ import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
@@ -61,6 +62,7 @@ import '../helpers/fonts.dart';
 import '../helpers/friends.dart';
 import '../helpers/home_screen_widget.dart';
 import '../helpers/images.dart';
+import '../helpers/opened_files.dart';
 import '../helpers/pdf.dart';
 import '../helpers/phone_backups.dart';
 import '../helpers/phone_calendar.dart';
@@ -201,6 +203,7 @@ class _Walk {
   late String _notes;
   late String _planner;
   final _alarms = FakeAlarms();
+  final _opened = FakeOpenedFiles();
   final _backups = FakePhoneBackups();
   final _camera = FakePhotoPicker();
   final _phoneLock = FakePhoneLock(answer: PhoneLockAnswer.noLock);
@@ -250,6 +253,7 @@ class _Walk {
               googleAccount: FakeGoogleAccount(),
               reminders: FakeReminders(),
               alarms: _alarms,
+              openedFiles: _opened,
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
@@ -678,6 +682,11 @@ class _Walk {
     await tap(find.byTooltip('Search'));
     await see('search');
     await tap(find.byTooltip('Back'));
+    _opened.open(sentFile('/board.jpg', FileKind.picture));
+    await see('a picture from another app');
+    await tap(find.text('Add it to a notebook'));
+    await see('a picture from another app, which notebook');
+    await back();
   }
 
   /// The user goes to another app for a moment.

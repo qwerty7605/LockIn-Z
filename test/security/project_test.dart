@@ -160,8 +160,29 @@ void main() {
       }
       final open = parts.where((part) => part.contains('exported="true"'));
       expect(open.single, contains('android:name=".MainActivity"'));
-      // Files other apps give it, but no paths and no links.
+      // Files other apps give it, but no paths and no links. Anything more
+      // must be checked where it comes in: see OpenedFiles.kt.
       expect(all('android:scheme="([^"]*)"').toSet(), {'content'});
+      final screen = manifest.substring(
+        manifest.indexOf('android:name=".MainActivity"'),
+        manifest.indexOf('</activity>'),
+      );
+      Set<String> ofScreen(String pattern) => {
+        for (final match in RegExp(pattern).allMatches(screen)) match[1]!,
+      };
+      expect(ofScreen('<action android:name="android.intent.action.([^"]*)"'), {
+        'MAIN',
+        'VIEW',
+        'SEND',
+        'SEND_MULTIPLE',
+      });
+      expect(ofScreen('android:mimeType="([^"]*)"'), {
+        'application/pdf',
+        'image/*',
+        'application/zip',
+        'application/x-zip-compressed',
+        'application/octet-stream',
+      });
       expect(
         manifest,
         matches(

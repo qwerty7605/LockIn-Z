@@ -13,18 +13,20 @@ import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
+import 'package:lockin_z/data/repositories/opened_file_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
-import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/notebook_start.dart';
+import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
@@ -51,6 +53,7 @@ import '../../helpers/drive.dart';
 import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
+import '../../helpers/opened_files.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/phone_backups.dart';
 import '../../helpers/phone_folder.dart';
@@ -69,6 +72,7 @@ Future<void> _pumpScreen(
   FakePdfReader? pdfReader,
   FakeNotebookArchive? archive,
   FakeOpenedFiles? openedFiles,
+  RecordingRepository? recordings,
   DriveBackupRepository? backups,
   MemoryPdfStore? pdfs,
   FakePhoneFolder? phoneFolder,
@@ -96,7 +100,7 @@ Future<void> _pumpScreen(
               pdfStore,
               reader: pdfReader ?? FakePdfReader(),
             ),
-            recordingRepository: recordingParts.repository(db),
+            recordingRepository: recordings ?? recordingParts.repository(db),
             imageRepository: ImageRepository(
               db,
               MemoryImageStore(),
@@ -130,7 +134,9 @@ Future<void> _pumpScreen(
               imageStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
               archive: archive ?? FakeNotebookArchive(),
-              openedFiles: openedFiles ?? FakeOpenedFiles(),
+            ),
+            openedFileRepository: OpenedFileRepository(
+              files: openedFiles ?? FakeOpenedFiles(),
             ),
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
             clock: clock,
@@ -159,9 +165,11 @@ Future<void> _pumpScreen(
           // Stands in for the editor, which has its own tests.
           GoRoute(
             path: Routes.editor,
-            builder: (context, state) => Text(
-              'Editor for ${state.pathParameters['id']}'
-              '${state.uri.queryParameters['page'] ?? ''}',
+            builder: (context, state) => Scaffold(
+              body: Text(
+                'Editor for ${state.pathParameters['id']}'
+                '${state.uri.queryParameters['page'] ?? ''}',
+              ),
             ),
           ),
           GoRoute(
@@ -675,16 +683,250 @@ void main() {
     await notebooks.deleteNotebook(biology.id);
     await notebooks.deleteNotebook(chemistry.id);
     final opened = FakeOpenedFiles()
-      ..waiting.add(OpenedFile(path: biologyFile, name: 'Biology.lockinz'));
+      ..waiting.add(
+        sentFile(biologyFile, FileKind.notebook, name: 'Biology.lockinz'),
+      );
 
     // Opened with a file.
     await _pumpScreen(tester, db, archive: archive, openedFiles: opened);
     expect(find.text('Editor for ${biology.id}'), findsOneWidget);
 
     // A file opened while a notebook is open.
-    opened.open(OpenedFile(path: chemistryFile, name: 'Chemistry.lockinz'));
+    opened.open(
+      sentFile(chemistryFile, FileKind.notebook, name: 'Chemistry.lockinz'),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Editor for ${chemistry.id}'), findsOneWidget);
+  });
+
+  group('a PDF another app sends', () {
+    Finder editorFor(String id) => find.text('Editor for $id');
+
+    /// The IDs of the notebooks, the newest first.
+    Future<List<String>> ids(AppDatabase db) async =>
+        [for (final row in await db.select(db.notebooks).get()) row.id]
+          ..sort((a, b) => b.compareTo(a));
+
+    testWidgetsWithDatabase('opens as a new notebook', (tester, db) async {
+      final opened = FakeOpenedFiles()
+        ..waiting.add(sentFile('/cache/Lesson 3.pdf', FileKind.pdf));
+
+      await _pumpScreen(tester, db, openedFiles: opened);
+      final [first] = await ids(db);
+      expect(editorFor(first), findsOneWidget);
+      expect(opened.timesDone, 1);
+
+      // While a notebook is open.
+      opened.open(sentFile('/cache/Lesson 4.pdf', FileKind.pdf));
+      await tester.pumpAndSettle();
+      final [second, _] = await ids(db);
+      expect(editorFor(second), findsOneWidget);
+      expect(opened.timesDone, 2);
+    });
+
+    testWidgetsWithDatabase('opens the notebook that has it already', (
+      tester,
+      db,
+    ) async {
+      final opened = FakeOpenedFiles()
+        ..waiting.add(sentFile('/cache/Lesson 3.pdf', FileKind.pdf));
+      await _pumpScreen(tester, db, openedFiles: opened);
+      final [first] = await ids(db);
+
+      opened.open(sentFile('/cache/Lesson 3.pdf', FileKind.pdf));
+      await tester.pumpAndSettle();
+      expect(await ids(db), [first]);
+      expect(editorFor(first), findsOneWidget);
+      expect(
+        find.text('You opened this PDF before. Here are your notes on it.'),
+        findsOneWidget,
+      );
+
+      // Unless the user wants another, without notes.
+      await tester.tap(find.text('Import again'));
+      await tester.pumpAndSettle();
+      final [second, _] = await ids(db);
+      expect(second, isNot(first));
+      expect(editorFor(second), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('is added with the others, in the open folder', (
+      tester,
+      db,
+    ) async {
+      final opened = FakeOpenedFiles();
+      await _pumpScreen(tester, db, openedFiles: opened);
+      final viewModel = Provider.of<NotebookListViewModel>(
+        tester.element(find.byType(NotebookListScreen)),
+        listen: false,
+      );
+      await viewModel.importPdf('/cache/One.pdf', fileName: 'One.pdf');
+      viewModel.openFolder((await viewModel.createFolder('School')).id);
+
+      opened.open(
+        SentFiles([
+          for (final name in ['One', 'Two', 'Three'])
+            OpenedFile(
+              path: '/cache/$name.pdf',
+              name: '$name.pdf',
+              kind: FileKind.pdf,
+            ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Imported 2 PDFs into School. 1 was in your notebooks already.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Two'), findsOneWidget);
+      expect(find.text('Three'), findsOneWidget);
+      expect(find.text('One'), findsNothing);
+      expect(await ids(db), hasLength(3));
+    });
+
+    testWidgetsWithDatabase("doesn't end a recording by itself", (
+      tester,
+      db,
+    ) async {
+      final parts = FakeRecordingParts();
+      final recordings = parts.repository(db);
+      final biology = await NotebookRepository(db).createNotebook('Biology');
+      final opened = FakeOpenedFiles();
+      await _pumpScreen(
+        tester,
+        db,
+        openedFiles: opened,
+        recordings: recordings,
+      );
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+      final recording = await recordings.startRecording(biology.id);
+
+      opened.open(sentFile('/cache/Lesson 3.pdf', FileKind.pdf));
+      await tester.pumpAndSettle();
+      expect(editorFor(biology.id), findsOneWidget);
+      expect(
+        find.text(
+          '"Lesson 3" is in your notebooks. Opening it now would end your '
+          'recording.',
+        ),
+        findsOneWidget,
+      );
+      final [lesson, _] = await ids(db);
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(editorFor(lesson), findsOneWidget);
+      await recording.stop();
+    });
+
+    testWidgetsWithDatabase('that cannot be read leaves what is open', (
+      tester,
+      db,
+    ) async {
+      final biology = await NotebookRepository(db).createNotebook('Biology');
+      final opened = FakeOpenedFiles();
+      await _pumpScreen(
+        tester,
+        db,
+        openedFiles: opened,
+        pdfReader: FakePdfReader(null),
+      );
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+
+      opened.open(sentFile('/cache/Locked.pdf', FileKind.pdf));
+      await tester.pumpAndSettle();
+      expect(editorFor(biology.id), findsOneWidget);
+      expect(
+        find.text(
+          "Locked.pdf couldn't be opened. It may be damaged or locked with a "
+          'password.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgetsWithDatabase('can take a while, or be given up', (
+      tester,
+      db,
+    ) async {
+      final opened = FakeOpenedFiles();
+      await _pumpScreen(tester, db, openedFiles: opened);
+
+      opened.openSlowly();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Getting the file…'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Getting the file…'), findsOneWidget);
+      opened.copying!.complete(sentFile('/cache/Big.pdf', FileKind.pdf));
+      opened.copying = null;
+      await tester.pumpAndSettle();
+      expect(find.text('Getting the file…'), findsNothing);
+      final [big] = await ids(db);
+      expect(editorFor(big), findsOneWidget);
+
+      opened.openSlowly();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Getting the file…'), findsNothing);
+      expect(opened.copying, isNull);
+
+      // The next one comes as usual.
+      opened.open(sentFile('/cache/Small.pdf', FileKind.pdf));
+      await tester.pumpAndSettle();
+      expect(await ids(db), hasLength(2));
+    });
+  });
+
+  testWidgetsWithDatabase("says what it can't open", (tester, db) async {
+    final opened = FakeOpenedFiles();
+    await _pumpScreen(tester, db, openedFiles: opened);
+
+    OpenedFile file(String name, FileKind kind) =>
+        OpenedFile(path: '/cache/$name', name: name, kind: kind);
+    for (final (sent, message) in [
+      (
+        SentFiles([file('Report.docx', FileKind.office)]),
+        "LockIn Z can't open Word, PowerPoint or Excel files. Save "
+            'Report.docx as a PDF, then open that.',
+      ),
+      (
+        SentFiles([file('song.mp3', FileKind.unknown)]),
+        "LockIn Z can't open song.mp3. It opens PDFs, pictures and notebook "
+            'files.',
+      ),
+      (
+        SentFiles([file('Lesson.PDF', FileKind.unknown)]),
+        "Lesson.PDF couldn't be opened. It may be damaged.",
+      ),
+      (const SentFiles([], failed: 1), "Couldn't open the file."),
+      (const SentFiles([], failed: 3), "Couldn't open the files."),
+      (
+        SentFiles([
+          file('a.mp3', FileKind.unknown),
+          file('b.mp3', FileKind.unknown),
+        ], failed: 1),
+        "Couldn't open the files.",
+      ),
+      (
+        const SentFiles([], failed: 1, noRoom: true),
+        "There isn't enough room on your phone. Free some up, then try again.",
+      ),
+    ]) {
+      opened.open(sent);
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+    }
+    expect(opened.timesDone, 7);
+    expect(find.text('No notebooks yet'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('restores a backup', (tester, db) async {
@@ -967,7 +1209,7 @@ void main() {
     final file = await _notebookFile(db, archive, biology.id);
     await notebooks.deleteNotebook(biology.id);
     final opened = FakeOpenedFiles()
-      ..waiting.add(OpenedFile(path: file, name: 'Biology.lockinz'));
+      ..waiting.add(sentFile(file, FileKind.notebook, name: 'Biology.lockinz'));
 
     await _pumpScreen(
       tester,

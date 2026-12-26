@@ -1,9 +1,6 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:lockin_z/data/services/notebook_archive.dart';
-import 'package:lockin_z/data/services/opened_files.dart';
-import 'package:lockin_z/domain/models/notebook_file.dart';
 
 /// Writes no files: keeps what each notebook file would hold, by path, and
 /// reads files back from that.
@@ -94,23 +91,4 @@ class FakeNotebookArchive implements NotebookArchive {
     }
     return copied;
   }
-}
-
-/// Files "opened" from other apps, which tests add to [waiting].
-class FakeOpenedFiles implements OpenedFiles {
-  final waiting = <OpenedFile>[];
-  final _opened = StreamController<void>.broadcast();
-
-  /// Another app opens [file].
-  void open(OpenedFile file) {
-    waiting.add(file);
-    _opened.add(null);
-  }
-
-  @override
-  Stream<void> get opened => _opened.stream;
-
-  @override
-  Future<OpenedFile?> take() async =>
-      waiting.isEmpty ? null : waiting.removeAt(0);
 }

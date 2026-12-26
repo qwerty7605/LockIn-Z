@@ -111,6 +111,46 @@ void main() {
     expect(picker.forgotten, ['b.jpg', 'c.jpg']);
   });
 
+  test('starts with pictures another app shared, and takes more', () async {
+    final shared = <void>[];
+    final listening = scans.photosShared.listen(shared.add);
+    addTearDown(listening.cancel);
+
+    final fit = await scans.startWith(
+      ['one.jpg', 'two.jpg'],
+      notebookId: hostileId(1),
+      afterPageId: hostileId(2),
+      folderId: hostileId(3),
+    );
+    expect(fit, 2);
+    await pumpEventQueue();
+    expect(shared, hasLength(1));
+    expect(saved().pages, hasLength(2));
+    expect(saved().notebookId, hostileId(1));
+    expect(saved().afterPageId, hostileId(2));
+
+    // The rest don't fit, and aren't left lying around.
+    final more = [for (var i = 0; i < Scan.mostPages; i++) 'more $i.jpg'];
+    expect(await scans.addShared(more), Scan.mostPages - 2);
+    expect(await pages(), hasLength(Scan.mostPages));
+    expect(picker.forgotten, more.sublist(Scan.mostPages - 2));
+    await pumpEventQueue();
+    expect(shared, hasLength(2));
+  });
+
+  test('is deleted when done with, but not with pages in it', () async {
+    await scans.startWith(['one.jpg']);
+    await scans.clearIfDone();
+    expect(await pages(), hasLength(1));
+    expect(store.list, isNotNull);
+
+    final page = (await pages()).single;
+    await scans.remove(page.id);
+    await scans.clearIfDone();
+    expect(await scans.current(), isNull);
+    expect(store.list, isNull);
+  });
+
   test('goes on after Android closed the app with the camera open', () async {
     await scans.start(notebookId: hostileId(1));
     await take(2);

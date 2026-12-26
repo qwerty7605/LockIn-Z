@@ -68,7 +68,7 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <!-- Opened files are notebook files to import, not routes. -->
+            <!-- Opened files are files to import, not routes. -->
             <meta-data
                 android:name="flutter_deeplinking_enabled"
                 android:value="false" />
@@ -76,14 +76,17 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Notebook files (.lockinz) opened or shared from other apps;
-                 see MainActivity.kt. Android doesn't know the extension, so
-                 they come as ZIP archives or unknown files. singleTask keeps
-                 them in the one copy of the app that's running. -->
+            <!-- PDFs, pictures and notebook files (.lockinz) from other apps;
+                 see OpenedFiles.kt. Android doesn't know what a .lockinz file
+                 is, so they come as ZIP archives or unknown files. Pictures
+                 can only be shared: whoever opens one wants to look at it.
+                 singleTask keeps them in the one copy of the app that's
+                 running. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/octet-stream" />
@@ -91,9 +94,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
         <service

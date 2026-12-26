@@ -40,6 +40,25 @@ void main() {
     expect(File(await store.pathOf('a')).existsSync(), isFalse);
   });
 
+  test('knows a file it has a copy of, to the last byte', () async {
+    File write(String name, List<int> bytes) =>
+        File('${temp.path}/$name')..writeAsBytesSync(bytes);
+    // Longer than what's compared at a time.
+    final lecture = Uint8List((1 << 20) + 5)..fillRange(0, 1 << 20, 7);
+    final original = write('Lecture.pdf', lecture);
+    await store.copyIn('a', original.path);
+    await store.copyIn('b', original.path);
+    await store.copyIn('c', write('c', lecture.sublist(1)).path);
+    final other = Uint8List.fromList(lecture)..last = 1;
+    await store.copyIn('d', write('d', other).path);
+
+    final ids = ['d', 'b', 'gone', 'c', 'a'];
+    final again = write('Lecture (1).pdf', lecture);
+    expect(await store.sameAs(again.path, ids), ['b', 'a']);
+    expect(await store.sameAs(write('new', [1]).path, ids), isEmpty);
+    expect(await store.sameAs(again.path, []), isEmpty);
+  });
+
   test('has no files before the first copy', () async {
     expect(await store.fileIds(), isEmpty);
   });

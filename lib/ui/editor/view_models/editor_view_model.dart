@@ -11,6 +11,7 @@ import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/opened_file_repository.dart';
 import '../../../data/repositories/page_clip_repository.dart';
 import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/page_repository.dart';
@@ -107,6 +108,7 @@ class EditorViewModel extends ChangeNotifier {
     this._photoRepository,
     this._scanRepository,
     this._clipRepository,
+    this._openedFileRepository,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _notebookRepository = notebookRepository,
@@ -159,6 +161,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Keeps what's copied from pages, to paste; none in some tests.
   final PageClipRepository? _clipRepository;
+
+  /// Brings pictures other apps share; none in some tests.
+  final OpenedFileRepository? _openedFileRepository;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
@@ -820,6 +825,14 @@ class EditorViewModel extends ChangeNotifier {
   /// Images dropped on the editor from other apps, once its pages are
   /// shown. Add them with [addImages].
   Stream<ImageDrop> get onImagesDropped => _imageRepository.imagesDropped;
+
+  /// Has [put] put pictures other apps share on the page in view, once the
+  /// pages are there and until the notebook closes.
+  Future<void> takeSharedPictures(PictureTaker put) async {
+    await ready;
+    if (_disposed || _hasError || _pages.isEmpty) return;
+    _openedFileRepository?.openNotebook(notebookId, this, put);
+  }
 
   /// A copy of the picture on the clipboard, to add with [addImages]; null
   /// if the clipboard holds none.
@@ -4618,6 +4631,7 @@ class EditorViewModel extends ChangeNotifier {
     // now.
     unawaited(_saveVersion());
     _acceptDrops(false);
+    _openedFileRepository?.closeNotebook(notebookId, this);
     _imagesOverSubscription.cancel();
     _notebookSubscription.cancel();
     _penFirstUsed.close();

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +116,39 @@ void main() {
 
     expect(await store.fileIds(), {keptFile.fileId});
     expect(File(await pdfs.pathOf(deletedFile.fileId)).existsSync(), isFalse);
+  });
+
+  test('finds the notebook with the same PDF', () async {
+    final notebooks = NotebookRepository(db);
+    final lecture = writePdf('Lecture.pdf', [(720, 540), (720, 540)]);
+    final again = writePdf('Lecture (1).pdf', [(720, 540), (720, 540)]);
+    final other = writePdf('Exam.pdf', [(540, 720), (720, 540)]);
+    expect(await pdfs.notebookWith(lecture.path), isNull);
+
+    final first = await pdfs.importPdf(lecture.path, fileName: 'Lecture.pdf');
+    final (:notebook, :fileId) = (await pdfs.notebookWith(again.path))!;
+    expect((notebook.id, notebook.title), (first.id, 'Lecture'));
+    final page = (await PageRepository(db).getPages(first.id)).first;
+    expect(fileId, page.pdf!.fileId);
+    expect(await pdfs.notebookWith(other.path), isNull);
+
+    // Of two, the one edited last.
+    final second = await pdfs.importPdf(again.path, fileName: 'Again.pdf');
+    Future<void> edited(String id, DateTime at) =>
+        (db.update(db.notebooks)..where((row) => row.id.equals(id))).write(
+          NotebooksCompanion(updatedAt: Value(at)),
+        );
+    await edited(first.id, DateTime.utc(2026, 5));
+    await edited(second.id, DateTime.utc(2026, 4));
+    expect((await pdfs.notebookWith(lecture.path))!.notebook.id, first.id);
+
+    // Not one in Recently deleted, nor one whose pages from it are gone.
+    await notebooks.moveToBin(first.id);
+    expect((await pdfs.notebookWith(lecture.path))!.notebook.id, second.id);
+    for (final page in await PageRepository(db).getPages(second.id)) {
+      await PageRepository(db).deletePage(page.id);
+    }
+    expect(await pdfs.notebookWith(lecture.path), isNull);
   });
 
   test('opens kept PDFs to draw any part of a page', () async {

@@ -317,6 +317,13 @@ Only https is opened. An old http link opens its secure version, and one without
 ## Files from other apps are copied before anything reads them (2026-12-23)
 Another app decides what its file is called, how long it is and how slowly it comes. So each is copied on a thread of its own, at most eight at once, with a limit on its size and room left on the phone, under a name made safe. Flutter only hears of finished copies. What another app sends along when it opens LockIn Z is set aside unread, because just looking into it can close the app on older Androids.
 
+## What another app sends goes by what's in it (2026-12-27)
+- The other app picks a file's name and says what kind it is, and either can be wrong. The first kilobyte of the app's copy decides instead (`file_kind.dart`).
+- The app is offered for PDFs, pictures, and ZIP and unknown files (notebook files), not for everything, so it isn't in the way when someone shares a video or a contact. Pictures can be shared with it but not opened: whoever opens one wants to look at it.
+- A PDF that's here already is found by comparing it, byte by byte, with the kept ones that are as long. Hardly any two are, so there's next to nothing to read, and no fingerprint has to be kept, or worked out for the PDFs from before. It opens the notes on it: tapping a handout in Messenger again is mostly a way back to it.
+- Pictures go through the scan screen, which can already crop, straighten and order pages, and goes on if Android closes the app meanwhile.
+- No package: the app's own code has copied notebook files safely since section 23 of the plan, and stays in charge of how many, how big and under what name.
+
 ## Packages are pinned, and looked up every week (2026-12-23)
 Attacks through packages and GitHub's shared steps spread within hours of a version coming out, and are mostly found within days. So nothing upgrades by itself: `pubspec.lock`, `package-lock.json`, Gradle and each GitHub step are pinned by fingerprint, npm runs no scripts while installing, and new versions wait a week. The price is that fixes don't come by themselves either, so `tool/known_weaknesses.py` asks osv.dev, a free public list by Google, about every version. It has no list of the Android libraries that packages bring along unless Gradle is asked, which GitHub's check doesn't do, so they're kept in `android/libraries.txt`, and the check fails while that's older than `pubspec.lock`. Three of them have weaknesses that do no harm here; the reasons are in the tool.
 

@@ -7,6 +7,13 @@ abstract final class Routes {
 
   static String notebook(String id) => '/notebooks/$id';
 
+  /// The ID of the notebook whose pages are shown at [path]; null at any
+  /// other place.
+  static String? notebookAtPath(String path) =>
+      _notebookPath.firstMatch(path)?[1];
+
+  static final _notebookPath = RegExp(r'^/notebooks/([^/]+)$');
+
   /// The notebook [id], showing the page at [pageIndex].
   static String notebookAt(String id, int pageIndex) =>
       '/notebooks/$id?page=$pageIndex';

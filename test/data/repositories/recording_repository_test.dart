@@ -30,8 +30,10 @@ void main() {
       recordings.watchRecordings(notebookId ?? notebook).first;
 
   test('records into a notebook in the background until stopped', () async {
+    expect(recordings.isRecording, isFalse);
     final active = await recordings.startRecording(notebook);
 
+    expect(recordings.isRecording, isTrue);
     expect(active.recording.startedAt, now);
     expect(active.recording.duration, isNull);
     expect(parts.background.running, isTrue);
@@ -42,6 +44,7 @@ void main() {
     now = now.add(const Duration(minutes: 2));
     final finished = await active.stop();
 
+    expect(recordings.isRecording, isFalse);
     expect(capture.stopped, isTrue);
     expect(parts.background.running, isFalse);
     expect(finished!.duration, const Duration(seconds: 90));

@@ -19,6 +19,7 @@ class ScanViewModel extends ChangeNotifier {
     required this._notebookRepository,
     required this._settingsRepository,
   }) {
+    _shared = _scanRepository.photosShared.listen((_) => _showShared());
     unawaited(_load());
   }
 
@@ -35,6 +36,9 @@ class ScanViewModel extends ChangeNotifier {
   bool _isDisposed = false;
   final _unreadable = <String>{};
   Future<void>? _making;
+
+  /// Pictures other apps share while the pages are being gone through.
+  late final StreamSubscription<void> _shared;
 
   /// Whether the pages photographed before are still being read.
   bool get isLoading => _scan == null;
@@ -79,6 +83,11 @@ class ScanViewModel extends ChangeNotifier {
       _report(error, stackTrace);
     }
     _isTaking = false;
+    await _reread();
+    unawaited(_makePictures());
+  }
+
+  Future<void> _showShared() async {
     await _reread();
     unawaited(_makePictures());
   }
@@ -243,9 +252,15 @@ class ScanViewModel extends ChangeNotifier {
   }
 
   /// Deletes the photos and what was made of them.
-  Future<void> throwAway() async {
+  Future<void> throwAway() => _delete(_scanRepository.clear);
+
+  /// Deletes what's left once there are no pages to go on with. Another app
+  /// may have shared some just now.
+  Future<void> _cleanUp() => _delete(_scanRepository.clearIfDone);
+
+  Future<void> _delete(Future<void> Function() delete) async {
     try {
-      await _scanRepository.clear();
+      await delete();
     } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
@@ -263,7 +278,8 @@ class ScanViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    if (!(_scan?.isUnderWay ?? true)) unawaited(throwAway());
+    unawaited(_shared.cancel());
+    if (_scan != null) unawaited(_cleanUp());
     super.dispose();
   }
 }

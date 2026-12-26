@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +7,7 @@ import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
+import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
@@ -13,6 +16,7 @@ import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/outside_text.dart';
 import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
@@ -23,12 +27,14 @@ import 'package:provider/provider.dart';
 import '../helpers/ai.dart';
 import '../helpers/app_files.dart';
 import '../helpers/drive.dart';
+import '../helpers/files.dart';
 import '../helpers/fonts.dart';
 import '../helpers/friends.dart';
 import '../helpers/home_screen_widget.dart';
 import '../helpers/hostile_notebook.dart';
 import '../helpers/hostile_settings.dart';
 import '../helpers/images.dart';
+import '../helpers/opened_files.dart';
 import '../helpers/pdf.dart';
 import '../helpers/photos.dart';
 import '../helpers/phone_backups.dart';
@@ -147,6 +153,7 @@ void main() {
           ),
         ],
       );
+      final opened = FakeOpenedFiles();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -167,9 +174,14 @@ void main() {
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
               homeScreenWidget: FakeHomeScreenWidget(),
+              openedFiles: opened,
             ),
             Provider<PhoneCalendarRepository>(
               create: (_) => PhoneCalendarRepository(db, service: calendar),
+            ),
+            Provider<PdfRepository>(
+              create: (_) =>
+                  PdfRepository(db, MemoryPdfStore(), reader: _NoNewPdfs()),
             ),
             Provider<RecordingRepository>(
               create: (_) => FakeRecordingParts().repository(db),
@@ -255,9 +267,39 @@ void main() {
         }
       }
 
+      // Files other apps send, whose names are shown too.
+      router.go(Routes.notebooks);
+      await settle();
+      final junk = File(
+        '${Directory.systemTemp.createTempSync('text_test').path}/junk',
+      )..writeAsStringSync('PK and nothing else');
+      addTearDown(() => junk.parent.deleteSync(recursive: true));
+      for (final kind in FileKind.values) {
+        opened.open(sentFile(junk.path, kind, name: text));
+        await readFiles(tester);
+        await settle();
+        expect(tester.takeException(), isNull, reason: '$kind');
+        if (kind == FileKind.picture) {
+          await tester.tap(find.text('Add it to a notebook'));
+          await settle();
+          expect(tester.takeException(), isNull, reason: 'notebooks');
+          expect(find.text('Add it to'), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await settle();
+        }
+      }
+
       await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 10));
       await db.close();
     });
   }
+}
+
+/// Reads the PDFs that are here, but none another app sends, which the user
+/// is told about by its name.
+class _NoNewPdfs extends FakePdfReader {
+  @override
+  Future<List<Size>> pageSizes(String path) async =>
+      throw const FormatException('Not a PDF');
 }

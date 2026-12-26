@@ -8,6 +8,7 @@ import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/opened_file_repository.dart';
 import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
 import '../../../data/repositories/phone_backup_repository.dart';
@@ -25,6 +26,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../domain/models/notebook_start.dart';
+import '../../../domain/models/opened_file.dart';
 import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
 import '../../../domain/models/phone_backup.dart';
@@ -45,6 +47,7 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._recordingRepository,
     required this._imageRepository,
     required this._notebookFileRepository,
+    required this._openedFileRepository,
     required this._settingsRepository,
     required this._plannerRepository,
     required this._reminderRepository,
@@ -78,18 +81,20 @@ class NotebookListViewModel extends ChangeNotifier {
         _selectedNotebooks.removeWhere((id) => !ids.contains(id));
         _isLoading = false;
         _hasError = false;
+        if (!_loaded.isCompleted) _loaded.complete();
         notifyListeners();
       },
       onError: (Object error, StackTrace stackTrace) {
         _report(error, stackTrace);
         _isLoading = false;
         _hasError = true;
+        if (!_loaded.isCompleted) _loaded.complete();
         notifyListeners();
       },
     );
     unawaited(_emptyOldBin().then((_) => _deleteUnusedCovers()));
-    _openedSubscription = _notebookFileRepository.filesOpened.listen((_) {
-      _fileWaiting = true;
+    _openedSubscription = _openedFileRepository.opened.listen((_) {
+      _filesWaiting = true;
       notifyListeners();
     });
     // The mode may have changed, or a backup started or ended.
@@ -134,6 +139,7 @@ class NotebookListViewModel extends ChangeNotifier {
   /// The label whose notebooks are shown, from every folder; null for none.
   String? _labelId;
   final NotebookFileRepository _notebookFileRepository;
+  final OpenedFileRepository _openedFileRepository;
   final SettingsRepository _settingsRepository;
   final PlannerRepository _plannerRepository;
   final ReminderRepository _reminderRepository;
@@ -169,7 +175,7 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _isExporting = false;
 
   // The app may have been opened with a file.
-  bool _fileWaiting = true;
+  bool _filesWaiting = true;
   bool _isDisposed = false;
 
   /// Every notebook, in every folder, most recently edited first.
@@ -668,6 +674,10 @@ class NotebookListViewModel extends ChangeNotifier {
   }
 
   bool get isLoading => _isLoading;
+
+  /// Done once the notebooks are there, or couldn't be loaded.
+  Future<void> get loaded => _loaded.future;
+  final _loaded = Completer<void>();
   bool get hasError => _hasError;
 
   /// Whether a PDF or notebook file is being imported.
@@ -745,8 +755,8 @@ class NotebookListViewModel extends ChangeNotifier {
   Future<void> startScan() async => _scanRepository?.start(folderId: _folderId);
 
   /// Makes a notebook from the PDF at [path], named after [fileName], with
-  /// one page per PDF page, in the folder being shown. Returns null if the file isn't a PDF the app
-  /// can read: damaged, or locked with a password.
+  /// one page per PDF page, in the folder being shown. Returns null if the
+  /// file isn't a PDF the app can read: damaged, or locked with a password.
   Future<Notebook?> importPdf(String path, {required String fileName}) async {
     _isImporting = true;
     notifyListeners();
@@ -970,16 +980,74 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Whether another app opened a file with this one, to import. Take it
-  /// with [takeOpenedFile].
-  bool get hasOpenedFile => _fileWaiting;
+  /// Whether another app opened or shared files with this one. Take them
+  /// with [takeOpenedFiles].
+  bool get hasOpenedFiles => _filesWaiting;
 
-  /// The copy of the file another app opened with this one; null if there's
-  /// none.
-  Future<OpenedFile?> takeOpenedFile() {
-    _fileWaiting = false;
-    return _notebookFileRepository.takeOpenedFile();
+  /// The copies of the files another app sent; null if there are none. Waits
+  /// for them if they're still being copied, until [giveUpOpenedFiles]. Say
+  /// [doneWithOpenedFiles] once they're where they should be.
+  Future<SentFiles?> takeOpenedFiles() async {
+    SentFiles? sent;
+    try {
+      return sent = await _openedFileRepository.take();
+    } finally {
+      // Several may have come in a row, so there may be more after these.
+      _filesWaiting = sent != null;
+    }
   }
+
+  Future<void> giveUpOpenedFiles() => _openedFileRepository.giveUp();
+
+  Future<void> doneWithOpenedFiles() => _openedFileRepository.done();
+
+  /// Whether the open notebook is recording, which closing it ends.
+  bool get isRecording => _recordingRepository.isRecording;
+
+  /// The notebook made from the same PDF as the one at [path], and where the
+  /// app keeps that PDF; null if there's none.
+  Future<({Notebook notebook, String path})?> notebookWithPdf(
+    String path,
+  ) async {
+    final found = await _pdfRepository.notebookWith(path);
+    if (found == null) return null;
+    return (
+      notebook: found.notebook,
+      path: await _pdfRepository.pathOf(found.fileId),
+    );
+  }
+
+  /// Whether notebook [id] is open, with a page to put pictures on.
+  bool canPutOnPage(String id) => _openedFileRepository.isOpen(id);
+
+  /// Puts [pictures] on the page in view of the open notebook [id].
+  Future<void> putOnPage(String id, List<OpenedFile> pictures) =>
+      _openedFileRepository.putOnPage(id, pictures);
+
+  /// Starts making pages of [pictures], for a new notebook in the folder
+  /// being shown, or for the end of notebook [notebookId]. Returns how many
+  /// there was room for.
+  Future<int> startScanWith(
+    List<OpenedFile> pictures, {
+    String? notebookId,
+  }) async =>
+      await _scanRepository?.startWith(
+        [for (final picture in pictures) picture.path],
+        notebookId: notebookId,
+        afterPageId: notebookId == null
+            ? null
+            : await _notebookRepository.lastPageOf(notebookId),
+        folderId: notebookId == null ? _folderId : null,
+      ) ??
+      0;
+
+  /// Makes pages of [pictures] too, with those being gone through now.
+  /// Returns how many there was room for.
+  Future<int> addToScan(List<OpenedFile> pictures) async =>
+      await _scanRepository?.addShared([
+        for (final picture in pictures) picture.path,
+      ]) ??
+      0;
 
   /// Reads which notebooks the notebook file at [path] holds, and which of
   /// them are here already. Throws [NotebookFileException] if it can't be

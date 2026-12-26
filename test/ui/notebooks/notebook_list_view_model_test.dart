@@ -9,16 +9,20 @@ import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/opened_file_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
+import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/data/repositories/scan_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
+import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -29,9 +33,11 @@ import '../../helpers/fonts.dart';
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/notebook_file.dart';
+import '../../helpers/opened_files.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/phone_backups.dart';
 import '../../helpers/phone_folder.dart';
+import '../../helpers/photos.dart';
 import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
 
@@ -42,6 +48,8 @@ void main() {
   late MemoryImageStore imageStore;
   late FakeNotebookArchive archive;
   late FakeOpenedFiles openedFiles;
+  late FakePhotoPicker picker;
+  late ScanRepository scans;
   late FakeGoogleAccount googleAccount;
   late FakeNetworkStatus network;
   late DriveBackupRepository backups;
@@ -76,6 +84,8 @@ void main() {
         ),
         phoneBackupRepository: phoneBackups,
         notebookFileRepository: files,
+        openedFileRepository: OpenedFileRepository(files: openedFiles),
+        scanRepository: scans,
       );
 
   /// A backup file with everything in the app.
@@ -90,13 +100,20 @@ void main() {
     imageStore = MemoryImageStore();
     archive = FakeNotebookArchive();
     openedFiles = FakeOpenedFiles();
+    picker = FakePhotoPicker();
+    scans = ScanRepository(
+      PhotoRepository(SettingsRepository(db), picker: picker),
+      SettingsRepository(db),
+      picker: picker,
+      store: MemoryScanStore(),
+      decoder: FakePictureDecoder(),
+    );
     files = NotebookFileRepository(
       db,
       pdfStore,
       recordingParts.store,
       fontStore: MemoryFontStore(),
       archive: archive,
-      openedFiles: openedFiles,
     );
     googleAccount = FakeGoogleAccount();
     network = FakeNetworkStatus();
@@ -395,18 +412,82 @@ void main() {
   });
 
   test('takes files other apps open with it', () async {
-    expect(viewModel.hasOpenedFile, isTrue);
-    expect(await viewModel.takeOpenedFile(), isNull);
-    expect(viewModel.hasOpenedFile, isFalse);
+    expect(viewModel.hasOpenedFiles, isTrue);
+    expect(await viewModel.takeOpenedFiles(), isNull);
+    expect(viewModel.hasOpenedFiles, isFalse);
 
     final changed = _nextChange(viewModel);
-    openedFiles.open(
-      const OpenedFile(path: '/cache/Biology.lockinz', name: 'Biology.lockinz'),
-    );
+    openedFiles.open(sentFile('/cache/Biology.lockinz', FileKind.notebook));
     await changed;
 
-    expect(viewModel.hasOpenedFile, isTrue);
-    expect((await viewModel.takeOpenedFile())?.name, 'Biology.lockinz');
+    expect(viewModel.hasOpenedFiles, isTrue);
+    final sent = await viewModel.takeOpenedFiles();
+    expect(sent?.files.single.name, 'Biology.lockinz');
+    expect(openedFiles.timesDone, 0);
+    await viewModel.doneWithOpenedFiles();
+    expect(openedFiles.timesDone, 1);
+  });
+
+  test('gives up files that take too long to come', () async {
+    final changed = _nextChange(viewModel);
+    openedFiles.openSlowly();
+    await changed;
+
+    final sent = viewModel.takeOpenedFiles();
+    await viewModel.giveUpOpenedFiles();
+    expect(await sent, isNull);
+  });
+
+  test('finds the notebook made from the same PDF', () async {
+    expect(await viewModel.notebookWithPdf('/a.pdf'), isNull);
+    final notebook = await viewModel.importPdf('/a.pdf', fileName: 'a.pdf');
+    await viewModel.importPdf('/b.pdf', fileName: 'b.pdf');
+
+    final found = await viewModel.notebookWithPdf('/a.pdf');
+    expect(found?.notebook.id, notebook!.id);
+    expect(found?.path, '/pdfs/${pdfStore.files.keys.first}.pdf');
+
+    // One the user deleted isn't what they want to see.
+    await viewModel.moveToBin(notebook.id);
+    expect(await viewModel.notebookWithPdf('/a.pdf'), isNull);
+  });
+
+  test('makes pages of pictures other apps share', () async {
+    final biology = await viewModel.createNotebook('Biology');
+    await _nextChange(viewModel);
+    final pictures = [
+      for (final name in ['one', 'two'])
+        OpenedFile(
+          path: '/cache/$name.jpg',
+          name: '$name.jpg',
+          kind: FileKind.picture,
+        ),
+    ];
+
+    // For a new notebook, in the folder being shown.
+    final folder = await viewModel.createFolder('School');
+    viewModel.openFolder(folder.id);
+    expect(await viewModel.startScanWith(pictures), 2);
+    var scan = (await scans.current())!;
+    expect(scan.notebookId, isNull);
+    expect(scan.folderId, folder.id);
+    expect(scan.pages, hasLength(2));
+    expect(picker.kept.keys, ['/cache/one.jpg', '/cache/two.jpg']);
+    await scans.clear();
+
+    // For the end of one that's there.
+    expect(await viewModel.startScanWith(pictures, notebookId: biology.id), 2);
+    scan = (await scans.current())!;
+    expect(scan.notebookId, biology.id);
+    expect(scan.folderId, isNull);
+    expect(
+      scan.afterPageId,
+      (await PageRepository(db).getPages(biology.id)).last.id,
+    );
+
+    // With those being gone through already.
+    expect(await viewModel.addToScan(pictures), 2);
+    expect((await scans.current())!.pages, hasLength(4));
   });
 
   test('returns nothing for files that are not PDFs', () async {

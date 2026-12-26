@@ -37,6 +37,15 @@ class NotebookRepository {
     return await query.getSingleOrNull() != null;
   }
 
+  /// The ID of the last page of notebook [id]; null if it has none.
+  Future<String?> lastPageOf(String id) async {
+    final query = _db.select(_db.pages)
+      ..where((page) => page.notebookId.equals(id))
+      ..orderBy([(page) => OrderingTerm.desc(page.position)])
+      ..limit(1);
+    return (await query.getSingleOrNull())?.id;
+  }
+
   Expression<bool> _isNotBinned($NotebooksTable n) => notExistsQuery(
     _db.select(_db.binnedNotebooks)
       ..where((binned) => binned.notebookId.equalsExp(n.id)),

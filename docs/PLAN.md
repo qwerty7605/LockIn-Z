@@ -240,6 +240,15 @@ The owner picked this from a list of ideas. Branch `feature/scanned-pdfs`. Done 
 3. Pages lying on their side or upside down are read too, pages where the only real text is the name of the app or website the scan is from, and very long pages, such as a website saved as one page.
 4. Not read: joined-up handwriting, mostly, and letters other than Latin ones. On pages with real text, words inside the pictures are left out. Search doesn't look through scanned pages.
 
+## 33. PDFs and pictures straight from other apps, 2026-12-27
+The owner picked seven things from a list of ideas; sections 33 to 39 are those. Branch `feature/open-from-other-apps`. Done (2026-12-27)
+1. LockIn Z is in the list when a PDF is opened or shared in another app, such as Messenger, Gmail, Google Classroom or Files. The PDF becomes a notebook and opens. Several at once are added to the folder in view.
+2. A PDF that's here already opens the notebook with the user's notes on it, instead of making a second one. "Import again" still makes one.
+3. Pictures shared from other apps, up to 50 at once, go where the user says: on the page in view, into a new notebook, or to the end of a notebook they pick. In the last two each becomes a page, and the scan screen shows them first, to crop, straighten and order them.
+4. Nothing that's sent ends a recording by itself. A PDF is added and waits for a tap, and pictures ask first.
+5. Some apps only download a file once it's shared. The app says it's getting the file, and that can be cancelled. Word, PowerPoint and Excel files can't be opened; the message says to save them as a PDF.
+6. Android only. On iPhones and iPads it needs an app extension, made on a Mac (Next, 4).
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
@@ -285,7 +294,7 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 Notes:
 - A notebook file is a ZIP made with `archive` (MIT): `manifest.json` (format `version`, `minReaderVersion`, and each notebook's ID, title and last change), `notebooks/<id>.json` (pages, ink, images, and the PDFs' and recordings' records; stroke points in the database's own format, as base64), and the PDFs, images and `.m4a` recordings, stored byte for byte. Images came in format version 2 (Part 8). `notebook_file_repository.dart` documents the format. Files are written on another isolate.
 - Share is in each notebook's menu in the list. Recordings cut off by a crash are finished first and go with it.
-- Import: "Open notebook file" in the list's menu, or open a `.lockinz` file from another app (Files, Gmail, Drive, Quick Share), which `MainActivity.kt` copies into the app. Android doesn't know the extension, so the app offers to open ZIP and unknown files, and says so when one isn't a notebook file.
+- Import: "Open notebook file" in the list's menu, or open a `.lockinz` file from another app (Files, Gmail, Drive, Quick Share), which `OpenedFiles.kt` copies into the app. Android doesn't know the extension, so the app offers to open ZIP and unknown files, and says so when it can't open one. PDFs and pictures come the same way (section 33).
 - Every ID in a file is checked as a UUID before it names a file, and the whole notebook is checked before anything is saved; a damaged file imports nothing. Files are copied out to a temporary folder first and moved in only once the database has their records, so a cleanup can't take them for leftovers.
 - "Keep both" gives the copy new IDs throughout and a number after its title, like "Biology (2)". "Replace" deletes the notebook here and saves the file's copy with the same IDs.
 - Backup: "Make a backup file" on the Backup screen shares `LockIn Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.

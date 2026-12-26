@@ -23,10 +23,10 @@ private const val COPIED_AT_ONCE = 64 shl 10
 
 /**
  * Copies the file at [uri] to [target], a little at a time, as big ones don't
- * fit in memory whole. Throws [NoRoom] if it's too big. If it fails, nothing
- * is left at [target].
+ * fit in memory whole. Throws [NoRoom] if it's too big. If it fails, or isn't
+ * [wanted] any more, nothing is left at [target].
  */
-internal fun ContentResolver.copyTo(target: File, uri: Uri) {
+internal fun ContentResolver.copyTo(target: File, uri: Uri, wanted: () -> Boolean = { true }) {
     val input = openInputStream(uri) ?: throw IOException("Can't read $uri")
     try {
         input.use { from ->
@@ -36,6 +36,7 @@ internal fun ContentResolver.copyTo(target: File, uri: Uri) {
                 while (true) {
                     val read = from.read(piece)
                     if (read < 0) break
+                    if (!wanted()) throw IOException("Not wanted any more")
                     copied += read
                     // Others may be filling the device at the same time.
                     if (copied > MOST_COPIED || target.usableSpace < LEFT_FREE) throw NoRoom()
@@ -94,28 +95,32 @@ class FileCopies(private val activity: Activity) {
     }
 
     /**
-     * Copies the file another app has at [uri] into [folder]. Answers its
-     * path and name, or [fallback] if it has none. For [make].
+     * Copies the file another app has at [uri] into [folder], as long as it's
+     * [wanted]. Answers its path and name, or [fallback] if it has none. For
+     * [make].
      */
-    fun copy(uri: Uri, folder: File, fallback: String): Map<String, String> {
+    fun copy(
+        uri: Uri,
+        folder: File,
+        fallback: String,
+        wanted: () -> Boolean = { true },
+    ): Map<String, String> {
         // A path may lead to a file only this app can read.
         if (uri.scheme != "content") throw IOException("Not a file of another app")
         val name = displayName(uri, fallback)
         folder.mkdirs()
         val copy = File(folder, name)
-        activity.contentResolver.copyTo(copy, uri)
+        activity.contentResolver.copyTo(copy, uri, wanted)
         return mapOf("path" to copy.path, "name" to name)
     }
 
-    /**
-     * Deletes finished copies for [purpose], as big ones take room, but not
-     * the last [keep].
-     */
-    fun deleteOld(purpose: String, keep: Int = 0) {
-        val folders = finished[purpose] ?: return
-        val old = folders.dropLast(keep)
-        folders.removeAll(old)
-        delete(old)
+    /** Deletes the finished copies for [purpose], as big ones take room. */
+    fun deleteOld(purpose: String) = delete(finished.remove(purpose).orEmpty())
+
+    /** Deletes the finished copies in [folder], made for [purpose]. */
+    fun delete(purpose: String, folder: File) {
+        finished[purpose]?.remove(folder)
+        delete(listOf(folder))
     }
 
     /** Deletes what's left of the last time the app ran. */

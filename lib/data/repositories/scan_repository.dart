@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -119,6 +120,35 @@ class ScanRepository {
       ),
     ),
   );
+
+  /// Fires when [addShared] added pages.
+  Stream<void> get photosShared => _shared.stream;
+  final _shared = StreamController<void>.broadcast();
+
+  /// Adds a page for each of [photos], copies of pictures another app shared
+  /// with this one. Returns how many: those there's no room for are deleted.
+  Future<int> addShared(List<String> photos) async {
+    try {
+      return await _add(() async => photos);
+    } finally {
+      _shared.add(null);
+    }
+  }
+
+  /// Does [start], then [addShared].
+  Future<int> startWith(
+    List<String> photos, {
+    String? notebookId,
+    String? afterPageId,
+    String? folderId,
+  }) async {
+    await start(
+      notebookId: notebookId,
+      afterPageId: afterPageId,
+      folderId: folderId,
+    );
+    return addShared(photos);
+  }
 
   /// Does [take], which opens something in front of the app. Android may
   /// close the app meanwhile, which says nothing about the photo it's opening.
@@ -374,6 +404,11 @@ class ScanRepository {
     );
     await _forgetPicture(page);
     await _store.deletePhoto(id);
+  }
+
+  /// Does [clear], unless there are pages to go on with.
+  Future<void> clearIfDone() async {
+    if (!(_scan?.isUnderWay ?? false)) await clear();
   }
 
   /// Deletes the photos and pictures of all the pages. What's photographed
