@@ -276,6 +276,14 @@ Branch `feature/search-in-scans`. Done (2026-12-27)
 4. In "Find in notebook" the first match found shows its page, unless the user has started to scroll or write meanwhile; then it waits for a tap on "Next match".
 5. Not found: joined-up handwriting, mostly, letters other than Latin ones, and words in pictures on PDF pages that have real text too.
 
+## 37. A zoom box to write in, 2026-12-27
+Branch `feature/zoom-box`. Done (2026-12-27)
+1. ⋮ → "Zoom box" in a notebook opens a box along the bottom that shows a small part of the page big. What's written big in it comes out small and neat on the page. Made for phones, and there on tablets too. All tools work in it. It can also be a button on the toolbar, or open with a quick touch.
+2. A frame on the page shows which part that is. Dragging the frame moves the box, also onto another page. Arrows go along the line and to the next line, and the pages scroll along. When the frame is out of view, "Bring the zoom box here" puts it on the page in view.
+3. Once the user writes in the shaded part at the box's end, it moves along the line by itself, and at its end to the next line, then to the next page. Its settings say whether it does, how long it waits, and how far down the next line is on blank pages and PDFs; lined paper has its own lines.
+4. Dragging the bar with its buttons makes the box higher or lower. The magnifiers, or two fingers, make writing in it bigger or smaller. The device remembers both.
+5. A hand that rests on the page while the other writes in the box, or the other way around, doesn't scroll, draw or undo.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

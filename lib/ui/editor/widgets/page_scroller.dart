@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/quick_touches.dart';
+import 'pen_watch.dart';
 import 'quick_touch_detector.dart';
 
 /// The notebook's pages in a column that scrolls and zooms. At normal zoom
@@ -16,10 +17,10 @@ import 'quick_touch_detector.dart';
 /// Pens never move the view, so writing can't scroll the page. Two fingers
 /// always pan and pinch to zoom, and so does a trackpad; one finger pans too
 /// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
-/// pen touches the screen, fingers stop panning until they lift, so a palm
-/// resting on the screen while writing can't drag the page. Fingers the
-/// pages hold, such as one dragging a selection, don't pan either. A mouse
-/// wheel scrolls, and zooms with Ctrl held.
+/// pen touches the screen, also elsewhere, fingers stop panning until they
+/// lift, so a palm resting on the screen while writing can't drag the page.
+/// Fingers the pages hold, such as one dragging a selection, don't pan
+/// either. A mouse wheel scrolls, and zooms with Ctrl held.
 class PageScroller extends StatefulWidget {
   const PageScroller({
     super.key,
@@ -33,6 +34,8 @@ class PageScroller extends StatefulWidget {
     this.holdsFingers,
     this.quickTouches = const {},
     this.onQuickTouch,
+    this.pens,
+    this.overlayBuilder,
   });
 
   /// Each page's width over its height.
@@ -65,6 +68,19 @@ class PageScroller extends StatefulWidget {
   /// three-finger swipes do, three fingers don't move the view.
   final Set<QuickTouch> quickTouches;
   final ValueChanged<QuickTouch>? onQuickTouch;
+
+  /// Where pens are, when there are more places to write than the pages.
+  final PenWatch? pens;
+
+  /// Builds what lies over the pages and moves along with them, such as a
+  /// frame around a part of one. Gets the size of the view, and where the
+  /// page at an index is in it now, if there is one.
+  final Widget Function(
+    BuildContext context,
+    Size view,
+    Rect? Function(int index) pageRect,
+  )?
+  overlayBuilder;
 
   @override
   State<PageScroller> createState() => PageScrollerState();
@@ -122,7 +138,7 @@ class PageScrollerState extends State<PageScroller>
   bool _trackpad = false;
   bool _panned = false;
   bool _penTouched = false;
-  final _pensDown = <int>{};
+  late final PenWatch _pens = widget.pens ?? PenWatch();
 
   late final AnimationController _fling = AnimationController.unbounded(
     vsync: this,
@@ -228,6 +244,55 @@ class PageScrollerState extends State<PageScroller>
       offset: middle - page.topLeft,
       pageSize: page.size,
     );
+  }
+
+  /// The part of the page at [index] in view, as shares of its width and
+  /// height. Null when it's out of view.
+  Rect? partInView(int index) {
+    if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
+    final page = _pageRect(index);
+    final inView = page.intersect(Offset.zero & _viewport);
+    if (inView.width <= 0 || inView.height <= 0) return null;
+    return Rect.fromLTRB(
+      (inView.left - page.left) / page.width,
+      (inView.top - page.top) / page.height,
+      (inView.right - page.left) / page.width,
+      (inView.bottom - page.top) / page.height,
+    );
+  }
+
+  /// How much of what's around a part of a page [reveal] shows with it, in
+  /// logical pixels.
+  static const _around = 24.0;
+
+  /// Scrolls as far as it takes to show [part] of the page at [index], in
+  /// shares of its width and height, or its start if it's bigger than the
+  /// view.
+  void reveal(int index, Rect part) {
+    if (index < 0 || index >= _tops.length || _viewport.isEmpty) return;
+    final page = _pageRect(index);
+    final wanted = Rect.fromLTRB(
+      page.left + part.left * page.width,
+      page.top + part.top * page.height,
+      page.left + part.right * page.width,
+      page.top + part.bottom * page.height,
+    ).inflate(_around);
+    double by(double start, double end, double room) =>
+        start < 0 || end - start > room ? start : math.max(0, end - room);
+    final shift = Offset(
+      by(wanted.left, wanted.right, _viewport.width),
+      by(wanted.top, wanted.bottom, _viewport.height),
+    );
+    if (shift == Offset.zero || _clamp(_offset + shift) == _offset) return;
+    _fling.stop();
+    setState(() => _setView(_zoom, _offset + shift));
+  }
+
+  /// Scrolls down by [distance], in logical pixels, or up when it's less
+  /// than 0.
+  void scrollBy(double distance) {
+    _fling.stop();
+    setState(() => _setView(_zoom, _offset + Offset(0, distance)));
   }
 
   /// Where [globalPosition] is on a page, or null when it's off the pages.
@@ -462,6 +527,7 @@ class PageScrollerState extends State<PageScroller>
   }
 
   late final _quickTouches = QuickTouchDetector(
+    pens: _pens,
     onTouch: (touch) {
       // A finger held on a selection is about to drag it.
       final held = widget.holdsFingers?.call() ?? false;
@@ -488,9 +554,7 @@ class PageScrollerState extends State<PageScroller>
       }
       ..down(event);
     _fingersDown.add(event.pointer);
-    if (event.kind == PointerDeviceKind.stylus ||
-        event.kind == PointerDeviceKind.invertedStylus) {
-      _pensDown.add(event.pointer);
+    if (PenWatch.isPen(event)) {
       _penTouched = true;
       _fling.stop();
     }
@@ -503,7 +567,6 @@ class PageScrollerState extends State<PageScroller>
       case PointerCancelEvent():
         _quickTouches.cancel(event);
     }
-    _pensDown.remove(event.pointer);
     _fingersDown.remove(event.pointer);
     // The finger left after another lifted may never have moved, so the
     // gesture won't end for it: glide when it lifts.
@@ -525,7 +588,7 @@ class PageScrollerState extends State<PageScroller>
           ? _flingDirection * _fling.velocity
           : Offset.zero;
       _panned = false;
-      _penTouched = _pensDown.isNotEmpty;
+      _penTouched = _pens.isDown;
     }
     _fling.stop();
     _zoomAtStart = _zoom;
@@ -539,6 +602,7 @@ class PageScrollerState extends State<PageScroller>
     final twoFingers = details.pointerCount >= 2 || _trackpad;
     final held = widget.holdsFingers?.call() ?? false;
     final swiping = _threeFingerSwipes && _quickTouches.fingers >= 3;
+    if (_pens.isDown) _penTouched = true;
     if (_penTouched ||
         held ||
         swiping ||
@@ -688,7 +752,23 @@ class PageScrollerState extends State<PageScroller>
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
             onScaleEnd: _onScaleEnd,
-            child: ClipRect(child: Stack(children: pages)),
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  ...pages,
+                  if (widget.overlayBuilder case final overlayBuilder?)
+                    Positioned.fill(
+                      child: overlayBuilder(
+                        context,
+                        _viewport,
+                        (index) => index < 0 || index >= _tops.length
+                            ? null
+                            : _pageRect(index),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         );
       },

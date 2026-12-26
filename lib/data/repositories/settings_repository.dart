@@ -19,6 +19,7 @@ import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
+import '../../domain/models/zoom_box.dart';
 import '../database/app_database.dart';
 import 'cover_repository.dart';
 import 'planner_repository.dart';
@@ -43,6 +44,7 @@ class SettingsRepository {
   static const _tools = 'tools';
   static const _colors = 'colors';
   static const _toolBar = 'tool_bar';
+  static const _zoomBox = 'zoom_box';
   static const _text = 'text';
   static const _searchEngine = 'search_engine';
   static const _aiUsage = 'ai_usage';
@@ -230,6 +232,14 @@ class SettingsRepository {
 
   Future<void> setToolBarPreferences(ToolBarPreferences value) =>
       _write(_toolBar, value.toJson());
+
+  /// How the zoom box is set up. It suits this screen, so like the tool bar
+  /// it isn't in backups.
+  Future<ZoomBoxSettings> zoomBox() async =>
+      ZoomBoxSettings.fromJson(await _read(_zoomBox));
+
+  Future<void> setZoomBox(ZoomBoxSettings value) =>
+      _write(_zoomBox, value.toJson());
 
   /// How new notebooks' pages start: the paper, size and way up picked
   /// for the last one.

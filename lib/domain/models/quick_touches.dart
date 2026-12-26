@@ -35,6 +35,9 @@ enum QuickTouchAction {
   nextPage,
   previousPage,
   allPages,
+
+  /// Opens the zoom box, or closes it.
+  zoomBox,
 }
 
 /// What each quick touch does. Two fingers tapping undo and three redo, as

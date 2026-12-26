@@ -63,6 +63,51 @@ bool isDarkPaper(int color) => Color(color).computeLuminance() < 0.2;
   };
 }
 
+/// How far down the next line to write on is on [paper], in points: as far
+/// as its lines are apart, about [usual] in whole squares on squared paper,
+/// or just [usual] where there's nothing to write on.
+double writingLineOn(PagePaper paper, {required double usual}) {
+  final spacing = paper.spacingPoints;
+  return switch (paper.style) {
+    PaperStyle.lined ||
+    PaperStyle.cornell ||
+    PaperStyle.checklist ||
+    PaperStyle.twoColumns ||
+    PaperStyle.calligraphy => spacing,
+    PaperStyle.handwriting => spacing * _handwritingRow,
+    PaperStyle.music => spacing * (_staff + _staffGap),
+    PaperStyle.grid ||
+    PaperStyle.boldGrid ||
+    PaperStyle.dotted => math.max(1, (usual / spacing).round()) * spacing,
+    PaperStyle.blank || PaperStyle.isometric || PaperStyle.hexagons => usual,
+  };
+}
+
+/// Where writing starts on [paper] on a page of [pageSize]: how far from
+/// the left, or from the left and the top where there's no margin, and the
+/// first line to write on from the top, if it has lines for that.
+({double left, double? line}) writingStartOn(PagePaper paper, Size pageSize) {
+  final side = math.min(_side, pageSize.width * 0.1);
+  final line = paperTopSpace + paper.spacingPoints;
+  return switch (paper.style) {
+    PaperStyle.lined ||
+    PaperStyle.handwriting => (left: paperMarginLine, line: line),
+    PaperStyle.cornell => (left: cornellParts(pageSize).cueRight, line: line),
+    PaperStyle.checklist => (left: 0, line: line),
+    PaperStyle.twoColumns || PaperStyle.calligraphy => (left: side, line: line),
+    _ => (left: side, line: null),
+  };
+}
+
+/// How far from the sides writing starts where no line marks a margin.
+const _side = 36.0;
+
+/// How many spaces high a staff is, the gap to the next one, and a row to
+/// learn to write on with the room for tails.
+const _staff = 4;
+const _staffGap = 7;
+const _handwritingRow = 1.6;
+
 /// The most squares a page is ruled in: far more than on a poster. Drawing
 /// more would fill the phone's memory.
 const _mostSquares = 400000;
@@ -240,20 +285,19 @@ List<RulingMarks> _music(
   ({Color line, Color margin, Color dot}) colors,
 ) {
   final Size(:width, :height) = pageSize;
-  const side = 36.0;
-  final staff = spacing * 4;
-  final gap = spacing * 7;
+  final staff = spacing * _staff;
+  final gap = spacing * _staffGap;
   return [
     RulingMarks.lines(
       [
         for (
           var top = paperTopSpace;
-          top + staff < height - side;
+          top + staff < height - _side;
           top += staff + gap
         )
           for (var line = 0; line < 5; line++) ...[
-            Offset(side, top + line * spacing),
-            Offset(width - side, top + line * spacing),
+            Offset(_side, top + line * spacing),
+            Offset(width - _side, top + line * spacing),
           ],
       ],
       color: Color.lerp(colors.line, const Color(0xFF000000), 0.35)!,
@@ -332,7 +376,7 @@ List<RulingMarks> _handwriting(Size pageSize, double spacing, _Colors colors) {
   for (
     var top = paperTopSpace;
     top + spacing < height - spacing * 0.6;
-    top += spacing * 1.6
+    top += spacing * _handwritingRow
   ) {
     solid.addAll([
       Offset(0, top),

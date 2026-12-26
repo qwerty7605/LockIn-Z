@@ -58,6 +58,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.exportPdf => 'Export PDF',
     ToolBarShortcut.sharePage => 'Share page as image',
     ToolBarShortcut.scanPages => 'Scan pages',
+    ToolBarShortcut.zoomBox => 'Zoom box',
   };
 
   IconData get icon => switch (this) {
@@ -76,6 +77,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.exportPdf => LucideIcons.fileDown,
     ToolBarShortcut.sharePage => LucideIcons.share2,
     ToolBarShortcut.scanPages => LucideIcons.scanText,
+    ToolBarShortcut.zoomBox => LucideIcons.scanSearch,
   };
 }
 

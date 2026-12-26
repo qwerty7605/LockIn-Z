@@ -8,13 +8,13 @@ enum PaperStyle {
   blank,
 
   /// 22 points, between college and wide rule.
-  lined(22 / _pointsPerMm),
+  lined(22 / pointsPerMm),
   grid(5),
   dotted(5),
 
   /// Cornell notes: a cue column on the left, notes on the right and a
   /// summary at the bottom, all lined.
-  cornell(22 / _pointsPerMm),
+  cornell(22 / pointsPerMm),
 
   /// Lines with a box at the start of each, to tick off.
   checklist(9),
@@ -37,7 +37,7 @@ enum PaperStyle {
   handwriting(10),
 
   /// Lined, in two columns, such as for words and their meanings.
-  twoColumns(22 / _pointsPerMm),
+  twoColumns(22 / pointsPerMm),
 
   /// Lined, with lines slanting like italic letters, for calligraphy.
   calligraphy(10);
@@ -49,7 +49,8 @@ enum PaperStyle {
   final double defaultSpacing;
 }
 
-const _pointsPerMm = 72 / 25.4;
+/// Points, the unit of a page's coordinates, in a millimeter.
+const pointsPerMm = 72 / 25.4;
 
 /// What a page looks like before anything is written on it.
 class PagePaper {
@@ -89,7 +90,7 @@ class PagePaper {
       (spacing ?? style.defaultSpacing).clamp(minSpacing, maxSpacing);
 
   /// The space between lines or dots, in points.
-  double get spacingPoints => spacingMm * _pointsPerMm;
+  double get spacingPoints => spacingMm * pointsPerMm;
 
   /// Other lines, as far apart as is usual for them.
   PagePaper withStyle(PaperStyle style) => PagePaper(

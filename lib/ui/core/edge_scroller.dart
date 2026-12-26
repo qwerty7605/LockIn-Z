@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Scrolls a list while something is dragged near its top or bottom, so it
-/// can be let go at a place that was out of view.
+/// Scrolls a list, or pages, while something is dragged near its top or
+/// bottom, so it can be let go at a place that was out of view.
 class EdgeScroller {
   EdgeScroller(this._vsync);
 
@@ -16,7 +16,7 @@ class EdgeScroller {
 
   final TickerProvider _vsync;
   Ticker? _ticker;
-  ScrollableState? _list;
+  void Function(double by)? _scrollBy;
   Duration _scrolledAt = Duration.zero;
 
   /// How far the list scrolls a second: up when it's less than 0.
@@ -27,10 +27,27 @@ class EdgeScroller {
   void follow(Offset finger, ScrollableState list) {
     final box = list.context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
-    _list = list;
-    final height = box.size.height;
+    followIn(box, finger, (by) {
+      final position = list.position;
+      final to = (position.pixels + by).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (to != position.pixels) position.jumpTo(to);
+    });
+  }
+
+  /// The same for anything else that shows in [view]: [scrollBy] is called
+  /// with how far to scroll it, up when that's less than 0.
+  void followIn(
+    RenderBox view,
+    Offset finger,
+    void Function(double by) scrollBy,
+  ) {
+    _scrollBy = scrollBy;
+    final height = view.size.height;
     final edge = math.min(_edge, height / 4);
-    final y = box.globalToLocal(finger).dy;
+    final y = view.globalToLocal(finger).dy;
     // Faster the nearer it is.
     final near = y < edge
         ? (y - edge) / edge
@@ -49,12 +66,7 @@ class EdgeScroller {
   void _scroll(Duration elapsed) {
     final passed = elapsed - _scrolledAt;
     _scrolledAt = elapsed;
-    final position = _list!.position;
-    final to =
-        (position.pixels +
-                _speed * passed.inMicroseconds / Duration.microsecondsPerSecond)
-            .clamp(position.minScrollExtent, position.maxScrollExtent);
-    if (to != position.pixels) position.jumpTo(to);
+    _scrollBy!(_speed * passed.inMicroseconds / Duration.microsecondsPerSecond);
   }
 
   /// Stops scrolling, as what was dragged is let go.

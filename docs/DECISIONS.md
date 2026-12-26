@@ -244,6 +244,15 @@ Typed text, PDF text and handwriting are found at once. A scanned page takes a s
 - **Which pages are scans is kept too**, as pages without words of a scan. Otherwise every search would open every PDF again to find out.
 - **It stops with the search**, after the page it's at, and doesn't keep the screen on. What's read stays read, and the next search goes on from there.
 
+## The zoom box is the page itself, bigger (2026-12-27)
+- It shows the same page a second time, not a pad whose writing is pasted on the page afterwards. So every tool, undo, tape and text work in it, and what's on the page already shows in it.
+- Its zoom is kept as pixels for a point of the page, not as "5 times". Writing in it is then as big on a phone held upright or sideways and on a tablet, and a wider box only shows more of the line.
+- It moves on a moment after the pen lifts near its end, never under it, as that would stretch the line being drawn. A line starts where the user began to write, and the next is as far down as the paper's lines are apart.
+- It's under the tools, not above them, so a hand that writes in it doesn't rest on their buttons.
+- Fingers in it and fingers on the pages are counted apart: the thumb of the hand that holds the phone would otherwise make a pinch out of every letter. A pen in either place makes fingers in both a hand that rests.
+- What it remembers suits the screen, so like the toolbar it isn't in backups.
+- PDF pages are drawn sharp only where they show. That used to go by the screen, which drew far more than the box shows; now it goes by whatever cuts the page off, which helps beside web search too.
+
 ## A finger gets the keyboard back after a pen (2026-12-26)
 When a pen taps a text box, Google's keyboard makes room to write there by hand and shows only a small bar. It picks the bar or the keys by what tapped last, but only when Android tells it that another text box was opened. Flutter draws all its text boxes in one Android view, so for Android it's always the same one, and the bar stayed for fingers too. All apps share the keyboard, so closing the app didn't help, and a pen in another app did the same.
 

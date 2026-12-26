@@ -31,6 +31,7 @@ extension QuickTouchActionLabels on QuickTouchAction {
     QuickTouchAction.nextPage => 'Next page',
     QuickTouchAction.previousPage => 'Page before',
     QuickTouchAction.allPages => 'All pages',
+    QuickTouchAction.zoomBox => 'Zoom box',
   };
 }
 
