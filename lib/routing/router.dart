@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -80,6 +81,9 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.editor,
           builder: (context, state) => MultiProvider(
+            // Going to another notebook with one open keeps this place in
+            // the app, so without it the first one would stay.
+            key: ValueKey(state.pathParameters['id']),
             providers: [
               ChangeNotifierProvider(
                 create: (context) => EditorViewModel(
