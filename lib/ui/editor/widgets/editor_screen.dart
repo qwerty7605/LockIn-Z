@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart' show openFiles;
 import 'package:flutter/foundation.dart' show clampDouble;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -16,6 +17,7 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/side_by_side.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
@@ -58,6 +60,7 @@ import 'player_bar.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
 import 'shown_page.dart';
+import 'side_by_side.dart';
 import 'text_editor_dialog.dart';
 import '../../../domain/models/page_text.dart';
 import 'text_choices.dart';
@@ -72,7 +75,8 @@ import 'zoom_frame.dart';
 /// user put them: along a side, or floating over the pages. Until then
 /// phones have them at the bottom, where thumbs reach, and tablets at the
 /// top. Web search opens beside the pages on tablets, and over them on
-/// phones, and the zoom box along the bottom.
+/// phones, and the zoom box along the bottom. A [SideBySide] above it says
+/// whether it shares the screen with another notebook.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, this.initialPage});
 
@@ -115,8 +119,21 @@ class _EditorScreenState extends State<EditorScreen> {
   StreamSubscription<void>? _zoomBoxMoves;
   String? _zoomBoxPage;
 
-  /// Where pens are, on the pages and in the zoom box.
-  final _pens = PenWatch();
+  /// Where pens are, on the pages and in the zoom box, and on a notebook
+  /// beside this one.
+  late final PenWatch _pens =
+      context.getInheritedWidgetOfExactType<SideBySide>()?.pens ?? PenWatch();
+
+  /// Stops a finger that draws when a pen lands.
+  late final VoidCallback _cancelFinger;
+
+  /// How this notebook shares the screen with another one, if it does.
+  SharedScreen? _shared;
+
+  /// Whether web search opens over the pages: only tablets have room for it
+  /// beside them, and not when another notebook is there.
+  bool get _browserCovers =>
+      _shared != null || WindowSize.of(context) == WindowSize.compact;
 
   /// Whether [EditorScreen.initialPage] still needs showing.
   late bool _initialPageWaiting = widget.initialPage != null;
@@ -125,6 +142,8 @@ class _EditorScreenState extends State<EditorScreen> {
   void initState() {
     super.initState();
     final viewModel = context.read<EditorViewModel>();
+    _cancelFinger = viewModel.cancelFinger;
+    _pens.addListener(_cancelFinger);
     _penFirstUsed = viewModel.onPenFirstUsed.listen((_) => _explainPenMode());
     _imagesDropped = viewModel.onImagesDropped.listen(
       (drop) => _addDroppedImages(viewModel, drop),
@@ -162,6 +181,15 @@ class _EditorScreenState extends State<EditorScreen> {
         return _addLostPhoto(viewModel);
       }),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shared = SideBySide.maybeOf(context)?.shared;
+    // Keys work on this one at once, if the other one had them.
+    if (_shared != null && shared == null) _focus.requestFocus();
+    _shared = shared;
   }
 
   /// Says why the pages of a PDF are blank, and asks whether to show it.
@@ -299,8 +327,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (open != true || !mounted) return;
     unawaited(context.read<BrowserViewModel>().submit('$url'));
-    final isPhone = WindowSize.of(context) == WindowSize.compact;
-    if (isPhone || !_browserOpen) _toggleBrowser(isPhone: isPhone);
+    if (_browserCovers || !_browserOpen) _toggleBrowser();
   }
 
   /// Pages a planner's links and tabs go to.
@@ -310,6 +337,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    _pens.removeListener(_cancelFinger);
     unawaited(_finderPages?.cancel());
     unawaited(_plannerPages.cancel());
     unawaited(_webLinks.cancel());
@@ -332,7 +360,7 @@ class _EditorScreenState extends State<EditorScreen> {
     // Saved before, so bringing back a version can't be followed by undo
     // steps for the notebook as it was.
     viewModel.saveNow();
-    context.go(Routes.versionsPath(viewModel.notebookId));
+    unawaited(context.push(Routes.versionsPath(viewModel.notebookId)));
   }
 
   /// Lets the user type text where the text tool tapped, or change the
@@ -371,6 +399,49 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// The ⋮ menu's items for two notebooks at once.
+  List<PopupMenuEntry<_MenuItem>> _sideItems(SharedScreen? shared) => [
+    if (SideBySide.maybeOf(context)?.onOpenAnother != null)
+      const PopupMenuItem(
+        value: _MenuItem.openAnother,
+        child: MenuLabel(LucideIcons.columns2, 'Open another notebook'),
+      ),
+    if (shared != null) ...[
+      if (shared.onShowOther != null)
+        const PopupMenuItem(
+          value: _MenuItem.showOther,
+          child: MenuLabel(LucideIcons.squareStack, 'Show the other notebook'),
+        )
+      else
+        PopupMenuItem(
+          value: _MenuItem.swapSides,
+          child: MenuLabel(
+            shared.isStacked
+                ? LucideIcons.arrowUpDown
+                : LucideIcons.arrowLeftRight,
+            'Swap places',
+          ),
+        ),
+      if (shared.onTurn != null)
+        PopupMenuItem(
+          value: _MenuItem.turnSides,
+          child: shared.isStacked
+              ? const MenuLabel(LucideIcons.columns2, 'Put side by side')
+              : const MenuLabel(LucideIcons.rows2, 'Put one above the other'),
+        ),
+      const PopupMenuItem(
+        value: _MenuItem.closeSide,
+        child: MenuLabel(LucideIcons.x, 'Close this notebook'),
+      ),
+    ],
+  ];
+
+  void _showBookmarks(EditorViewModel viewModel) => showBookmarksSheet(
+    context,
+    viewModel,
+    goTo: (index) => _scroller.currentState?.showPage(index),
+  );
+
   /// Does what the ⋮ menu's [item] does.
   void _onMenuItem(
     _MenuItem item,
@@ -378,9 +449,17 @@ class _EditorScreenState extends State<EditorScreen> {
     ToolBarPlace place, {
     required bool isPhone,
   }) => switch (item) {
-    _MenuItem.study => context.go(Routes.studyPath(viewModel.notebookId)),
+    _MenuItem.study => unawaited(
+      context.push(Routes.studyPath(viewModel.notebookId)),
+    ),
+    _MenuItem.openAnother => SideBySide.maybeOf(context)?.onOpenAnother?.call(),
+    _MenuItem.showOther => _shared?.onShowOther?.call(),
+    _MenuItem.swapSides => _shared?.onSwap(),
+    _MenuItem.turnSides => _shared?.onTurn?.call(),
+    _MenuItem.closeSide => _shared?.onClose(),
     _MenuItem.studyTimer => showStudyTimer(context),
-    _MenuItem.webSearch => _toggleBrowser(isPhone: isPhone),
+    _MenuItem.webSearch => _toggleBrowser(),
+    _MenuItem.bookmarks => _showBookmarks(viewModel),
     _MenuItem.versions => _openVersions(viewModel),
     _MenuItem.pages => _openPageOverview(),
     _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
@@ -686,12 +765,29 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Puts images dropped from another app where they were dropped, or in
   /// the middle of the page in view when that's off the pages.
-  Future<void> _addDroppedImages(EditorViewModel viewModel, ImageDrop drop) {
+  Future<void> _addDroppedImages(
+    EditorViewModel viewModel,
+    ImageDrop drop,
+  ) async {
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final at = _scroller.currentState?.pointAt(
-      Offset(drop.x, drop.y) / pixelRatio,
-    );
-    return _addImages(viewModel, drop.files, at: at, unread: drop.failed);
+    final place = Offset(drop.x, drop.y) / pixelRatio;
+    if (!_isMine(place)) return;
+    final at = _scroller.currentState?.pointAt(place);
+    await _addImages(viewModel, drop.files, at: at, unread: drop.failed);
+  }
+
+  /// Whether what's dropped at [place] on the screen is for this notebook,
+  /// not the one beside it. The line between them counts as the second's.
+  bool _isMine(Offset place) {
+    final shared = _shared;
+    if (shared == null || shared.onShowOther != null) {
+      return !(shared?.isHidden ?? false);
+    }
+    final box = context.findRenderObject()! as RenderBox;
+    final area = box.localToGlobal(Offset.zero) & box.size;
+    return shared.side == NotebookSide.first
+        ? area.contains(place)
+        : area.inflate(SideBySidePlaces.line).contains(place);
   }
 
   /// Puts the images in [files] on a page, centered on [at] or else in the
@@ -751,8 +847,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Opens web search: beside the pages on tablets, where the button also
   /// closes it, and over them on phones.
-  void _toggleBrowser({required bool isPhone}) {
-    if (!isPhone) {
+  void _toggleBrowser() {
+    if (!_browserCovers) {
       setState(() => _browserOpen = !_browserOpen);
       return;
     }
@@ -952,6 +1048,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _startRecording(EditorViewModel viewModel) async {
+    if (viewModel.recordsElsewhere) return tellRecordsElsewhere(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
       if (!await viewModel.startRecording()) {
@@ -1059,6 +1156,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _listen(EditorViewModel viewModel, Recording recording) async {
     // A "Play" snack bar can outlast the editor.
     if (!mounted) return;
+    if (viewModel.recordsElsewhere) return tellRecordsElsewhere(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
       await viewModel.listen(recording);
@@ -1136,8 +1234,8 @@ class _EditorScreenState extends State<EditorScreen> {
   void _showInitialPage({required int tries}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final scroller = _scroller.currentState;
-      final page = widget.initialPage!;
-      if (!mounted) return;
+      final page = widget.initialPage;
+      if (!mounted || page == null) return;
       if (scroller != null && scroller.middleOfPage(page) != null) {
         scroller.showPage(page);
       } else if (tries > 1) {
@@ -1369,13 +1467,16 @@ class _EditorScreenState extends State<EditorScreen> {
       _initialPageWaiting = false;
       _showInitialPage(tries: 3);
     }
+    // The device's, so they don't jump as another notebook takes more room.
+    final screen =
+        SideBySide.maybeOf(context)?.screen ?? WindowSize.of(context);
     final place =
         viewModel.toolBar.place ??
-        (isPhone ? ToolBarPlace.bottom : ToolBarPlace.top);
+        (screen == WindowSize.compact ? ToolBarPlace.bottom : ToolBarPlace.top);
 
     final Widget body;
     var canEdit = false;
-    final showBrowser = _browserOpen && !isPhone;
+    final showBrowser = _browserOpen && !_browserCovers;
     if (viewModel.isLoading) {
       // Loading from the local database takes a moment at most, so show
       // nothing rather than a spinner that would only flash.
@@ -1455,7 +1556,7 @@ class _EditorScreenState extends State<EditorScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // A phone's top bar has no room for it.
-                if (isPhone)
+                if (isPhone && _shared?.side != NotebookSide.second)
                   const StudyTimerButton(onlyWhenActive: true, floating: true),
                 IgnorePointer(
                   child: Padding(
@@ -1695,8 +1796,9 @@ class _EditorScreenState extends State<EditorScreen> {
               _browserTouched = _touchInBrowser;
               _touchInBrowser = false;
               // Keys work on the pages again, after the web page or its
-              // address box had them.
-              if (showBrowser && !_browserTouched && !_focus.hasPrimaryFocus) {
+              // address box had them, or the notebook beside this one.
+              if (showBrowser && !_browserTouched && !_focus.hasPrimaryFocus ||
+                  _shared != null && !_focus.hasFocus) {
                 _focus.requestFocus();
               }
             },
@@ -1726,7 +1828,11 @@ class _EditorScreenState extends State<EditorScreen> {
       ink: page,
       pictures: viewModel.pictures,
       plannerFill: viewModel.plannerFill,
-      onPointerDown: (pointer) => viewModel.pointerDown(page, pointer),
+      onPointerDown: (pointer) {
+        // The hand of a pen that writes in the notebook beside this one.
+        if (pointer.kind == PointerDeviceKind.touch && _pens.isDown) return;
+        viewModel.pointerDown(page, pointer);
+      },
       onPointerMove: (pointer, at) {
         final (onPage, carried) = _follow(viewModel, page, pointer, at);
         if (carried case (final next, final onNext)) {
@@ -1792,28 +1898,45 @@ class _EditorScreenState extends State<EditorScreen> {
     final PreferredSizeWidget levelBar = isPhone
         ? CompactToolBar(viewModel: viewModel, onShortcut: onShortcut)
         : WideToolBar(viewModel: viewModel, onShortcut: onShortcut);
-    // While recording, the top bar has Back and seven buttons, too wide for
-    // the narrowest phones, where web search is in the menu then.
-    final searchInMenu =
-        viewModel.isRecording &&
-        MediaQuery.sizeOf(context).width <
-            kToolbarHeight + 7 * kMinInteractiveDimension;
+    final shared = _shared;
+    // Between the phone's own bars, which are at its sides when it's held
+    // that way.
+    final width =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    // Undo, redo, the menu and recording always have a place beside Back.
+    // Where the others don't, such as on the narrowest phones while
+    // recording, they're in the menu.
+    final roomForMore =
+        (width - kToolbarHeight) ~/ kMinInteractiveDimension -
+        (viewModel.isRecording ? 5 : 4);
+    final bookmarksInMenu = roomForMore < 1;
+    final searchInMenu = roomForMore < 2;
     final name = notebook?.title ?? '';
     // A phone held upright has no room for it beside the buttons.
-    final nameIsAbove = MediaQuery.sizeOf(context).width < 500;
+    final nameIsAbove = width < 500;
     final bar = AppBar(
       primary: !nameIsAbove,
+      // Back leaves both.
+      leading: shared?.side == NotebookSide.second
+          ? IconButton(
+              tooltip: 'Close this notebook',
+              icon: const Icon(LucideIcons.x),
+              onPressed: shared?.onClose,
+            )
+          : null,
       toolbarHeight: nameIsAbove ? kMinInteractiveDimension : null,
       scrolledUnderElevation: nameIsAbove ? 0 : null,
       title: nameIsAbove ? null : Text(name),
       actions: [
-        if (!isPhone) const StudyTimerButton(onlyWhenActive: true),
+        if (!isPhone && shared?.side != NotebookSide.second)
+          const StudyTimerButton(onlyWhenActive: true),
         if (canEdit && !searchInMenu)
           IconButton(
             tooltip: showBrowser ? 'Close web search' : 'Web search',
             isSelected: showBrowser,
             icon: const Icon(LucideIcons.globe),
-            onPressed: () => _toggleBrowser(isPhone: isPhone),
+            onPressed: _toggleBrowser,
           ),
         if (canEdit && viewModel.isRecording) ...[
           viewModel.isRecordingPaused
@@ -1841,17 +1964,14 @@ class _EditorScreenState extends State<EditorScreen> {
             icon: const Icon(LucideIcons.mic),
             onPressed: () => _startRecording(viewModel),
           ),
-        IconButton(
-          tooltip: 'Bookmarks',
-          isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
-          icon: const Icon(LucideIcons.bookmark),
-          selectedIcon: const Icon(LucideIcons.bookmarkCheck),
-          onPressed: () => showBookmarksSheet(
-            context,
-            viewModel,
-            goTo: (index) => _scroller.currentState?.showPage(index),
+        if (!bookmarksInMenu)
+          IconButton(
+            tooltip: 'Bookmarks',
+            isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
+            icon: const Icon(LucideIcons.bookmark),
+            selectedIcon: const Icon(LucideIcons.bookmarkCheck),
+            onPressed: () => _showBookmarks(viewModel),
           ),
-        ),
         IconButton(
           tooltip: 'Undo',
           icon: const Icon(LucideIcons.undo2),
@@ -1880,6 +2000,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: _MenuItem.webSearch,
                 child: MenuLabel(LucideIcons.globe, 'Web search'),
               ),
+            if (bookmarksInMenu)
+              const PopupMenuItem(
+                value: _MenuItem.bookmarks,
+                child: MenuLabel(LucideIcons.bookmark, 'Bookmarks'),
+              ),
+            ..._sideItems(shared),
             const PopupMenuDivider(),
             PopupMenuItem(
               value: _MenuItem.drawWithFinger,
@@ -2225,6 +2351,12 @@ enum _MenuItem {
   study,
   studyTimer,
   webSearch,
+  bookmarks,
+  openAnother,
+  showOther,
+  swapSides,
+  turnSides,
+  closeSide,
   versions,
   pages,
   twoPages,

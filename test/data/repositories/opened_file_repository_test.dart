@@ -57,4 +57,33 @@ void main() {
     expect(repository.isOpen('biology'), isFalse);
     expect(repository.isOpen('chemistry'), isTrue);
   });
+
+  test('knows which open notebook the user was in last', () {
+    final repository = OpenedFileRepository(files: FakeOpenedFiles());
+    expect(repository.inUse, isNull);
+    final (first, second) = (Object(), Object());
+    repository
+      ..openNotebook('biology', first, (_) async {})
+      ..openNotebook('chemistry', second, (_) async {});
+    expect(repository.inUse, 'chemistry');
+
+    repository.use('biology');
+    expect(repository.inUse, 'biology');
+    repository.closeNotebook('biology', first);
+    expect(repository.inUse, 'chemistry');
+
+    // One that's still opening can't take pictures yet.
+    repository.use('physics');
+    expect(repository.inUse, 'chemistry');
+    repository
+      ..openNotebook('physics', first, (_) async {})
+      ..openNotebook('biology', first, (_) async {});
+    expect(repository.inUse, 'physics');
+
+    repository
+      ..closeNotebook('physics', first)
+      ..closeNotebook('biology', first)
+      ..closeNotebook('chemistry', second);
+    expect(repository.inUse, isNull);
+  });
 }

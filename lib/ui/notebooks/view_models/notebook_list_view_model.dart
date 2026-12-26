@@ -1073,8 +1073,12 @@ class NotebookListViewModel extends ChangeNotifier {
     );
   }
 
-  /// Whether notebook [id] is open, with a page to put pictures on.
-  bool canPutOnPage(String id) => _openedFileRepository.isOpen(id);
+  /// The open notebook that has a page to put pictures on, the one the user
+  /// was in last if two are open; null if none is.
+  Notebook? get notebookInUse {
+    final id = _openedFileRepository.inUse;
+    return notebooks.where((notebook) => notebook.id == id).firstOrNull;
+  }
 
   /// Puts [pictures] on the page in view of the open notebook [id].
   Future<void> putOnPage(String id, List<OpenedFile> pictures) =>

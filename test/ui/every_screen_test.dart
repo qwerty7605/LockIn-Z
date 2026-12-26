@@ -573,8 +573,13 @@ class _Walk {
       await back();
     }
     _router.go(path);
+    // A notebook that closes saves itself first.
+    await wait();
+  }
+
+  /// Lets what takes real time finish.
+  Future<void> wait() async {
     await settle();
-    // A notebook that closes saves itself first, which takes real time.
     for (var i = 0; i < 10; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -644,6 +649,7 @@ class _Walk {
     await _otherScreens();
     await _timer();
     await _notebook();
+    await _twoNotebooks();
     await _scan();
     await _plannerNotebook();
     await _study();
@@ -1185,6 +1191,82 @@ class _Walk {
     await tap(find.byTooltip('Study timer'));
     await tap(find.text('Stop'));
     await back();
+  }
+
+  /// Two notebooks that share the screen, each with all of its tools.
+  Future<void> _twoNotebooks() async {
+    await go(Routes.notebook(_notes));
+    if (await more('Open another notebook')) {
+      await wait();
+      await see('open another notebook');
+      await back();
+    }
+    await go(Routes.notebook(_notes, beside: _planner));
+    await see('two notebooks');
+    Finder of(String which, Finder finder) =>
+        which == 'first' ? finder.first : finder.last;
+    for (final which in ['first', 'second']) {
+      await tap(of(which, find.byTooltip('More options')));
+      await see('two notebooks, menu of the $which');
+      await toEnd();
+      await see('two notebooks, menu of the $which, end');
+      await back();
+      await tap(of(which, find.byTooltip('Pen')));
+      await see('two notebooks, pen options of the $which');
+      // A touch only closes them.
+      await tester.tapAt(size.bottomLeft(const Offset(30, -30)));
+      await settle();
+      await tap(of(which, find.byTooltip('Record')));
+      await wait();
+      await see('two notebooks, recording in the $which');
+      await tap(
+        of(which == 'first' ? 'second' : 'first', find.byTooltip('Record')),
+      );
+      await see('two notebooks, recording in the $which already');
+      await tap(find.byTooltip('Stop recording'));
+      await wait();
+      await tap(find.text('Play'));
+      await wait();
+      await see('two notebooks, listening in the $which');
+      await tap(find.byTooltip('Close player'));
+    }
+    if (await more('Zoom box')) {
+      await wait();
+      await see('two notebooks, zoom box');
+      await tap(find.byTooltip('Close the zoom box'));
+    }
+    if (await more('Find in notebook')) {
+      await see('two notebooks, finding');
+      await go(Routes.notebook(_notes, beside: _planner));
+    }
+    final line = tester.getCenter(
+      find.bySemanticsLabel('Room for the first notebook'),
+    );
+    final finger = await tester.startGesture(line);
+    for (final to in [line * 0.9, line * 0.05]) {
+      await finger.moveTo(to);
+      await tester.pump();
+    }
+    await see('two notebooks, let go to close');
+    await finger.moveTo(line * 1.3);
+    await finger.up();
+    await see('two notebooks, less room for the second');
+    for (final turned in ['Put side by side', 'Put one above the other']) {
+      await tap(find.byTooltip('More options'));
+      final turn = find.text(turned);
+      if (turn.evaluate().isEmpty) {
+        await back();
+        continue;
+      }
+      await choose(turned);
+      await see('two notebooks, turned');
+    }
+    // As on a phone while something is typed.
+    tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.4);
+    await see('two notebooks, above the keyboard');
+    tester.view.resetViewInsets();
+    await settle();
+    await go(Routes.notebooks);
   }
 
   Future<void> _scan() async {

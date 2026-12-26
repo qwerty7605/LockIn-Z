@@ -253,6 +253,18 @@ Typed text, PDF text and handwriting are found at once. A scanned page takes a s
 - What it remembers suits the screen, so like the toolbar it isn't in backups.
 - PDF pages are drawn sharp only where they show. That used to go by the screen, which drew far more than the box shows; now it goes by whatever cuts the page off, which helps beside web search too.
 
+## Two notebooks are two whole editors (2026-12-27)
+Android can split the screen itself, but only between two apps: the app would have to run twice, with two copies of every notebook in memory that don't know of each other's changes. Phones and tablets also start it in different ways, and iPhones can't. So the app does it, the same on every device.
+
+- **Which two are open is in the app's place**, `/notebooks/a?beside=b`, not in a list of its own. Whatever brings the user back to that place, such as Back from Study or bringing back a version, opens the same two. The same notebook can't be there twice.
+- **Each is the editor as it was**, with its own undo and page. It moves when the other opens, closes or trades places, and isn't made again, so nothing jumps and nothing is loaded twice.
+- **Pens, colors and the toolbar go for both at once** (`SettingsRepository.writingChanges`). Both save the same settings, so otherwise the one saved last would undo what was changed in the other. Only the picked tool is each one's own: a highlighter in the PDF and a pen in the notes is why people open two.
+- **A pen on one makes fingers on the other a hand that rests.** On paper that size the hand lies on the other page.
+- **How they're turned is kept for each way of holding the device.** Wide pages side by side on a tablet held upright are too small to write on, and one above the other on a wide screen shows a few lines of each.
+- **At least 296 by 264 points each**: Back, undo, redo, recording and the menu fit, with some of the page. A smaller window shows one at a time. Above a keyboard they need 360, for the box that's typed in.
+- **Each is drawn on a layer of its own** (`RepaintBoundary`). Without it, scrolling one drew the other's ink again for every frame, and two were slower than the fuller one alone. Moving the line does lay out both anew.
+- **Not more than two.** On a tablet a third would be narrower than a phone.
+
 ## A finger gets the keyboard back after a pen (2026-12-26)
 When a pen taps a text box, Google's keyboard makes room to write there by hand and shows only a small bar. It picks the bar or the keys by what tapped last, but only when Android tells it that another text box was opened. Flutter draws all its text boxes in one Android view, so for Android it's always the same one, and the bar stayed for fingers too. All apps share the keyboard, so closing the app didn't help, and a pen in another app did the same.
 

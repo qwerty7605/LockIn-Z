@@ -284,6 +284,17 @@ Branch `feature/zoom-box`. Done (2026-12-27)
 4. Dragging the bar with its buttons makes the box higher or lower. The magnifiers, or two fingers, make writing in it bigger or smaller. The device remembers both.
 5. A hand that rests on the page while the other writes in the box, or the other way around, doesn't scroll, draw or undo.
 
+## 38. Two notebooks side by side, 2026-12-27
+Branch `feature/two-notebooks`. Done (2026-12-27)
+1. ⋮ → "Open another notebook" in a notebook opens a second one on the same screen, such as a PDF to read with notes on it beside it. "New notebook" there makes one for those notes: named after the first, in the same folder. On the home screen, "Open both" does it for two selected notebooks.
+2. They're side by side on a wide screen, and one above the other on a screen held upright. On tablets ⋮ turns them, for that way of holding it only. "Swap places" has them trade places.
+3. Dragging the line between them gives one more room, a double tap gives both the same, and pushing it to the end closes one. So does × on the second, or ⋮ → "Close this notebook". Back leaves both. The device remembers the line and how they're turned.
+4. Each is the whole notebook, with its own page, undo steps and picked tool. How the pens, colors, text and toolbar are set goes for both at once.
+5. A hand that rests on one while a pen writes on the other doesn't draw, scroll or move the line.
+6. One notebook records at a time, as there's one microphone. Playing a recording in one pauses the other's.
+7. Where there's no room for two, such as on a phone held upright while the keyboard is open, only the one in use shows. ⋮ → "Show the other notebook" switches.
+8. A picture dropped on one goes on that one, and one shared from another app is offered for the one touched last. Study, version history and web search open over both, and Back returns to both.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

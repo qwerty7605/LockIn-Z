@@ -5,20 +5,36 @@ abstract final class Routes {
   /// The editor, nested under [notebooks] so Back returns to the list.
   static const editor = 'notebooks/:id';
 
-  static String notebook(String id) => '/notebooks/$id';
+  /// The notebook [id], sharing the screen with the notebook [beside] if
+  /// that's given.
+  static String notebook(String id, {String? beside}) => Uri(
+    path: '/notebooks/$id',
+    queryParameters: beside == null ? null : {_beside: beside},
+  ).toString();
 
-  /// The ID of the notebook whose pages are shown at [path]; null at any
-  /// other place.
-  static String? notebookAtPath(String path) =>
-      _notebookPath.firstMatch(path)?[1];
+  static const _beside = 'beside';
+
+  /// The IDs of the notebooks whose pages are shown at [uri], one or two;
+  /// none at any other place.
+  static List<String> notebooksAt(Uri uri) {
+    final first = _notebookPath.firstMatch(uri.path)?[1];
+    return first == null ? const [] : notebooksFrom(first, uri);
+  }
 
   static final _notebookPath = RegExp(r'^/notebooks/([^/]+)$');
+
+  /// The notebook [id] that [uri] is about, and the one beside it, if any.
+  static List<String> notebooksFrom(String id, Uri uri) {
+    final beside = uri.queryParameters[_beside];
+    return [id, if (beside != null && beside != id) beside];
+  }
 
   /// The notebook [id], showing the page at [pageIndex].
   static String notebookAt(String id, int pageIndex) =>
       '/notebooks/$id?page=$pageIndex';
 
-  /// A notebook's study tools, nested under [editor].
+  /// A notebook's study tools, nested under [editor]. Pushed over it, as
+  /// two notebooks may be open there.
   static const study = 'study';
 
   static String studyPath(String notebookId) => '/notebooks/$notebookId/study';
@@ -32,7 +48,7 @@ abstract final class Routes {
 
   static const flashcardsPath = '/flashcards';
 
-  /// A notebook's version history, nested under [editor].
+  /// A notebook's version history, nested under [editor] and pushed over it.
   static const versions = 'versions';
 
   static String versionsPath(String notebookId) =>

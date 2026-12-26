@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
 /// Where pens are now, on all the places to write on the screen. Fingers
 /// that touch while one writes, or right after, are a hand that rests: they
-/// don't scroll or tap, also not in another place than the pen's.
-class PenWatch {
+/// don't scroll or tap, also not in another place than the pen's. Tells its
+/// listeners when a pen lands.
+class PenWatch extends ChangeNotifier {
   final _down = <int>{};
   Duration? _lastAt;
 
@@ -31,6 +33,7 @@ class PenWatch {
     switch (event) {
       case PointerDownEvent():
         _down.add(event.pointer);
+        notifyListeners();
       case PointerUpEvent() || PointerCancelEvent():
         _down.remove(event.pointer);
     }

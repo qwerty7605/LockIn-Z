@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
@@ -11,6 +12,8 @@ import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/scan.dart';
+import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/scan/widgets/scan_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -184,6 +187,36 @@ void main() {
     await share(tester, ['board.jpg']);
     expect(find.text('Add the picture'), findsOneWidget);
     expect(find.text('Put it on this page'), findsNothing);
+  });
+
+  testWidgetsWithDatabase('go to the one of two open notebooks that was '
+      'touched last', (tester, db) async {
+    final first = await biology(db);
+    final second = await NotebookRepository(db).createNotebook('Chemistry');
+    await start(tester, db);
+    GoRouter.of(tester.element(find.text('Biology')))
+        .go(Routes.notebook(first.id, beside: second.id));
+    await tester.pumpAndSettle();
+
+    // The second at first.
+    await share(tester, ['board.jpg']);
+    expect(find.text("In Chemistry, the notebook that's open"), findsOneWidget);
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.byType(PageCanvas).first));
+    await tester.pumpAndSettle();
+    await share(tester, ['board.jpg']);
+    expect(find.text("In Biology, the notebook that's open"), findsOneWidget);
+    await tester.tap(find.text('Put it on this page'));
+    await readFiles(tester);
+    await tester.pumpAndSettle();
+    final page = (await PageRepository(db).getPages(first.id)).single;
+    expect(await PageRepository(db).getImages(page.id), hasLength(1));
+    // Both are still open.
+    expect(find.byType(EditorScreen), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('all come, however many are sent in a row', (

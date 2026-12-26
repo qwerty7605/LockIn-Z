@@ -382,6 +382,16 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             showCoverSheet(context, oneNotebook);
           },
         ),
+      if (notebooks.length == 2 && count == 2)
+        (
+          icon: LucideIcons.columns2,
+          label: 'Open both',
+          onPressed: () {
+            final [first, second] = [...notebooks];
+            viewModel.clearSelection();
+            context.go(Routes.notebook(first, beside: second));
+          },
+        ),
       (
         icon: LucideIcons.folderInput,
         label: 'Move to',

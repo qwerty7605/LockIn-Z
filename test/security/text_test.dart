@@ -8,6 +8,7 @@ import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
@@ -109,6 +110,7 @@ void main() {
         jsonBytes(withText(goodNotebook(), text)),
         hostileId(1),
       ).insert(db, withAudio: {hostileId(4)});
+      final other = await NotebookRepository(db).createNotebook(text);
       await settings.restoreUserSettings(
         withText(await goodSettings(notebookId: hostileId(1), now: now), text)!
             as Map<String, Object?>,
@@ -226,6 +228,7 @@ void main() {
       for (final route in [
         Routes.notebooks,
         Routes.notebook(hostileId(1)),
+        Routes.notebook(hostileId(1), beside: other.id),
         Routes.studyPath(hostileId(1)),
         Routes.versionsPath(hostileId(1)),
         Routes.plannerPath,

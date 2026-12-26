@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show OrderingTerm;
@@ -15,6 +16,7 @@ import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_look.dart';
 import '../../domain/models/reminder_preferences.dart';
 import '../../domain/models/search_engine.dart';
+import '../../domain/models/side_by_side.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
@@ -28,6 +30,14 @@ import 'schedule_photo_repository.dart';
 import 'schedule_repository.dart';
 import 'small_picture_repository.dart';
 import 'subject_repository.dart';
+
+/// A change of what every open notebook writes with, made in one of them:
+/// the tools, colors, text or tool bar as [value] has them now, or [penFound].
+/// [by] is what made it, so it can leave its own changes alone.
+typedef WritingChange = ({Object by, Object value});
+
+/// A [WritingChange]'s value when a pen was used for the first time.
+const penFound = #penFound;
 
 /// Reads and writes app settings, stored as JSON values by key.
 class SettingsRepository {
@@ -45,6 +55,7 @@ class SettingsRepository {
   static const _colors = 'colors';
   static const _toolBar = 'tool_bar';
   static const _zoomBox = 'zoom_box';
+  static const _sideBySide = 'side_by_side';
   static const _text = 'text';
   static const _searchEngine = 'search_engine';
   static const _aiUsage = 'ai_usage';
@@ -240,6 +251,22 @@ class SettingsRepository {
 
   Future<void> setZoomBox(ZoomBoxSettings value) =>
       _write(_zoomBox, value.toJson());
+
+  /// How two notebooks open at once share the screen. It isn't in backups
+  /// either.
+  Future<SideBySideSettings> sideBySide() async =>
+      SideBySideSettings.fromJson(await _read(_sideBySide));
+
+  Future<void> setSideBySide(SideBySideSettings value) =>
+      _write(_sideBySide, value.toJson());
+
+  /// What an open notebook changed of what all of them write with, for one
+  /// open beside it: at once, not when it's saved.
+  Stream<WritingChange> get writingChanges => _writingChanges.stream;
+  final _writingChanges = StreamController<WritingChange>.broadcast();
+
+  /// Tells an open notebook's [change] to the others.
+  void tellWritingChange(WritingChange change) => _writingChanges.add(change);
 
   /// How new notebooks' pages start: the paper, size and way up picked
   /// for the last one.
