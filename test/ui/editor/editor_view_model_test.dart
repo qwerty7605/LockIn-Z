@@ -18,6 +18,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
@@ -140,6 +141,7 @@ void main() {
     PlannerRepository? plannerRepository,
     PhoneCalendarRepository? phoneCalendarRepository,
     ReminderRepository? reminderRepository,
+    RecordingRepository? recordings,
   }) => EditorViewModel(
     notebookRepository: NotebookRepository(db),
     pageRepository: pages,
@@ -149,7 +151,7 @@ void main() {
       reader: pdfReader ?? FakePdfReader(),
       writer: pdfWriter ?? FakePdfWriter(),
     ),
-    recordingRepository: recordingParts.repository(db),
+    recordingRepository: recordings ?? recordingParts.repository(db),
     imageRepository: images,
     stickerRepository: stickers,
     fontRepository: fakeFonts(registered: registeredFonts),
@@ -174,6 +176,7 @@ void main() {
     PlannerRepository? plannerRepository,
     PhoneCalendarRepository? phoneCalendarRepository,
     ReminderRepository? reminderRepository,
+    RecordingRepository? recordings,
   }) async {
     final viewModel = newEditor(
       notebook: notebook,
@@ -184,6 +187,7 @@ void main() {
       plannerRepository: plannerRepository,
       phoneCalendarRepository: phoneCalendarRepository,
       reminderRepository: reminderRepository,
+      recordings: recordings,
     );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
@@ -2788,6 +2792,96 @@ void main() {
       expect(viewModel.isListening, isFalse);
       expect(viewModel.recordings, isEmpty);
       expect(recordingParts.store.files, isEmpty);
+    });
+  });
+
+  group('with another notebook open beside it', () {
+    late RecordingRepository recordings;
+    late EditorViewModel left;
+    late EditorViewModel right;
+
+    setUp(() async {
+      recordings = recordingParts.repository(db);
+      final other = await NotebookRepository(db).createNotebook('Chemistry');
+      left = await openEditor(recordings: recordings);
+      right = await openEditor(notebook: other.id, recordings: recordings);
+    });
+
+    test('what one changes of the pens, colors, text and tool bar goes for '
+        'both at once, but each keeps the tool it has', () async {
+      left
+        ..setTool(EditorTool.highlighter)
+        ..setSizeOf(EditorTool.pen, 7)
+        ..setColorOf(EditorTool.pen, 0xFF00AA00)
+        ..setDefaultFont('caveat')
+        ..setToolBar(const ToolBarPreferences(place: ToolBarPlace.left));
+      await pumpEventQueue();
+      expect(right.sizeOf(EditorTool.pen), 7);
+      expect(right.colorOf(EditorTool.pen), 0xFF00AA00);
+      expect(right.textPreferences.font, left.textPreferences.font);
+      expect(right.toolBar.place, ToolBarPlace.left);
+      expect((left.tool, right.tool), (EditorTool.highlighter, EditorTool.pen));
+
+      // The other's next change doesn't bring back how it was before.
+      right.setSizeOf(EditorTool.eraser, 30);
+      await left.saved;
+      await right.saved;
+      final saved = await settings.toolPreferences();
+      expect(saved.sizeOf(EditorTool.pen), 7);
+      expect(saved.sizeOf(EditorTool.eraser), 30);
+    });
+
+    test('a pen used in one keeps fingers from drawing in both', () async {
+      final told = <EditorViewModel>[];
+      for (final each in [left, right]) {
+        final listening = each.onPenFirstUsed.listen((_) => told.add(each));
+        addTearDown(listening.cancel);
+      }
+      drawLine(left, (x, y, ms) => _pen(x, y, ms: ms));
+      await pumpEventQueue();
+      expect((left.drawWithFinger, right.drawWithFinger), (false, false));
+      // Said once, where it was used.
+      expect(told, [left]);
+
+      drawLine(right, (x, y, ms) => _finger(x, y, ms: ms));
+      expect(await savedStrokeCount(right), 0);
+      drawLine(right, (x, y, ms) => _pen(x, y, ms: ms));
+      await pumpEventQueue();
+      expect(await savedStrokeCount(right), 1);
+      expect(told, [left]);
+    });
+
+    test('a pen that lands in the other ends what a finger does', () async {
+      final page = left.pages.single;
+      left
+        ..pointerDown(page, _finger(10, 10))
+        ..pointerMove(_finger(20, 20, ms: 8));
+      expect(page.active.value, isNotEmpty);
+      left.cancelFinger();
+      expect(page.active.value, isEmpty);
+      left
+        ..pointerMove(_finger(30, 30, ms: 16))
+        ..pointerUp(_finger(40, 40, ms: 24));
+      expect(await savedStrokeCount(left), 0);
+
+      // Not what a pen does.
+      left.pointerDown(page, _pen(10, 10));
+      left.cancelFinger();
+      left
+        ..pointerMove(_pen(20, 20, ms: 8))
+        ..pointerUp(_pen(30, 30, ms: 16));
+      expect(await savedStrokeCount(left), 1);
+    });
+
+    test('one of them records at a time', () async {
+      expect(await left.startRecording(), isTrue);
+      expect((left.recordsElsewhere, right.recordsElsewhere), (false, true));
+      await left.stopRecording();
+      expect(right.recordsElsewhere, isFalse);
+      expect(await right.startRecording(), isTrue);
+      expect((left.isRecording, right.isRecording), (false, true));
+      expect((left.recordsElsewhere, right.recordsElsewhere), (true, false));
+      await right.stopRecording();
     });
   });
 

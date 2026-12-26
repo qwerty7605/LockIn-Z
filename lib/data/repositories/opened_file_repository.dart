@@ -45,6 +45,15 @@ class OpenedFileRepository {
   /// Whether notebook [notebookId] is open, with a page to put pictures on.
   bool isOpen(String notebookId) => _takers.containsKey(notebookId);
 
+  /// Notes that the user is in notebook [notebookId] now, of those open side
+  /// by side. It may still be opening.
+  void use(String notebookId) => _used = notebookId;
+  String? _used;
+
+  /// The open notebook the user was in last; null if none is open.
+  String? get inUse =>
+      _takers.containsKey(_used) ? _used : _takers.keys.lastOrNull;
+
   /// Puts [pictures] on the page in view of notebook [notebookId], if it's
   /// open.
   Future<void> putOnPage(String notebookId, List<OpenedFile> pictures) async {

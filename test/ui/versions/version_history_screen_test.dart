@@ -45,6 +45,7 @@ Future<void> _pump(
   AppDatabase db,
   String id, {
   VersionRepository? repository,
+  String? beside,
 }) async {
   final versions =
       repository ??
@@ -56,7 +57,9 @@ Future<void> _pump(
         inBackground: false,
       );
   final router = GoRouter(
-    initialLocation: Routes.versionsPath(id),
+    initialLocation: beside == null
+        ? Routes.versionsPath(id)
+        : Routes.notebook(id, beside: beside),
     routes: [
       GoRoute(
         path: Routes.notebooks,
@@ -87,6 +90,10 @@ Future<void> _pump(
   addTearDown(router.dispose);
   await tester.pumpWidget(MaterialApp.router(routerConfig: router));
   await tester.pumpAndSettle();
+  if (beside != null) {
+    unawaited(router.push(Routes.versionsPath(id)));
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _draw(AppDatabase db, String pageId, int n) =>
@@ -144,6 +151,40 @@ void main() {
     expect(await db.select(db.strokes).get(), hasLength(1));
     // How it was before is a version too.
     expect(await db.select(db.notebookVersions).get(), hasLength(2));
+  });
+
+  testWidgetsWithDatabase('opens the notebook beside it again as well', (
+    tester,
+    db,
+  ) async {
+    final biology = await NotebookRepository(db).createNotebook('Biology');
+    final chemistry = await NotebookRepository(db).createNotebook('Chemistry');
+    // Of the one on the right.
+    for (final id in [chemistry.id, biology.id]) {
+      await _pump(tester, db, biology.id, beside: chemistry.id);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold)));
+      if (id == chemistry.id) {
+        router.pop();
+        await tester.pumpAndSettle();
+        unawaited(router.push(Routes.versionsPath(id)));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Save a version now'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining(' · 1 page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore this version'));
+      final editor = find.text('Editor for ${biology.id}');
+      for (var frame = 0; frame < 200 && editor.evaluate().isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        '${router.state.uri}',
+        Routes.notebook(biology.id, beside: chemistry.id),
+      );
+      await tester.pump(const Duration(seconds: 5));
+    }
   });
 
   testWidgetsWithDatabase('stays until the version is back', (

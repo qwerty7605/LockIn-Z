@@ -12,23 +12,60 @@ Future<Notebook?> pickNotebook(
   required String title,
   required List<Notebook> notebooks,
   required Library library,
-}) => showModalBottomSheet<Notebook>(
+}) async => (await _show(
+  context,
+  title: title,
+  notebooks: notebooks,
+  library: library,
+))?.notebook;
+
+/// As [pickNotebook], but offers a new notebook first, described as
+/// [newOne]. The answer has no notebook then.
+Future<({Notebook? notebook})?> pickNotebookOrNew(
+  BuildContext context, {
+  required String title,
+  required String newOne,
+  required List<Notebook> notebooks,
+  required Library library,
+}) => _show(
+  context,
+  title: title,
+  newOne: newOne,
+  notebooks: notebooks,
+  library: library,
+);
+
+Future<({Notebook? notebook})?> _show(
+  BuildContext context, {
+  required String title,
+  required List<Notebook> notebooks,
+  required Library library,
+  String? newOne,
+}) => showModalBottomSheet<({Notebook? notebook})>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (context) =>
-      _NotebookPicker(title: title, notebooks: notebooks, library: library),
+  builder: (context) => _NotebookPicker(
+    title: title,
+    newOne: newOne,
+    notebooks: notebooks,
+    library: library,
+  ),
 );
 
 class _NotebookPicker extends StatefulWidget {
   const _NotebookPicker({
     required this.title,
+    required this.newOne,
     required this.notebooks,
     required this.library,
   });
 
   final String title;
+
+  /// What a new notebook is for, to offer one; null not to.
+  final String? newOne;
   final List<Notebook> notebooks;
   final Library library;
 
@@ -73,6 +110,13 @@ class _NotebookPickerState extends State<_NotebookPicker> {
               onChanged: (value) => setState(() => _search = value),
             ),
           ),
+        if (widget.newOne case final newOne?)
+          ListTile(
+            leading: const Icon(LucideIcons.filePlus),
+            title: const Text('New notebook'),
+            subtitle: Text(newOne),
+            onTap: () => Navigator.pop(context, (notebook: null)),
+          ),
         Flexible(
           child: ListView.builder(
             shrinkWrap: true,
@@ -80,7 +124,13 @@ class _NotebookPickerState extends State<_NotebookPicker> {
             itemCount: found.isEmpty ? 1 : found.length,
             itemBuilder: (context, index) {
               if (found.isEmpty) {
-                return const ListTile(title: Text('No notebook found'));
+                return ListTile(
+                  title: Text(
+                    widget.notebooks.isEmpty
+                        ? 'No other notebooks yet'
+                        : 'No notebook found',
+                  ),
+                );
               }
               final notebook = found[index];
               final folder =
@@ -99,7 +149,7 @@ class _NotebookPickerState extends State<_NotebookPicker> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                onTap: () => Navigator.pop(context, notebook),
+                onTap: () => Navigator.pop(context, (notebook: notebook)),
               );
             },
           ),

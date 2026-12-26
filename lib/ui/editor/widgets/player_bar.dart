@@ -43,7 +43,10 @@ class PlayerBar extends StatelessWidget {
                     icon: Icon(
                       viewModel.isPlaying ? Icons.pause : Icons.play_arrow,
                     ),
-                    onPressed: viewModel.togglePlaying,
+                    onPressed: () =>
+                        viewModel.recordsElsewhere && !viewModel.isPlaying
+                        ? tellRecordsElsewhere(context)
+                        : viewModel.togglePlaying(),
                   ),
                   const SizedBox(width: 8),
                   IconButton(
@@ -66,6 +69,16 @@ class PlayerBar extends StatelessWidget {
     );
   }
 }
+
+/// Says why this notebook can't record or play a recording now: the one
+/// beside it is recording.
+void tellRecordsElsewhere(BuildContext context) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    const SnackBar(
+      content: Text("You're recording in the other notebook. Stop that first."),
+    ),
+  );
 
 /// How far the recording has played, to drag to another moment, between
 /// the time so far and its length.

@@ -170,10 +170,16 @@ class _VersionList extends StatelessWidget {
           return true;
         }, "Couldn't restore the version.");
         if (done != true) return;
-        // The notebook opens again, as the version has it.
+        // The notebook opens again, as the version has it, and the one
+        // beside it if there is one.
+        final under = router.routerDelegate.currentConfiguration.uri;
         router.go(Routes.notebooks);
         WidgetsBinding.instance.addPostFrameCallback(
-          (_) => router.go(Routes.notebook(viewModel.notebookId)),
+          (_) => router.go(
+            Routes.notebooksAt(under).isEmpty
+                ? Routes.notebook(viewModel.notebookId)
+                : '$under',
+          ),
         );
         messenger.showSnackBar(
           SnackBar(content: Text('Restored the version from $when.')),

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show ValueKey;
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -27,7 +27,9 @@ import '../ui/backup/widgets/drive_restore_screen.dart';
 import '../ui/backup/widgets/phone_restore_screen.dart';
 import '../ui/browser/view_models/browser_view_model.dart';
 import '../ui/editor/view_models/editor_view_model.dart';
+import '../ui/editor/view_models/side_by_side_view_model.dart';
 import '../ui/editor/widgets/editor_screen.dart';
+import '../ui/editor/widgets/side_by_side_screen.dart';
 import '../ui/notebooks/view_models/notebook_list_view_model.dart';
 import '../ui/notebooks/widgets/notebook_list_screen.dart';
 import '../ui/permissions/view_models/permissions_view_model.dart';
@@ -48,6 +50,49 @@ import 'routes.dart';
 /// first.
 int? _pageIn(GoRouterState state) =>
     int.tryParse(state.uri.queryParameters['page'] ?? '');
+
+/// The editor of the notebook [notebookId], opened at the page with index
+/// [page], or its first, and what it works with.
+Widget _editor(String notebookId, {int? page}) => MultiProvider(
+  providers: [
+    ChangeNotifierProvider(
+      create: (context) => EditorViewModel(
+        notebookRepository: context.read(),
+        pageRepository: context.read(),
+        pdfRepository: context.read(),
+        recordingRepository: context.read(),
+        imageRepository: context.read(),
+        photoRepository: context.read(),
+        scanRepository: context.read(),
+        clipRepository: context.read(),
+        stickerRepository: context.read(),
+        fontRepository: context.read(),
+        handwritingRepository: context.read(),
+        settingsRepository: context.read(),
+        versionRepository: context.read(),
+        undoRepository: context.read(),
+        plannerRepository: context.read(),
+        phoneCalendarRepository: context.read(),
+        reminderRepository: context.read(),
+        subjectRepository: context.read(),
+        writingSound: context.read(),
+        designRepository: context.read(),
+        openedFileRepository: context.read(),
+        notebookId: notebookId,
+        openAt: page,
+      ),
+    ),
+    // Made when web search first opens; its website stays until
+    // the notebook closes.
+    ChangeNotifierProvider(
+      create: (context) => BrowserViewModel(
+        settingsRepository: context.read(),
+        imageRepository: context.read(),
+      ),
+    ),
+  ],
+  child: EditorScreen(initialPage: page),
+);
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
 GoRouter createRouter() => GoRouter(
@@ -80,49 +125,24 @@ GoRouter createRouter() => GoRouter(
       routes: [
         GoRoute(
           path: Routes.editor,
-          builder: (context, state) => MultiProvider(
-            // Going to another notebook with one open keeps this place in
-            // the app, so without it the first one would stay.
-            key: ValueKey(state.pathParameters['id']),
-            providers: [
-              ChangeNotifierProvider(
-                create: (context) => EditorViewModel(
-                  notebookRepository: context.read(),
-                  pageRepository: context.read(),
-                  pdfRepository: context.read(),
-                  recordingRepository: context.read(),
-                  imageRepository: context.read(),
-                  photoRepository: context.read(),
-                  scanRepository: context.read(),
-                  clipRepository: context.read(),
-                  stickerRepository: context.read(),
-                  fontRepository: context.read(),
-                  handwritingRepository: context.read(),
-                  settingsRepository: context.read(),
-                  versionRepository: context.read(),
-                  undoRepository: context.read(),
-                  plannerRepository: context.read(),
-                  phoneCalendarRepository: context.read(),
-                  reminderRepository: context.read(),
-                  subjectRepository: context.read(),
-                  writingSound: context.read(),
-                  designRepository: context.read(),
-                  openedFileRepository: context.read(),
-                  notebookId: state.pathParameters['id']!,
-                  openAt: _pageIn(state),
-                ),
+          builder: (context, state) {
+            final open = Routes.notebooksFrom(
+              state.pathParameters['id']!,
+              state.uri,
+            );
+            return ChangeNotifierProvider(
+              create: (context) => SideBySideViewModel(
+                notebookRepository: context.read(),
+                settingsRepository: context.read(),
+                openedFileRepository: context.read(),
               ),
-              // Made when web search first opens; its website stays until
-              // the notebook closes.
-              ChangeNotifierProvider(
-                create: (context) => BrowserViewModel(
-                  settingsRepository: context.read(),
-                  imageRepository: context.read(),
-                ),
+              child: SideBySideScreen(
+                notebooks: open,
+                editor: (id) =>
+                    _editor(id, page: id == open.first ? _pageIn(state) : null),
               ),
-            ],
-            child: EditorScreen(initialPage: _pageIn(state)),
-          ),
+            );
+          },
           routes: [
             GoRoute(
               path: Routes.study,

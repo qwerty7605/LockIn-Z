@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -49,6 +51,16 @@ class RecordingRepository {
   /// recording is paused.
   bool get isRecording => _recording.isNotEmpty;
 
+  /// The notebook being recorded into, paused or not; null if none is.
+  /// There's one microphone, so of notebooks open side by side only one
+  /// records.
+  String? get recordingInto => _recordingInto;
+  String? _recordingInto;
+
+  /// Completes once the microphone and the notification are free again,
+  /// after a recording is stopped.
+  Future<void> _ended = Future.value();
+
   /// Finishing recordings and cleanups run one at a time, so no two of
   /// them work on the same files.
   Future<void> _busy = Future.value();
@@ -76,10 +88,15 @@ class RecordingRepository {
   /// Starts recording into notebook [notebookId]. Recording goes on in the
   /// background until it's stopped.
   Future<ActiveRecording> startRecording(String notebookId) async {
+    if (_recordingInto != null) throw StateError('Already recording');
     final id = _uuid.v7();
     _recording.add(id);
+    _recordingInto = notebookId;
     VoiceCapture? capture;
     try {
+      await _ended;
+      // Or it would be in the recording.
+      await _playing?.pause();
       final path = await _store.newCapturePath(id);
       await _background.start();
       capture = await _recorder.start(path);
@@ -110,14 +127,32 @@ class RecordingRepository {
         await _store.delete(id);
       } finally {
         _recording.remove(id);
+        _recordingInto = null;
       }
       rethrow;
     }
   }
 
-  /// Opens finished recording [id] to play. Close it when done.
+  /// Opens finished recording [id], to [play]. [close] it when done.
   Future<AudioPlayback> open(String id) async =>
       _player.open(await _store.pathOf(id));
+
+  /// What was played last, if it's still open.
+  AudioPlayback? _playing;
+
+  /// Plays [playback]. What plays in a notebook open beside this one pauses:
+  /// nobody can follow two at once.
+  Future<void> play(AudioPlayback playback) async {
+    final before = _playing;
+    _playing = playback;
+    if (before != null && before != playback) await before.pause();
+    await playback.play();
+  }
+
+  Future<void> close(AudioPlayback playback) {
+    if (_playing == playback) _playing = null;
+    return playback.close();
+  }
 
   /// Deletes recording [id] and its audio. Ink written during it stays.
   Future<void> deleteRecording(String id) => _oneAtATime(() async {
@@ -166,13 +201,16 @@ class RecordingRepository {
   });
 
   Future<Recording?> _stop(String id, VoiceCapture capture) async {
+    _recordingInto = null;
+    final ended = Completer<void>();
+    _ended = ended.future;
     try {
       await capture.stop();
     } finally {
       // If stopping failed, the recording is finished like a cut-off one,
       // the next time its notebook opens.
       _recording.remove(id);
-      await _background.stop();
+      await _background.stop().whenComplete(ended.complete);
     }
     return _oneAtATime(() => _finish(id));
   }

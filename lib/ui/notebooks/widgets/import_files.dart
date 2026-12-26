@@ -358,10 +358,9 @@ Future<void> _openPictures(
   }
   await viewModel.loaded;
   if (!context.mounted) return;
-  final openId = Routes.notebookAtPath(router.state.uri.path);
-  final open = openId != null && viewModel.canPutOnPage(openId)
-      ? viewModel.notebooks.where((each) => each.id == openId).firstOrNull
-      : null;
+  final open = Routes.notebooksAt(router.state.uri).isEmpty
+      ? null
+      : viewModel.notebookInUse;
   final place = await showSharedPicturesSheet(
     context,
     count: pictures.length,
@@ -425,8 +424,8 @@ void _show(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   final router = GoRouter.of(context);
-  final path = Routes.notebook(notebook.id);
-  if (router.state.uri.path != path) {
+  if (!Routes.notebooksAt(router.state.uri).contains(notebook.id)) {
+    final path = Routes.notebook(notebook.id);
     if (context.read<NotebookListViewModel>().isRecording) {
       return _tell(
         messenger,

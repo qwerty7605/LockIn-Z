@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:provider/provider.dart';
@@ -31,6 +32,7 @@ Future<void> pumpApp(
   MemoryScanStore? scanStore,
   FakeOpenedFiles? openedFiles,
   RecordingRepository? recordings,
+  ImageRepository? images,
   FakePhoneLock? phoneLock,
   FakePhoneKeyboard? phoneKeyboard,
   FakeReminders? reminders,
@@ -65,6 +67,7 @@ Future<void> pumpApp(
           phoneRegion: const FakePhoneRegion(),
         ),
         if (recordings != null) Provider.value(value: recordings),
+        if (images != null) Provider.value(value: images),
       ],
       child: LockInZApp(
         lock: lock,

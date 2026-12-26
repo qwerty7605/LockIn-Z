@@ -29,6 +29,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/side_by_side.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/domain/models/zoom_box.dart';
@@ -230,6 +231,39 @@ void main() {
     expect((saved.movesOn, saved.isKnown), (false, true));
     expect(saved.pause, const Duration(seconds: 1));
     expect((await settings.userSettings()).keys, isNot(contains('zoom_box')));
+  });
+
+  test('remembers how two notebooks share the screen, on this device '
+      'only', () async {
+    final first = await settings.sideBySide();
+    expect(first.share, 0.5);
+    expect((first.stackedUpright, first.stackedSideways), (true, false));
+
+    await settings.setSideBySide(
+      const SideBySideSettings(
+        share: 0.3,
+        stackedUpright: false,
+        stackedSideways: true,
+      ),
+    );
+
+    final saved = await SettingsRepository(db).sideBySide();
+    expect(saved.share, 0.3);
+    expect((saved.stackedUpright, saved.stackedSideways), (false, true));
+    expect(
+      (await settings.userSettings()).keys,
+      isNot(contains('side_by_side')),
+    );
+  });
+
+  test('tells open notebooks what one of them changes', () async {
+    final heard = <WritingChange>[];
+    final listening = settings.writingChanges.listen(heard.add);
+    addTearDown(listening.cancel);
+    const tools = ToolPreferences();
+    settings.tellWritingChange((by: 'biology', value: tools));
+    await pumpEventQueue();
+    expect(heard, [(by: 'biology', value: tools)]);
   });
 
   test('a damaged tool bar place falls back to the default', () {

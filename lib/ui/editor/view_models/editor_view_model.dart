@@ -138,6 +138,9 @@ class EditorViewModel extends ChangeNotifier {
       notifyListeners();
     }, onError: _report);
     _clipRepository?.addListener(notifyListeners);
+    _writingChangesSubscription = _settings.writingChanges.listen(
+      _onWritingChange,
+    );
     // Recordings cut off when the app was killed, finished while the
     // notebook opens.
     unawaited(
@@ -190,6 +193,7 @@ class EditorViewModel extends ChangeNotifier {
   final DateTime Function() _clock;
   late final StreamSubscription<Notebook?> _notebookSubscription;
   late final StreamSubscription<bool> _imagesOverSubscription;
+  late final StreamSubscription<WritingChange> _writingChangesSubscription;
   bool _imagesOver = false;
   bool _acceptingDrops = false;
   final _penFirstUsed = StreamController<void>.broadcast();
@@ -1376,6 +1380,7 @@ class EditorViewModel extends ChangeNotifier {
   void setToolBar(ToolBarPreferences value) {
     _toolBar = value;
     notifyListeners();
+    _tellWritingChange(value);
     _enqueue(() => _settings.setToolBarPreferences(value));
   }
 
@@ -1533,6 +1538,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _saveColors() {
+    _tellWritingChange(_colors);
     if (_colorsSaveQueued) return;
     _colorsSaveQueued = true;
     _enqueue(() {
@@ -1542,12 +1548,42 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _saveTools() {
+    _tellWritingChange(_tools);
     if (_toolsSaveQueued) return;
     _toolsSaveQueued = true;
     _enqueue(() {
       _toolsSaveQueued = false;
       return _settings.setToolPreferences(_tools);
     });
+  }
+
+  void _tellWritingChange(Object value) =>
+      _settings.tellWritingChange((by: this, value: value));
+
+  /// Takes over what a notebook open beside this one changed: all of them
+  /// write with the same pens, colors and tool bar, and the one saved last
+  /// would undo the others' changes. Each keeps the tool it has picked, so
+  /// one can have a highlighter while the other has a pen.
+  void _onWritingChange(WritingChange change) {
+    if (change.by == this || _disposed) return;
+    switch (change.value) {
+      case final ToolPreferences tools:
+        _tools = tools.withTool(_tools.tool);
+        _openWritingSound(_tools.writingSound);
+      case final ColorPreferences colors:
+        _colors = colors;
+      case final TextPreferences text:
+        if (!text.auto) _forgetUnread();
+        _readyFonts([?text.font]);
+        _text = text;
+      case final ToolBarPreferences toolBar:
+        _toolBar = toolBar;
+      case penFound:
+        _penDetected = true;
+        // The hand that writes there may rest on this one.
+        if (_drawWithFinger) unawaited(setDrawWithFinger(false));
+    }
+    notifyListeners();
   }
 
   /// Notes which page is being viewed.
@@ -2156,6 +2192,7 @@ class EditorViewModel extends ChangeNotifier {
   void _setTextPreferences(TextPreferences value) {
     _text = value;
     notifyListeners();
+    _tellWritingChange(value);
     _enqueue(() => _settings.setTextPreferences(value));
   }
 
@@ -3140,6 +3177,14 @@ class EditorViewModel extends ChangeNotifier {
     _startGesture(page, pointer);
   }
 
+  /// Stops what a finger is doing: a pen landed, maybe in a notebook open
+  /// beside this one, so it's the hand that holds it.
+  void cancelFinger() {
+    if (_gesture?.isPen ?? true) return;
+    _tapeTap = null;
+    _cancelGesture();
+  }
+
   /// Whether the gesture of [pointer] is writing, rather than erasing,
   /// selecting or drawing a shape.
   bool isWriting(int pointer) =>
@@ -3581,6 +3626,7 @@ class EditorViewModel extends ChangeNotifier {
   void _notePenUsed() {
     if (_penDetected) return;
     _penDetected = true;
+    _tellWritingChange(penFound);
     _enqueue(_settings.setPenDetected);
     if (_drawWithFinger) {
       setDrawWithFinger(false);
@@ -4138,7 +4184,8 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Starts recording audio into the notebook, if the user lets the app
   /// use the microphone. Returns whether they do. Recording goes on in
-  /// the background, until it's stopped or the notebook closes.
+  /// the background, until it's stopped or the notebook closes. Not while
+  /// it [recordsElsewhere].
   Future<bool> startRecording() async {
     if (_recording != null || _startingRecording) return true;
     _startingRecording = true;
@@ -4161,6 +4208,14 @@ class EditorViewModel extends ChangeNotifier {
     } finally {
       _startingRecording = false;
     }
+  }
+
+  /// Whether a notebook open beside this one is being recorded into. There's
+  /// one microphone, so this one can't be until that stops, and nothing plays
+  /// that would be in the recording.
+  bool get recordsElsewhere {
+    final into = _recordingRepository.recordingInto;
+    return into != null && into != notebookId;
   }
 
   /// Opens the device's settings where the user can let the app use the
@@ -4263,7 +4318,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     final playback = await _recordingRepository.open(recording.id);
     if (_disposed || change != _playerChanges) {
-      await playback.close();
+      await _recordingRepository.close(playback);
       return;
     }
     unawaited(_releasePlayback());
@@ -4284,7 +4339,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_resumeAt[recording.id] case final position?) {
       await playback.seek(position);
     }
-    await playback.play();
+    await _recordingRepository.play(playback);
   }
 
   /// Plays the recording in the player if it's paused, or pauses it.
@@ -4295,7 +4350,8 @@ class EditorViewModel extends ChangeNotifier {
     _isPlaying = !_isPlaying;
     notifyListeners();
     unawaited(
-      (_isPlaying ? playback.play() : playback.pause()).catchError(_report),
+      (_isPlaying ? _recordingRepository.play(playback) : playback.pause())
+          .catchError(_report),
     );
   }
 
@@ -4354,7 +4410,7 @@ class EditorViewModel extends ChangeNotifier {
     _listeningTo = null;
     _isPlaying = false;
     _stopFollowingPlayback();
-    return playback.close().catchError(_report);
+    return _recordingRepository.close(playback).catchError(_report);
   }
 
   void _stopFollowingPlayback() {
@@ -4654,6 +4710,7 @@ class EditorViewModel extends ChangeNotifier {
     _acceptDrops(false);
     _openedFileRepository?.closeNotebook(notebookId, this);
     _imagesOverSubscription.cancel();
+    _writingChangesSubscription.cancel();
     _notebookSubscription.cancel();
     _penFirstUsed.close();
     _textWanted.close();
