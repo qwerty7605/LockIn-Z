@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/study_repository.dart';
+import '../../../data/services/screen_awake.dart';
+import '../../../domain/models/notebook_text.dart';
 import '../../core/ai_text.dart';
+import '../../core/layout/window_size.dart';
 import '../view_models/study_view_model.dart';
 
 /// Runs [make], then tells what it used and what was left out, or why it
@@ -40,12 +45,15 @@ Future<void> makeWithAi<T>(
       error.notebookText.handwritingUnread
           ? "This notebook's handwriting can't be read yet. $_handwritingLeftOut"
           : error.notebookText.hasPictures
-          ? "No words could be read in this notebook's pictures. Sharp photos "
-                'of printed pages work best. Neat handwriting can work too, but '
-                "joined-up letters mostly don't."
+          ? "No words could be read in this notebook's pictures or scanned "
+                'pages. Sharp photos and scans of printed pages work best. '
+                'Neat handwriting can work too, but joined-up letters mostly '
+                "don't."
           : 'This notebook has no words to study yet. Type or write some '
                 'notes first, or add photos of printed pages.',
     );
+  } on ReadingStoppedException {
+    // They left the screen, which is how to stop it.
   } on AiException catch (error) {
     tell(aiProblemText(error));
   }
@@ -110,31 +118,98 @@ class StartCard extends StatelessWidget {
   }
 }
 
-/// Shows that the AI is at work.
+/// Shows that the AI is at work, or that the device reads the notes' scanned
+/// pages first.
 class Making extends StatelessWidget {
-  const Making(this.text, {super.key});
+  const Making(
+    this.text, {
+    super.key,
+    required this.scanProgress,
+    this.screenAwake = const ScreenAwake(),
+  });
 
   final String text;
 
+  /// The scanned page being read; null if none is.
+  final ScanProgress? scanProgress;
+
+  final ScreenAwake screenAwake;
+
   @override
   Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 16),
-            Text(text, textAlign: TextAlign.center),
-            const SizedBox(height: 4),
-            Text(
-              'This can take a minute.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+          children: switch (scanProgress) {
+            null => [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(text, textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Text('This can take a minute.', style: small),
+            ],
+            (:final page, :final pages) => [
+              _KeepsScreenOn(screenAwake),
+              Text(
+                'Reading scanned pages: page $page of $pages',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: LinearProgressIndicator(value: (page - 1) / pages),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "Stay on this screen until it's done. Your "
+                '${deviceName(context)} reads each page only once, so next '
+                'time is quicker.',
+                textAlign: TextAlign.center,
+                style: small,
+              ),
+            ],
+          },
         ),
       ),
     );
   }
+}
+
+/// Keeps the screen from turning off while it's there: the device would
+/// fall asleep and stop reading.
+class _KeepsScreenOn extends StatefulWidget {
+  const _KeepsScreenOn(this.screenAwake);
+
+  final ScreenAwake screenAwake;
+
+  @override
+  State<_KeepsScreenOn> createState() => _KeepsScreenOnState();
+}
+
+class _KeepsScreenOnState extends State<_KeepsScreenOn> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_keepOn(true));
+  }
+
+  @override
+  void dispose() {
+    unawaited(_keepOn(false));
+    super.dispose();
+  }
+
+  Future<void> _keepOn(bool on) async {
+    try {
+      await widget.screenAwake.keepOn(on);
+    } on Exception {
+      // It turns off as usual, then.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

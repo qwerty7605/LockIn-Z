@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_scan_words_repository.dart';
 import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
@@ -29,24 +30,58 @@ import 'images.dart';
 import 'pdf.dart';
 import 'photos.dart';
 
+/// A PDF whose pages are only pictures, in which the phone reads [lines].
+class FakeScannedPdf {
+  FakeScannedPdf(this._db, List<List<String>> lines, {List<Size>? sizes})
+    : reader = FakePdfReader(
+        sizes ?? List.filled(lines.length, const Size(612, 792)),
+      ) {
+    for (final (index, words) in lines.indexed) {
+      scanner.lines[FakeTextScanner.pagePath(index)] = [
+        for (final (row, line) in words.indexed)
+          ScannedLine.box(line, 10, 20.0 * row, 190, 20.0 * row + 16),
+      ];
+    }
+  }
+
+  final AppDatabase _db;
+  final FakePdfReader reader;
+  final scanner = FakeTextScanner();
+  final store = MemoryPdfStore();
+
+  late final pdfs = PdfRepository(_db, store, reader: reader);
+
+  /// Reads the pages. A new one is as after starting the app again.
+  PdfScanWordsRepository newRepository() =>
+      PdfScanWordsRepository(_db, pdfRepository: pdfs, scanner: scanner);
+
+  /// Makes a notebook of it.
+  Future<Notebook> import() =>
+      pdfs.importPdf('/handout.pdf', fileName: 'Handout.pdf');
+}
+
 /// The study tools of [db], asking [openAi]. They get the words in pictures
-/// from [pictureWords].
+/// from [pictureWords], and those of PDFs from [scannedPdf].
 StudyRepository studyRepository(
   AppDatabase db, {
   required FakeOpenAi openAi,
   PictureWordsRepository? pictureWords,
+  FakeScannedPdf? scannedPdf,
   DateTime Function()? clock,
 }) => StudyRepository(
   db,
   aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
   notebookTextRepository: NotebookTextRepository(
     pageRepository: PageRepository(db),
-    pdfRepository: PdfRepository(db, MemoryPdfStore(), reader: FakePdfReader()),
+    pdfRepository:
+        scannedPdf?.pdfs ??
+        PdfRepository(db, MemoryPdfStore(), reader: FakePdfReader()),
     handwritingRepository: HandwritingRepository(
       reader: FakeHandwritingReader(),
     ),
     settingsRepository: SettingsRepository(db),
     pictureWordsRepository: pictureWords,
+    pdfScanWordsRepository: scannedPdf?.newRepository(),
   ),
   clock: clock,
 );
@@ -164,6 +199,7 @@ Future<void> pumpStudy(
   String notebookId, {
   required FakeOpenAi openAi,
   PictureWordsRepository? pictureWords,
+  FakeScannedPdf? scannedPdf,
 }) async {
   tester.view
     ..physicalSize = const Size(412, 915)
@@ -177,6 +213,7 @@ Future<void> pumpStudy(
             db,
             openAi: openAi,
             pictureWords: pictureWords,
+            scannedPdf: scannedPdf,
           ),
           aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
           settingsRepository: SettingsRepository(db),

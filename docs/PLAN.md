@@ -233,6 +233,13 @@ The owner picked these from a list of ideas.
 ## 31. A finger always gets the full keyboard, 2026-12-26
 The owner asked how tablet users type when a pen is expected, and to fix what turned up. Once a pen had tapped a text box, Google's keyboard showed only its small bar for writing by hand, also to fingers, in every text box, even after the app was closed and opened again. Now a finger brings back all the keys, in the same text box or another one, and what's typed there stays. Pens still write by hand in text boxes, as they do by default on Android and the iPad, so the app has no setting for it; Android has one. Android only, and phones without a pen never had this. Tried with Google's keyboard and a pretended pen on an emulator. Branch `fix/finger-keyboard-after-pen`. Done (2026-12-26)
 
+## 32. Study tools for scanned PDFs, 2026-12-26
+The owner picked this from a list of ideas. Branch `feature/scanned-pdfs`. Done (2026-12-26)
+1. The study tools now read PDFs whose pages are only pictures: scanned books, photocopies, and photos saved as a PDF. The device reads the words itself, offline and for free, and only the words go to the AI, with the notebook's others. So a scanned page costs as much as any page of a PDF: about ₱0.01 for a summary, 50 flashcards and a 50-question quiz together.
+2. The Study screen says which page is being read, and the screen stays on meanwhile. Each page is read only once, so the next summary, flashcards or quiz start right away. Leaving the screen stops the reading, before anything goes to the AI, and what was read is kept.
+3. Pages lying on their side or upside down are read too, pages where the only real text is the name of the app or website the scan is from, and very long pages, such as a website saved as one page.
+4. Not read: joined-up handwriting, mostly, and letters other than Latin ones. On pages with real text, words inside the pictures are left out. Search doesn't look through scanned pages.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

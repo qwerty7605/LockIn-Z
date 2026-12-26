@@ -19,7 +19,10 @@ class FlashcardsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     void make() => askThenMake(context, viewModel, StudyMaking.flashcards);
     if (viewModel.isMakingFlashcards) {
-      return const Making('Reading your notes and writing flashcards…');
+      return Making(
+        'Reading your notes and writing flashcards…',
+        scanProgress: viewModel.scanProgress,
+      );
     }
     final cards = viewModel.flashcards;
     if (cards.isEmpty) {

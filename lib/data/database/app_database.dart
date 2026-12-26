@@ -565,6 +565,24 @@ class PageWords extends Table {
   Set<Column> get primaryKey => {pageId};
 }
 
+/// The words the device read on a page of a PDF that's only a picture, such
+/// as a scan. Reading takes a while, so they're kept until the PDF goes.
+/// Not in backups, as they can be read again.
+@DataClassName('PdfScanWordsRow')
+class PdfScanWords extends Table {
+  TextColumn get pdfFileId =>
+      text().references(PdfFiles, #id, onDelete: KeyAction.cascade)();
+
+  /// Zero-based page number in that file.
+  IntColumn get pageIndex => integer()();
+
+  /// Empty if there's nothing to read on the page.
+  TextColumn get words => text()();
+
+  @override
+  Set<Column> get primaryKey => {pdfFileId, pageIndex};
+}
+
 @DriftDatabase(
   tables: [
     Notebooks,
@@ -589,6 +607,7 @@ class PageWords extends Table {
     BinnedNotebooks,
     PlanItems,
     PageWords,
+    PdfScanWords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -635,6 +654,7 @@ class AppDatabase extends _$AppDatabase {
       'ON plan_items (starts_at)',
     );
     await migrator.createTable(pageWords);
+    await migrator.createTable(pdfScanWords);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',

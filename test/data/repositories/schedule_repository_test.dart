@@ -4,6 +4,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/own_schedule_design.dart';
@@ -26,6 +27,9 @@ class _FakeScanner implements TextScanner {
     paths.add(path);
     return lines;
   }
+
+  @override
+  Future<List<ScannedLine>> scanPixels(PagePixels picture) async => lines;
 }
 
 void main() {

@@ -162,6 +162,7 @@ void main() {
       await older.customStatement('DROP TABLE summaries');
       await older.customStatement('DROP TABLE flashcards');
       await older.customStatement('DROP TABLE quizzes');
+      await older.customStatement('DROP TABLE pdf_scan_words');
       await older.close();
 
       for (var opening = 0; opening < 2; opening++) {
@@ -170,6 +171,7 @@ void main() {
         expect(await db.select(db.summaries).get(), isEmpty);
         expect(await db.select(db.flashcards).get(), isEmpty);
         expect(await db.select(db.quizzes).get(), isEmpty);
+        expect(await db.select(db.pdfScanWords).get(), isEmpty);
         await db.close();
       }
     },

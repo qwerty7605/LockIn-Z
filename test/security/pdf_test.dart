@@ -2,6 +2,7 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -12,9 +13,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_scan_words_repository.dart';
 import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/pdf_store.dart';
+import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/outside_values.dart';
+import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 
@@ -96,6 +100,7 @@ void main() {
       '0 0 99999999 99999999',
       '500 500 0 0',
       '0 0 14400 1',
+      '0 0 1 14400',
       'x y z w',
       '0 0 0.0001 0.0001',
       '-2147483648 -2147483648 2147483647 2147483647',
@@ -154,6 +159,17 @@ void main() {
           '<< /Type /Annot /Subtype /Link /Rect [x y z w] '
           '/A << /S /Launch /F (/system/bin/sh) >> >>]',
     ),
+    'a page of 20,000 pictures': draws(
+      'q 9 0 0 9 9 9 cm /Im Do Q ' * 20000,
+      resources: '/XObject << /Im 6 0 R >>',
+      others: [_dot],
+    ),
+    'pictures of any size': draws(
+      '1e30 0 0 1e30 -1e30 -1e30 cm /Im Do 0 0 0 0 0 0 cm /Im Do '
+      '1e38 1e38 1e38 1e38 1e38 1e38 cm /Im Do',
+      resources: '/XObject << /Im 6 0 R >>',
+      others: [_dot],
+    ),
     'a lock': pdfOf([
       catalog,
       pages,
@@ -209,6 +225,7 @@ void main() {
           ).intersect(Offset.zero & page.size);
           (await page.draw(shown, 0.5).image)?.dispose();
           await page.letterBoxes();
+          expect(await page.pictureShare(), inInclusiveRange(0, 1));
           for (final link in await page.links()) {
             // Those it can't make sense of have neither.
             expect(link.page ?? link.url, isNotNull, reason: name);
@@ -222,6 +239,50 @@ void main() {
     }
     expect(refused, containsAll(['nothing at all', 'only noise', 'a lock']));
     expect(refused.length, lessThan(traps.length ~/ 2));
+  });
+
+  test('any page is drawn small enough to read its words', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final pdfs = PdfRepository(
+      db,
+      PdfStore(directory: () async => Directory(p.join(temp.path, 'pdfs'))),
+      reader: const PdfReader(longestDrawing: Duration(seconds: 10)),
+    );
+    final scanner = _HostileScanner();
+    final words = PdfScanWordsRepository(
+      db,
+      pdfRepository: pdfs,
+      scanner: scanner,
+    );
+    for (final MapEntry(key: name, value: bytes) in traps.entries) {
+      final file = File(p.join(temp.path, 'a.pdf'))..writeAsBytesSync(bytes);
+      final String id;
+      try {
+        id = (await pdfs.importPdf(file.path, fileName: 'a.pdf')).id;
+      } on PdfImportException {
+        continue;
+      }
+      final reader = words.start();
+      for (final page in (await PageRepository(db).getPages(id)).take(3)) {
+        final before = scanner.pictures;
+        final read = await reader.wordsOn(page.pdf!, '');
+        expect(
+          scanner.pictures - before,
+          lessThanOrEqualTo(PdfScanWordsRepository.mostPieces),
+          reason: name,
+        );
+        expect(
+          read.length,
+          lessThanOrEqualTo(PdfScanWordsRepository.maxLength),
+          reason: name,
+        );
+        // Half an emoji can't be drawn, sent or kept.
+        expect(utf8.decode(utf8.encode(read)), read, reason: name);
+      }
+      await reader.close();
+    }
+    expect(scanner.pictures, greaterThan(20));
   });
 
   test('pages of impossible sizes become pages that can be shown', () async {
@@ -250,4 +311,35 @@ void main() {
     }
     expect(kept, greaterThan(20));
   });
+}
+
+/// A picture of one gray dot.
+final _dot = pdfStream(
+  [128],
+  about:
+      '/Type /XObject /Subtype /Image /Width 1 /Height 1 '
+      '/ColorSpace /DeviceGray /BitsPerComponent 8',
+);
+
+/// Reads far too much in every picture, with half an emoji in it, and checks
+/// that the picture isn't too big.
+class _HostileScanner implements TextScanner {
+  int pictures = 0;
+
+  @override
+  Future<List<ScannedLine>> scan(String path) => throw UnimplementedError();
+
+  @override
+  Future<List<ScannedLine>> scanPixels(PagePixels picture) async {
+    pictures++;
+    expect(
+      picture.width * picture.height,
+      lessThan(PdfScanWordsRepository.pixels * 1.01),
+    );
+    expect(picture.pixels, hasLength(picture.width * picture.height * 4));
+    return [
+      ScannedLine('a\uD83E', x: 0, y: 0, width: 9, height: 9),
+      ScannedLine('\uDD8B' * 100000, x: 0, y: 9, width: 9, height: 9),
+    ];
+  }
 }

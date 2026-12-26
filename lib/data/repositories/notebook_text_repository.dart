@@ -6,6 +6,7 @@ import '../../domain/models/outside_text.dart';
 import 'handwriting_repository.dart';
 import 'page_repository.dart';
 import 'pdf_repository.dart';
+import 'pdf_scan_words_repository.dart';
 import 'picture_words_repository.dart';
 import 'settings_repository.dart';
 
@@ -21,6 +22,7 @@ class NotebookTextRepository {
     required this._handwritingRepository,
     required this._settingsRepository,
     this._pictureWordsRepository,
+    this._pdfScanWordsRepository,
   });
 
   final PageRepository _pageRepository;
@@ -31,35 +33,55 @@ class NotebookTextRepository {
   /// Reads the words in pictures; none in some tests.
   final PictureWordsRepository? _pictureWordsRepository;
 
+  /// Reads PDF pages that are only pictures; none in some tests.
+  final PdfScanWordsRepository? _pdfScanWordsRepository;
+
   /// About 75,000 tokens: a long textbook chapter, well within what the AI
   /// reads at once, for about a cent with gpt-6-luna.
   static const maxLength = 300000;
 
-  /// The words on [notebookId]'s pages, page by page. Each page's PDF text
-  /// comes first, then its typed text, handwriting and the words in its
-  /// pictures from the top down. Handwriting is read in the language picked
-  /// for it, if that's on the phone.
-  Future<NotebookText> read(String notebookId) async {
+  /// The words on [notebookId]'s pages, page by page, up to [maxLength].
+  /// Each page's PDF text comes first, then its typed text, handwriting and
+  /// the words in its pictures from the top down. Handwriting is read in the
+  /// language picked for it, if that's on the phone.
+  ///
+  /// Scanned pages of PDFs are read too, which takes a while the first time;
+  /// see [OnScan].
+  Future<NotebookText> read(String notebookId, {OnScan? onScan}) async {
     final reader = await handwritingLanguage();
+    final pageCount = (await _pageRepository.getPages(notebookId)).length;
     var handwritingUnread = false;
     var hasPictures = false;
     final pdfTexts = <String, List<String>>{};
+    final scans = _pdfScanWordsRepository?.start();
     final parts = <String>[];
     final pagesRead = <NotesPage>[];
-    final pages = _pageRepository.readNotebook(notebookId);
-    await for (final (page, content) in pages) {
-      final words = await pageWords(
-        page,
-        reader: reader,
-        pdfTexts: pdfTexts,
-        content: content,
-      );
-      handwritingUnread |= words.handwritingUnread;
-      hasPictures |= content.images.isNotEmpty;
-      if (words.text.isNotEmpty) {
-        parts.add('Page ${page.position + 1}\n${words.text}');
-        pagesRead.add((number: page.position + 1, length: words.text.length));
+    var length = 0;
+    try {
+      final pages = _pageRepository.readNotebook(notebookId);
+      await for (final (page, content) in pages) {
+        final number = page.position + 1;
+        final words = await pageWords(
+          page,
+          reader: reader,
+          pdfTexts: pdfTexts,
+          content: content,
+          scans: scans,
+          onScan: () => onScan?.call((page: number, pages: pageCount)) ?? true,
+        );
+        handwritingUnread |= words.handwritingUnread;
+        hasPictures |= content.images.isNotEmpty || page.pdf != null;
+        if (words.text.isEmpty) continue;
+        final part = 'Page $number\n${words.text}';
+        parts.add(part);
+        pagesRead.add((number: number, length: words.text.length));
+        length += part.length;
+        // What comes after is left out, and may take minutes to read.
+        if (length > maxLength) break;
       }
+    } finally {
+      await scans?.close();
+      onScan?.call(null);
     }
     final text = parts.join('\n\n');
     if (text.length <= maxLength) {
@@ -104,13 +126,16 @@ class NotebookTextRepository {
   /// handwriting and the words in its pictures from the top down, so notes
   /// on a photographed page come after what's printed there. [pdfTexts]
   /// keeps each PDF's text for the next pages. [content] is what's on the
-  /// page, if it's been read already. Says if there's handwriting it
-  /// couldn't read.
+  /// page, if it's been read already. With [scans], a scanned page of a PDF
+  /// is read too, unless [onScan] says no; without, only the PDF's own text
+  /// is taken. Says if there's handwriting it couldn't read.
   Future<({String text, bool handwritingUnread})> pageWords(
     NotebookPage page, {
     required HandwritingLanguage reader,
     required Map<String, List<String>> pdfTexts,
     PageContent? content,
+    PdfScanReader? scans,
+    bool Function()? onScan,
   }) async {
     var handwritingUnread = false;
     final pieces = <({double top, double left, String text})>[
@@ -153,6 +178,9 @@ class NotebookTextRepository {
     if (page.pdf case final pdf?) {
       final texts = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
       if (pdf.index < texts.length) pdfText = texts[pdf.index];
+      if (scans != null) {
+        pdfText = await scans.wordsOn(pdf, pdfText, onReading: onScan);
+      }
     }
     final text = [
       if (pdfText.isNotEmpty) pdfText,

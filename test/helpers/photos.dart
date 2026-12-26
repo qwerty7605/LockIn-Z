@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/photo_picker.dart';
 import 'package:lockin_z/data/services/photo_straightener.dart';
 import 'package:lockin_z/data/services/scan_store.dart';
@@ -220,10 +221,26 @@ class FakeTextScanner implements TextScanner {
   /// The pictures read, in order.
   final scanned = <String>[];
 
+  /// What reading waits for, if anything.
+  Future<void>? wait;
+
   @override
   Future<List<ScannedLine>> scan(String path) async {
     scanned.add(path);
+    await wait;
     if (error case final error?) throw error;
     return lines[path] ?? const [];
   }
+
+  /// Reads a page drawn by `FakeOpenPdfPage`, whose path is [pagePath].
+  @override
+  Future<List<ScannedLine>> scanPixels(PagePixels picture) {
+    final [index, turns, part] = picture.pixels;
+    return scan(pagePath(index, turns: turns, part: part));
+  }
+
+  /// What stands for the path of part [part] of a PDF's page [index], drawn
+  /// after [turns] quarter turns. Most pages have only one part.
+  static String pagePath(int index, {int turns = 0, int part = 0}) =>
+      'page $index turned $turns part $part';
 }

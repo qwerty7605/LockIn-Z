@@ -6,9 +6,11 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/pdf_scan_words_repository.dart';
 import 'package:lockin_z/data/repositories/picture_words_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/notebook_text.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
@@ -191,6 +193,87 @@ void main() {
       final notebook = await NotebookRepository(db).createNotebook('Cats');
       final (photos, _) = await placePhoto(db, notebook.id, const []);
       final text = await reading(photos).read(notebook.id);
+      expect(text.isEmpty, isTrue);
+      expect(text.hasPictures, isTrue);
+    });
+  });
+
+  group('the words on scanned pages of a PDF', () {
+    /// Every progress told while reading [notebookId] of [pdf], and its text.
+    Future<(NotebookText, List<ScanProgress?>)> readScans(
+      FakeScannedPdf pdf,
+      String notebookId, {
+      PdfScanWordsRepository? words,
+    }) async {
+      final progress = <ScanProgress?>[];
+      final text =
+          await NotebookTextRepository(
+            pageRepository: pages,
+            pdfRepository: pdf.pdfs,
+            handwritingRepository: HandwritingRepository(reader: handwriting),
+            settingsRepository: SettingsRepository(db),
+            pdfScanWordsRepository: words ?? pdf.newRepository(),
+          ).read(
+            notebookId,
+            onScan: (page) {
+              progress.add(page);
+              return true;
+            },
+          );
+      return (text, progress);
+    }
+
+    test("take the place of the PDF's own", () async {
+      final scan = FakeScannedPdf(db, [
+        const [],
+        ['Osmosis moves water', 'through a membrane.'],
+        const [],
+      ]);
+      scan.reader.texts = ['Lecture 3: Cells ' * 20];
+      final notebook = await scan.import();
+      final second = (await pages.getPages(notebook.id))[1];
+      await pages.applyChange(
+        PageChange(addedTexts: [typed(second.id, 'Exam!', y: 10)]),
+      );
+
+      final (text, progress) = await readScans(scan, notebook.id);
+
+      expect(
+        text.text,
+        'Page 1\n${'Lecture 3: Cells ' * 20}\n\n'
+        'Page 2\nOsmosis moves water\nthrough a membrane.\nExam!',
+      );
+      expect(text.pages.map((page) => page.number), [1, 2]);
+      expect(text.hasPictures, isTrue);
+      // The first page isn't a scan.
+      expect(progress, [(page: 2, pages: 3), (page: 3, pages: 3), null]);
+
+      final (again, noProgress) = await readScans(scan, notebook.id);
+      expect(again.text, text.text);
+      expect(noProgress, [null]);
+    });
+
+    test("are only read as far as the AI gets them", () async {
+      const length = NotebookTextRepository.maxLength;
+      const most = PdfScanWordsRepository.maxLength;
+      final scan = FakeScannedPdf(
+        db,
+        List.filled(length ~/ most + 5, ['a' * most]),
+      );
+      final notebook = await scan.import();
+
+      final (text, _) = await readScans(scan, notebook.id);
+
+      expect(text.cutShort, isTrue);
+      expect(text.text.length, length);
+      expect(scan.scanner.scanned, hasLength(length ~/ most));
+      expect(scan.reader.opened.single.closed, isTrue);
+    });
+
+    test('are nothing when none can be read', () async {
+      final scan = FakeScannedPdf(db, [const []]);
+      final notebook = await scan.import();
+      final (text, _) = await readScans(scan, notebook.id);
       expect(text.isEmpty, isTrue);
       expect(text.hasPictures, isTrue);
     });

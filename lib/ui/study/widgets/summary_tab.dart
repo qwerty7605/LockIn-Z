@@ -16,7 +16,10 @@ class SummaryTab extends StatelessWidget {
     final summary = viewModel.summary;
     void make() => askThenMake(context, viewModel, StudyMaking.summary);
     if (viewModel.isMakingSummary) {
-      return const Making('Reading your notes and writing a summary…');
+      return Making(
+        'Reading your notes and writing a summary…',
+        scanProgress: viewModel.scanProgress,
+      );
     }
     if (summary == null) {
       return ListView(

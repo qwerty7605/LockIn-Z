@@ -363,6 +363,35 @@ void main() {
       }
     });
 
+    test('get the words of a scanned PDF, and never its pages', () async {
+      final scan = FakeScannedPdf(db, [
+        ['Osmosis moves water.'],
+      ]);
+      final notebook = await scan.import();
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Osmosis',
+              'points': ['It moves water.'],
+            },
+          ],
+        }),
+      );
+
+      await studyRepository(
+        db,
+        openAi: openAi,
+        scannedPdf: scan,
+      ).makeSummary(notebook.id);
+
+      expect(notesOf(openAi.chats.single), 'Page 1\nOsmosis moves water.');
+      for (final message in openAi.chats.single['messages'] as List) {
+        // Only words: pictures would come as a list of parts.
+        expect((message as Map)['content'], isA<String>());
+      }
+    });
+
     test("aren't made of a notebook with no words", () async {
       final notebook = await NotebookRepository(db).createNotebook('Empty');
       final openAi = FakeOpenAi((_) => chatAnswer({}));

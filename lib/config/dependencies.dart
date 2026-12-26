@@ -16,6 +16,7 @@ import '../data/repositories/page_clip_repository.dart';
 import '../data/repositories/page_design_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
+import '../data/repositories/pdf_scan_words_repository.dart';
 import '../data/repositories/planner_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_backup_repository.dart';
@@ -203,6 +204,13 @@ List<SingleChildWidget> appProviders(
         scanner: textScanner,
       ),
     ),
+    Provider<PdfScanWordsRepository>(
+      create: (_) => PdfScanWordsRepository(
+        database,
+        pdfRepository: PdfRepository(database, pdfs),
+        scanner: textScanner,
+      ),
+    ),
     Provider<NotebookTextRepository>(
       create: (context) => NotebookTextRepository(
         pageRepository: PageRepository(database),
@@ -210,6 +218,7 @@ List<SingleChildWidget> appProviders(
         handwritingRepository: const HandwritingRepository(),
         settingsRepository: SettingsRepository(database),
         pictureWordsRepository: context.read(),
+        pdfScanWordsRepository: context.read(),
       ),
     ),
     Provider<FriendsRepository>(

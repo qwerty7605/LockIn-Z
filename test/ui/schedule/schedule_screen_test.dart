@@ -5,6 +5,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
+import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
@@ -62,6 +63,9 @@ class _SlowScanner implements TextScanner {
 
   @override
   Future<List<ScannedLine>> scan(String path) => lines.future;
+
+  @override
+  Future<List<ScannedLine>> scanPixels(PagePixels picture) => lines.future;
 }
 
 void main() {
