@@ -6,6 +6,7 @@ import 'package:provider/single_child_widget.dart';
 import '../data/database/app_database.dart';
 import '../data/repositories/ai_repository.dart';
 import '../data/repositories/drive_backup_repository.dart';
+import '../data/repositories/flashcard_reminder_repository.dart';
 import '../data/repositories/font_repository.dart';
 import '../data/repositories/handwriting_repository.dart';
 import '../data/repositories/image_repository.dart';
@@ -284,6 +285,16 @@ List<SingleChildWidget> appProviders(
         aiRepository: context.read(),
         notebookTextRepository: context.read(),
       ),
+    ),
+    Provider<FlashcardReminderRepository>(
+      // Made at once, so the reminders keep up with the cards.
+      lazy: false,
+      create: (context) => FlashcardReminderRepository(
+        context.read(),
+        SettingsRepository(database),
+        context.read(),
+      )..startSyncing(),
+      dispose: (_, reminder) => reminder.dispose(),
     ),
     Provider<StorageRepository>(
       create: (_) => StorageRepository(database, phoneFolder: folder),

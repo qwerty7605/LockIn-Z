@@ -259,6 +259,15 @@ Branch `feature/philippine-holidays`. Done (2026-12-27)
 
 Every September or so: add the next year to `_declared`, once its proclamation is out.
 
+## 35. A reminder when flashcards are due, 2026-12-27
+Branch `feature/flashcard-reminder`. Done (2026-12-27)
+1. ☰ → "Flashcards" shows how many cards are due in all notebooks together, and "Review" goes through them in one go, the longest due first, with each card's notebook above it. Below are the notebooks with cards, the ones with the most to review first. Tapping one opens its flashcards.
+2. "Remind me when cards are due" sends one notification a day, at a time and on the days of the week the user picks (7 PM every day unless changed). It says how many cards there are and from which notebooks. Days without due cards stay quiet. It's off until the user turns it on.
+3. Tapping it opens the cards, over whatever was open, so a recording goes on. Once the cards are reviewed, it goes away by itself.
+4. The switch is also in a notebook's Study screen, under Smart review, and at the end of a review.
+5. Without Smart review no card is ever due, so there's nothing to remind of. The screen says so, with a button to turn it on.
+6. The next 14 reminders are set on the phone ahead of time, and set again after every review. So it works offline and with the app closed, and someone who stops using the app isn't reminded forever.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

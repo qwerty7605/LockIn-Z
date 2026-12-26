@@ -5,18 +5,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/services/phone_lock.dart';
+import 'package:lockin_z/data/services/reminders.dart';
+import 'package:lockin_z/domain/models/app_lock.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
+import 'package:lockin_z/domain/models/flashcard_reminder.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/look/widgets/look_screen.dart';
 import 'package:lockin_z/ui/timer/widgets/focus_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/ai.dart';
 import 'helpers/app.dart';
 import 'helpers/database.dart';
 import 'helpers/drive.dart';
 import 'helpers/hostile_notebook.dart';
+import 'helpers/phone_lock.dart';
 import 'helpers/photos.dart';
+import 'helpers/reminders.dart';
+import 'helpers/study.dart';
 import 'helpers/study_sounds.dart';
 
 void main() {
@@ -185,6 +193,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Colors and words'), 100);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Colors and words'));
     await tester.pumpAndSettle();
     expect(theme().colorScheme.primary, const Color(0xFF6E4F80));
@@ -279,6 +289,97 @@ void main() {
     await tester.tap(find.byTooltip('Leave focus view'));
     await tester.pumpAndSettle();
     expect(find.byType(FocusScreen), findsNothing);
+  });
+
+  group('a tapped reminder of due flashcards', () {
+    final cards = find.widgetWithText(AppBar, 'Flashcards');
+
+    testWidgetsWithDatabase('opens them, over the notebook that is open', (
+      tester,
+      db,
+    ) async {
+      await NotebookRepository(db).createNotebook('Biology');
+      final reminders = FakeReminders();
+      await pumpApp(tester, db, reminders: reminders);
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PageCanvas), findsOneWidget);
+
+      reminders.taps.add(ReminderPlace.flashcards);
+      await tester.pumpAndSettle();
+      expect(cards, findsOneWidget);
+
+      // Once is enough.
+      reminders.taps.add(ReminderPlace.flashcards);
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(cards, findsNothing);
+      expect(find.byType(PageCanvas), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgetsWithDatabase('opens the app at them', (tester, db) async {
+      final reminders = FakeReminders()..openedWith = ReminderPlace.flashcards;
+      await pumpApp(tester, db, reminders: reminders);
+      expect(cards, findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('LockIn Z'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('shows nothing before a locked app is unlocked', (
+      tester,
+      db,
+    ) async {
+      await SettingsRepository(db).setAppLock(const AppLock(isOn: true));
+      final reminders = FakeReminders()..openedWith = ReminderPlace.flashcards;
+      final phone = FakePhoneLock(answer: PhoneLockAnswer.cancelled);
+      await pumpApp(tester, db, reminders: reminders, phoneLock: phone);
+      expect(cards, findsNothing);
+
+      phone.answer = PhoneLockAnswer.unlocked;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect(cards, findsOneWidget);
+    });
+  });
+
+  testWidgetsWithDatabase('sets the reminders of due flashcards before Android '
+      'may close the app', (tester, db) async {
+    await SettingsRepository(db)
+        .setFlashcardReminder(const FlashcardReminder(on: true));
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final reminders = FakeReminders();
+    await pumpApp(tester, db, reminders: reminders);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(reminders.scheduled, isEmpty);
+
+    final study = studyRepository(db, openAi: FakeOpenAi());
+    await study.addFlashcard(notebook.id, front: 'What?', back: 'This');
+    await tester.pumpAndSettle();
+    // Those are set a few seconds after the last change, to do it once.
+    expect(reminders.scheduled, isEmpty);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(reminders.scheduled, isNotEmpty);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('can be dark like the phone', (tester, db) async {

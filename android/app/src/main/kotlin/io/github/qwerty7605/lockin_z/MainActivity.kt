@@ -42,6 +42,9 @@ class MainActivity : FlutterActivity() {
     /** For opened_files.dart. */
     private val openedFiles = OpenedFiles(copies)
 
+    /** For reminders.dart. */
+    private val openedReminder = OpenedReminder(this)
+
     /** For backup_place.dart. */
     private var pickedFolder: PickedFolder? = null
 
@@ -62,6 +65,7 @@ class MainActivity : FlutterActivity() {
             // They were used then, and big PDFs take room.
             copies.deleteLeft("opened", "picked", "dropped", "pasted")
             openedFiles.open(sent)
+            openedReminder.open(sent)
         }
         super.onCreate(savedInstanceState)
         val flutterView = findViewById<View>(FLUTTER_VIEW_ID) ?: return
@@ -286,6 +290,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         openedFiles.answer(messenger)
+        openedReminder.answer(messenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -293,6 +298,7 @@ class MainActivity : FlutterActivity() {
         val sent = takeOut(intent)
         super.onNewIntent(intent)
         openedFiles.open(sent)
+        openedReminder.open(sent)
     }
 
     /**
@@ -300,7 +306,7 @@ class MainActivity : FlutterActivity() {
      * returns a copy that still has it. Any app can open this one with
      * anything in there: what has Flutter start with something else than
      * the app's first screen, or what closes or hangs the app as soon as
-     * it's read. Only [openedFiles] needs any of it.
+     * it's read. Only [openedFiles] and [openedReminder] need any of it.
      */
     private fun takeOut(intent: Intent?): Intent? {
         val sent = intent?.let(::Intent)
@@ -397,6 +403,7 @@ class MainActivity : FlutterActivity() {
         // Recording happens in Flutter, which ends with this screen.
         stopService(recordingService())
         copies.close()
+        openedReminder.close()
         pickedFolder?.close()
         wallpapers?.close()
         lock?.close()

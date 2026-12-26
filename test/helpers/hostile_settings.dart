@@ -12,6 +12,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/day_reminder.dart';
+import 'package:lockin_z/domain/models/flashcard_reminder.dart';
 import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
@@ -73,6 +74,9 @@ Future<Map<String, Object?>> goodSettings({
   await settings.setPageLooks(const PageLooks(photo: PageLook.whitePaper));
   await settings.setReminderPreferences(
     const ReminderPreferences(ringInClass: true),
+  );
+  await settings.setFlashcardReminder(
+    const FlashcardReminder(on: true, minute: 390, weekdays: {1, 5}),
   );
   PlanItem item(String title, PlanKind kind, Repeat repeat) => PlanItem(
     id: '',

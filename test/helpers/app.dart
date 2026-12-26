@@ -33,6 +33,7 @@ Future<void> pumpApp(
   RecordingRepository? recordings,
   FakePhoneLock? phoneLock,
   FakePhoneKeyboard? phoneKeyboard,
+  FakeReminders? reminders,
   bool isFirstTime = false,
 }) async {
   final settings = SettingsRepository(db);
@@ -55,7 +56,7 @@ Future<void> pumpApp(
           fontStore: MemoryFontStore(),
           pictureDecoder: FakePictureDecoder(),
           googleAccount: googleAccount,
-          reminders: FakeReminders(),
+          reminders: reminders ?? FakeReminders(),
           studySoundPlayer: studySoundPlayer ?? FakeStudySoundPlayer(),
           photoPicker: photoPicker ?? FakePhotoPicker(),
           photoStraightener: photoStraightener ?? FakePhotoStraightener(),

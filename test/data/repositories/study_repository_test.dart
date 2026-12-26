@@ -609,6 +609,61 @@ void main() {
       final again = await repository.review(kept, ReviewRating.good);
       expect(again.due.difference(now), greaterThan(const Duration(days: 1)));
     });
+
+    test('of all notebooks come the longest due first, without those in '
+        'Recently deleted', () async {
+      final repository = study(FakeOpenAi());
+      final notebooks = NotebookRepository(db);
+      final biology = await notebooks.createNotebook('Biology');
+      final physics = await notebooks.createNotebook('Physics');
+      Future<Flashcard> add(String notebookId, String front) =>
+          repository.addFlashcard(notebookId, front: front, back: 'So');
+      final first = await add(biology.id, 'Cells?');
+      now = now.add(const Duration(minutes: 1));
+      await add(physics.id, 'Force?');
+      now = now.add(const Duration(minutes: 1));
+      await add(biology.id, 'Genes?');
+      Future<List<String>> due([Duration within = Duration.zero]) async => [
+        for (final card in await repository.dueFlashcards(within: within))
+          card.front,
+      ];
+      expect(await due(), ['Cells?', 'Force?', 'Genes?']);
+      expect(
+        [for (final card in await repository.cardsDue()) card.notebook],
+        ['Biology', 'Physics', 'Biology'],
+      );
+
+      // Forgotten, it's due again in a minute.
+      await repository.review(first, ReviewRating.again);
+      expect(await due(), ['Force?', 'Genes?']);
+      expect(await due(const Duration(minutes: 2)), [
+        'Force?',
+        'Genes?',
+        'Cells?',
+      ]);
+      expect(await repository.cardsDue(), hasLength(3));
+
+      var changes = 0;
+      final listening = repository.cardChanges.listen((_) => changes++);
+      addTearDown(listening.cancel);
+      await notebooks.moveToBin(biology.id);
+      await pumpEventQueue();
+      expect(changes, 1);
+      expect(await due(), ['Force?']);
+      final left = await repository.cardsDue();
+      expect(left.single.notebookId, physics.id);
+      expect(left.single.due, isNotNull);
+
+      await notebooks.restoreFromBin(biology.id);
+      await pumpEventQueue();
+      expect(changes, 2);
+      expect(await due(), ['Force?', 'Genes?']);
+
+      // What's written in a notebook has nothing to do with it.
+      await notebooks.renameNotebook(biology.id, 'Biology 2');
+      await pumpEventQueue();
+      expect(changes, 2);
+    });
   });
 
   group('quizzes', () {

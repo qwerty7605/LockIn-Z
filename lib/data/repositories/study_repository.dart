@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/flashcard.dart';
+import '../../domain/models/flashcard_reminder.dart';
 import '../../domain/models/notebook_text.dart';
 import '../../domain/models/outside_text.dart';
 import '../../domain/models/quiz.dart';
@@ -188,6 +189,63 @@ class StudyRepository {
             .get())
       _flashcard(row),
   ];
+
+  /// When every flashcard is due, the longest due first. Notebooks in
+  /// Recently deleted are left out.
+  Future<List<CardDue>> cardsDue() async {
+    final cards = _db.flashcards;
+    final notebooks = _db.notebooks;
+    final query =
+        _db.selectOnly(cards).join([
+            innerJoin(
+              notebooks,
+              notebooks.id.equalsExp(cards.notebookId),
+              useColumns: false,
+            ),
+            _binned,
+          ])
+          ..addColumns([cards.due, notebooks.id, notebooks.title])
+          ..where(_db.binnedNotebooks.notebookId.isNull())
+          ..orderBy([OrderingTerm.asc(cards.due)]);
+    return [
+      for (final row in await query.get())
+        (
+          due: row.read(cards.due)!,
+          notebookId: row.read(notebooks.id)!,
+          notebook: row.read(notebooks.title)!,
+        ),
+    ];
+  }
+
+  /// The flashcards of all notebooks that are due now, or will be [within]
+  /// some time, the longest due first. Notebooks in Recently deleted are left
+  /// out.
+  Future<List<Flashcard>> dueFlashcards({
+    Duration within = Duration.zero,
+  }) async {
+    final cards = _db.flashcards;
+    final query = _db.select(cards).join([_binned])
+      ..where(
+        _db.binnedNotebooks.notebookId.isNull() &
+            cards.due.isSmallerOrEqualValue(_time().add(within)),
+      )
+      ..orderBy([OrderingTerm.asc(cards.due), OrderingTerm.asc(cards.id)]);
+    return [
+      for (final row in await query.get()) _flashcard(row.readTable(cards)),
+    ];
+  }
+
+  Join get _binned => leftOuterJoin(
+    _db.binnedNotebooks,
+    _db.binnedNotebooks.notebookId.equalsExp(_db.flashcards.notebookId),
+    useColumns: false,
+  );
+
+  /// Fires when flashcards are made, changed, reviewed or deleted, or their
+  /// notebook goes to Recently deleted or comes back.
+  Stream<void> get cardChanges => _db.tableUpdates(
+    TableUpdateQuery.onAllTables([_db.flashcards, _db.binnedNotebooks]),
+  );
 
   /// Has the AI make [count] flashcards of [notebookId]'s notes (at most
   /// [maxFlashcardsAtOnce]), unlike the ones it has, and adds them, no more

@@ -6,9 +6,15 @@ import 'flashcards_tab.dart';
 import 'quiz_tab.dart';
 import 'summary_tab.dart';
 
+/// What a notebook has to study with, in the order it's shown.
+enum StudyTab { summary, flashcards, quiz }
+
 /// What the AI makes from a notebook's notes, to study with.
 class StudyScreen extends StatelessWidget {
-  const StudyScreen({super.key});
+  const StudyScreen({super.key, this.firstTab = StudyTab.summary});
+
+  /// What it opens with.
+  final StudyTab firstTab;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +26,7 @@ class StudyScreen extends StatelessWidget {
     ];
     return DefaultTabController(
       length: tabs.length,
+      initialIndex: firstTab.index,
       child: Scaffold(
         appBar: AppBar(
           title: Text(

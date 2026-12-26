@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard.dart';
+import '../../flashcards/widgets/flashcard_reminder.dart';
+import '../view_models/card_review.dart';
 import '../view_models/study_view_model.dart';
 import 'review_screen.dart';
 import 'study_messages.dart';
@@ -118,6 +120,7 @@ class FlashcardsTab extends StatelessWidget {
                   value: spaced,
                   onChanged: viewModel.setSpacedReview,
                 ),
+                if (spaced) const FlashcardReminderTile(),
               ],
             ),
           ),
@@ -170,7 +173,7 @@ class FlashcardsTab extends StatelessWidget {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChangeNotifierProvider.value(
+        builder: (_) => ChangeNotifierProvider<CardReview>.value(
           value: viewModel,
           child: const ReviewScreen(),
         ),

@@ -141,6 +141,15 @@ Ringing was a switch on each entry, off at first. The owner, who had asked for a
 
 An all-day entry's reminder is kept as minutes before the day's midnight, as it always was, so nothing changes in the database or in backups: 8:00 AM on the day itself is 480 minutes after it, or -480. Reminders from before, at midnight sharp, are read as 8:00 AM, since nobody wants to be woken at midnight; a midnight picked on purpose is kept as a minute past.
 
+## Flashcard reminders are set two weeks ahead (2026-12-27)
+A notification shows the words it was given when it was set, so it can't count the cards that are due when it comes. Having the phone wake the app every day to count them would need work in the background, which battery savers stop. It isn't needed: cards come due by the clock alone, so the next days' numbers are known. The app sets the next 14 and sets them again after every review. After 14 days without the app they stop, as a number that only grows is what makes people turn an app's notifications off.
+
+It's a plain notification, so it doesn't need "Alarms & reminders". Without that, Android 12 and later may bring a notification up to an hour late (on a test phone with nothing else to do, it took the whole hour); the app said "a few minutes" before. The switch says so, with a button to allow exact times, and the reminders are set again once they're allowed. There's one a day at most, at a time the user picks. It's off at first: the study tools work without it, and nobody asked to be notified.
+
+`MainActivity` takes out everything other apps put in the message that opens the app, and with it what `flutter_local_notifications` puts there to say which reminder was tapped. `OpenedReminder.kt` reads that one value from the copy it keeps, and Flutter only goes to places it knows (`ReminderPlace`), so all another app can do is open the flashcards.
+
+Reviewing the cards of all notebooks in one go shares its code with a notebook's own review (`CardReview`). Both follow the database: a card reviewed on one screen leaves the review on the other.
+
 ## The study timer's sounds are made by the app (2026-12-22)
 Like the writing sound, the alarm and calm sounds are made in Dart from filtered noise and tones, so they're the app's own and cost nothing. Android plays a notification's sound only from a file in the app, so `tool/make_timer_sounds.dart` writes each alarm to `android/app/src/main/res/raw`, and a test checks the files still match. Android fixes a notification channel's sound once it's used, so each alarm has its own channel, made the first time it rings. Calm sounds are made when picked, off the screen's thread, and loop every 12 seconds. They play only while the app is open: playing in the background needs a foreground service with its own notification, which can come later if wanted. The focus view keeps the screen on with Android's window flag through `MainActivity.kt`, one line, rather than a plugin.
 

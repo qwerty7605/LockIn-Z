@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/flashcard.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/ai.dart';
@@ -64,6 +65,38 @@ void main() {
     await tester.tap(find.text('Back to cards'));
     await tester.pumpAndSettle();
 
+    expect(find.text('All caught up'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a review goes on without cards reviewed on another '
+      'screen', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final study = studyRepository(db, openAi: FakeOpenAi());
+    for (final front in ['One?', 'Two?', 'Three?']) {
+      await study.addFlashcard(notebook.id, front: front, back: 'So');
+    }
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
+    await tester.tap(find.text('Flashcards'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 cards to review'), findsOneWidget);
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 cards left'), findsOneWidget);
+
+    // As when a reminder is tapped meanwhile.
+    for (final card in (await study.dueFlashcards()).take(2)) {
+      await study.review(card, ReviewRating.easy);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('1 card left'), findsOneWidget);
+
+    await tester.tap(find.text('Show answer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Easy'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('You reviewed 1 card.'), findsOneWidget);
+    await tester.tap(find.text('Back to cards'));
+    await tester.pumpAndSettle();
     expect(find.text('All caught up'), findsOneWidget);
   });
 
