@@ -262,7 +262,7 @@ Android can split the screen itself, but only between two apps: the app would ha
 - **A pen on one makes fingers on the other a hand that rests.** On paper that size the hand lies on the other page.
 - **How they're turned is kept for each way of holding the device.** Wide pages side by side on a tablet held upright are too small to write on, and one above the other on a wide screen shows a few lines of each.
 - **At least 296 by 264 points each**: Back, undo, redo, recording and the menu fit, with some of the page. A smaller window shows one at a time. Above a keyboard they need 360, for the box that's typed in.
-- **Each is drawn on a layer of its own** (`RepaintBoundary`). Without it, scrolling one drew the other's ink again for every frame, and two were slower than the fuller one alone. Moving the line does lay out both anew.
+- **Two cost about as much to draw as the fuller one alone**, measured on a slow emulator with a full handwritten page beside a PDF. Each is on a layer of its own (`RepaintBoundary`), so the app needn't go through the other's ink when one changes; what the graphics part draws is the same either way.
 - **Not more than two.** On a tablet a third would be narrower than a phone.
 
 ## A finger gets the keyboard back after a pen (2026-12-26)
@@ -344,6 +344,17 @@ Holidays and suspended days could have been a list of their own, or a "skip this
 - They aren't saved as entries. `PlannerRepository` puts them among the user's when they're read, so everything that shows the planner or sets its alarms has them, turning them off leaves nothing behind, and a new version of the app corrects their dates.
 - A wrong guess mustn't keep an alarm quiet: a class missed is worse than an alarm on a free day. So a date that isn't declared yet never stops classes by itself.
 - They're offered, not turned on, because they silence alarms. The card goes by the clock's time zone name; the app doesn't ask where the phone is.
+
+## The user sends reports of problems themselves (2026-12-27)
+- Services such as Crashlytics or Sentry send errors by themselves, to a company, from everyone. They'd need an account and a page in the privacy policy, and take away "everything stays on your device". So the app notes errors on the device, and the user sends them with an app they have, after seeing all of it. The price: the developer only hears of what somebody tells.
+- What an error says can hold a file's name, words of a note or a web address with a key in it, and the report may land in a group chat. So the app keeps only its kind, the phone's number for it and where in the code it was, not even on the device what it said. That's mostly enough to find the line.
+- `ProblemRepository` puts itself in front of Flutter's two ways of telling errors, so the many places that report one didn't change. The errors are in a file of their own, not in the database, whose errors are noted too. Android's own crashes close the app before Flutter hears of them: `Crashes.kt` notes those, and Android itself remembers since version 11 when and why it closed the app.
+- There's no address in the app for reports yet: it would be public, and it's the owner's to pick.
+- Some apps take only the pictures when words come with them, so then the words are copied too, and the screen says so.
+- Android only tells that an app was picked, not whether anything was sent with it. So the app asks, rather than throwing away a report that's still needed.
+
+## Help is in the app (2026-12-27)
+A website could be corrected without a new version, but help is needed most where there's no internet, and it has to fit the version somebody has. A test looks up every button it names in the app's code, so a renamed one can't leave it behind. The search goes by words rather than whole sentences, each topic has words people may use for it that aren't in its text, and a word that's nowhere doesn't hide what the others find.
 
 ## What comes from outside is fitted in, not refused (2026-12-23)
 A notebook file with a value the app can't show could be refused whole. But such values also come from damaged files and other versions of the app, and people would lose everything in them for one odd number. So values are brought within what the app can show: a page a mile wide becomes the widest allowed, a date in the year 9999 becomes 2200, half an emoji becomes �. A file is still refused when it isn't put together like a notebook, such as a word where a number belongs, when it unpacks to more than allowed, and when it brings another notebook's IDs. In settings, what can't be read is left out. The same limits hold when the app reads its own database, because backups and older copies wrote there too.

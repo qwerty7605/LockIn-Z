@@ -43,7 +43,7 @@
          with the app's own Google Drive backup and backup files instead. -->
     <application
         android:label="LockIn Z"
-        android:name="${applicationName}"
+        android:name=".LockInZ"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true">

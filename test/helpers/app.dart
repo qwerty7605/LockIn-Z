@@ -4,6 +4,7 @@ import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
+import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,7 @@ import 'phone_keyboard.dart';
 import 'phone_lock.dart';
 import 'phone_region.dart';
 import 'photos.dart';
+import 'problems.dart';
 import 'recording.dart';
 import 'reminders.dart';
 import 'study_sounds.dart';
@@ -36,6 +38,7 @@ Future<void> pumpApp(
   FakePhoneLock? phoneLock,
   FakePhoneKeyboard? phoneKeyboard,
   FakeReminders? reminders,
+  ProblemRepository? problems,
   bool isFirstTime = false,
 }) async {
   final settings = SettingsRepository(db);
@@ -50,6 +53,7 @@ Future<void> pumpApp(
       providers: [
         ...appProviders(
           db,
+          problems: problems ?? someProblems(db),
           pdfStore: MemoryPdfStore(),
           recordingStore: MemoryRecordingStore(),
           imageStore: MemoryImageStore(),

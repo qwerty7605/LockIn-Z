@@ -2,6 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../ui/help/view_models/help_view_model.dart';
+import '../ui/help/view_models/report_view_model.dart';
+import '../ui/help/widgets/help_screen.dart';
+import '../ui/help/widgets/report_screen.dart';
 import '../ui/look/widgets/look_screen.dart';
 import '../ui/flashcards/view_models/flashcards_view_model.dart';
 import '../ui/flashcards/widgets/flashcards_screen.dart';
@@ -284,6 +288,22 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.look,
           builder: (context, state) => const LookScreen(),
+        ),
+        GoRoute(
+          path: Routes.help,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                HelpViewModel(problemRepository: context.read()),
+            child: const HelpScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.report,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) =>
+                ReportViewModel(problemRepository: context.read()),
+            child: const ReportScreen(),
+          ),
         ),
         GoRoute(
           path: Routes.focus,

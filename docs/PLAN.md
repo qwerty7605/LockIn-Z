@@ -295,6 +295,14 @@ Branch `feature/two-notebooks`. Done (2026-12-27)
 7. Where there's no room for two, such as on a phone held upright while the keyboard is open, only the one in use shows. ⋮ → "Show the other notebook" switches.
 8. A picture dropped on one goes on that one, and one shared from another app is offered for the one touched last. Study, version history and web search open over both, and Back returns to both.
 
+## 39. Help and reports of problems, 2026-12-27
+Branch `feature/help-and-reports`. Done (2026-12-27)
+1. ☰ → Help says how to do some 55 things, in seven groups. A search finds them by what people would ask, such as "my alarm did not ring". Many of them have a button that opens the part of the app they're about. It works without internet.
+2. ☰ → Report a problem takes what the user writes and up to three pictures, and sends them with an app they pick, such as Messenger or Gmail. Nothing is sent by itself. Afterwards the app asks whether it was sent; one that wasn't is still there until the app closes.
+3. Facts that help find the problem go along, unless the user turns them off: the app's version, what device it is and its free space, how many notebooks there are, when Android closed the app, and the errors the app noted. "See what's sent" shows all of it.
+4. The app notes its last 20 errors on the device, for 30 days: what kind they are and where in the code, never what they say.
+5. Help ends with the app's version, the privacy policy and the licenses of what the app is made with.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
