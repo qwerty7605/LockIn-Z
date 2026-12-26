@@ -11,6 +11,7 @@ import 'data/repositories/notebook_repository.dart';
 import 'data/repositories/photo_repository.dart';
 import 'data/repositories/scan_repository.dart';
 import 'data/repositories/settings_repository.dart';
+import 'data/services/phone_keyboard.dart';
 import 'data/services/phone_lock.dart';
 import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
@@ -18,6 +19,7 @@ import 'routing/router.dart';
 import 'routing/routes.dart';
 import 'ui/app_lock/view_models/app_lock_view_model.dart';
 import 'ui/app_lock/widgets/app_lock_gate.dart';
+import 'ui/core/finger_keyboard.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/look/view_models/look_view_model.dart';
 import 'ui/timer/view_models/study_sounds_view_model.dart';
@@ -29,6 +31,7 @@ class LockInZApp extends StatefulWidget {
     this.look = const AppLook(),
     this.lock = const AppLock(),
     this.phoneLock = const PhoneLock(),
+    this.phoneKeyboard = const PhoneKeyboard(),
   });
 
   /// The look the app starts with, read before it shows, so a dark look
@@ -39,6 +42,7 @@ class LockInZApp extends StatefulWidget {
   /// nothing of theirs does.
   final AppLock lock;
   final PhoneLock phoneLock;
+  final PhoneKeyboard phoneKeyboard;
 
   @override
   State<LockInZApp> createState() => _LockInZAppState();
@@ -213,7 +217,10 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
                             phone.scale(14) / 14 * look.wordSize,
                           ),
                   ),
-                  child: AppLockGate(child: child!),
+                  child: FingerKeyboard(
+                    keyboard: widget.phoneKeyboard,
+                    child: AppLockGate(child: child!),
+                  ),
                 ),
               );
             },
