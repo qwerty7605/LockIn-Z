@@ -5,14 +5,17 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'data/repositories/flashcard_reminder_repository.dart';
 import 'data/repositories/home_widget_repository.dart';
 import 'data/repositories/pdf_repository.dart';
 import 'data/repositories/notebook_repository.dart';
 import 'data/repositories/photo_repository.dart';
+import 'data/repositories/reminder_repository.dart';
 import 'data/repositories/scan_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/services/phone_keyboard.dart';
 import 'data/services/phone_lock.dart';
+import 'data/services/reminders.dart';
 import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
 import 'routing/router.dart';
@@ -54,6 +57,7 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
   late final AppLockViewModel _appLock;
   StreamSubscription<Uri>? _widgetLinks;
+  StreamSubscription<ReminderPlace>? _reminderTaps;
 
   @override
   void initState() {
@@ -68,6 +72,9 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
     _lifecycle = AppLifecycleListener(
       // The timer widget's button may have changed the timer meanwhile.
       onResume: () => context.read<SettingsRepository>().reread(),
+      // Android may close it any time from here on.
+      onHide: () =>
+          unawaited(context.read<FlashcardReminderRepository>().finish()),
       onStateChange: (state) => context.read<PdfRepository>().appInFront =
           state == AppLifecycleState.resumed,
     );
@@ -81,6 +88,9 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
               library: 'home screen widgets',
             ),
           ),
+    );
+    _reminderTaps = context.read<ReminderRepository>().opened.listen(
+      _openFromReminder,
     );
     unawaited(_openLostPhoto());
   }
@@ -149,9 +159,20 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Goes where a tapped reminder leads, over what's open: a recording there
+  /// goes on.
+  void _openFromReminder(ReminderPlace place) {
+    final path = switch (place) {
+      ReminderPlace.flashcards => Routes.flashcardsPath,
+    };
+    if (_router.state.uri.path == path) return;
+    unawaited(_router.push(path));
+  }
+
   @override
   void dispose() {
     unawaited(_widgetLinks?.cancel());
+    unawaited(_reminderTaps?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _router.dispose();

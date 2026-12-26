@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/ai_repository.dart';
+import 'package:lockin_z/data/repositories/flashcard_reminder_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
@@ -11,8 +12,10 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_scan_words_repository.dart';
 import 'package:lockin_z/data/repositories/picture_words_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
+import 'package:lockin_z/data/services/device_permissions.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -23,12 +26,14 @@ import 'package:lockin_z/ui/study/view_models/study_view_model.dart';
 import 'package:lockin_z/ui/study/widgets/study_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
 import 'ai.dart';
 import 'handwriting.dart';
 import 'images.dart';
 import 'pdf.dart';
 import 'photos.dart';
+import 'reminders.dart';
 
 /// A PDF whose pages are only pictures, in which the phone reads [lines].
 class FakeScannedPdf {
@@ -205,24 +210,52 @@ Future<void> pumpStudy(
     ..physicalSize = const Size(412, 915)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final study = studyRepository(
+    db,
+    openAi: openAi,
+    pictureWords: pictureWords,
+    scannedPdf: scannedPdf,
+  );
   await tester.pumpWidget(
-    MaterialApp(
-      home: ChangeNotifierProvider(
-        create: (_) => StudyViewModel(
-          studyRepository: studyRepository(
-            db,
-            openAi: openAi,
-            pictureWords: pictureWords,
-            scannedPdf: scannedPdf,
+    MultiProvider(
+      providers: flashcardReminderProviders(db, study),
+      child: MaterialApp(
+        home: ChangeNotifierProvider(
+          create: (_) => StudyViewModel(
+            studyRepository: study,
+            aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
+            settingsRepository: SettingsRepository(db),
+            notebookRepository: NotebookRepository(db),
+            notebookId: notebookId,
           ),
-          aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
-          settingsRepository: SettingsRepository(db),
-          notebookRepository: NotebookRepository(db),
-          notebookId: notebookId,
+          child: const StudyScreen(),
         ),
-        child: const StudyScreen(),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+/// What the reminder of due flashcards needs, setting it on [reminders].
+List<SingleChildWidget> flashcardReminderProviders(
+  AppDatabase db,
+  StudyRepository study, {
+  FakeReminders? reminders,
+  DevicePermissions permissions = const DevicePermissions(),
+}) => [
+  Provider<StudyRepository>.value(value: study),
+  Provider<SettingsRepository>(create: (_) => SettingsRepository(db)),
+  Provider<ReminderRepository>(
+    create: (_) => ReminderRepository(
+      reminders ?? FakeReminders(),
+      permissions: permissions,
+    ),
+  ),
+  Provider<FlashcardReminderRepository>(
+    lazy: false,
+    create: (context) =>
+        FlashcardReminderRepository(study, context.read(), context.read())
+          ..startSyncing(),
+    dispose: (_, reminder) => reminder.dispose(),
+  ),
+];

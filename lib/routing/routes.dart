@@ -23,6 +23,15 @@ abstract final class Routes {
 
   static String studyPath(String notebookId) => '/notebooks/$notebookId/study';
 
+  /// A notebook's flashcards among its study tools.
+  static String flashcardsOf(String notebookId) =>
+      '/notebooks/$notebookId/study?show=flashcards';
+
+  /// The flashcards of all notebooks, nested under [notebooks].
+  static const flashcards = 'flashcards';
+
+  static const flashcardsPath = '/flashcards';
+
   /// A notebook's version history, nested under [editor].
   static const versions = 'versions';
 

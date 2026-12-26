@@ -1,5 +1,6 @@
 import '../../helpers/images.dart';
 
+import 'package:lockin_z/domain/models/flashcard_reminder.dart';
 import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
@@ -343,6 +344,63 @@ void main() {
     // A damaged one brings the usual.
     await other.restoreUserSettings({'reminders': 'loud'});
     expect(await other.reminderPreferences(), const ReminderPreferences());
+  });
+
+  test('backups carry the reminder of due flashcards', () async {
+    expect(await settings.flashcardReminder(), isNull);
+    expect(
+      (await settings.userSettings()).keys,
+      isNot(contains('flashcard_reminder')),
+    );
+    const wanted = FlashcardReminder(on: true, minute: 390, weekdays: {1, 3});
+    await settings.setFlashcardReminder(wanted);
+    final backup = jsonDecode(
+      jsonEncode(await settings.userSettings()),
+    ) as Map<String, Object?>;
+
+    final otherDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(otherDb.close);
+    final other = SettingsRepository(otherDb);
+    await other.restoreUserSettings(backup);
+    expect(await other.flashcardReminder(), wanted);
+    // A damaged one is off.
+    await other.restoreUserSettings({'flashcard_reminder': 'now'});
+    expect(await other.flashcardReminder(), const FlashcardReminder());
+    // One without it leaves what's here.
+    await other.restoreUserSettings(backup);
+    await other.restoreUserSettings({'reminders': const <String, Object?>{}});
+    expect(await other.flashcardReminder(), wanted);
+  });
+
+  test('says when the reminder of due flashcards changes, or whether any '
+      'is ever due', () async {
+    final seen = <FlashcardReminder?>[];
+    final listening = settings.watchFlashcardReminder().listen(seen.add);
+    addTearDown(listening.cancel);
+    final spaced = <bool>[];
+    final alsoListening = settings.watchSpacedReview().listen(spaced.add);
+    addTearDown(alsoListening.cancel);
+    await pumpEventQueue();
+    expect(seen, [null]);
+    expect(spaced, [true]);
+
+    const on = FlashcardReminder(on: true);
+    await settings.setFlashcardReminder(on);
+    await pumpEventQueue();
+    expect(seen, [null, on]);
+
+    await settings.setSpacedReview(false);
+    await pumpEventQueue();
+    expect(seen, [null, on, on]);
+    expect(spaced, [true, false]);
+
+    // Something else entirely.
+    await settings.setReminderPreferences(
+      const ReminderPreferences(ring: false),
+    );
+    await pumpEventQueue();
+    expect(seen, hasLength(3));
+    expect(spaced, hasLength(2));
   });
 
   test('backups carry subjects and the time studied on each', () async {

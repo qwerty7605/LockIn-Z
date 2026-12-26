@@ -65,6 +65,10 @@ void main() {
       await settings.appLook();
       await settings.pageLooks();
       await settings.reminderPreferences();
+      final cards = await settings.flashcardReminder();
+      cards?.coming([
+        (due: now.toUtc(), notebookId: 'a', notebook: 'Biology'),
+      ], now);
       await settings.library();
       await settings.searchEngine();
       await settings.watchStudyTimer().first;

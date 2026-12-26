@@ -230,6 +230,7 @@ void main() {
         Routes.versionsPath(hostileId(1)),
         Routes.plannerPath,
         Routes.statsPath,
+        Routes.flashcardsPath,
         Routes.schedulePath,
         Routes.friendsPath,
         Routes.storagePath,

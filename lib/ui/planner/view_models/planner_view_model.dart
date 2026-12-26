@@ -254,7 +254,7 @@ class PlannerViewModel extends ChangeNotifier {
   /// Notebooks entries can be linked to, newest edits first.
   List<Notebook> get notebooks => _notebooks;
 
-  /// Whether reminders may come a few minutes late, because the phone
+  /// Whether reminders may come up to an hour late, because the phone
   /// hasn't allowed exact times.
   bool get remindersLate => _remindersLate;
 

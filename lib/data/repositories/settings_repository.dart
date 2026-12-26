@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:flutter/foundation.dart';
+
 import '../../domain/models/app_lock.dart';
 import '../../domain/models/app_look.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
+import '../../domain/models/flashcard_reminder.dart';
 import '../../domain/models/holiday_settings.dart';
 import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
@@ -35,6 +39,7 @@ class SettingsRepository {
   static const _askedForPermissions = 'asked_for_permissions';
   static const _askedAboutDrive = 'asked_about_drive';
   static const _spacedReview = 'spaced_review';
+  static const _flashcardReminder = 'flashcard_reminder';
   static const _tools = 'tools';
   static const _colors = 'colors';
   static const _toolBar = 'tool_bar';
@@ -125,6 +130,43 @@ class SettingsRepository {
       (await _read(_spacedReview)) as bool? ?? true;
 
   Future<void> setSpacedReview(bool value) => _write(_spacedReview, value);
+
+  /// The same as [spacedReview], and again when it changes.
+  Stream<bool> watchSpacedReview() =>
+      (_db.select(_db.settings)..where((s) => s.key.equals(_spacedReview)))
+          .watchSingleOrNull()
+          .map((row) => row == null || jsonDecode(row.value) == true)
+          .distinct();
+
+  /// Whether to be reminded of due flashcards, and when; null if the user
+  /// never said.
+  Future<FlashcardReminder?> flashcardReminder() async =>
+      switch (await _read(_flashcardReminder)) {
+        null => null,
+        final json => FlashcardReminder.fromJson(json),
+      };
+
+  /// The same, and again when it changes, or when [spacedReview] does:
+  /// without it, no flashcard is ever due.
+  Stream<FlashcardReminder?> watchFlashcardReminder() =>
+      (_db.select(_db.settings)
+            ..where(
+              (s) => s.key.isIn(const [_flashcardReminder, _spacedReview]),
+            )
+            ..orderBy([(s) => OrderingTerm.asc(s.key)]))
+          .watch()
+          .distinct(listEquals)
+          .map(
+            (rows) => switch (rows
+                .where((row) => row.key == _flashcardReminder)
+                .firstOrNull) {
+              null => null,
+              final row => FlashcardReminder.fromJson(jsonDecode(row.value)),
+            },
+          );
+
+  Future<void> setFlashcardReminder(FlashcardReminder value) =>
+      _write(_flashcardReminder, value.toJson());
 
   /// Whether the notebook [notebookId] shows two pages side by side on a
   /// wide screen; null if the user hasn't said.
@@ -293,6 +335,8 @@ class SettingsRepository {
       _look: (await appLook()).toJson(),
       _pageLooks: (await pageLooks()).toJson(),
       _reminders: (await reminderPreferences()).toJson(),
+      if (await flashcardReminder() case final reminder?)
+        _flashcardReminder: reminder.toJson(),
       _notebookStart: (await notebookStart()).toJson(),
       _library: library.toJson(),
       _studyTime: {'focusLog': timer.focusLog, 'subjectLog': timer.subjectLog},
@@ -376,6 +420,11 @@ class SettingsRepository {
     if (settings.containsKey(_reminders)) {
       await setReminderPreferences(
         ReminderPreferences.fromJson(settings[_reminders]),
+      );
+    }
+    if (settings.containsKey(_flashcardReminder)) {
+      await setFlashcardReminder(
+        FlashcardReminder.fromJson(settings[_flashcardReminder]),
       );
     }
     // Folders made here since stay, beside those from the backup.

@@ -69,6 +69,11 @@ class AppMenu extends StatelessWidget {
               'Class schedule',
               (context) => context.go(Routes.schedulePath),
             ),
+            item(
+              LucideIcons.layers,
+              'Flashcards',
+              (context) => context.go(Routes.flashcardsPath),
+            ),
             item(LucideIcons.timer, 'Study timer', showStudyTimer),
             item(
               LucideIcons.chartColumn,

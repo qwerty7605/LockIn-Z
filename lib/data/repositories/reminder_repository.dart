@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../domain/models/class_times.dart';
 import '../../domain/models/day_reminder.dart';
 import '../../domain/models/days_off.dart';
+import '../../domain/models/flashcard_reminder.dart';
 import '../../domain/models/outside_text.dart';
 import '../../domain/models/plan_item.dart';
 import '../../domain/models/reminder_preferences.dart';
@@ -17,8 +18,8 @@ import 'planner_repository.dart';
 import 'schedule_repository.dart';
 import 'settings_repository.dart';
 
-/// Keeps the phone's reminders and alarms in step with the planner and the
-/// study timer.
+/// Keeps the phone's reminders and alarms in step with the planner, the
+/// study timer and the flashcards that are due.
 class ReminderRepository {
   ReminderRepository(
     this._reminders, {
@@ -48,6 +49,17 @@ class ReminderRepository {
 
   /// The most of an entry's name an alarm shows, in characters.
   static const maxAlarmTitle = 100;
+
+  /// The most of a notebook's title a reminder shows, in characters.
+  static const maxNotebookTitle = 40;
+
+  /// Reminders of due flashcards use IDs from here, one for each day, so a
+  /// day keeps its own while others come and go.
+  static const _firstCardsId = 1 << 18;
+  static const _cardsIds = 128;
+
+  /// How long one shows: until the next day's comes.
+  static const _cardsShow = Duration(hours: 23, minutes: 50);
 
   /// The study timer's reminders use IDs from here: one for the part that
   /// runs, and one for each part that starts by itself after it.
@@ -88,6 +100,12 @@ class ReminderRepository {
     _askedToNotify = true;
     await _reminders.askToNotify();
   }
+
+  /// Whether the phone shows this app's reminders.
+  Future<bool> mayNotify() => _reminders.mayNotify();
+
+  /// Where a reminder leads that the user tapped, each time they do.
+  Stream<ReminderPlace> get opened => _reminders.opened;
 
   Future<bool> canBeExact() => _reminders.canBeExact();
 
@@ -242,6 +260,100 @@ class ReminderRepository {
     item.titleWithKind(': ').replaceAll(RegExp(r'\s+'), ' ').trim(),
     maxAlarmTitle,
   );
+
+  /// The flashcards' reminders as they were last set, by their IDs, and
+  /// whether to the exact minute.
+  final _cards = <int, CardsDue>{};
+  bool? _cardsExact;
+
+  /// Done when every [syncFlashcards] asked for is.
+  Future<void> _cardsSynced = Future.value();
+
+  /// Has the phone remind of due flashcards as [coming] says, and no more.
+  /// Unless [anyDue] is now, what it shows already goes too: the user has
+  /// reviewed them.
+  Future<void> syncFlashcards(List<CardsDue> coming, {required bool anyDue}) {
+    final done = _cardsSynced.then(
+      (_) => _syncFlashcards(coming, anyDue: anyDue),
+    );
+    _cardsSynced = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
+
+  Future<void> _syncFlashcards(
+    List<CardsDue> coming, {
+    required bool anyDue,
+  }) async {
+    final wanted = {for (final cards in coming) _cardsIdOn(cards.at): cards};
+    final waiting = {
+      for (final id in await _reminders.scheduledIds())
+        if (id >= _firstCardsId && id < _firstCardsId + _cardsIds) id,
+    };
+    final now = _clock();
+    for (final id in {
+      ...waiting,
+      if (!anyDue)
+        for (var ago = 0; ago < 2; ago++)
+          _cardsIdOn(now.subtract(Duration(days: ago))),
+    }) {
+      if (wanted.containsKey(id)) continue;
+      await _reminders.cancel(id);
+      _cards.remove(id);
+    }
+    // Those set before the user allowed exact times still come late.
+    final exact = await _reminders.canBeExact();
+    if (exact != _cardsExact) _cards.clear();
+    _cardsExact = exact;
+    for (final MapEntry(key: id, value: cards) in wanted.entries) {
+      // Most stay as they are when one card is reviewed.
+      if (waiting.contains(id) && _isSameReminder(_cards[id], cards)) continue;
+      await _reminders.schedule(
+        id: id,
+        title: cards.count == 1
+            ? '1 flashcard to review'
+            : '${cards.count} flashcards to review',
+        body: _notebookNames(cards.notebooks),
+        at: cards.at,
+        channel: ReminderChannel.flashcards,
+        leadsTo: ReminderPlace.flashcards,
+        goesAfter: _cardsShow,
+      );
+      _cards[id] = cards;
+    }
+  }
+
+  static int _cardsIdOn(DateTime at) {
+    final DateTime(:year, :month, :day) = at.toLocal();
+    final days =
+        DateTime.utc(year, month, day).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerDay;
+    return _firstCardsId + days % _cardsIds;
+  }
+
+  static bool _isSameReminder(CardsDue? before, CardsDue now) =>
+      before != null &&
+      before.at == now.at &&
+      before.count == now.count &&
+      listEquals(before.notebooks, now.notebooks);
+
+  /// [titles] as a reminder names them, such as "Biology, Chemistry and 2
+  /// more".
+  static String _notebookNames(List<String> titles) {
+    final names = [
+      for (final title in titles.take(2))
+        switch (title.replaceAll(RegExp(r'\s+'), ' ').trim()) {
+          final name when name.length > maxNotebookTitle =>
+            '${firstPart(name, maxNotebookTitle).trimRight()}…',
+          final name => name,
+        },
+    ];
+    return switch (titles.length) {
+      0 => '',
+      1 => names.single,
+      2 => '${names.first} and ${names.last}',
+      final all => '${names.join(', ')} and ${all - 2} more',
+    };
+  }
 
   /// Sets a reminder for when the timer's running part ends, and for each
   /// part that starts by itself after it, with the sound the user picked.

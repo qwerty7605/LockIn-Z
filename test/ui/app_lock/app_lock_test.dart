@@ -126,6 +126,7 @@ void main() {
     await tester.tap(menu);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('App lock'), 100);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('App lock'));
     await tester.pumpAndSettle();
     expect(find.text('After 1 minute'), findsNothing);
@@ -157,6 +158,7 @@ void main() {
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('App lock'), 100);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('App lock'));
     await tester.pumpAndSettle();
     final onOff = find.widgetWithText(SwitchListTile, 'Lock LockIn Z');

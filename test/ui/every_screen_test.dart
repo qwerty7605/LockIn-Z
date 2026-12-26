@@ -204,6 +204,7 @@ class _Walk {
   late String _notes;
   late String _planner;
   final _alarms = FakeAlarms();
+  final _reminders = FakeReminders();
   final _opened = FakeOpenedFiles();
   final _backups = FakePhoneBackups();
   final _camera = FakePhotoPicker();
@@ -252,7 +253,7 @@ class _Walk {
               fontStore: MemoryFontStore(),
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
-              reminders: FakeReminders(),
+              reminders: _reminders,
               alarms: _alarms,
               openedFiles: _opened,
               phoneRegion: const FakePhoneRegion(isPhilippines: true),
@@ -613,6 +614,7 @@ class _Walk {
     await _scan();
     await _plannerNotebook();
     await _study();
+    await _flashcards();
     // The last notebook saves itself before the database closes.
     await go(Routes.notebooks);
     await tester.pumpWidget(const SizedBox());
@@ -1174,6 +1176,85 @@ class _Walk {
       await tap(find.text(tab));
       await see('study, $tab');
     }
+    await go(Routes.notebooks);
+    await go(Routes.flashcardsOf(_planner));
+    await see('study, no flashcards yet');
+  }
+
+  /// The flashcards of all notebooks, and the reminder of those that are due.
+  Future<void> _flashcards() async {
+    await go(Routes.flashcardsPath);
+    await see('flashcards');
+    await toEnd();
+    await see('flashcards, end');
+    await go(Routes.notebooks);
+    await go(Routes.flashcardsPath);
+    _reminders
+      ..allowed = false
+      ..allowsWhenAsked = false
+      ..exact = false;
+    await tap(find.text('Remind me when cards are due'));
+    await see('flashcards, no notifications');
+    _reminders.allowsWhenAsked = true;
+    await tap(find.text('Allow'));
+    await see('flashcards, reminder on');
+    await tap(find.text('Time'));
+    await see('flashcards, reminder time');
+    await tap(find.text('Cancel'));
+
+    await go(Routes.notebooks);
+    await go(Routes.flashcardsPath);
+    await tap(find.text('Review'));
+    await see('review all');
+    for (var card = 0; card < 2; card++) {
+      await tap(find.text('Show answer'));
+      if (card == 0) await see('review all, answer');
+      await tap(find.text('Easy'));
+    }
+    await see('review all, done');
+    await tap(find.text('Remind me when cards are due'));
+    await see('flashcard reminder');
+    await toEnd();
+    await see('flashcard reminder, end');
+    await back();
+    await tap(find.text('Back to cards'));
+    await see('flashcards, all caught up');
+  }
+
+  /// Gives a notebook flashcards that are [due], and some due [later].
+  static Future<void> _addCards(
+    AppDatabase db,
+    String notebookId, {
+    int due = 0,
+    int later = 0,
+  }) async {
+    final now = DateTime.now();
+    for (var i = 0; i < due + later; i++) {
+      final (front, back) = const [
+        ('What makes most of the energy a cell uses?', 'The mitochondria.'),
+        (
+          'What does the endoplasmic reticulum do?',
+          'It folds and moves proteins, and makes the fats that membranes are '
+              'made of.',
+        ),
+        ('What is a gene?', 'A piece of DNA that says how to make a protein.'),
+      ][i % 3];
+      await db
+          .into(db.flashcards)
+          .insert(
+            FlashcardsCompanion.insert(
+              id: '$notebookId card $i',
+              notebookId: notebookId,
+              front: front,
+              back: back,
+              due: i < due
+                  ? now.subtract(Duration(hours: i + 1))
+                  : now.add(Duration(days: i + 1, hours: 1)),
+              createdAt: now.add(Duration(milliseconds: i)),
+              updatedAt: now,
+            ),
+          );
+    }
   }
 
   /// Fills the app the way someone in the middle of a semester has it, with
@@ -1203,7 +1284,8 @@ class _Walk {
     ];
 
     for (final title in ['Physics lab', 'World history', 'Thesis drafts']) {
-      await notebooks.createNotebook(title);
+      final notebook = await notebooks.createNotebook(title);
+      if (title == 'Physics lab') await _addCards(db, notebook.id, later: 14);
     }
     final book = PlannerTemplate.book(
       start: DateTime(now.year, now.month),
@@ -1223,6 +1305,7 @@ class _Walk {
       'Cell biology and genetics, second semester',
     );
     _notes = notes.id;
+    await _addCards(db, notes.id, due: 2, later: 3);
     final pages = PageRepository(db);
     final page = (await pages.getPages(notes.id)).single;
     await pages.setPaper({page.id}, const PagePaper(style: PaperStyle.lined));

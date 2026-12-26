@@ -5,7 +5,7 @@ import '../../core/layout/window_size.dart';
 /// What to call it that the phone doesn't let the app set alarms, for one
 /// that [rings] or a notification.
 String lateTitle({required bool rings}) =>
-    rings ? 'Let your alarms ring' : 'Reminders may come a few minutes late';
+    rings ? 'Let your alarms ring' : 'Reminders may come up to an hour late';
 
 /// What that does, and what helps.
 String lateText(BuildContext context, {required bool rings}) => rings

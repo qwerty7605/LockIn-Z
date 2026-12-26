@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../ui/look/widgets/look_screen.dart';
+import '../ui/flashcards/view_models/flashcards_view_model.dart';
+import '../ui/flashcards/widgets/flashcards_screen.dart';
 import '../ui/friends/view_models/friends_view_model.dart';
 import '../ui/friends/widgets/friends_screen.dart';
 import '../ui/stats/view_models/study_stats_view_model.dart';
@@ -128,7 +130,11 @@ GoRouter createRouter() => GoRouter(
                   notebookRepository: context.read(),
                   notebookId: state.pathParameters['id']!,
                 ),
-                child: const StudyScreen(),
+                child: StudyScreen(
+                  firstTab: state.uri.queryParameters['show'] == 'flashcards'
+                      ? StudyTab.flashcards
+                      : StudyTab.summary,
+                ),
               ),
             ),
             GoRoute(
@@ -228,6 +234,16 @@ GoRouter createRouter() => GoRouter(
               wallpapers: context.read(),
             ),
             child: const ScheduleScreen(),
+          ),
+        ),
+        GoRoute(
+          path: Routes.flashcards,
+          builder: (context, state) => ChangeNotifierProvider(
+            create: (context) => FlashcardsViewModel(
+              studyRepository: context.read(),
+              settingsRepository: context.read(),
+            ),
+            child: const FlashcardsScreen(),
           ),
         ),
         GoRoute(
