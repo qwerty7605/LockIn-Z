@@ -943,7 +943,9 @@ class _ToolBarButton extends StatelessWidget {
               : null,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+          (states) => states.contains(WidgetState.disabled)
+              ? colors.onSurface.withValues(alpha: 0.38)
+              : states.contains(WidgetState.selected)
               ? colors.onSecondaryContainer
               : colors.onSurfaceVariant,
         ),

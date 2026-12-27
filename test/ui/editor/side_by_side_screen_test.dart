@@ -24,6 +24,7 @@ import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -255,6 +256,11 @@ void main() {
         find.descendant(of: find.byType(CompactToolBar), matching: button),
         findsOneWidget,
       );
+      final icons = find.byIcon(LucideIcons.columns2);
+      List<double> strengths() => [
+        for (final icon in icons.evaluate()) IconTheme.of(icon).color!.a,
+      ];
+      expect(strengths(), [1]);
       await tester.tap(button);
       await tester.pumpAndSettle();
       await readFiles(tester);
@@ -263,7 +269,8 @@ void main() {
       await _settle(tester);
       expect(find.byType(EditorScreen), findsNWidgets(2));
 
-      // With two open there's no room for a third.
+      // With two open there's no room for a third, and it looks that way.
+      expect(strengths(), [lessThan(0.5), lessThan(0.5)]);
       final buttons = tester.widgetList<IconButton>(
         find.byWidgetPredicate(
           (widget) =>
