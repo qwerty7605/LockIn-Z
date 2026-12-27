@@ -33,6 +33,9 @@ enum ToolBarShortcut {
 
   /// Lays the ruler on the pages, or puts it away.
   ruler,
+
+  /// Reads the pages aloud.
+  readAloud,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.

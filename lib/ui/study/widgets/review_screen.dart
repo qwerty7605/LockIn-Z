@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
+import '../../reading/widgets/read_cards_button.dart';
 import '../view_models/card_review.dart';
 import 'wait_text.dart';
 
@@ -30,6 +31,15 @@ class ReviewScreen extends StatelessWidget {
               ? '1 card left'
               : '${viewModel.reviewLeft} cards left',
         ),
+        actions: [
+          ReadCardsButton(
+            text: card == null
+                ? null
+                : viewModel.answerShown
+                ? card.back
+                : card.front,
+          ),
+        ],
       ),
       body: SafeArea(
         child: Align(

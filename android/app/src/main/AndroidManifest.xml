@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Reading notes aloud with the screen off: see ReadingService.kt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Shows that it's recording while another app is open. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Planner reminders and the study timer: they come back after a
@@ -111,6 +113,11 @@
             android:name=".RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone"
+            android:stopWithTask="true" />
+        <service
+            android:name=".ReadingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="true" />
         <receiver
             android:exported="false"
@@ -220,6 +227,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- The phone's own voice, which reads aloud: see ReadingAloud.kt. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
     </queries>
 </manifest>

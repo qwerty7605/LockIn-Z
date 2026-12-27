@@ -14,6 +14,7 @@ import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_look.dart';
+import '../../domain/models/reading_preferences.dart';
 import '../../domain/models/reminder_preferences.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/side_by_side.dart';
@@ -50,6 +51,7 @@ class SettingsRepository {
   static const _askedForPermissions = 'asked_for_permissions';
   static const _askedAboutDrive = 'asked_about_drive';
   static const _spacedReview = 'spaced_review';
+  static const _reading = 'reading_aloud';
   static const _flashcardReminder = 'flashcard_reminder';
   static const _tools = 'tools';
   static const _colors = 'colors';
@@ -145,6 +147,13 @@ class SettingsRepository {
       (await _read(_spacedReview)) as bool? ?? true;
 
   Future<void> setSpacedReview(bool value) => _write(_spacedReview, value);
+
+  /// How the phone reads aloud.
+  Future<ReadingPreferences> readingPreferences() async =>
+      ReadingPreferences.fromJson(await _read(_reading));
+
+  Future<void> setReadingPreferences(ReadingPreferences value) =>
+      _write(_reading, value.toJson());
 
   /// The same as [spacedReview], and again when it changes.
   Stream<bool> watchSpacedReview() =>
@@ -394,6 +403,7 @@ class SettingsRepository {
       _searchEngine: (await searchEngine()).name,
       _look: (await appLook()).toJson(),
       _pageLooks: (await pageLooks()).toJson(),
+      _reading: (await readingPreferences()).toJson(),
       _reminders: (await reminderPreferences()).toJson(),
       if (await flashcardReminder() case final reminder?)
         _flashcardReminder: reminder.toJson(),
@@ -476,6 +486,11 @@ class SettingsRepository {
     }
     if (settings.containsKey(_pageLooks)) {
       await setPageLooks(PageLooks.fromJson(settings[_pageLooks]));
+    }
+    if (settings.containsKey(_reading)) {
+      await setReadingPreferences(
+        ReadingPreferences.fromJson(settings[_reading]),
+      );
     }
     if (settings.containsKey(_reminders)) {
       await setReminderPreferences(

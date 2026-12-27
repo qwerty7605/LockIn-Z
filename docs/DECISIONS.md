@@ -436,3 +436,5 @@ Told only to spread cards over the notes, the AI gave the start more. Cutting th
 ## The website on GitHub Pages (2026-12-20)
 Google won't publish the Drive consent screen without a home page and a privacy policy, and the Play Store will want a privacy policy too. GitHub Pages hosts both for free at qwerty7605.github.io/LockIn-Z, from the `gh-pages` branch. That branch holds only the website, so it has its own history instead of coming from `develop`. The privacy policy says what leaves the device: a notebook's text for the study tools (through `server/ai` to OpenAI), the name and study time for Study with friends, and backups to the user's own Drive. It's updated with any change to those (on 2026-12-21, for Study with friends).
 
+## Reading aloud (2026-12-27)
+Our own code on Android's `TextToSpeech`. Rejected: `flutter_tts` (MIT). It can pick voices that send the words to the internet, doesn't pause for calls, and can't go on with the screen off, so most of the work would still be ours. The voice is the phone's own, free and offline.

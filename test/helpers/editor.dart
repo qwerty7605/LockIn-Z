@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/services/phone_voice.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/font_repository.dart';
@@ -32,6 +33,7 @@ import 'recording.dart';
 import 'web.dart';
 import 'reminders.dart';
 import 'study.dart';
+import 'voice.dart';
 
 /// Opens the notebook [notebookId] in the editor, on a screen of [size].
 Future<void> pumpEditor(
@@ -56,6 +58,7 @@ Future<void> pumpEditor(
   FakePhotoPicker? photoPicker,
   FakePhotoStraightener? straightener,
   FakeScannedPdf? scannedPdf,
+  FakeVoice? voice,
   int? initialPage,
   String find = '',
 }) async {
@@ -94,6 +97,23 @@ Future<void> pumpEditor(
         Provider.value(value: keptFonts),
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        if (voice != null) ...[
+          Provider<PhoneVoice>.value(value: voice),
+          Provider(
+            create: (_) => NotebookTextRepository(
+              pageRepository: PageRepository(db),
+              pdfRepository: PdfRepository(
+                db,
+                MemoryPdfStore(),
+                reader: pdfReader ?? FakePdfReader(),
+              ),
+              handwritingRepository: HandwritingRepository(
+                reader: handwriting ?? FakeHandwritingReader(),
+              ),
+              settingsRepository: SettingsRepository(db),
+            ),
+          ),
+        ],
         Provider(
           create: (_) => scannedPdf != null
               ? searchRepository(db, scannedPdf)

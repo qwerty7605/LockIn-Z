@@ -26,6 +26,7 @@ Decided. Reasons are in `docs/DECISIONS.md`; don't re-research them.
 | Phone's calendar | `device_calendar_plus`, read only, shown in the planner when the user turns it on |
 | App lock | The phone's own fingerprint, face or PIN, asked for by our own Kotlin (`AppLock.kt`), Android only |
 | Audio | `record` to record, `just_audio` to play |
+| Reading aloud | The phone's own voice through our own Kotlin (`ReadingAloud.kt`, `ReadingService.kt`), Android only for now |
 | Web search | `webview_flutter` showing a search engine's website; no API. `WebPageGuard.kt` uses inner classes of `webview_flutter_android`: try web search on a phone after upgrading it |
 | Study tools | OpenAI Chat Completions (gpt-6-luna, `low` reasoning effort) through `server/ai`, whose address is built in from `AI_SERVER_URL`; `fsrs` for flashcard reviews |
 | Sync and backup | Optional, user's own Google Drive: visible `LockIn Z` folder for PDFs and recordings (`drive.file`), hidden app folder for data (`drive.appdata`) |

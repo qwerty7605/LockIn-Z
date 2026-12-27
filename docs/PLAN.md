@@ -348,6 +348,14 @@ Branch `feature/ruler-and-laser`. Done (2026-12-27). Both are off until picked i
 1. Laser pointer: a tool whose lines stay as long as there are new ones, then fade. They're only on the screen (`LaserMarks`): never saved, undone, exported or in versions. Its button is on the toolbar while it's picked, its color can be picked, and the app never starts with it. The pen's side button can switch to it.
 2. Ruler: one finger moves it and two turn it, going to 0, 45, 90 and 135 degrees by itself when near; tapping the number turns it to the next of those. It stays in place on the screen while the pages scroll. Lines of the pen, pencil, brush, highlighter, tape and the line shape that start on it or within 20 pixels of an edge run along that edge (`RuledLine`). Its marks are centimeters on the page, counted from its middle, at any zoom. Not in the zoom box.
 
+## 47. Reading aloud, 2026-12-27
+Branch `feature/read-aloud`. Done (2026-12-27). Android only for now; iOS needs its own `PhoneVoice`. Nothing is read until the user asks.
+1. A notebook, from the page in view on (⋮ → Read aloud, or its button on the toolbar): PDF text, typed text, handwriting and the words in pictures. The pages scroll along. A summary has its own button, and the part being read is marked.
+2. The bar pauses, goes back or on a sentence, and changes the speed (0.5 to 2 times) and the voice, both remembered. It stops for good with ×, and when recording starts.
+3. Flashcards are read as they show, the answer only once it's shown, if the speaker in a review is tapped. Off by default and remembered.
+4. It goes on with the screen off (`ReadingService.kt`), with Pause and Stop in a notification that doesn't say what's read. It pauses for calls and other apps' sound, and when headphones are pulled out.
+5. Only voices on the phone are used, never those that send words to the internet. A phone without one gets a message that says where to get it.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
