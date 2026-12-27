@@ -146,7 +146,7 @@ A notification shows the words it was given when it was set, so it can't count t
 
 It's a plain notification, so it doesn't need "Alarms & reminders". Without that, Android 12 and later may bring a notification up to an hour late (on a test phone with nothing else to do, it took the whole hour); the app said "a few minutes" before. The switch says so, with a button to allow exact times, and the reminders are set again once they're allowed. There's one a day at most, at a time the user picks. It's off at first: the study tools work without it, and nobody asked to be notified.
 
-`MainActivity` takes out everything other apps put in the message that opens the app, and with it what `flutter_local_notifications` puts there to say which reminder was tapped. `OpenedReminder.kt` reads that one value from the copy it keeps, and Flutter only goes to places it knows (`ReminderPlace`), so all another app can do is open the flashcards.
+`MainActivity` takes out everything other apps put in the message that opens the app, and with it what `flutter_local_notifications` puts there to say which reminder was tapped. `OpenedReminder.kt` reads that one value from the copy it keeps, and Flutter only goes to places it knows (`ReminderPlace`), so all another app can do is open the flashcards, or the planner on some day.
 
 Reviewing the cards of all notebooks in one go shares its code with a notebook's own review (`CardReview`). Both follow the database: a card reviewed on one screen leaves the review on the other.
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:lockin_z/data/services/reminders.dart';
+import 'package:lockin_z/domain/models/reminder_place.dart';
 
 /// Keeps reminders in memory instead of on the phone.
 class FakeReminders implements Reminders {

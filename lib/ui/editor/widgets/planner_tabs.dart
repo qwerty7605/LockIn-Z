@@ -108,20 +108,8 @@ class PlannerTabs extends StatelessWidget {
                   borderRadius: const BorderRadius.horizontal(
                     left: Radius.circular(10),
                   ),
-                  onTap: () {
-                    final date = day ?? DateTime.now();
-                    context.push(
-                      Uri(
-                        path: Routes.plannerPath,
-                        queryParameters: {
-                          'day':
-                              '${date.year.toString().padLeft(4, '0')}-'
-                              '${date.month.toString().padLeft(2, '0')}-'
-                              '${date.day.toString().padLeft(2, '0')}',
-                        },
-                      ).toString(),
-                    );
-                  },
+                  onTap: () =>
+                      context.push(Routes.plannerOn(day ?? DateTime.now())),
                   child: SizedBox(
                     width: 44,
                     height: 36,

@@ -15,9 +15,9 @@ import 'data/repositories/scan_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/services/phone_keyboard.dart';
 import 'data/services/phone_lock.dart';
-import 'data/services/reminders.dart';
 import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
+import 'domain/models/reminder_place.dart';
 import 'routing/router.dart';
 import 'routing/routes.dart';
 import 'ui/app_lock/view_models/app_lock_view_model.dart';
@@ -162,11 +162,34 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
   /// Goes where a tapped reminder leads, over what's open: a recording there
   /// goes on.
   void _openFromReminder(ReminderPlace place) {
-    final path = switch (place) {
-      ReminderPlace.flashcards => Routes.flashcardsPath,
+    final (path, isThere) = switch (place) {
+      DueFlashcards() => (
+        Routes.flashcardsPath,
+        _router.state.uri.path == Routes.flashcardsPath,
+      ),
+      PlannerDay(:final day) => (Routes.plannerOn(day), false),
     };
-    if (_router.state.uri.path == path) return;
-    unawaited(_router.push(path));
+    if (isThere) return;
+    // The planner may show another day. One is enough, unless something is
+    // being written over it, which would go with it.
+    if (_router.state.uri.path == Routes.plannerPath &&
+        place is PlannerDay &&
+        !_isSomethingOver) {
+      unawaited(_router.pushReplacement(path));
+    } else {
+      unawaited(_router.push(path));
+    }
+  }
+
+  /// Whether a form, a menu or the like is open over the screen.
+  bool get _isSomethingOver {
+    Route<Object?>? top;
+    _router.routerDelegate.navigatorKey.currentState?.popUntil((route) {
+      top = route;
+      // Nothing is popped.
+      return true;
+    });
+    return top?.settings is! Page;
   }
 
   @override
