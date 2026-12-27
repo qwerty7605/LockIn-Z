@@ -53,6 +53,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   /// one would take the keyboard, even from under a notebook that opened.
   final _searchBox = GlobalKey();
 
+  final _scaffold = GlobalKey<ScaffoldState>();
+  bool _isMenuOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -200,12 +203,16 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         viewModel.isImporting || viewModel.isExporting || viewModel.isBackingUp;
     final selecting = viewModel.isSelecting;
     return PopScope(
-      // Back lets go of what's picked, leaves a search, then goes up a
-      // folder, before leaving the app.
-      canPop: folder == null && !_searching && !selecting,
+      // Back closes the menu, lets go of what's picked, leaves a search, then
+      // goes up a folder, before leaving the app. Android 16 asks before Back
+      // is used whether the app wants it, and Flutter doesn't say so for a
+      // drawer by itself.
+      canPop: folder == null && !_searching && !selecting && !_isMenuOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (selecting) {
+        if (_isMenuOpen) {
+          _scaffold.currentState?.closeDrawer();
+        } else if (selecting) {
           viewModel.clearSelection();
         } else if (_searching) {
           _stopSearching();
@@ -214,6 +221,8 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         }
       },
       child: Scaffold(
+        key: _scaffold,
+        onDrawerChanged: (isOpen) => setState(() => _isMenuOpen = isOpen),
         appBar: selecting
             ? _selectionBar(context, viewModel, isPhone: isPhone)
             : AppBar(
