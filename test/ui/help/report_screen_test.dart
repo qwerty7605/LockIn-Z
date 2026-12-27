@@ -36,11 +36,17 @@ final _share = _FakeShare();
 
 /// The report screen, in the whole app.
 class _Report {
-  _Report(this.tester, AppDatabase db)
-    : problems = someProblems(db, picker: picker);
+  _Report(this.tester, AppDatabase db, {String reportsTo = ''})
+    : problems = someProblems(
+        db,
+        picker: picker,
+        email: email,
+        reportsTo: reportsTo,
+      );
 
   final WidgetTester tester;
   static var picker = FakePhotoPicker();
+  static var email = FakeEmailApp();
   final ProblemRepository problems;
 
   Future<void> open(AppDatabase db) async {
@@ -86,11 +92,13 @@ class _Report {
     await tester.pumpAndSettle();
   }
 
-  bool get canSend => tester
-      .widget<FilledButton>(
+  bool get canSend => canSendWith('Send');
+
+  bool canSendWith(String button) => tester
+      .widget<ButtonStyleButton>(
         find.ancestor(
-          of: find.text('Send'),
-          matching: find.bySubtype<FilledButton>(),
+          of: find.text(button),
+          matching: find.bySubtype<ButtonStyleButton>(),
         ),
       )
       .enabled;
@@ -102,9 +110,10 @@ class _Report {
 
 void _testReport(
   String description,
-  Future<void> Function(WidgetTester tester, _Report report) body,
-) => testWidgetsWithDatabase(description, (tester, db) async {
-  final report = _Report(tester, db);
+  Future<void> Function(WidgetTester tester, _Report report) body, {
+  String reportsTo = '',
+}) => testWidgetsWithDatabase(description, (tester, db) async {
+  final report = _Report(tester, db, reportsTo: reportsTo);
   await report.open(db);
   await body(tester, report);
 });
@@ -119,6 +128,7 @@ void main() {
       ..result = ShareResultStatus.success
       ..error = null;
     _Report.picker = FakePhotoPicker();
+    _Report.email = FakeEmailApp();
     copied = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -270,6 +280,71 @@ void main() {
     await report.go(Routes.reportPath);
     expect(find.text('It broke'), findsOneWidget);
     expect(find.bySemanticsLabel('Picture 1'), findsOneWidget);
+  });
+
+  group('with an address to email it to', () {
+    const address = 'help@example.com';
+
+    _testReport('the email app opens with all of it', reportsTo: address, (
+      tester,
+      report,
+    ) async {
+      expect(find.text('Send'), findsNothing);
+      expect(find.textContaining('to $address.'), findsOneWidget);
+      await report.write('The page went white');
+      await report.addPictures([photoWithDetails(), photoWithDetails()]);
+      await report.tap(find.text("See what's sent"));
+      final shown = report.shown;
+      expect(_Report.email.messages, isEmpty);
+
+      await report.tap(find.text('Send by email'));
+      final message = _Report.email.messages.single;
+      expect(message.to, address);
+      expect(message.subject, 'LockIn Z: a problem');
+      expect(message.text, shown);
+      expect(message.pictures.map((picture) => picture.$1), [
+        'Problem 1.jpg',
+        'Problem 2.jpg',
+      ]);
+      for (final (_, bytes) in message.pictures) {
+        expect(latin1.decode(bytes), isNot(contains('Secret Phone')));
+      }
+      // Email takes the words too, so there's nothing to paste.
+      expect(copied, isEmpty);
+      expect(_share.shared, isEmpty);
+
+      await report.tap(find.text('Yes'));
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(find.text('Thanks for telling.'), findsOneWidget);
+    });
+
+    _testReport('it can go another way', reportsTo: address, (
+      tester,
+      report,
+    ) async {
+      await report.write('It broke');
+      await report.tap(find.text('Send another way'));
+      expect(_Report.email.messages, isEmpty);
+      expect(_share.shared.single.text, contains('It broke'));
+      // Whoever they pick there gets it, so the address stays out.
+      expect(_share.shared.single.text, isNot(contains(address)));
+    });
+
+    _testReport('it says so when there is no email app', reportsTo: address, (
+      tester,
+      report,
+    ) async {
+      _Report.email.isThere = false;
+      await report.write('It broke');
+      await report.tap(find.text('Send by email'));
+      expect(
+        find.text('This phone has no email app. Send it another way instead.'),
+        findsOneWidget,
+      );
+      expect(find.text('Did you send it?'), findsNothing);
+      expect(find.text('It broke'), findsOneWidget);
+      expect(report.canSendWith('Send another way'), isTrue);
+    });
   });
 
   _testReport('it can be written at length, but not without end', (

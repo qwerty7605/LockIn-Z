@@ -60,4 +60,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // For EmailApp.kt. The packages bring it along too, in this version.
+    implementation("androidx.core:core:1.19.0")
 }

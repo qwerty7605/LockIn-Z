@@ -194,6 +194,23 @@ void main() {
       expect(open.single, contains('android:taskAffinity=""'));
     });
 
+    test("lets an email app read a report's pictures and nothing else", () {
+      final provider = RegExp(
+        '<provider\\s.*?</provider>',
+        dotAll: true,
+      ).allMatches(manifest).single[0]!;
+      expect(provider, contains('android:exported="false"'));
+      final file = RegExp('@xml/(\\w+)').firstMatch(provider)![1];
+      final paths = File('android/app/src/main/res/xml/$file.xml')
+          .readAsStringSync();
+      expect(
+        RegExp('<([\\w-]+)\\s+name="[^"]*"\\s+path="([^"]*)"')
+            .allMatches(paths.replaceAll('android:', ''))
+            .map((match) => (match[1], match[2])),
+        [('cache-path', 'reports/')],
+      );
+    });
+
     test('shows only a ringing alarm over the lock screen', () {
       final parts = RegExp('<activity\\s([^>]*)>')
           .allMatches(manifest)

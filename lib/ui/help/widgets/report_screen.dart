@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../data/repositories/problem_repository.dart';
 import '../../../data/services/picture_files.dart';
 import '../../../domain/models/problem_report.dart';
 import '../../core/keyboard.dart';
@@ -12,8 +13,9 @@ import '../../core/screen_title.dart';
 import '../../core/try_or_tell.dart';
 import '../view_models/report_view_model.dart';
 
-/// Writes a report of a problem and sends it with an app the user picks. It
-/// shows everything that's sent, and sends nothing by itself.
+/// Writes a report of a problem, and opens the email app with it or another
+/// app the user picks. It shows everything that's sent, and sends nothing by
+/// itself.
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
 
@@ -70,17 +72,28 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
-  Future<void> _send(BuildContext button) async {
-    closeKeyboard();
-    final viewModel = context.read<ReportViewModel>();
+  Future<void> _email() {
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
+    final device = deviceName(context);
+    return _send("Couldn't open the email app.", (viewModel) async {
+      if (await viewModel.writeEmail()) return true;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'This $device has no email app. Send it another way instead.',
+          ),
+        ),
+      );
+      return false;
+    });
+  }
+
+  Future<void> _share(BuildContext button) {
     final box = button.findRenderObject() as RenderBox?;
     final origin = box == null
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
-    setState(() => _isSending = true);
-    final result = await tryOrTell(context, () async {
+    return _send("Couldn't share the report.", (viewModel) async {
       await viewModel.ready;
       final text = viewModel.text;
       final pictures = viewModel.pictures;
@@ -90,12 +103,12 @@ class _ReportScreenState extends State<ReportScreen> {
       }
       final names = [
         for (final (i, picture) in pictures.indexed)
-          'Problem ${i + 1}.${picture.format.extension}',
+          ProblemRepository.pictureName(picture, i),
       ];
-      return SharePlus.instance.share(
+      final result = await SharePlus.instance.share(
         ShareParams(
           text: text,
-          subject: 'LockIn Z: a problem',
+          subject: reportSubject,
           files: pictures.isEmpty
               ? null
               : [
@@ -110,11 +123,26 @@ class _ReportScreenState extends State<ReportScreen> {
           sharePositionOrigin: origin,
         ),
       );
-    }, "Couldn't share the report.");
+      return result.status != ShareResultStatus.dismissed;
+    });
+  }
+
+  /// Hands the report to another app with [open], which says whether one
+  /// opened, and says [failure] if that fails.
+  Future<void> _send(
+    String failure,
+    Future<bool> Function(ReportViewModel viewModel) open,
+  ) async {
+    closeKeyboard();
+    final viewModel = context.read<ReportViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _isSending = true);
+    final opened = await tryOrTell(context, () => open(viewModel), failure);
     if (!mounted) return;
     setState(() => _isSending = false);
-    if (result == null || result.status == ShareResultStatus.dismissed) return;
-    // The phone only tells that they picked an app, not what they did there.
+    if (opened != true) return;
+    // The phone only tells that another app opened, not what they did there.
     final isSent = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -145,6 +173,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final viewModel = context.watch<ReportViewModel>();
     final theme = Theme.of(context);
     final device = deviceName(context);
+    final canSend = viewModel.canSend && !_isSending;
     final quiet = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -239,25 +268,52 @@ class _ReportScreenState extends State<ReportScreen> {
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Builder(
-                    builder: (button) => FilledButton.icon(
-                      onPressed: viewModel.canSend && !_isSending
-                          ? () => _send(button)
-                          : null,
-                      icon: const Icon(LucideIcons.send),
-                      label: const Text('Send'),
+                if (viewModel.reportsTo case final address?) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: FilledButton.icon(
+                      onPressed: canSend ? _email : null,
+                      icon: const Icon(LucideIcons.mail),
+                      label: const Text('Send by email'),
                     ),
                   ),
-                ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'Your email app opens with the report written in it, to '
+                      '$address. You send it there: LockIn Z sends nothing by '
+                      'itself. As with any email, your email address shows.',
+                      style: quiet,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Builder(
+                      builder: (button) => OutlinedButton.icon(
+                        onPressed: canSend ? () => _share(button) : null,
+                        icon: const Icon(LucideIcons.share2),
+                        label: const Text('Send another way'),
+                      ),
+                    ),
+                  ),
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Builder(
+                      builder: (button) => FilledButton.icon(
+                        onPressed: canSend ? () => _share(button) : null,
+                        icon: const Icon(LucideIcons.send),
+                        label: const Text('Send'),
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     [
-                      'You pick the app to send it with, such as Messenger or '
-                          'Gmail, and who gets it. LockIn Z sends nothing by '
-                          'itself.',
+                      'You pick the app, such as Messenger, and who gets it.',
+                      if (viewModel.reportsTo == null)
+                        'LockIn Z sends nothing by itself.',
                       if (viewModel.pictures.isNotEmpty)
                         'Some apps take only the pictures. The words are copied '
                             'too, so you can paste them there.',

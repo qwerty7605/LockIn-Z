@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only files the app's own code lets another app read, and only the
+     email app a report is written in: see EmailApp.kt. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="reports"
+        path="reports/" />
+</paths>
