@@ -1,7 +1,9 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/ai_report.dart';
 import '../view_models/study_view_model.dart';
+import 'ai_report_sheet.dart';
 import 'plan_note.dart';
 import 'study_messages.dart';
 import 'focus_sheet.dart';
@@ -189,6 +191,21 @@ class _Question extends StatelessWidget {
             ),
           ),
         ],
+        const SizedBox(height: 16),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ReportAiButton(
+            work: AiWork.question,
+            // The answer isn't given away before it's chosen.
+            text: [
+              question.question,
+              for (final (index, choice) in question.choices.indexed)
+                '- $choice'
+                    '${chosen != null && index == question.answer ? ' (right)' : ''}',
+              if (chosen != null) question.explanation,
+            ].join('\n'),
+          ),
+        ),
       ],
     );
   }

@@ -6,6 +6,7 @@
 // Each request first sets aside the most it can cost, and then pays what it
 // did, so many at once can't slip through together.
 
+import { ReportStore } from './ai_reports.js';
 import { PlanStore, trialPdfsOf } from './plans.js';
 
 /** Instead of an amount, for a limit that isn't there. */
@@ -118,6 +119,7 @@ const aboutPlans = [
 /** The Durable Object that counts for all of the server. */
 export class AiSpending {
   constructor(ctx, env, { now } = {}) {
+    this.storage = ctx.storage;
     this.trialPdfs = trialPdfsOf(env);
     const sql = ctx.storage.sql;
     this.exec = (query, ...params) => sql.exec(query, ...params).toArray();
@@ -134,11 +136,27 @@ export class AiSpending {
       this.store.settle(body);
       return Response.json({});
     }
+    if (pathname === '/report') {
+      const kept = this.reports.add(body);
+      await this.storage.setAlarm?.(this.reports.forgetOld());
+      return Response.json(kept);
+    }
     const what = pathname.replace('/plans/', '');
     if (!aboutPlans.includes(what)) return new Response(null, { status: 404 });
     // Made when it's first needed, as plans can be off.
     this.plans ??= new PlanStore(this.exec, { now: this.now, trialPdfs: this.trialPdfs });
     return Response.json(this.plans[what](body));
+  }
+
+  /** Made when it's first needed. */
+  get reports() {
+    return (this.reportStore ??= new ReportStore(this.exec, { now: this.now }));
+  }
+
+  /** Once a day while there are reports, so none stays too long. */
+  async alarm() {
+    const again = this.reports.forgetOld();
+    if (again !== null) await this.storage.setAlarm(again);
   }
 }
 

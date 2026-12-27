@@ -46,6 +46,7 @@ import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/study_repository.dart';
 import '../data/repositories/subject_repository.dart';
 import '../data/repositories/writing_sound_repository.dart';
+import '../data/services/ai_reports.dart';
 import '../data/services/alarms.dart';
 import '../data/services/backup_place.dart';
 import '../data/services/font_store.dart';
@@ -117,6 +118,7 @@ List<SingleChildWidget> appProviders(
   Wallpapers wallpapers = const Wallpapers(),
   PhoneRegion phoneRegion = const PhoneRegion(),
   PhoneVoice? phoneVoice,
+  AiReports? aiReports,
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -278,6 +280,7 @@ List<SingleChildWidget> appProviders(
     ),
     Provider<Wallpapers>.value(value: wallpapers),
     Provider<PhoneRegion>.value(value: phoneRegion),
+    Provider<AiReports>(create: (_) => aiReports ?? AiReports()),
     Provider<PhoneVoice>(create: (_) => phoneVoice ?? PhoneVoice()),
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),

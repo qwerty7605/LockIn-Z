@@ -155,6 +155,14 @@ const helpGroups = [
         "Nothing is read until you ask. It's your phone's own voice, so it's "
             'free and works without internet.',
       ], also: 'listen voice speak audio text to speech tts commute'),
+      HelpTopic('Report something the AI got wrong', [
+        'Below a summary or a quiz question, tap *Report this summary* or '
+            '*Report this question*. In a flashcard review, tap the flag at '
+            'the top.',
+        'Pick what is wrong and tap *Send*. It goes to whoever makes LockIn Z, '
+            "with what the AI wrote. Your notes themselves don't go along.",
+        'The AI can make mistakes. Check what matters against your notes.',
+      ], also: 'mistake false offensive flag complain wrong answer'),
       HelpTopic('Point something out with the laser', [
         'Tap ⋮ → *Laser pointer* and draw on the page. The lines fade by '
             'themselves and are never saved, so you can explain something '
