@@ -331,12 +331,13 @@ class PlannerRepository {
         )..where((item) => item.id.equals(row.id))).getSingleOrNull();
         if (here != null && !row.updatedAt.isAfter(here.updatedAt)) continue;
         final notebookId = row.notebookId;
+        final isLinked = notebookIds.contains(notebookId);
         await _db
             .into(_db.planItems)
             .insertOnConflictUpdate(
-              notebookId == null || notebookIds.contains(notebookId)
-                  ? row
-                  : row.copyWith(notebookId: const Value(null)),
+              (isLinked ? row : row.copyWith(notebookId: const Value(null)))
+              // Also what's empty now, such as a reminder that was removed.
+              .toCompanion(false),
             );
       }
     });
