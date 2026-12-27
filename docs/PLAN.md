@@ -20,7 +20,7 @@ Also: the owner's colors on an always-light, mostly white look, and the app icon
 Every part above is built. What's left, in order:
 1. Everything above is in `main` since 2026-12-21, merged from `develop` at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
 2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
-3. Before the app goes to more people, none of it decided yet: the plans for the study tools connected to Google Play and switched on (section 44; the tools have spending limits too, section 23), a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
+3. Before the app goes to more people, none of it decided yet: the plans for the study tools connected to Google Play and switched on (section 44; the tools have spending limits too, section 23), a release signing key (release builds use the debug key for now), a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
 ## 1. Canvas, drawing tools, colors
@@ -336,6 +336,12 @@ Only who has a plan is to use the study tools, with no free try for now. Plans a
 4. To see all of it before there's a shop: `flutter build apk --dart-define=PLANS_PREVIEW=true` makes a second app, "LockIn Z Preview", with a shop where nothing is paid, and buttons to use PDFs up or skip a month. It's installed beside the real one, and has its own notes.
 5. Left for when the app may be sold: Google Play in `shops.js` and `shop.dart`, and a line about plans in Help and in the privacy policy.
 6. No free try, at the owner's word: without a plan the Study buttons are off and lead to Plans. The server is shut for who has none, unless its variable `PLANS` is `off`. A free try can be had again with `FREE_PDFS`. Branch `feature/subscribers-only`. Done (2026-12-27)
+
+## 45. Updates that keep the notes, 2026-12-27
+Branch `feature/safe-updates`. Done (2026-12-27). For when people have the app from the Play Store.
+1. The tables of version 1 are settled and saved in `test/data/database/schema/version_1.sql`. A test fails when they change without a new version, and another opens notes of every version so far with today's app.
+2. An update of the tables happens whole or not at all (`safe_upgrade.dart`). A copy of the notes from before, without their files, stays next to them for two weeks.
+3. An older version of the app leaves newer notes alone and asks to be updated. When the notes can't be opened at all, a screen says that they're still there, not to uninstall the app, and offers to try again or to report it, where the app looked empty before.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

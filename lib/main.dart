@@ -17,10 +17,33 @@ import 'data/services/android_file_picker.dart';
 import 'data/services/home_screen_widget.dart';
 import 'data/services/pretend_plans.dart';
 import 'home_widget_button.dart';
+import 'ui/notes_not_opened/widgets/notes_not_opened.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _start();
+}
+
+/// Opens the notes and shows the app, or says that they can't be opened, and
+/// never an app that looks as if they were gone.
+Future<void> _start() async {
   final database = AppDatabase();
+  try {
+    await database.customSelect('SELECT 1').get();
+  } catch (error, stack) {
+    runApp(
+      NotesNotOpened(
+        error: error,
+        stack: stack,
+        problems: ProblemRepository(database),
+        onRetry: () async {
+          await database.close().catchError((Object _) {});
+          await _start();
+        },
+      ),
+    );
+    return;
+  }
   final problems = ProblemRepository(database)..noteAll();
   // Big files would close the app otherwise.
   AndroidFilePicker.use();
