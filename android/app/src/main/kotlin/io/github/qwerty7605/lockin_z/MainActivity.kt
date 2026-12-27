@@ -282,6 +282,7 @@ class MainActivity : FlutterActivity() {
         lock = AppLock(this, messenger)
         PhoneKeyboard(this, messenger)
         DeviceFacts(this, messenger)
+        EmailApp(this, messenger)
         // For phone_clipboard.dart.
         MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {

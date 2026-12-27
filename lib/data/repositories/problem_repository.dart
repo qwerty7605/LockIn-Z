@@ -10,6 +10,7 @@ import '../../domain/models/noted_error.dart';
 import '../../domain/models/problem_report.dart';
 import '../database/app_database.dart';
 import '../services/device_info.dart';
+import '../services/email_app.dart';
 import '../services/error_log.dart';
 import '../services/photo_picker.dart';
 import '../services/picture_files.dart';
@@ -23,9 +24,12 @@ class ProblemRepository {
     this._device = const DeviceInfo(),
     PhotoPicker? picker,
     this._pictures = const PictureFiles(),
+    this._email = const EmailApp(),
+    String reportsTo = const String.fromEnvironment('REPORTS_TO'),
     this._now = DateTime.now,
   }) : _log = log ?? ErrorLog(),
-       _picker = picker ?? PhotoPicker();
+       _picker = picker ?? PhotoPicker(),
+       reportsTo = _address.hasMatch(reportsTo) ? reportsTo : null;
 
   /// The most errors kept, for how long, and how long they wait to be
   /// written: one that comes again with every frame is written once.
@@ -36,12 +40,20 @@ class ProblemRepository {
   /// The most pictures in a report.
   static const mostPictures = 3;
 
+  static final _address = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
+
   final AppDatabase _db;
   final ErrorLog _log;
   final DeviceInfo _device;
   final PhotoPicker _picker;
   final PictureFiles _pictures;
+  final EmailApp _email;
   final DateTime Function() _now;
+
+  /// The email address of whoever makes the app; null if this build has
+  /// none. It's built in like the AI server's address, as this code is
+  /// public and spammers read public code.
+  final String? reportsTo;
 
   /// The errors noted, the last one last.
   final _errors = <NotedError>[];
@@ -199,6 +211,28 @@ class ProblemRepository {
       errors: _errors.reversed.toList(),
     );
   }
+
+  /// Opens the email app with a report to [reportsTo] written in it, which
+  /// the user sends there. False if there's no email app.
+  Future<bool> writeEmail(
+    String text, {
+    required List<KeptPicture> pictures,
+  }) async => switch (reportsTo) {
+    final address? => await _email.write(
+      to: address,
+      subject: reportSubject,
+      text: text,
+      pictures: [
+        for (final (i, picture) in pictures.indexed)
+          (pictureName(picture, i), picture.bytes),
+      ],
+    ),
+    null => false,
+  };
+
+  /// What a report's picture at [index] is called.
+  static String pictureName(KeptPicture picture, int index) =>
+      'Problem ${index + 1}.${picture.format.extension}';
 
   /// Has the user pick at most [most] pictures for a report. Each comes
   /// without what its file tells besides, such as where a photo was taken.

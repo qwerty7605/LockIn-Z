@@ -140,10 +140,13 @@ class ReportFacts {
   static String _two(int number) => '$number'.padLeft(2, '0');
 }
 
+/// What a report is about, above its words and as an email's subject.
+const reportSubject = 'LockIn Z: a problem';
+
 /// The words of a report the user sends: what they [wrote], and [facts], if
 /// they send those along.
 String reportText(String wrote, ReportFacts? facts) => [
-  'LockIn Z: a problem',
+  reportSubject,
   if (wrote.trim() case final words when words.isNotEmpty) ...['', words],
   if (facts != null) ...['', '---', '$facts'],
 ].join('\n');

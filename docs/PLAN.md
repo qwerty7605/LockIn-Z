@@ -314,6 +314,12 @@ Branch `feature/open-another-button`. Done (2026-12-27)
 1. On tablets, and phones held sideways, a button above the page opens another notebook beside this one, without going through ⋮. It goes while two are open.
 2. ⋮ → Toolbar → "More buttons" has it for the toolbar too, on phones as well. There it's gray while two are open.
 
+## 42. Reports of problems by email, 2026-12-27
+Branch `feature/report-by-email`. Done (2026-12-27)
+1. ☰ → Report a problem → "Send by email" opens the phone's email app with the report written in it: the address, the words and the pictures. The user sends it there, so still nothing is sent by itself. The screen shows the address, and says that their own shows too, as with any email.
+2. "Send another way" shares it with any app, as before. Without an email app on the phone, the screen says to do that.
+3. The address is built in from `REPORTS_TO`, not in this repo. A build without it only has the second way.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

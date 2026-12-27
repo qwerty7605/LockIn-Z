@@ -36,6 +36,9 @@ class ReportViewModel extends ChangeNotifier {
   /// A report without a word helps nobody.
   bool get canSend => _words.trim().isNotEmpty;
 
+  /// Whom the email goes to; null if this build of the app doesn't know.
+  String? get reportsTo => _problemRepository.reportsTo;
+
   /// Everything that's sent, besides the pictures.
   String get text => reportText(_words, _sendsFacts ? _facts : null);
 
@@ -49,6 +52,13 @@ class ReportViewModel extends ChangeNotifier {
 
   /// Waits until the facts are there, so that [text] has them.
   Future<void> get ready async => _gathering;
+
+  /// Opens the email app with the report written in it. False if there's
+  /// none.
+  Future<bool> writeEmail() async {
+    await ready;
+    return _problemRepository.writeEmail(text, pictures: _pictures);
+  }
 
   void setWords(String value) {
     _words = value;
