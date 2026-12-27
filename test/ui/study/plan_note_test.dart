@@ -153,6 +153,12 @@ void main() {
       expect(find.text('Energy'), findsOneWidget);
       expect(canTap(tester, 'Make again'), isFalse);
       expect(find.text('Get 35 more'), findsOneWidget);
+      // And in the message about what was made.
+      expect(
+        find.textContaining("You've used this month's 15 PDFs."),
+        findsNWidgets(2),
+      );
+      expect(find.textContaining('Less than'), findsNothing);
 
       await tester.tap(find.widgetWithText(Tab, 'Flashcards'));
       await tester.pumpAndSettle();
