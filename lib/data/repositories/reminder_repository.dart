@@ -8,6 +8,7 @@ import '../../domain/models/days_off.dart';
 import '../../domain/models/flashcard_reminder.dart';
 import '../../domain/models/outside_text.dart';
 import '../../domain/models/plan_item.dart';
+import '../../domain/models/reminder_place.dart';
 import '../../domain/models/reminder_preferences.dart';
 import '../../domain/models/study_timer.dart';
 import '../services/alarms.dart';
@@ -250,6 +251,7 @@ class ReminderRepository {
         body: _when(reminder.item, reminder.start, reminder.at),
         at: reminder.at,
         channel: ReminderChannel.planner,
+        leadsTo: PlannerDay(reminder.start.toLocal()),
       );
     }
     return alarms;
@@ -315,7 +317,7 @@ class ReminderRepository {
         body: _notebookNames(cards.notebooks),
         at: cards.at,
         channel: ReminderChannel.flashcards,
-        leadsTo: ReminderPlace.flashcards,
+        leadsTo: const DueFlashcards(),
         goesAfter: _cardsShow,
       );
       _cards[id] = cards;

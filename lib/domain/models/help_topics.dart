@@ -286,6 +286,7 @@ const helpGroups = [
               'it, even with the app closed and your {device} on silent.',
           'For your classes, open your class schedule and turn on *Alarm '
               'before each class*.',
+          'Tap a reminder to see its day in the planner.',
         ],
         opens: HelpPlace.planner,
         also: 'notification wake notify ring sound time',

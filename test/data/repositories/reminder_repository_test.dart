@@ -11,6 +11,7 @@ import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/day_reminder.dart';
 import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/reminder_place.dart';
 import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
@@ -177,6 +178,30 @@ void _alarms() {
       expect(reminded(), hasLength(8));
       await repository.syncPlanner([]);
       expect(reminded(), isEmpty);
+    });
+
+    test('and reminders lead to the day of what they are for', () async {
+      await repository.syncPlanner([
+        item('Lab', DateTime(2027, 1, 4, 13), alarm: false),
+        item(
+          'Exam',
+          DateTime(2027, 1, 6),
+          kind: PlanKind.exam,
+          before: const DayReminder(1, minute: 19 * 60).before,
+          alarm: false,
+          allDay: true,
+        ),
+      ]);
+      expect(
+        {
+          for (final MapEntry(:key, :value) in reminders.scheduled.entries)
+            value.title: (value.at.toLocal().day, reminders.leadsTo[key]),
+        },
+        {
+          'Class: Lab': (4, PlannerDay(DateTime(2027, 1, 4))),
+          'Exam': (5, PlannerDay(DateTime(2027, 1, 6))),
+        },
+      );
     });
 
     test('stay quiet when there is no class', () async {

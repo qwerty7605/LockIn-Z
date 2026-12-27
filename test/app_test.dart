@@ -7,14 +7,15 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/phone_lock.dart';
-import 'package:lockin_z/data/services/reminders.dart';
 import 'package:lockin_z/domain/models/app_lock.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/flashcard_reminder.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/reminder_place.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/look/widgets/look_screen.dart';
+import 'package:lockin_z/ui/planner/widgets/planner_screen.dart';
 import 'package:lockin_z/ui/timer/widgets/focus_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -332,12 +333,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PageCanvas), findsOneWidget);
 
-      reminders.taps.add(ReminderPlace.flashcards);
+      reminders.taps.add(const DueFlashcards());
       await tester.pumpAndSettle();
       expect(cards, findsOneWidget);
 
       // Once is enough.
-      reminders.taps.add(ReminderPlace.flashcards);
+      reminders.taps.add(const DueFlashcards());
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -348,7 +349,7 @@ void main() {
     });
 
     testWidgetsWithDatabase('opens the app at them', (tester, db) async {
-      final reminders = FakeReminders()..openedWith = ReminderPlace.flashcards;
+      final reminders = FakeReminders()..openedWith = const DueFlashcards();
       await pumpApp(tester, db, reminders: reminders);
       expect(cards, findsOneWidget);
 
@@ -362,7 +363,7 @@ void main() {
       db,
     ) async {
       await SettingsRepository(db).setAppLock(const AppLock(isOn: true));
-      final reminders = FakeReminders()..openedWith = ReminderPlace.flashcards;
+      final reminders = FakeReminders()..openedWith = const DueFlashcards();
       final phone = FakePhoneLock(answer: PhoneLockAnswer.cancelled);
       await pumpApp(tester, db, reminders: reminders, phoneLock: phone);
       expect(cards, findsNothing);
@@ -371,6 +372,62 @@ void main() {
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
       expect(cards, findsOneWidget);
+    });
+  });
+
+  group("a tapped reminder of the planner's", () {
+    final shown = find.byType(PlannerScreen);
+    // On whichever day the test runs, these aren't today.
+    final monday = PlannerDay(DateTime(2030, 1, 7));
+    final tuesday = PlannerDay(DateTime(2030, 1, 8));
+
+    testWidgetsWithDatabase('opens it on that day, over the notebook that is '
+        'open', (tester, db) async {
+      await NotebookRepository(db).createNotebook('Biology');
+      final reminders = FakeReminders();
+      await pumpApp(tester, db, reminders: reminders);
+      await tester.tap(find.text('Biology'));
+      await tester.pumpAndSettle();
+
+      reminders.taps.add(monday);
+      await tester.pumpAndSettle();
+      expect(shown, findsOneWidget);
+      expect(find.text('Monday, January 7, 2030'), findsOneWidget);
+
+      // The next one has it show another day, not a planner on top.
+      reminders.taps.add(tuesday);
+      await tester.pumpAndSettle();
+      expect(find.text('Tuesday, January 8, 2030'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(shown, findsNothing);
+      expect(find.byType(PageCanvas), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      // Lists from the database end a moment after their screen.
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgetsWithDatabase('leaves what is being planned as it is', (
+      tester,
+      db,
+    ) async {
+      final reminders = FakeReminders()..openedWith = monday;
+      await pumpApp(tester, db, reminders: reminders);
+      expect(find.text('Monday, January 7, 2030'), findsOneWidget);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Lab report');
+
+      reminders.taps.add(tuesday);
+      await tester.pumpAndSettle();
+      expect(find.text('Tuesday, January 8, 2030'), findsOneWidget);
+      expect(find.text('Lab report'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Lab report'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 

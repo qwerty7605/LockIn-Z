@@ -10,6 +10,7 @@ import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/data/services/reminders.dart';
 import 'package:lockin_z/domain/models/flashcard.dart';
 import 'package:lockin_z/domain/models/flashcard_reminder.dart';
+import 'package:lockin_z/domain/models/reminder_place.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 
 import '../../helpers/ai.dart';
@@ -90,7 +91,7 @@ void main() {
     for (final MapEntry(key: id, :value) in reminders.scheduled.entries) {
       expect(value.channel, ReminderChannel.flashcards);
       expect(value.at.toLocal().hour, 19);
-      expect(reminders.leadsTo[id], ReminderPlace.flashcards);
+      expect(reminders.leadsTo[id], const DueFlashcards());
       // One day's is gone when the next one's comes.
       expect(reminders.goesAfter[id], lessThan(const Duration(days: 1)));
     }

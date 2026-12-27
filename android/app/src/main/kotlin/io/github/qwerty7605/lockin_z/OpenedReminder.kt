@@ -1,6 +1,7 @@
 package io.github.qwerty7605.lockin_z
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import io.flutter.plugin.common.BinaryMessenger
@@ -10,8 +11,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
- * Where the reminder leads that was tapped to open the app. For
- * reminders.dart.
+ * Where the reminder leads that was tapped to open the app, or the note about
+ * an alarm. For reminders.dart.
  *
  * flutter_local_notifications says so in the message that opens the app, but
  * any other app can send one just like it. So it's read here, and Flutter
@@ -76,10 +77,17 @@ class OpenedReminder(private val activity: Activity) {
         thread.shutdownNow()
     }
 
-    private companion object {
+    companion object {
         /** What flutter_local_notifications calls these. */
-        const val TAPPED = "SELECT_NOTIFICATION"
-        const val PLACE = "payload"
-        const val LONGEST = 100
+        private const val TAPPED = "SELECT_NOTIFICATION"
+        private const val PLACE = "payload"
+        private const val LONGEST = 100
+
+        /** Opens the app at [place], in the words of reminder_place.dart. */
+        fun intentTo(context: Context, place: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(TAPPED)
+                .putExtra(PLACE, place)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

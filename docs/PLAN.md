@@ -303,6 +303,12 @@ Branch `feature/help-and-reports`. Done (2026-12-27)
 4. The app notes its last 20 errors on the device, for 30 days: what kind they are and where in the code, never what they say.
 5. Help ends with the app's version, the privacy policy and the licenses of what the app is made with.
 
+## 40. Planner reminders open the planner, 2026-12-27
+Branch `feature/reminder-opens-planner`. Done (2026-12-27)
+1. Tapping a reminder from the planner opens the planner on the day it's about, over whatever was open, so a recording goes on. It used to open the app where it was left. A reminder that comes the evening before opens the next day.
+2. The notes "Snoozed until" and "Missed alarm" do the same, and so does the phone's own "next alarm". Stop and Snooze on an alarm that rings still open nothing.
+3. If the planner is open already, it changes to that day. Something half written in it stays: the planner then opens over it.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

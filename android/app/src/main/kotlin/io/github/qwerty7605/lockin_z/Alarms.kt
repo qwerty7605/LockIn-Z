@@ -19,8 +19,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONException
@@ -167,7 +171,7 @@ internal class Alarms(context: Context) {
         notifications.notify(
             TAG,
             SNOOZED_NOTE,
-            note("Snoozed until ${time(at)}", snoozed.joinToString(", ") { it.title })
+            note("Snoozed until ${time(at)}", snoozed.joinToString(", ") { it.title }, snoozed.last())
                 .setOngoing(true)
                 .addAction(action("Stop", AlarmReceiver.UNSNOOZE))
                 .build(),
@@ -415,7 +419,7 @@ internal class Alarms(context: Context) {
         val ring = broadcast(alarm.id, alarm.into(intent(AlarmReceiver.RING)))
         if (isOnTime()) {
             try {
-                clock.setAlarmClock(AlarmManager.AlarmClockInfo(alarm.at, openApp()), ring)
+                clock.setAlarmClock(AlarmManager.AlarmClockInfo(alarm.at, open(alarm)), ring)
                 return
             } catch (e: SecurityException) {
                 // Not allowed any more, since just now.
@@ -483,11 +487,11 @@ internal class Alarms(context: Context) {
     /** Says that [alarm] rang with nobody there, or that the phone was off. */
     private fun missed(alarm: Alarm) {
         val text = alarm.starts?.takeIf { !alarm.allDay }?.let { "${alarm.title}, ${time(it)}" } ?: alarm.title
-        notifications.notify(TAG, -alarm.id, note("Missed alarm", text).setAutoCancel(true).build())
+        notifications.notify(TAG, -alarm.id, note("Missed alarm", text, alarm).setAutoCancel(true).build())
     }
 
-    /** A notification that makes no sound. */
-    private fun note(title: String, text: String): Notification.Builder {
+    /** A notification about [alarm] that makes no sound. */
+    private fun note(title: String, text: String, alarm: Alarm): Notification.Builder {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notifications.createNotificationChannel(
                 NotificationChannel(
@@ -500,7 +504,7 @@ internal class Alarms(context: Context) {
         return builder(NOTES_CHANNEL)
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(openApp())
+            .setContentIntent(open(alarm))
             .setPublicVersion(builder(NOTES_CHANNEL).setContentTitle(title).build())
     }
 
@@ -562,6 +566,20 @@ internal class Alarms(context: Context) {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+    /** Opens the app at the planner, on the day of what [alarm] is for. */
+    private fun open(alarm: Alarm): PendingIntent {
+        val starts = alarm.starts ?: return openApp()
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(starts))
+        return PendingIntent.getActivity(
+            context,
+            // The days need one each: Android takes those that differ only in
+            // what's put in them for the same.
+            TimeUnit.MILLISECONDS.toDays(starts + TimeZone.getDefault().getOffset(starts)).toInt(),
+            OpenedReminder.intentTo(context, "planner $day"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     private fun openApp(): PendingIntent =
         PendingIntent.getActivity(

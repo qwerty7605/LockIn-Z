@@ -236,7 +236,7 @@ GoRouter createRouter() => GoRouter(
               subjectRepository: context.read(),
               phoneCalendarRepository: context.read(),
               phoneRegion: context.read(),
-              // From a planner notebook's page.
+              // From a planner notebook's page, or a reminder.
               day: DateTime.tryParse(state.uri.queryParameters['day'] ?? ''),
             ),
             child: const PlannerScreen(),

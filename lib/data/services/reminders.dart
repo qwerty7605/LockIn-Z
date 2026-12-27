@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../domain/models/reminder_place.dart';
+
 /// Notifications the phone shows at a set time, even with the app closed.
 /// Tests use a fake.
 abstract interface class Reminders {
@@ -46,13 +48,6 @@ abstract interface class Reminders {
 
   /// Opens the phone's setting that allows exact times.
   Future<void> askForExact();
-}
-
-/// Where a tapped reminder can lead in the app. What another app may say
-/// instead leads nowhere.
-enum ReminderPlace {
-  /// The flashcards that are due.
-  flashcards,
 }
 
 /// A kind of reminder, which the phone's settings show by [name]. Android
@@ -132,10 +127,8 @@ class _PhoneReminders implements Reminders {
     }
   }
 
-  void _open(String? place) {
-    if (ReminderPlace.values.asNameMap()[place] case final place?) {
-      _opened.add(place);
-    }
+  void _open(String? words) {
+    if (ReminderPlace.from(words) case final place?) _opened.add(place);
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
@@ -183,7 +176,7 @@ class _PhoneReminders implements Reminders {
       androidScheduleMode: await canBeExact()
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: leadsTo?.name,
+      payload: leadsTo?.inWords,
     );
   }
 
