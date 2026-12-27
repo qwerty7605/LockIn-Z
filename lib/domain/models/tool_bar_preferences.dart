@@ -27,6 +27,9 @@ enum ToolBarShortcut {
   sharePage,
   scanPages,
   zoomBox,
+
+  /// Opens a second notebook on the same screen.
+  openAnother,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.

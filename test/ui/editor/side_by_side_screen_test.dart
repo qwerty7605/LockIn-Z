@@ -24,6 +24,7 @@ import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -211,6 +212,73 @@ void main() {
       expect(_place(tester, 'Biology').width, 630);
       expect(_place(tester, 'Chemistry').left, 650);
       expect(find.text('Open another notebook'), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgetsWithDatabase('open from a button above the page on a tablet', (
+      tester,
+      db,
+    ) async {
+      final (biology, _) = await _start(tester, db);
+      await _open(tester, biology.id);
+      final button = find.byTooltip('Open another notebook');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await readFiles(tester);
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, 'Chemistry'));
+      await _settle(tester);
+      expect(find.byType(EditorScreen), findsNWidgets(2));
+      expect(button, findsNothing);
+
+      await tester.tap(find.byTooltip('Close this notebook'));
+      await _settle(tester);
+      expect(button, findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgetsWithDatabase('open from the toolbar on a phone, for those who '
+        'put a button there', (tester, db) async {
+      await SettingsRepository(db).setToolBarPreferences(
+        const ToolBarPreferences(
+          buttons: [
+            ToolBarButton.tool(EditorTool.pen),
+            ToolBarButton.shortcut(ToolBarShortcut.openAnother),
+          ],
+        ),
+      );
+      final (biology, _) = await _start(tester, db, size: _phone);
+      await _open(tester, biology.id);
+      // Not above the page too, where a phone has little room.
+      final button = find.byTooltip('Open another notebook');
+      expect(button, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(CompactToolBar), matching: button),
+        findsOneWidget,
+      );
+      final icons = find.byIcon(LucideIcons.columns2);
+      List<double> strengths() => [
+        for (final icon in icons.evaluate()) IconTheme.of(icon).color!.a,
+      ];
+      expect(strengths(), [1]);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await readFiles(tester);
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, 'Chemistry'));
+      await _settle(tester);
+      expect(find.byType(EditorScreen), findsNWidgets(2));
+
+      // With two open there's no room for a third, and it looks that way.
+      expect(strengths(), [lessThan(0.5), lessThan(0.5)]);
+      final buttons = tester.widgetList<IconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton && widget.tooltip == 'Open another notebook',
+        ),
+      );
+      expect(buttons, hasLength(2));
+      expect(buttons.map((button) => button.onPressed), everyElement(isNull));
       await _end(tester);
     });
 

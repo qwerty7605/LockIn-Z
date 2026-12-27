@@ -309,6 +309,11 @@ Branch `feature/reminder-opens-planner`. Done (2026-12-27)
 2. The notes "Snoozed until" and "Missed alarm" do the same, and so does the phone's own "next alarm". Stop and Snooze on an alarm that rings still open nothing.
 3. If the planner is open already, it changes to that day. Something half written in it stays: the planner then opens over it.
 
+## 41. A button for a second notebook, 2026-12-27
+Branch `feature/open-another-button`. Done (2026-12-27)
+1. On tablets, and phones held sideways, a button above the page opens another notebook beside this one, without going through ⋮. It goes while two are open.
+2. ⋮ → Toolbar → "More buttons" has it for the toolbar too, on phones as well. There it's gray while two are open.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

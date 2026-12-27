@@ -196,8 +196,11 @@ const helpGroups = [
             'you marked.',
       ], also: 'bookmark bookmarks jump favorite'),
       HelpTopic('Open two notebooks at once', [
-        'In a notebook, tap ⋮ → *Open another notebook*. Or hold one on the '
-            'home screen, tap a second one, then tap *Open both*.',
+        'In a notebook, tap ⋮ → *Open another notebook*. On a wide screen '
+            'there is also a button for it above the page. Or hold one on '
+            'the home screen, tap a second one, then tap *Open both*.',
+        'To have the button on the toolbar, tap ⋮ → *Toolbar*, then *Open '
+            'another notebook* under *More buttons*.',
         'Drag the line between them to give one more room. *Swap places* '
             'and *Close this notebook* are in ⋮.',
       ], also: 'split screen side by side beside pdf compare'),
