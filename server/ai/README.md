@@ -54,6 +54,11 @@ In `server/ai`:
 - After any change: `npm test`, then `npm run deploy`.
 - To try it on this computer: `npx wrangler dev --var OPENAI_API_KEY:made-up` runs it at `http://127.0.0.1:8787` in Cloudflare's own engine. OpenAI refuses the made-up key, so nothing is spent.
 
+## Reports of what the AI wrote
+Someone who finds a summary, flashcard or quiz question wrong or harmful can report it in the app, which Google Play asks for. The app sends the AI's words, the reason and what they add to `POST /v1/reports` (see `src/ai_reports.js`). The server keeps them for 90 days with the day they came, and nothing about who sent them. It takes 10 a day from one network.
+
+To read them: Cloudflare's website → Workers & Pages → Durable Objects → `lockin-z-ai_AiSpending` → Data Studio, with `all` as the name, and then the table `ai_reports`. The server itself gives them to nobody. Take what's in them for what it is: words from strangers.
+
 ## Study with friends
 The same Worker serves study with friends under `/v1/friends` (see `src/friends.js`). Its data lives in a Durable Object with SQLite storage, which the free plan includes. People are known only by the name and code they pick, which together only one can have, and a random token their app keeps, of which the server only has a fingerprint. How often each may ask, rename and look is limited, and so is how many new people one network may add in a day.
 

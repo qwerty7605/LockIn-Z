@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../data/services/phone_voice.dart';
+import '../../../domain/models/ai_report.dart';
 import '../../../domain/models/summary.dart';
 import '../../reading/view_models/reading_view_model.dart';
 import '../../reading/widgets/reading_bar.dart';
 import '../view_models/study_view_model.dart';
+import 'ai_report_sheet.dart';
 import 'plan_note.dart';
 import 'study_messages.dart';
 import 'focus_sheet.dart';
@@ -208,6 +210,19 @@ class _SummaryTextState extends State<_SummaryText> {
                   label: const Text('Make again'),
                 ),
               ],
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ReportAiButton(
+              work: AiWork.summary,
+              text: [
+                for (final section in widget.summary.sections)
+                  [
+                    if (section.heading.isNotEmpty) section.heading,
+                    for (final point in section.points) '- $point',
+                  ].join('\n'),
+              ].join('\n\n'),
             ),
           ),
           if (!widget.viewModel.canUseAi) const AiOffCard(),

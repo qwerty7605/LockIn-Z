@@ -13,11 +13,13 @@
 // The study tools need a plan, unless the variable PLANS is `off` (see
 // plans.js). The app asks about plans under /v1/plans.
 //
-// It also holds study with friends, under /v1/friends (see friends.js).
+// It keeps reports of what the AI wrote, sent to /v1/reports (see
+// ai_reports.js), and holds study with friends, under /v1/friends (see friends.js).
 //
 // Cloudflare takes nothing from this file but what answers requests, so
 // what tests need too is in the others.
 
+import { takeReport } from './ai_reports.js';
 import { askSpending, dollars, mostBytes, mostLetters, none } from './limits.js';
 import { answerAboutPlans, holdPlan, placesOf, plansAreOn, settlePlan } from './plan_requests.js';
 import { networkOf, problem, readText } from './requests.js';
@@ -83,6 +85,7 @@ export default {
     if (url.pathname === '/v1/plans' || url.pathname.startsWith('/v1/plans/')) {
       return answerAboutPlans(request, env);
     }
+    if (url.pathname === '/v1/reports') return takeReport(request, env);
     if (url.pathname !== '/v1/chat/completions') {
       return problem(404, 'not_found', 'Nothing here.');
     }

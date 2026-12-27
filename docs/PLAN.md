@@ -356,6 +356,12 @@ Branch `feature/read-aloud`. Done (2026-12-27). Android only for now; iOS needs 
 4. It goes on with the screen off (`ReadingService.kt`), with Pause and Stop in a notification that doesn't say what's read. It pauses for calls and other apps' sound, and when headphones are pulled out.
 5. Only voices on the phone are used, never those that send words to the internet. A phone without one gets a message that says where to get it.
 
+## 48. Reporting what the AI wrote, 2026-12-27
+Branch `feature/report-ai`. Done in the app and the server's code (2026-12-27); the server isn't online with it yet, and until then the app offers to send it another way. Google Play asks for this, within the app.
+1. Summaries, quiz questions and flashcards have a Report button: a reason, optional words, and Send. The sheet shows what goes along.
+2. The server keeps reports for 90 days with the day and nothing about who sent them, and gives them to nobody: whoever runs it reads them on Cloudflare's website (`server/ai/README.md`).
+3. The website has a page about deleting data (`delete-data.html` on `gh-pages`), linked from the home page and the privacy policy.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

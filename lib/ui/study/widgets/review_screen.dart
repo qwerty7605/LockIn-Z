@@ -2,10 +2,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../domain/models/ai_report.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
 import '../../reading/widgets/read_cards_button.dart';
 import '../view_models/card_review.dart';
+import 'ai_report_sheet.dart';
 import 'wait_text.dart';
 
 /// Shows the flashcards one at a time: the front, then, with a tap anywhere
@@ -39,6 +41,20 @@ class ReviewScreen extends StatelessWidget {
                 ? card.back
                 : card.front,
           ),
+          if (card != null)
+            IconButton(
+              tooltip: AiWork.flashcard.report,
+              icon: const Icon(LucideIcons.flag),
+              onPressed: () => showAiReportSheet(
+                context,
+                work: AiWork.flashcard,
+                // The answer isn't given away before it's asked for.
+                text: [
+                  card.front,
+                  if (viewModel.answerShown) card.back,
+                ].join('\n\n'),
+              ),
+            ),
         ],
       ),
       body: SafeArea(

@@ -438,3 +438,6 @@ Google won't publish the Drive consent screen without a home page and a privacy 
 
 ## Reading aloud (2026-12-27)
 Our own code on Android's `TextToSpeech`. Rejected: `flutter_tts` (MIT). It can pick voices that send the words to the internet, doesn't pause for calls, and can't go on with the screen off, so most of the work would still be ours. The voice is the phone's own, free and offline.
+
+## Reports of what the AI wrote (2026-12-27)
+They go to our server, not by email. Google Play's rule for AI apps wants them sent without leaving the app. The server only takes them in: with no way to read them from outside, there's none to break into.
