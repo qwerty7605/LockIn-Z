@@ -30,6 +30,9 @@ enum ToolBarShortcut {
 
   /// Opens a second notebook on the same screen.
   openAnother,
+
+  /// Lays the ruler on the pages, or puts it away.
+  ruler,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.
@@ -99,7 +102,7 @@ class ToolBarPreferences {
     this.quickPicks,
   });
 
-  /// Every tool, in the usual order, and no shortcuts.
+  /// Every tool that starts on the bar, in the usual order, and no shortcuts.
   static const standardButtons = [
     ToolBarButton.tool(EditorTool.pen),
     ToolBarButton.tool(EditorTool.pencil),
@@ -150,7 +153,9 @@ class ToolBarPreferences {
         : const <Object?>{};
     for (final tool in EditorTool.values) {
       final button = ToolBarButton.tool(tool);
-      if (!buttons.contains(button) && !hiddenTools.contains(tool.name)) {
+      if (tool.startsOnBar &&
+          !buttons.contains(button) &&
+          !hiddenTools.contains(tool.name)) {
         buttons.add(button);
       }
     }

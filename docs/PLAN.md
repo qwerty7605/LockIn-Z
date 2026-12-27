@@ -343,6 +343,11 @@ Branch `feature/safe-updates`. Done (2026-12-27). For when people have the app f
 2. An update of the tables happens whole or not at all (`safe_upgrade.dart`). A copy of the notes from before, without their files, stays next to them for two weeks.
 3. An older version of the app leaves newer notes alone and asks to be updated. When the notes can't be opened at all, a screen says that they're still there, not to uninstall the app, and offers to try again or to report it, where the app looked empty before.
 
+## 46. A ruler and a laser pointer, 2026-12-27
+Branch `feature/ruler-and-laser`. Done (2026-12-27). Both are off until picked in ⋮, and can get a button on the toolbar.
+1. Laser pointer: a tool whose lines stay as long as there are new ones, then fade. They're only on the screen (`LaserMarks`): never saved, undone, exported or in versions. Its button is on the toolbar while it's picked, its color can be picked, and the app never starts with it. The pen's side button can switch to it.
+2. Ruler: one finger moves it and two turn it, going to 0, 45, 90 and 135 degrees by itself when near; tapping the number turns it to the next of those. It stays in place on the screen while the pages scroll. Lines of the pen, pencil, brush, highlighter, tape and the line shape that start on it or within 20 pixels of an edge run along that edge (`RuledLine`). Its marks are centimeters on the page, counted from its middle, at any zoom. Not in the zoom box.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
