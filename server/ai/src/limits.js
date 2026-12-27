@@ -6,6 +6,8 @@
 // Each request first sets aside the most it can cost, and then pays what it
 // did, so many at once can't slip through together.
 
+import { PlanStore } from './plans.js';
+
 /** Instead of an amount, for a limit that isn't there. */
 export const none = 'none';
 
@@ -101,11 +103,25 @@ export class SpendingStore {
   }
 }
 
+/** What the server can ask about plans (see PlanStore). */
+const aboutPlans = [
+  'reserve',
+  'settle',
+  'yours',
+  'startTrial',
+  'mayClaim',
+  'claimRefused',
+  'claim',
+  'told',
+];
+
 /** The Durable Object that counts for all of the server. */
 export class AiSpending {
-  constructor(ctx) {
+  constructor(ctx, _env, { now } = {}) {
     const sql = ctx.storage.sql;
-    this.store = new SpendingStore((query, ...params) => sql.exec(query, ...params).toArray());
+    this.exec = (query, ...params) => sql.exec(query, ...params).toArray();
+    this.now = now;
+    this.store = new SpendingStore(this.exec, { now });
   }
 
   /** Only the server itself can reach this. */
@@ -113,7 +129,23 @@ export class AiSpending {
     const { pathname } = new URL(request.url);
     const body = await request.json();
     if (pathname === '/reserve') return Response.json(this.store.reserve(body));
-    this.store.settle(body);
-    return Response.json({});
+    if (pathname === '/settle') {
+      this.store.settle(body);
+      return Response.json({});
+    }
+    const what = pathname.replace('/plans/', '');
+    if (!aboutPlans.includes(what)) return new Response(null, { status: 404 });
+    // Made when it's first needed, as there may never be plans.
+    this.plans ??= new PlanStore(this.exec, { now: this.now });
+    return Response.json(this.plans[what](body));
   }
+}
+
+/** Has the one AiSpending do what [path] says with [body]. */
+export async function askSpending(env, path, body) {
+  const spending = env.SPENDING.get(env.SPENDING.idFromName('all'));
+  const answer = await spending.fetch(
+    new Request(`https://spending${path}`, { method: 'POST', body: JSON.stringify(body) }),
+  );
+  return answer.json();
 }
