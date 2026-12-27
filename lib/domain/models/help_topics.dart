@@ -143,6 +143,18 @@ const helpGroups = [
         'Tap the × on it to put it away. ⋮ → *Toolbar* puts its button on the '
             'toolbar.',
       ], also: 'straight line measure angle degrees centimeters protractor'),
+      HelpTopic('Have your notes read aloud', [
+        'In a notebook, tap ⋮ → *Read aloud*. It reads from the page in view '
+            "on: PDFs, typed text, handwriting and the words in pictures. A "
+            'summary has *Read aloud* at its top.',
+        'The bar at the bottom pauses, goes back or on a sentence, and changes '
+            'the speed and the voice. The × stops it. It goes on with the '
+            'screen off, with Pause and Stop in the notification.',
+        'In a flashcard review, tap the speaker at the top to have each card '
+            'read as it shows. Tap it again to turn that off.',
+        "Nothing is read until you ask. It's your phone's own voice, so it's "
+            'free and works without internet.',
+      ], also: 'listen voice speak audio text to speech tts commute'),
       HelpTopic('Point something out with the laser', [
         'Tap ⋮ → *Laser pointer* and draw on the page. The lines fade by '
             'themselves and are never saved, so you can explain something '

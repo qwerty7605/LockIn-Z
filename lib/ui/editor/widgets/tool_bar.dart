@@ -64,6 +64,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.zoomBox => 'Zoom box',
     ToolBarShortcut.openAnother => 'Open another notebook',
     ToolBarShortcut.ruler => 'Ruler',
+    ToolBarShortcut.readAloud => 'Read aloud',
   };
 
   IconData get icon => switch (this) {
@@ -85,6 +86,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.zoomBox => LucideIcons.scanSearch,
     ToolBarShortcut.openAnother => LucideIcons.columns2,
     ToolBarShortcut.ruler => LucideIcons.ruler,
+    ToolBarShortcut.readAloud => LucideIcons.volume2,
   };
 }
 

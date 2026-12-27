@@ -18,6 +18,7 @@ import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/reading_preferences.dart';
 import 'package:lockin_z/domain/models/reminder_preferences.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
@@ -72,6 +73,9 @@ Future<Map<String, Object?>> goodSettings({
   );
   await settings.setColorPreferences(await settings.colorPreferences());
   await settings.setPageLooks(const PageLooks(photo: PageLook.whitePaper));
+  await settings.setReadingPreferences(
+    const ReadingPreferences(speed: 1.5, language: 'en-US', readsCards: true),
+  );
   await settings.setReminderPreferences(
     const ReminderPreferences(ringInClass: true),
   );

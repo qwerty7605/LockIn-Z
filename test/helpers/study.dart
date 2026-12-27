@@ -19,6 +19,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/data/services/device_permissions.dart';
 import 'package:lockin_z/data/services/open_ai.dart';
+import 'package:lockin_z/data/services/phone_voice.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -36,6 +37,7 @@ import 'images.dart';
 import 'pdf.dart';
 import 'photos.dart';
 import 'reminders.dart';
+import 'voice.dart';
 
 /// A PDF whose pages are only pictures, in which the phone reads [lines].
 class FakeScannedPdf {
@@ -231,6 +233,7 @@ Future<void> pumpStudy(
   PictureWordsRepository? pictureWords,
   FakeScannedPdf? scannedPdf,
   PlanRepository? plans,
+  FakeVoice? voice,
 }) async {
   final planRepository = plans ?? PlanRepository(SettingsRepository(db));
   if (plans == null) addTearDown(planRepository.dispose);
@@ -247,7 +250,10 @@ Future<void> pumpStudy(
   );
   await tester.pumpWidget(
     MultiProvider(
-      providers: flashcardReminderProviders(db, study),
+      providers: [
+        ...flashcardReminderProviders(db, study),
+        if (voice != null) Provider<PhoneVoice>.value(value: voice),
+      ],
       child: MaterialApp(
         home: ChangeNotifierProvider(
           create: (_) => StudyViewModel(

@@ -13,7 +13,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../data/repositories/image_repository.dart'
     show WebImageException;
+import '../../../data/repositories/notebook_text_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/services/phone_voice.dart';
 import '../../../domain/models/image_drop.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
@@ -29,6 +31,9 @@ import '../../core/measured.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
+import '../../reading/view_models/pages_reading.dart';
+import '../../reading/view_models/reading_view_model.dart';
+import '../../reading/widgets/reading_bar.dart';
 import '../../browser/view_models/browser_view_model.dart';
 import '../../browser/widgets/browser_screen.dart';
 import '../../browser/widgets/browser_view.dart';
@@ -125,6 +130,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// The zoom box, while it's open, and the page it was last on.
   ZoomBoxViewModel? _zoomBox;
+
+  /// What reads the pages aloud, while something does.
+  ReadingViewModel? _reading;
 
   /// The ruler, while it's on the pages.
   RulerViewModel? _ruler;
@@ -358,6 +366,7 @@ class _EditorScreenState extends State<EditorScreen> {
     unawaited(_zoomBoxMoves?.cancel());
     _zoomBox?.dispose();
     _ruler?.dispose();
+    _reading?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
@@ -478,6 +487,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
     _MenuItem.find => _openFind(),
     _MenuItem.zoomBox => _toggleZoomBox(viewModel),
+    _MenuItem.readAloud => _toggleReading(viewModel),
     _MenuItem.ruler => _toggleRuler(),
     _MenuItem.laser => viewModel.switchTool(EditorTool.laser),
     _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
@@ -527,6 +537,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
+        ToolBarShortcut.readAloud => _toggleReading(viewModel),
         ToolBarShortcut.ruler => _toggleRuler(),
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
@@ -1068,6 +1079,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _startRecording(EditorViewModel viewModel) async {
     if (viewModel.recordsElsewhere) return tellRecordsElsewhere(context);
+    // It'd be in the recording.
+    if (_reading != null) _stopReading();
     final messenger = ScaffoldMessenger.of(context);
     try {
       if (!await viewModel.startRecording()) {
@@ -1688,6 +1701,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: _PickColorHint(onCancel: viewModel.cancelPickingColor),
               ),
             ),
+          if (_reading case final reading?)
+            Positioned(
+              left: 12,
+              right: 12,
+              // Above the bar of what's selected or copied.
+              bottom: viewModel.hasSelection || viewModel.offersPaste ? 84 : 12,
+              child: Center(
+                child: ReadingBar(reading: reading, onClose: _stopReading),
+              ),
+            ),
           if (viewModel.hasSelection)
             Positioned(
               left: 12,
@@ -1886,6 +1909,56 @@ class _EditorScreenState extends State<EditorScreen> {
   /// The narrowest web search and pages get beside each other.
   static const _minBrowserWidth = 320.0;
   static const _minPagesWidth = 280.0;
+
+  bool _canRead(BuildContext context) =>
+      (context.read<PhoneVoice?>()?.isAvailable ?? false) &&
+      context.read<NotebookTextRepository?>() != null;
+
+  /// Reads the pages aloud from the one in view on, or stops.
+  void _toggleReading(EditorViewModel viewModel) {
+    if (_reading != null) return _stopReading();
+    if (!_canRead(context) || viewModel.pages.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (viewModel.isRecording) {
+      // It'd be in the recording.
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Stop recording first.')),
+      );
+      return;
+    }
+    final from = viewModel.currentPage;
+    var at = from;
+    final reading = ReadingViewModel(
+      voice: context.read(),
+      settings: context.read(),
+      source: PagesReading(
+        texts: context.read(),
+        notebookId: viewModel.notebookId,
+        pageIds: () => [for (final page in viewModel.pages) page.pageId],
+        save: () => viewModel.saved,
+      ),
+      from: from,
+      // The page stays as the user has it while it's the same one.
+      onPart: (index) {
+        if (index != at) _scroller.currentState?.showPage(index);
+        at = index;
+      },
+      onEnd: (why) {
+        if (!mounted) return;
+        _stopReading();
+        if (readingEndText(why) case final text?) {
+          messenger.showSnackBar(SnackBar(content: Text(text)));
+        }
+      },
+    );
+    setState(() => _reading = reading);
+  }
+
+  void _stopReading() {
+    final reading = _reading;
+    setState(() => _reading = null);
+    reading?.dispose();
+  }
 
   void _toggleRuler() {
     final ruler = _ruler;
@@ -2223,6 +2296,16 @@ class _EditorScreenState extends State<EditorScreen> {
               enabled: canEdit,
               child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
             ),
+            if (_canRead(context))
+              PopupMenuItem(
+                value: _MenuItem.readAloud,
+                enabled: canEdit,
+                child: MenuLabel(
+                  LucideIcons.volume2,
+                  'Read aloud',
+                  checked: _reading != null,
+                ),
+              ),
             PopupMenuItem(
               value: _MenuItem.ruler,
               enabled: canEdit,
@@ -2484,6 +2567,7 @@ enum _MenuItem {
   drawWithFinger,
   autoText,
   zoomBox,
+  readAloud,
   ruler,
   laser,
   drawingSettings,

@@ -144,6 +144,31 @@ class NotebookTextRepository {
     );
   }
 
+  /// The words on the page [pageId] of [notebookId], to read aloud. [pdfTexts]
+  /// is as in [pageWords]. Empty if the page is gone.
+  Future<String> wordsOn(
+    String notebookId,
+    String pageId, {
+    required Map<String, List<String>> pdfTexts,
+  }) async {
+    final page = (await _pageRepository.getPages(notebookId))
+        .where((page) => page.id == pageId)
+        .firstOrNull;
+    if (page == null) return '';
+    final scans = _pdfScanWordsRepository?.start();
+    try {
+      final words = await pageWords(
+        page,
+        reader: await handwritingLanguage(),
+        pdfTexts: pdfTexts,
+        scans: scans,
+      );
+      return words.text;
+    } finally {
+      await scans?.close();
+    }
+  }
+
   /// The language handwriting is read in, and whether it's on the phone.
   Future<HandwritingLanguage> handwritingLanguage() async {
     final language = (await _settingsRepository.textPreferences()).language;

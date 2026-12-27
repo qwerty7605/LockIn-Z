@@ -59,6 +59,7 @@ import '../data/services/opened_files.dart';
 import '../data/services/pdf_store.dart';
 import '../data/services/phone_folder.dart';
 import '../data/services/phone_region.dart';
+import '../data/services/phone_voice.dart';
 import '../data/services/photo_picker.dart';
 import '../data/services/photo_straightener.dart';
 import '../data/services/picture_decoder.dart';
@@ -115,6 +116,7 @@ List<SingleChildWidget> appProviders(
   TextScanner textScanner = const MlKitTextScanner(),
   Wallpapers wallpapers = const Wallpapers(),
   PhoneRegion phoneRegion = const PhoneRegion(),
+  PhoneVoice? phoneVoice,
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -276,6 +278,7 @@ List<SingleChildWidget> appProviders(
     ),
     Provider<Wallpapers>.value(value: wallpapers),
     Provider<PhoneRegion>.value(value: phoneRegion),
+    Provider<PhoneVoice>(create: (_) => phoneVoice ?? PhoneVoice()),
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
     Provider<StudySoundRepository>(
