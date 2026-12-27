@@ -1,8 +1,19 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// A build that shows how the plans for the study tools will be, made with
+// `--dart-define=PLANS_PREVIEW=true` (see lib/data/services/pretend_plans.dart).
+// It's an app of its own, so it's never taken for the real one and never
+// touches its notes.
+val isPlansPreview = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",")
+    .map { String(Base64.getDecoder().decode(it)) }
+    .contains("PLANS_PREVIEW=true")
 
 android {
     namespace = "io.github.qwerty7605.lockin_z"
@@ -32,6 +43,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "LockIn Z"
+        if (isPlansPreview) {
+            applicationIdSuffix = ".preview"
+            manifestPlaceholders["appLabel"] = "LockIn Z Preview"
+        }
     }
 
     buildTypes {

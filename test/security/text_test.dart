@@ -16,6 +16,7 @@ import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
+import 'package:lockin_z/data/services/pretend_plans.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/opened_file.dart';
@@ -193,6 +194,8 @@ void main() {
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
+              planServer: PretendPlanServer(),
+              shop: PretendShop(),
               homeScreenWidget: FakeHomeScreenWidget(),
               openedFiles: opened,
               phoneRegion: const FakePhoneRegion(isPhilippines: true),
@@ -258,6 +261,7 @@ void main() {
         Routes.lookPath,
         Routes.focusPath,
         Routes.aiPath,
+        Routes.plansPath,
         Routes.backupPath,
         Routes.phoneRestorePath,
         Routes.driveBackupPath,

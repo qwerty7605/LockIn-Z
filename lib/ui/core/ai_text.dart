@@ -16,6 +16,16 @@ String aiProblemText(AiException error) => switch (error.problem) {
   AiProblem.monthLimit =>
     "The study tools have reached this month's limit. They'll work again "
         'next month.',
+  AiProblem.needsPlan => 'The study tools need a plan. Pick one first.',
+  AiProblem.planEnded => 'Your plan has ended.',
+  AiProblem.trialUsed => "You've used all your free PDFs.",
+  AiProblem.usedUp => "You've used all the PDFs you have for now.",
+  AiProblem.oneAtATime =>
+    'Something else is still being made with what you have left. Try again '
+        "when that's done.",
+  AiProblem.tooManyTrials =>
+    'Too many people here started their free PDFs today. Try again '
+        'tomorrow, or on another internet connection.',
   AiProblem.notesTooLong =>
     'These notes are too long for the AI. Pick fewer pages.',
   AiProblem.unknownModel =>

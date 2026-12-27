@@ -2,11 +2,13 @@ import 'dart:typed_data';
 
 import 'package:gal/gal.dart';
 
+import 'pretend_plans.dart';
+
 /// Saves pictures to the phone's gallery, in a "LockIn Z" album.
 class PictureGallery {
   const PictureGallery();
 
-  static const album = 'LockIn Z';
+  static const album = isPlansPreview ? 'LockIn Z Preview' : 'LockIn Z';
 
   /// Saves the PNG [bytes] as [name]. Asks for permission if the phone
   /// needs it; throws [GalleryException] if it can't save.

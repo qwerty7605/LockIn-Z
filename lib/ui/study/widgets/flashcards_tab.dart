@@ -6,6 +6,7 @@ import '../../../domain/models/flashcard.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
 import '../view_models/card_review.dart';
 import '../view_models/study_view_model.dart';
+import 'plan_note.dart';
 import 'review_screen.dart';
 import 'study_messages.dart';
 import 'wait_text.dart';
@@ -37,8 +38,9 @@ class FlashcardsTab extends StatelessWidget {
                 "The AI turns this notebook's notes into flashcards. Each "
                 "card comes back just before you'd forget it.",
             action: 'Make flashcards',
-            onPressed: viewModel.canUseAi ? make : null,
+            onPressed: viewModel.canMake ? make : null,
           ),
+          PlanNote(viewModel: viewModel),
           Center(
             child: TextButton.icon(
               onPressed: () => _editCard(context, viewModel),
@@ -131,7 +133,7 @@ class FlashcardsTab extends StatelessWidget {
             spacing: 8,
             children: [
               OutlinedButton.icon(
-                onPressed: viewModel.canUseAi ? make : null,
+                onPressed: viewModel.canMake ? make : null,
                 icon: const Icon(LucideIcons.sparkles),
                 label: const Text('Make more with AI'),
               ),
@@ -143,6 +145,7 @@ class FlashcardsTab extends StatelessWidget {
             ],
           ),
         ),
+        PlanNote(viewModel: viewModel),
         const SizedBox(height: 8),
         for (final card in cards)
           ListTile(

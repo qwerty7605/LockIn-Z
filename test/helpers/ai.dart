@@ -15,18 +15,25 @@ class FakeOpenAi extends OpenAi {
   FakeOpenAi.withoutServer() : this._(<http.Request>[], null, null);
 
   FakeOpenAi._(
-    this.requests,
+    List<http.Request> requests,
     FutureOr<http.Response> Function(http.Request)? answer,
     Uri? server,
-  ) : super(
-        server: server,
-        newClient: () => MockClient((request) async {
+  ) : this._with(
+        requests,
+        server,
+        () => MockClient((request) async {
           requests.add(request);
           return (answer ?? (_) => openAiError(500))(request);
         }),
       );
 
+  FakeOpenAi._with(this.requests, Uri? server, this.newClient)
+    : super(server: server, newClient: newClient);
+
   final List<http.Request> requests;
+
+  /// For something else that asks the same server.
+  final http.Client Function() newClient;
 
   /// What the chat requests asked, as JSON.
   List<Map<String, Object?>> get chats => [

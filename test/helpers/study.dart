@@ -12,11 +12,13 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_scan_words_repository.dart';
 import 'package:lockin_z/data/repositories/picture_words_repository.dart';
+import 'package:lockin_z/data/repositories/plan_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_repository.dart';
 import 'package:lockin_z/data/services/device_permissions.dart';
+import 'package:lockin_z/data/services/open_ai.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -29,7 +31,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
-import 'ai.dart';
 import 'handwriting.dart';
 import 'images.dart';
 import 'pdf.dart';
@@ -88,13 +89,18 @@ SearchRepository searchRepository(AppDatabase db, FakeScannedPdf pdf) =>
 /// from [pictureWords], and those of PDFs from [scannedPdf].
 StudyRepository studyRepository(
   AppDatabase db, {
-  required FakeOpenAi openAi,
+  required OpenAi openAi,
   PictureWordsRepository? pictureWords,
   FakeScannedPdf? scannedPdf,
+  PlanRepository? plans,
   DateTime Function()? clock,
 }) => StudyRepository(
   db,
-  aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
+  aiRepository: AiRepository(
+    SettingsRepository(db),
+    openAi: openAi,
+    plans: plans,
+  ),
   notebookTextRepository: NotebookTextRepository(
     pageRepository: PageRepository(db),
     pdfRepository:
@@ -221,10 +227,13 @@ Future<void> pumpStudy(
   WidgetTester tester,
   AppDatabase db,
   String notebookId, {
-  required FakeOpenAi openAi,
+  required OpenAi openAi,
   PictureWordsRepository? pictureWords,
   FakeScannedPdf? scannedPdf,
+  PlanRepository? plans,
 }) async {
+  final planRepository = plans ?? PlanRepository(SettingsRepository(db));
+  if (plans == null) addTearDown(planRepository.dispose);
   tester.view
     ..physicalSize = const Size(412, 915)
     ..devicePixelRatio = 1;
@@ -234,6 +243,7 @@ Future<void> pumpStudy(
     openAi: openAi,
     pictureWords: pictureWords,
     scannedPdf: scannedPdf,
+    plans: planRepository,
   );
   await tester.pumpWidget(
     MultiProvider(
@@ -242,7 +252,12 @@ Future<void> pumpStudy(
         home: ChangeNotifierProvider(
           create: (_) => StudyViewModel(
             studyRepository: study,
-            aiRepository: AiRepository(SettingsRepository(db), openAi: openAi),
+            aiRepository: AiRepository(
+              SettingsRepository(db),
+              openAi: openAi,
+              plans: planRepository,
+            ),
+            planRepository: planRepository,
             settingsRepository: SettingsRepository(db),
             notebookRepository: NotebookRepository(db),
             notebookId: notebookId,

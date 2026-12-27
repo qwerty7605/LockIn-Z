@@ -42,7 +42,7 @@
          25 MB, and a reinstall would put that old copy back. Notebooks move
          with the app's own Google Drive backup and backup files instead. -->
     <application
-        android:label="LockIn Z"
+        android:label="${appLabel}"
         android:name=".LockInZ"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

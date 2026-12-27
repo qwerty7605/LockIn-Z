@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'file_sizes.dart';
+import 'pretend_plans.dart';
 
 /// The `LockIn Z` folder in the device's Documents folder, where people find
 /// their files with any app. Paths are relative to it.
@@ -22,7 +23,10 @@ class PhoneFolder {
        _findDocuments = documents ?? _deviceDocuments,
        _freeBytes = freeBytes ?? _deviceFreeBytes;
 
-  static const name = 'LockIn Z';
+  /// A preview keeps its files apart. It's another app to Android, which lets
+  /// no app write over another one's file, so the real app's next backup
+  /// would fail wherever the preview's lay under the same name.
+  static const name = isPlansPreview ? 'LockIn Z Preview' : 'LockIn Z';
 
   /// How much room copies leave on the device, for the app's own notes and
   /// for everything else on it.

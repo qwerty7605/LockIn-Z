@@ -8,6 +8,7 @@ import '../../../data/services/screen_awake.dart';
 import '../../../domain/models/notebook_text.dart';
 import '../../core/ai_text.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/plan_text.dart';
 import '../view_models/study_view_model.dart';
 
 /// Runs [make], then tells what it used and what was left out, or why it
@@ -36,8 +37,11 @@ Future<void> makeWithAi<T>(
           'The notebook is longer than the AI reads at once, so its last '
               'pages were left out.',
         if (made.source.handwritingUnread) _handwritingLeftOut,
-        'Used ${countText(made.tokens.total)} tokens'
-            '${cost == null ? '' : ', about ${dollarText(cost)}'}.',
+        if (viewModel.plans.yours case final yours? when viewModel.plans.isOn)
+          '${pdfsLeftText(yours)}.'
+        else
+          'Used ${countText(made.tokens.total)} tokens'
+              '${cost == null ? '' : ', about ${dollarText(cost)}'}.',
       ].join('\n'),
     );
   } on NothingToStudyException catch (error) {

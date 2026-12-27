@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:lockin_z/data/services/open_ai.dart';
 
 import '../../helpers/ai.dart';
@@ -73,6 +74,78 @@ void main() {
         'strict': true,
         'schema': {'type': 'object'},
       },
+    });
+  });
+
+  group('with a plan', () {
+    const trial = {'plan': 'trial', 'pdfs': 5, 'left': 3.2};
+
+    test('shows its pass, and reads what is left', () async {
+      final openAi = FakeOpenAi((_) {
+        final answer = chatAnswer({'summary': 'Small'});
+        return http.Response.bytes(
+          answer.bodyBytes,
+          200,
+          headers: {...answer.headers, 'x-plan': jsonEncode(trial)},
+        );
+      });
+      final answer = await openAi.ask(
+        model: 'gpt-6-luna',
+        instructions: 'Be brief.',
+        text: 'Cells are small.',
+        schemaName: 'summary',
+        schema: {'type': 'object'},
+        pass: 'ab' * 32,
+      );
+      expect(
+        openAi.requests.single.headers['Authorization'],
+        'Bearer ${'ab' * 32}',
+      );
+      expect(answer.plan!.left, 3.2);
+    });
+
+    test('an odd word on what is left changes nothing', () async {
+      for (final odd in ['', '{', '[1]', '{"plan":"gold"}']) {
+        final openAi = FakeOpenAi((_) {
+          final answer = chatAnswer({'summary': 'Small'});
+          return http.Response.bytes(
+            answer.bodyBytes,
+            200,
+            headers: {'x-plan': odd},
+          );
+        });
+        final answer = await ask(openAi);
+        expect(answer.json, {'summary': 'Small'});
+        expect(answer.plan, isNull);
+      }
+    });
+
+    test('says why it can make nothing, and what is left', () async {
+      for (final (code, status, problem) in [
+        ('needs_plan', 402, AiProblem.needsPlan),
+        ('plan_ended', 402, AiProblem.planEnded),
+        ('trial_used', 402, AiProblem.trialUsed),
+        ('used_up', 402, AiProblem.usedUp),
+        ('one_at_a_time', 429, AiProblem.oneAtATime),
+      ]) {
+        final openAi = FakeOpenAi(
+          (_) => http.Response(
+            jsonEncode({
+              'error': {'message': 'No', 'code': code},
+              'yours': trial,
+            }),
+            status,
+          ),
+        );
+        await expectLater(
+          ask(openAi),
+          throwsA(
+            isA<AiException>()
+                .having((e) => e.problem, 'problem', problem)
+                .having((e) => e.plan?.left, 'left', 3.2),
+          ),
+        );
+      }
     });
   });
 

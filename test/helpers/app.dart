@@ -4,9 +4,12 @@ import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
+import 'package:lockin_z/data/repositories/plans_preview.dart';
 import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/services/open_ai.dart';
+import 'package:lockin_z/data/services/plan_server.dart';
 import 'package:provider/provider.dart';
 
 import 'drive.dart';
@@ -39,6 +42,9 @@ Future<void> pumpApp(
   FakePhoneKeyboard? phoneKeyboard,
   FakeReminders? reminders,
   ProblemRepository? problems,
+  OpenAi? openAi,
+  PlanServer? planServer,
+  PlansPreview? plansPreview,
   bool isFirstTime = false,
 }) async {
   final settings = SettingsRepository(db);
@@ -69,6 +75,9 @@ Future<void> pumpApp(
           scanStore: scanStore ?? MemoryScanStore(),
           openedFiles: openedFiles ?? FakeOpenedFiles(),
           phoneRegion: const FakePhoneRegion(),
+          openAi: openAi,
+          planServer: planServer,
+          plansPreview: plansPreview,
         ),
         if (recordings != null) Provider.value(value: recordings),
         if (images != null) Provider.value(value: images),

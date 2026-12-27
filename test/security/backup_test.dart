@@ -215,6 +215,12 @@ void main() {
       'tag': '4821',
       'token': 'the-friends-token',
     });
+    await phone.settings.setStudyPlan({
+      'pass': 'the-plan-token',
+      'unsent': [
+        {'proof': 'the-purchase-token'},
+      ],
+    });
     for (final key in ['drive_backup', 'something_new']) {
       await phone.db.customStatement(
         'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',

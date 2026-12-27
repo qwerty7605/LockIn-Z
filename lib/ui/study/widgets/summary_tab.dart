@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../view_models/study_view_model.dart';
+import 'plan_note.dart';
 import 'study_messages.dart';
 import 'focus_sheet.dart';
 
@@ -31,8 +32,9 @@ class SummaryTab extends StatelessWidget {
                 "The AI reads this notebook's notes and sums up the main "
                 'ideas, to revise from.',
             action: 'Make summary',
-            onPressed: viewModel.canUseAi ? make : null,
+            onPressed: viewModel.canMake ? make : null,
           ),
+          PlanNote(viewModel: viewModel),
         ],
       );
     }
@@ -82,13 +84,14 @@ class SummaryTab extends StatelessWidget {
                 ),
               ),
               OutlinedButton.icon(
-                onPressed: viewModel.canUseAi ? make : null,
+                onPressed: viewModel.canMake ? make : null,
                 icon: const Icon(LucideIcons.refreshCw),
                 label: const Text('Make again'),
               ),
             ],
           ),
           if (!viewModel.canUseAi) const AiOffCard(),
+          PlanNote(viewModel: viewModel),
         ],
       ),
     );

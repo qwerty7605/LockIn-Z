@@ -33,6 +33,8 @@ void main() {
     '/storage/emulated/0/Documents/Diary',
     // Longer than any name a phone gives an error.
     'sk-${'a1B2' * 12}',
+    // The key to a plan for the study tools.
+    'c0de' * 16,
   ];
 
   Future<void> expectNoneOf(
@@ -208,5 +210,20 @@ void main() {
       expect(facts, isNot(contains(word)));
     }
     expect(jsonEncode(facts), contains('Build.MODEL'));
+  });
+
+  test("only the free try uses the phone's number, and gives out none", () {
+    final code = [
+      for (final file in Directory(
+        'android/app/src/main/kotlin',
+      ).listSync(recursive: true))
+        if (file is File && file.readAsStringSync().contains('ANDROID_ID'))
+          file,
+    ];
+    expect(code.single.path, endsWith('FreeTry.kt'));
+    expect(
+      code.single.readAsStringSync(),
+      allOf(contains('getInstance("SHA-256")'), isNot(contains('success(id'))),
+    );
   });
 }

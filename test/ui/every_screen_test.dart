@@ -18,6 +18,7 @@ import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
 import 'package:lockin_z/data/repositories/photo_repository.dart';
+import 'package:lockin_z/data/repositories/plan_repository.dart';
 import 'package:lockin_z/data/repositories/scan_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/problem_repository.dart';
@@ -31,6 +32,8 @@ import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/data/services/phone_lock.dart';
+import 'package:lockin_z/data/services/pretend_plans.dart';
+import 'package:lockin_z/data/services/shop.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/library.dart';
@@ -50,6 +53,7 @@ import 'package:lockin_z/domain/models/problem_report.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/study_plan.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -142,6 +146,12 @@ void main() {
       });
     }
   }
+}
+
+/// Plans that are off until the server knows of them.
+class _LatePlans extends PretendPlanServer {
+  @override
+  bool isSetUp = false;
 }
 
 /// Searches the notebooks, and is always at the same scanned page.
@@ -241,6 +251,8 @@ class _Walk {
   final _backups = FakePhoneBackups();
   final _camera = FakePhotoPicker();
   final _phoneLock = FakePhoneLock(answer: PhoneLockAnswer.noLock);
+  final _shop = PretendShop();
+  final _planServer = _LatePlans();
   late ProblemRepository _problems;
   var _count = 0;
 
@@ -297,6 +309,8 @@ class _Walk {
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
+              planServer: _planServer,
+              shop: _shop,
               homeScreenWidget: FakeHomeScreenWidget(),
               wallpapers: FakeWallpapers((
                 size.width.toInt(),
@@ -673,6 +687,7 @@ class _Walk {
     await _plannerNotebook();
     await _study();
     await _flashcards();
+    await _plans();
     // The last notebook saves itself before the database closes.
     await go(Routes.notebooks);
     await tester.pumpWidget(const SizedBox());
@@ -1438,6 +1453,99 @@ class _Walk {
     await back();
     await tap(find.text('Back to cards'));
     await see('flashcards, all caught up');
+  }
+
+  /// The plans for the study tools: none, then the free try and paid ones.
+  Future<void> _plans() async {
+    await go(Routes.plansPath);
+    await see('plans, none yet');
+    _planServer.isSetUp = true;
+    final plans = tester
+        .element(find.byType(Scaffold).first)
+        .read<PlanRepository>();
+    await go(Routes.notebooks);
+    await go(Routes.studyPath(_notes));
+    await see('study, free try');
+    await go(Routes.notebooks);
+    await tap(find.byTooltip('Menu'));
+    await choose('Plans');
+    await see('plans, free try');
+    await toEnd();
+    await see('plans, free try, end');
+
+    Future<void> buy(String button, [PurchaseState? state]) async {
+      await downTo(find.text(button));
+      await tap(find.text(button));
+      _shop.answer(state ?? PurchaseState.paid);
+      await wait();
+    }
+
+    /// The screen from its top again.
+    Future<void> again() async {
+      await go(Routes.notebooks);
+      await go(Routes.plansPath);
+    }
+
+    await again();
+    _planServer.isOffline = true;
+    await buy('Get Basic');
+    await again();
+    await see('plans, paid but not set up');
+    _planServer.isOffline = false;
+    await tap(find.text('Try now'));
+    await wait();
+    await see('plans, set up');
+    await toEnd();
+    await see('plans, set up, end');
+    await again();
+    await downTo(find.text('Yearly'));
+    await tap(find.text('Yearly'));
+    await see('plans, by the year');
+
+    _planServer.use(15);
+    await again();
+    await see('plans, used up');
+    await go(Routes.notebooks);
+    await go(Routes.studyPath(_notes));
+    await see('study, plan used up');
+    for (final tab in ['Flashcards', 'Quiz']) {
+      await tap(find.text(tab));
+      await see('study, plan used up, $tab');
+    }
+    await go(Routes.notebooks);
+    await go(Routes.plansPath);
+    await buy('Get 35 more for ₱49.00');
+    await again();
+    await see('plans, refilled');
+
+    // Its last payment failed.
+    await plans.told(
+      MyPlan(
+        plan: StudyPlan.plus,
+        period: PlanPeriod.year,
+        pdfs: 50,
+        left: 21.4,
+        until: DateTime.now().add(const Duration(days: 3)),
+        renews: true,
+        isUnpaid: true,
+      ),
+    );
+    await see('plans, payment late');
+    await plans.told(
+      MyPlan(
+        plan: StudyPlan.plus,
+        period: PlanPeriod.month,
+        pdfs: 50,
+        left: 50,
+        until: DateTime.now().subtract(const Duration(days: 3)),
+        hasEnded: true,
+      ),
+    );
+    await see('plans, ended');
+    _shop.isSilent = true;
+    await again();
+    await toEnd();
+    await see('plans, no shop');
   }
 
   /// Gives a notebook flashcards that are [due], and some due [later].
