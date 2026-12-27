@@ -30,15 +30,20 @@ Future<void> makeWithAi<T>(
     );
   try {
     final made = await make();
+    if (!messenger.mounted) return;
     final cost = made.tokens.costWith(viewModel.model);
+    final plans = viewModel.plans;
     tell(
       [
         if (made.source.cutShort)
           'The notebook is longer than the AI reads at once, so its last '
               'pages were left out.',
         if (made.source.handwritingUnread) _handwritingLeftOut,
-        if (viewModel.plans.yours case final yours? when viewModel.plans.isOn)
-          '${pdfsLeftText(yours)}.'
+        if (plans.yours case final yours? when plans.isOn)
+          yours.isUsedUp
+              // The user may have left the screen by now.
+              ? planOverText(messenger.context, yours, now: viewModel.planNow)
+              : '${pdfsLeftText(yours)}.'
         else
           'Used ${countText(made.tokens.total)} tokens'
               '${cost == null ? '' : ', about ${dollarText(cost)}'}.',
