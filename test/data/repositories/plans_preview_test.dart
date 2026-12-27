@@ -6,7 +6,9 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/plan_repository.dart';
 import 'package:lockin_z/data/repositories/plans_preview.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/services/open_ai.dart';
 import 'package:lockin_z/data/services/phone_folder.dart';
+import 'package:lockin_z/data/services/pretend_plans.dart';
 import 'package:lockin_z/data/services/shop.dart';
 import 'package:lockin_z/domain/models/study_plan.dart';
 
@@ -116,19 +118,33 @@ void main() {
     expect(plans.plans.yours!.hasEnded, isFalse);
   });
 
-  test('starting over forgets what was bought, and the free try', () async {
-    await plans.getStarted();
+  test('nothing can be made before a plan is bought', () async {
+    expect(plans.plans.trialPdfs, 0);
+    expect(plans.canMake, isFalse);
+    expect(await plans.getStarted(), isFalse);
+    expect(plans.plans.yours, isNull);
+    await buy(basicMonthly);
+    expect(plans.canMake, isTrue);
+  });
+
+  test('a free try kept by an earlier preview is over', () async {
+    final before = PretendPlanServer(trialPdfs: 5);
+    final (:plan, :pass) = await before.startTrial('ab' * 32);
+    expect(plan!.isTrial, isTrue);
+    preview.server.restore(before.toJson());
+    expect((await preview.server.overview(pass: pass)).yours, isNull);
+    expect(preview.server.refusal(pass), AiProblem.needsPlan);
+  });
+
+  test('starting over forgets what was bought', () async {
     await buy(basicMonthly);
     preview.skipMonth();
 
     preview.startOver();
     await plans.refresh();
     expect(plans.plans.yours, isNull);
-    expect(plans.canMake, isTrue);
+    expect(plans.canMake, isFalse);
     expect(preview.now().difference(DateTime.now()).inMinutes, 0);
-    await plans.getStarted();
-    expect(plans.plans.yours!.isTrial, isTrue);
-    expect(plans.plans.yours!.left, 5);
   });
 
   test('a preview keeps apart from the real app on the same phone', () {

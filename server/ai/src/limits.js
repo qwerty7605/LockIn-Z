@@ -6,7 +6,7 @@
 // Each request first sets aside the most it can cost, and then pays what it
 // did, so many at once can't slip through together.
 
-import { PlanStore } from './plans.js';
+import { PlanStore, trialPdfsOf } from './plans.js';
 
 /** Instead of an amount, for a limit that isn't there. */
 export const none = 'none';
@@ -117,7 +117,8 @@ const aboutPlans = [
 
 /** The Durable Object that counts for all of the server. */
 export class AiSpending {
-  constructor(ctx, _env, { now } = {}) {
+  constructor(ctx, env, { now } = {}) {
+    this.trialPdfs = trialPdfsOf(env);
     const sql = ctx.storage.sql;
     this.exec = (query, ...params) => sql.exec(query, ...params).toArray();
     this.now = now;
@@ -135,8 +136,8 @@ export class AiSpending {
     }
     const what = pathname.replace('/plans/', '');
     if (!aboutPlans.includes(what)) return new Response(null, { status: 404 });
-    // Made when it's first needed, as there may never be plans.
-    this.plans ??= new PlanStore(this.exec, { now: this.now });
+    // Made when it's first needed, as plans can be off.
+    this.plans ??= new PlanStore(this.exec, { now: this.now, trialPdfs: this.trialPdfs });
     return Response.json(this.plans[what](body));
   }
 }

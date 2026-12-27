@@ -121,7 +121,7 @@ class PlanRepository extends ChangeNotifier {
   String get shopName => _shop.name;
 
   /// Whether the study tools can make something now, as far as the app knows.
-  /// Who has no plan yet can start the free try.
+  /// Who has no plan yet can start the free try, if there is one.
   bool get canMake =>
       !_plans.isOn ||
       (_plans.yours?.canMakeAt(_clock()) ?? _plans.trialPdfs > 0);
@@ -178,7 +178,7 @@ class PlanRepository extends ChangeNotifier {
 
   /// Gets the user something to make with, once the server says they need it:
   /// what they paid for before, such as on another phone, or else the free
-  /// try. Returns whether they have something now. Throws [PlanException].
+  /// try, if there is one. Returns whether they have something now. Throws [PlanException].
   Future<bool> getStarted() async {
     await _loaded;
     await _ask();

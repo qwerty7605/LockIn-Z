@@ -3,13 +3,14 @@
 //
 // - `GET /v1/plans`: whether plans count here, what there is, and what the
 //   app's pass has: `yours`.
-// - `POST /v1/plans/try` with `{device}`: starts the free try.
+// - `POST /v1/plans/try` with `{device}`: starts the free try, if
+//   there is one.
 // - `POST /v1/plans/claim` with `{shop, proof}`: takes what was bought.
 //
 // The app sends its pass as `Authorization: Bearer <pass>`, if it has one.
 
 import { askSpending } from './limits.js';
-import { planPdfs, refillPdfs, trialPdfs } from './plans.js';
+import { planPdfs, refillPdfs, trialPdfsOf } from './plans.js';
 import { networkOf, problem, readText, sha256 } from './requests.js';
 import { shops } from './shops.js';
 
@@ -22,7 +23,7 @@ const mostBytes = 20000;
  * each. These are for copies of it from before there were plans.
  */
 const refusals = {
-  needs_plan: [402, 'The study tools need a plan now. Update LockIn Z to try them for free.'],
+  needs_plan: [402, 'The study tools need a plan now. Update LockIn Z to get one.'],
   plan_ended: [402, 'Your plan has ended.'],
   trial_used: [402, 'Your free PDFs are used up.'],
   used_up: [402, "Your plan's PDFs for this month are used up."],
@@ -37,9 +38,12 @@ function refuse(why, yours) {
   return problem(status, why, message, yours ? { yours } : {});
 }
 
-/** Whether plans count, instead of everyone using the tools for free. */
+/**
+ * Whether only who has a plan may use the study tools. They stay shut if
+ * nothing says so, or something odd, as every use costs money.
+ */
 export function plansAreOn(env) {
-  return String(env.PLANS ?? '').trim().toLowerCase() === 'on';
+  return String(env.PLANS ?? '').trim().toLowerCase() !== 'off';
 }
 
 /** Fingerprints of the network [request] is from, and of the wider range. */
@@ -82,6 +86,7 @@ export async function answerAboutPlans(request, env) {
 async function overview(request, env) {
   const pass = await passOf(request);
   const { yours } = pass ? await askAfterShop(env, 'yours', { pass }) : {};
+  const trialPdfs = trialPdfsOf(env);
   return Response.json({
     on: true,
     trial: trialPdfs > 0 ? { pdfs: trialPdfs } : null,

@@ -71,6 +71,7 @@ class PlansPreviewCard extends StatelessWidget {
     final theme = Theme.of(context);
     final preview = context.watch<PlansPreview>();
     final today = preview.now();
+    final hasPlan = context.watch<PlanRepository>().plans.yours != null;
     Future<void> then(VoidCallback change) {
       change();
       return context.read<PlanRepository>().refresh();
@@ -97,12 +98,12 @@ class PlansPreviewCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   for (final (label, change) in [
-                    ('Use 5 PDFs', () => preview.use(5)),
+                    ('Use 5 PDFs', hasPlan ? () => preview.use(5) : null),
                     ('Skip a month', preview.skipMonth),
                     ('Start over', preview.startOver),
                   ])
                     OutlinedButton(
-                      onPressed: () => then(change),
+                      onPressed: change == null ? null : () => then(change),
                       child: Text(label),
                     ),
                 ],

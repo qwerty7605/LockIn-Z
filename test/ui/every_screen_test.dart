@@ -1455,7 +1455,7 @@ class _Walk {
     await see('flashcards, all caught up');
   }
 
-  /// The plans for the study tools: none, then the free try and paid ones.
+  /// The plans for the study tools: none, then paid ones.
   Future<void> _plans() async {
     await go(Routes.plansPath);
     await see('plans, none yet');
@@ -1465,13 +1465,13 @@ class _Walk {
         .read<PlanRepository>();
     await go(Routes.notebooks);
     await go(Routes.studyPath(_notes));
-    await see('study, free try');
+    await see('study, needs a plan');
     await go(Routes.notebooks);
     await tap(find.byTooltip('Menu'));
     await choose('Plans');
-    await see('plans, free try');
+    await see('plans, to pick from');
     await toEnd();
-    await see('plans, free try, end');
+    await see('plans, to pick from, end');
 
     Future<void> buy(String button, [PurchaseState? state]) async {
       await downTo(find.text(button));

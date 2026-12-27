@@ -11,13 +11,16 @@ import {
   planPdfs,
   PlanStore,
   refillPdfs,
-  trialPdfs,
+  trialPdfsOf,
 } from '../src/plans.js';
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
 const day = 24 * hour;
 const at = (text) => Date.parse(text);
+
+/** How big the free try is here. Online there's none unless it's set. */
+const trialPdfs = 5;
 
 let db;
 let now;
@@ -30,6 +33,7 @@ beforeEach(() => {
   store = new PlanStore((query, ...params) => db.prepare(query).all(...params), {
     now: () => now,
     newId: () => `id${++ids}`,
+    trialPdfs,
   });
 });
 
@@ -481,6 +485,29 @@ test('the free try is once for each phone, also after installing again', () => {
   assert.ok(start('d1', 'try2').yours.usedUp);
   assert.equal(refused('try2'), 'trial_used');
   assert.equal(start('d2', 'try3').yours.left, trialPdfs);
+});
+
+test('there is no free try unless it is set, and never a big one', () => {
+  for (const FREE_PDFS of [undefined, null, '', '0', 'none', 'five', '-5', '5.5', '1e3', '21', '999']) {
+    assert.equal(trialPdfsOf({ FREE_PDFS }), 0, String(FREE_PDFS));
+  }
+  assert.equal(trialPdfsOf(undefined), 0);
+  assert.equal(trialPdfsOf({ FREE_PDFS: ' 5 ' }), 5);
+});
+
+test('without free tries nobody gets one, nor goes on with an old one', () => {
+  store.startTrial({ device: 'd1', newPass: 'try1', network: 'n', range: 'r' });
+  store = new PlanStore((query, ...params) => db.prepare(query).all(...params), { now: () => now });
+
+  assert.deepEqual(
+    store.startTrial({ device: 'd2', newPass: 'try2', network: 'n', range: 'r' }),
+    { refused: 'needs_plan' },
+  );
+  assert.equal(refused('try1'), 'needs_plan');
+  assert.equal(refused('try2'), 'needs_plan');
+  assert.equal(store.yours({ pass: 'try1' }).yours, null);
+  // Who had one can buy a plan all the same.
+  assert.equal(claim(bought(), { pass: 'try1' }).yours.left, planPdfs.basic);
 });
 
 test('one network can start only so many free tries in a day', () => {

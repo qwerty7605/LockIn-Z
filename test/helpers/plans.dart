@@ -11,15 +11,18 @@ const basicYearly = (plan: StudyPlan.basic, period: PlanPeriod.year);
 const plusMonthly = (plan: StudyPlan.plus, period: PlanPeriod.month);
 const plusYearly = (plan: StudyPlan.plus, period: PlanPeriod.year);
 
-/// Plans in a pretend shop, counted by a pretend server, on [now].
+/// Plans in a pretend shop, counted by a pretend server, on [now]. There's a
+/// free try of [trialPdfs] before them, which the real server has none of
+/// for now.
 class TryPlans {
-  TryPlans(this.settings);
+  TryPlans(this.settings, {this.trialPdfs = 5});
 
   final SettingsRepository settings;
+  final int trialPdfs;
   DateTime now = DateTime.utc(2026, 12, 27, 9);
   final phone = FakeFreeTryDevice();
   late final shop = PretendShop(clock: () => now);
-  late final server = PretendPlanServer(clock: () => now);
+  late final server = PretendPlanServer(clock: () => now, trialPdfs: trialPdfs);
 
   /// The app's side of it, as after the app starts.
   PlanRepository open({
