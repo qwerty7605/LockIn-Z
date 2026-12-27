@@ -5,17 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/services/open_ai.dart';
 
 import '../../helpers/ai.dart';
+import '../../helpers/sign_in_page.dart';
 
 void main() {
-  Future<AiAnswer> ask(FakeOpenAi openAi, {String? effort = 'low'}) =>
-      openAi.ask(
-        model: 'gpt-6-luna',
-        effort: effort,
-        instructions: 'Be brief.',
-        text: 'Cells are small.',
-        schemaName: 'summary',
-        schema: {'type': 'object'},
-      );
+  Future<AiAnswer> ask(OpenAi openAi, {String? effort = 'low'}) => openAi.ask(
+    model: 'gpt-6-luna',
+    effort: effort,
+    instructions: 'Be brief.',
+    text: 'Cells are small.',
+    schemaName: 'summary',
+    schema: {'type': 'object'},
+  );
 
   test(
     'puts the task after the text, so requests on it start the same',
@@ -95,7 +95,7 @@ void main() {
     expect(OpenAi.configuredServer, isNull);
   });
 
-  Future<AiException> failure(FakeOpenAi openAi) async {
+  Future<AiException> failure(OpenAi openAi) async {
     try {
       await ask(openAi);
     } on AiException catch (error) {
@@ -125,6 +125,12 @@ void main() {
           .problem,
       AiProblem.offline,
     );
+  });
+
+  test('a Wi-Fi that wants a sign-in first counts as no internet', () async {
+    final error = await failure(OpenAi(server: await signInPage()));
+
+    expect(error.problem, AiProblem.offline);
   });
 
   test('keeps OpenAI\'s words about an error', () async {

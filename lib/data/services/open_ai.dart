@@ -206,7 +206,8 @@ class OpenAi {
       response = await request(client).timeout(timeout);
     } on TimeoutException {
       throw const AiException(AiProblem.slow);
-    } on SocketException {
+    } on IOException {
+      // Also what a Wi-Fi's sign-in page does to a safe connection.
       throw const AiException(AiProblem.offline);
     } on http.ClientException catch (error) {
       throw AiException(AiProblem.offline, detail: error.message);
