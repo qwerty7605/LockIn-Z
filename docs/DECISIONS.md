@@ -244,6 +244,13 @@ Typed text, PDF text and handwriting are found at once. A scanned page takes a s
 - **Which pages are scans is kept too**, as pages without words of a scan. Otherwise every search would open every PDF again to find out.
 - **It stops with the search**, after the page it's at, and doesn't keep the screen on. What's read stays read, and the next search goes on from there.
 
+## Search marks the words on the page (2026-12-27)
+- **The places come from the same words, in the same order.** Search looks in one text for each page: the PDF's own, then what's typed, written and in pictures from the top down, then what was read on a scan. The marks go through the same pieces in the same order, so a page's fifth match is at its fifth place, and there's no second search that could disagree with the first.
+- **As exact as each allows.** The letters of PDFs and typed text have known places. A scan or picture says where each word is, so part of a word gets its share. Handwriting comes without any places: a line is split at its widest gaps into as many parts as it has words, and whole words are marked, as handwritten letters aren't about as wide as each other.
+- **The places are kept with the words** (`page_words.handwriting`, `pdf_scan_words.places`, and the pictures' words in the settings). What was read before that is read once more when it's marked, a second or two for a scan, and kept then. Reading every page again at once would be minutes of work for pages nobody looks at.
+- **A PDF page with more than 100,000 letters isn't marked.** That's some 30 pages of print on one, and working out where they all are would hold up the screen. The words on it are still found.
+- **At most 300 places on a page**, as nobody steps through the letter "e".
+
 ## The zoom box is the page itself, bigger (2026-12-27)
 - It shows the same page a second time, not a pad whose writing is pasted on the page afterwards. So every tool, undo, tape and text work in it, and what's on the page already shows in it.
 - Its zoom is kept as pixels for a point of the page, not as "5 times". Writing in it is then as big on a phone held upright or sideways and on a tablet, and a wider box only shows more of the line.

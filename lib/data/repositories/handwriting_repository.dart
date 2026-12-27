@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../domain/models/placed_words.dart';
 import '../../domain/models/stroke.dart';
 import '../services/handwriting_lines.dart';
 import '../services/handwriting_reader.dart';
@@ -46,6 +47,16 @@ class HandwritingRepository {
       text,
   ].join('\n');
 
+  /// The lines [readLines] gives, and where each of their words is, in page
+  /// points.
+  Future<List<PlacedWords>> readPlaced(
+    Iterable<Stroke> strokes, {
+    required String language,
+  }) async => [
+    for (final (:line, :text) in await readLines(strokes, language: language))
+      placedOnLine(text, line),
+  ];
+
   /// Reads each line of the handwriting among [strokes] in [language],
   /// leaving out those that can't be read.
   Future<List<({HandwritingLine line, String text})>> readLines(
@@ -60,7 +71,7 @@ class HandwritingRepository {
         language: language,
         before: before.substring(math.max(0, before.length - _contextLength)),
       );
-      if (text.isNotEmpty) read.add((line: line, text: text));
+      if (text.trim().isNotEmpty) read.add((line: line, text: text));
     }
     return read;
   }

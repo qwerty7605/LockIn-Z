@@ -44,7 +44,8 @@ const helpGroups = [
         'Tap the magnifier on the home screen. It looks through the names '
             'of your notebooks and the words on their pages: typing, PDFs, '
             'scanned pages and handwriting.',
-        'In an open notebook, use ⋮ → *Find in notebook*.',
+        'In an open notebook, use ⋮ → *Find in notebook*. What it finds is '
+            'marked in yellow, and the arrows go from one to the next.',
         'Handwriting needs a download, once: in a notebook, tap ⋮ → '
             '*Writing to text* and turn it on. You can turn it off again '
             'afterwards.',

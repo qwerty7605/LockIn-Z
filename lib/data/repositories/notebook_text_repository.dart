@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_text.dart';
 import '../../domain/models/outside_text.dart';
+import '../../domain/models/placed_words.dart';
+import '../../domain/models/stroke.dart';
 import 'handwriting_repository.dart';
 import 'page_repository.dart';
 import 'pdf_repository.dart';
@@ -12,6 +14,35 @@ import 'settings_repository.dart';
 
 /// The language handwriting is read in, and whether it's on the phone.
 typedef HandwritingLanguage = ({String language, bool canRead});
+
+/// What was read on a page: all its words, its lines of handwriting, and
+/// whether there's more of that which couldn't be read.
+typedef PageWordsRead = ({
+  String text,
+  List<PlacedWords> handwriting,
+  bool handwritingUnread,
+});
+
+/// Something that says words on a page, and where its top left corner is.
+typedef PagePiece<T> = ({double top, double left, T piece});
+
+/// [pieces] in the order their words are read in: from the top down, and from
+/// the left where they start at the same height, to the point. Those in the
+/// same spot stay in the order they're in.
+List<T> fromTheTop<T>(List<PagePiece<T>> pieces) => [
+  for (final (_, (top: _, left: _, :piece))
+      in [...pieces.indexed]..sort((a, b) {
+        final ((index, first), (other, second)) = (a, b);
+        for (final way in [
+          first.top.round().compareTo(second.top.round()),
+          first.left.round().compareTo(second.left.round()),
+        ]) {
+          if (way != 0) return way;
+        }
+        return index.compareTo(other);
+      }))
+    piece,
+];
 
 /// Reads all the words in a notebook: typed text, handwriting, the text of
 /// PDF pages and the words in pictures.
@@ -128,8 +159,9 @@ class NotebookTextRepository {
   /// keeps each PDF's text for the next pages. [content] is what's on the
   /// page, if it's been read already. With [scans], a scanned page of a PDF
   /// is read too, unless [onScan] says no; without, only the PDF's own text
-  /// is taken. Says if there's handwriting it couldn't read.
-  Future<({String text, bool handwritingUnread})> pageWords(
+  /// is taken. Says if there's handwriting it couldn't read, and where on
+  /// the page the words of what it could are.
+  Future<PageWordsRead> pageWords(
     NotebookPage page, {
     required HandwritingLanguage reader,
     required Map<String, List<String>> pdfTexts,
@@ -137,43 +169,27 @@ class NotebookTextRepository {
     PdfScanReader? scans,
     bool Function()? onScan,
   }) async {
-    var handwritingUnread = false;
-    final pieces = <({double top, double left, String text})>[
+    final pieces = <PagePiece<String>>[
       for (final text
           in content?.texts ?? await _pageRepository.getTexts(page.id))
         if (text.content.trim().isNotEmpty)
-          (top: text.y, left: text.x, text: text.content.trim()),
+          (top: text.y, left: text.x, piece: text.content.trim()),
     ];
-    final writing =
-        (content?.strokes ?? await _pageRepository.getStrokes(page.id))
-            .where(HandwritingRepository.isWriting)
-            .toList();
-    if (writing.isNotEmpty && !reader.canRead) {
-      handwritingUnread = true;
-    } else if (writing.isNotEmpty) {
-      try {
-        for (final (:line, :text) in await _handwritingRepository.readLines(
-          writing,
-          language: reader.language,
-        )) {
-          pieces.add((top: line.top, left: line.left, text: text));
-        }
-      } on Exception {
-        handwritingUnread = true;
-      }
+    final handwriting = await readHandwriting(
+      content?.strokes ?? await _pageRepository.getStrokes(page.id),
+      reader: reader,
+    );
+    for (final line in handwriting ?? const <PlacedWords>[]) {
+      pieces.add((top: line.top, left: line.left, piece: line.text));
     }
     if (_pictureWordsRepository case final pictures?) {
       for (final image
           in content?.images ?? await _pageRepository.getImages(page.id)) {
         final words = await pictures.wordsIn(image);
         if (words.isEmpty) continue;
-        pieces.add((top: image.y, left: image.x, text: words));
+        pieces.add((top: image.y, left: image.x, piece: words));
       }
     }
-    pieces.sort(
-      (a, b) =>
-          a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left),
-    );
     var pdfText = '';
     if (page.pdf case final pdf?) {
       final texts = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
@@ -184,9 +200,32 @@ class NotebookTextRepository {
     }
     final text = [
       if (pdfText.isNotEmpty) pdfText,
-      for (final piece in pieces) piece.text,
+      ...fromTheTop(pieces),
     ].join('\n');
-    return (text: text, handwritingUnread: handwritingUnread);
+    return (
+      text: text,
+      handwriting: handwriting ?? const [],
+      handwritingUnread: handwriting == null,
+    );
+  }
+
+  /// The lines of handwriting among [strokes], and where each of their words
+  /// is, in page points. Null if there is some, but it can't be read.
+  Future<List<PlacedWords>?> readHandwriting(
+    List<Stroke> strokes, {
+    required HandwritingLanguage reader,
+  }) async {
+    final writing = strokes.where(HandwritingRepository.isWriting).toList();
+    if (writing.isEmpty) return const [];
+    if (!reader.canRead) return null;
+    try {
+      return await _handwritingRepository.readPlaced(
+        writing,
+        language: reader.language,
+      );
+    } on Exception {
+      return null;
+    }
   }
 
   /// A PDF that can't be read has no words to give.

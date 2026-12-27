@@ -10,7 +10,9 @@ import 'package:go_router/go_router.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
@@ -69,6 +71,7 @@ import '../helpers/drive.dart';
 import '../helpers/files.dart';
 import '../helpers/fonts.dart';
 import '../helpers/friends.dart';
+import '../helpers/handwriting.dart';
 import '../helpers/home_screen_widget.dart';
 import '../helpers/images.dart';
 import '../helpers/opened_files.dart';
@@ -319,7 +322,14 @@ class _Walk {
                 db,
                 notebookRepository: context.read(),
                 pageRepository: context.read(),
-                notebookTextRepository: context.read(),
+                notebookTextRepository: NotebookTextRepository(
+                  pageRepository: context.read(),
+                  pdfRepository: context.read(),
+                  handwritingRepository: HandwritingRepository(
+                    reader: FakeHandwritingReader(),
+                  ),
+                  settingsRepository: context.read(),
+                ),
               ),
             ),
             Provider<PhotoRepository>(

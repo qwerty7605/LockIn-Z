@@ -75,6 +75,10 @@ typedef PdfPageLink = ({List<Rect> areas, int? page, Uri? url});
 /// four bytes for each: blue, green, red and how solid it is.
 typedef PagePixels = ({Uint8List pixels, int width, int height});
 
+/// The text of a PDF page, and the box around what it says from one place in
+/// it up to another; null if there's nothing to see there.
+typedef PdfPageWords = ({String text, Rect? Function(int start, int end) at});
+
 /// A page of an open PDF.
 abstract interface class OpenPdfPage {
   /// Size in points, as the page shows.
@@ -106,6 +110,11 @@ abstract interface class OpenPdfPage {
   /// corner; spaces left out. Empty for a page with no text, such as a
   /// scan.
   Future<List<Rect>> letterBoxes();
+
+  /// The page's text, as [PdfReader.pageTexts] gives it but for spaces at
+  /// its ends, and where it is, in points from the page's top-left corner.
+  /// Null for a page with far more text than fits on paper.
+  Future<PdfPageWords?> words();
 
   /// The page's links to other pages and to websites, such as a planner's
   /// tabs. Only links made as links, not addresses merely written out.
@@ -192,6 +201,32 @@ class _PdfrxPage implements OpenPdfPage {
           text.charRects[i].toRect(page: _page),
     ];
   }();
+
+  /// The most letters looked at to tell where they are, which is done
+  /// between two pictures of the screen: some 30 pages of print.
+  static const _mostLetters = 100000;
+
+  @override
+  Future<PdfPageWords?> words() async {
+    final raw = await _page.loadText();
+    if (raw == null) return (text: '', at: (_, _) => null);
+    if (raw.fullText.length > _mostLetters) return null;
+    final text = await _page.loadStructuredText();
+    final boxes = text.charRects;
+    return (
+      text: text.fullText,
+      at: (start, end) {
+        Rect? place;
+        for (var i = start; i < math.min(end, boxes.length); i++) {
+          if (text.fullText[i].trim().isEmpty) continue;
+          final letter = boxes[i].toRect(page: _page);
+          if (!letter.isFinite || letter.isEmpty) continue;
+          place = place?.expandToInclude(letter) ?? letter;
+        }
+        return place;
+      },
+    );
+  }
 
   @override
   Future<Uint8List> drawPng(double scale) async {

@@ -41,6 +41,92 @@ void main() {
     expect((header.getUint32(0), header.getUint32(4)), (500, 250));
   });
 
+  group("a page's words", () {
+    Future<OpenPdfPage> pageOf(Uint8List pdf) async {
+      final path = p.join(temp.path, 'words.pdf');
+      File(path).writeAsBytesSync(pdf);
+      final open = await const PdfReader().open(path);
+      addTearDown(open.close);
+      return open.pages.single;
+    }
+
+    test('come with where they are, as the page shows', () async {
+      for (final turned in [0, 90, 180, 270]) {
+        // On its side the page is 792 wide.
+        final page = await pageOf(
+          minimalPdf(const [(612, 792)], const ['Plant cells'], [turned]),
+        );
+        final words = (await page.words())!;
+        final [texts] = await const PdfReader().pageTexts(
+          p.join(temp.path, 'words.pdf'),
+        );
+        expect(words.text.trim(), texts);
+        final start = words.text.indexOf('cells');
+        final place = words.at(start, start + 5)!;
+
+        // The text starts 100 from the left and the bottom, 24 high, and
+        // "Plant " is about 60 long.
+        final (:left, :top, :right, :bottom) = switch (turned) {
+          90 => (left: 95, top: 155, right: 125, bottom: 225),
+          180 => (left: 395, top: 95, right: 460, bottom: 125),
+          270 => (left: 665, top: 395, right: 700, bottom: 460),
+          _ => (left: 155, top: 665, right: 225, bottom: 700),
+        };
+        final around = Rect.fromLTRB(
+          left.toDouble(),
+          top.toDouble(),
+          right.toDouble(),
+          bottom.toDouble(),
+        );
+        expect(
+          around.expandToInclude(place),
+          around,
+          reason: 'turned $turned: $place in $around',
+        );
+        expect(place.longestSide, greaterThan(45));
+        expect(place.shortestSide, greaterThan(10));
+        // Nothing shows there.
+        expect(words.at(start - 1, start), isNull);
+        expect(words.at(9999, 10009), isNull);
+      }
+    });
+
+    test('are none on a page without any', () async {
+      final words = (await (await pageOf(minimalPdf())).words())!;
+      expect(words.text, isEmpty);
+      expect(words.at(0, 5), isNull);
+    });
+
+    test("aren't looked for on a page with far too many", () async {
+      // All in the same spot, as a PDF only keeps what's on its paper.
+      final page = await pageOf(
+        pdfOf([
+          '<< /Type /Catalog /Pages 2 0 R >>',
+          '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+          '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] '
+              '/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+          pdfStream(
+            [
+              'BT /F1 5 Tf 4 TL 20 780 Td',
+              for (var line = 0; line < 190; line++)
+                for (var copy = 0; copy < 8; copy++)
+                  '(${'cells ' * 15}) Tj ${copy == 7 ? 'T*' : ''}',
+              'ET',
+            ].join('\n'),
+          ),
+          '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        ]),
+      );
+      final [text] = await const PdfReader().pageTexts(
+        p.join(temp.path, 'words.pdf'),
+      );
+      expect(text.length, greaterThan(50000), reason: 'as the test means to');
+      final stopwatch = Stopwatch()..start();
+      expect(await page.words(), isNull);
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+  });
+
   group('a page drawn into memory', () {
     /// How a page looks at [x] and [y]: blue, green, red and how solid.
     List<int> colorAt(PagePixels picture, int x, int y) {

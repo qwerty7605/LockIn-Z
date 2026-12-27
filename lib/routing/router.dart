@@ -56,8 +56,9 @@ int? _pageIn(GoRouterState state) =>
     int.tryParse(state.uri.queryParameters['page'] ?? '');
 
 /// The editor of the notebook [notebookId], opened at the page with index
-/// [page], or its first, and what it works with.
-Widget _editor(String notebookId, {int? page}) => MultiProvider(
+/// [page], or its first, with the words [find] marked if there are any, and
+/// what it works with.
+Widget _editor(String notebookId, {int? page, String? find}) => MultiProvider(
   providers: [
     ChangeNotifierProvider(
       create: (context) => EditorViewModel(
@@ -95,7 +96,7 @@ Widget _editor(String notebookId, {int? page}) => MultiProvider(
       ),
     ),
   ],
-  child: EditorScreen(initialPage: page),
+  child: EditorScreen(initialPage: page, find: find ?? ''),
 );
 
 /// Builds the app's router. Create it once and keep it for the app's lifetime.
@@ -142,8 +143,13 @@ GoRouter createRouter() => GoRouter(
               ),
               child: SideBySideScreen(
                 notebooks: open,
-                editor: (id) =>
-                    _editor(id, page: id == open.first ? _pageIn(state) : null),
+                editor: (id) => id == open.first
+                    ? _editor(
+                        id,
+                        page: _pageIn(state),
+                        find: state.uri.queryParameters['find'],
+                      )
+                    : _editor(id),
               ),
             );
           },

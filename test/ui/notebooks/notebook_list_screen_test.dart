@@ -185,7 +185,8 @@ Future<void> _pumpScreen(
             builder: (context, state) => Scaffold(
               body: Text(
                 'Editor for ${state.pathParameters['id']}'
-                '${state.uri.queryParameters['page'] ?? ''}',
+                '${state.uri.queryParameters['page'] ?? ''}'
+                '${state.uri.queryParameters['find'] ?? ''}',
               ),
             ),
           ),
@@ -1890,7 +1891,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'second law');
+    await tester.enterText(find.byType(TextField), ' second law ');
     await _waitForNoteSearch(tester);
 
     expect(find.text('In your notes'), findsOneWidget);
@@ -1898,7 +1899,8 @@ void main() {
 
     await tester.tap(find.text('Physics · page 2'));
     await tester.pumpAndSettle();
-    expect(find.text('Editor for ${notebook.id}1'), findsOneWidget);
+    // Its words are marked there.
+    expect(find.text('Editor for ${notebook.id}1second law'), findsOneWidget);
 
     // Back shows what was found, without the keyboard over it.
     GoRouter.of(tester.element(find.textContaining('Editor for'))).pop();

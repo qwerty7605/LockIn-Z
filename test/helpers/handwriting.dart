@@ -15,8 +15,17 @@ class FakeHandwritingReader implements HandwritingReader {
   /// What the next download throws, if anything.
   Object? error;
 
+  /// How many times it was asked whether a language is ready, and what the
+  /// answer waits for, if anything.
+  int asked = 0;
+  Future<void>? wait;
+
   @override
-  Future<bool> isReady(String language) async => ready.contains(language);
+  Future<bool> isReady(String language) async {
+    asked++;
+    await wait;
+    return ready.contains(language);
+  }
 
   @override
   Future<void> download(String language) async {

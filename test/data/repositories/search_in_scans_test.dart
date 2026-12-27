@@ -73,7 +73,13 @@ void main() {
     expect(seen, [(0, 0), (0, 2), (1, 2), (2, 2)]);
     for (final inNotebook in [null, notebook.id]) {
       final matches = await found(pdf, 'OSMOSIS', inNotebook: inNotebook);
-      expect([for (final (_, page) in matches) page], [0, 1, 2]);
+      // A page is there once among all notebooks, and with every place that
+      // has it in one of them.
+      final inPrint = inNotebook == null ? 1 : 12;
+      expect(
+        [for (final (_, page) in matches) page],
+        [0, ...List.filled(inPrint, 1), 2],
+      );
       expect(matches.first.$1, '|Osmosis| moves water.');
       expect(matches.last.$1, 'Diffusion, then |osmosis|.');
     }

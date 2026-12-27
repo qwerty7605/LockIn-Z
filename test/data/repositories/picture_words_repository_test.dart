@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -102,6 +104,109 @@ void main() {
     ], crop: const ImageCrop(0, 0.5, 1, 1));
 
     expect(await words.wordsIn(picture), 'Bottom line');
+  });
+
+  group('where the words in a picture are', () {
+    /// The words' places on [picture], as hundredths of it.
+    Future<Map<String, List<List<int>>>> placesOn(PageImage picture) async => {
+      for (final line in await words.placedIn(picture))
+        line.text: [
+          for (final box in line.boxes)
+            [
+              for (final side in [box.left, box.top, box.right, box.bottom])
+                (side * 100).round(),
+            ],
+        ],
+    };
+
+    // The picture is 200 by 100.
+    const lines = [
+      ScannedLine(
+        'Cell parts',
+        x: 50,
+        y: 20,
+        width: 80,
+        height: 10,
+        wordBoxes: [
+          Rect.fromLTRB(10, 15, 50, 25),
+          Rect.fromLTRB(60, 15, 90, 25),
+        ],
+      ),
+      // The reader doesn't say where its words are.
+      ScannedLine('The nucleus', x: 65, y: 85, width: 110, height: 10),
+    ];
+    const places = {
+      'Cell parts': [
+        [5, 15, 25, 25],
+        [30, 15, 45, 25],
+      ],
+      // The space and the l count as half a letter each.
+      'The nucleus': [
+        [5, 80, 22, 90],
+        [24, 80, 60, 90],
+      ],
+    };
+
+    test('is kept with them, as shares of it', () async {
+      final picture = await place('cells', lines);
+      await words.wordsIn(picture);
+
+      expect(await placesOn(picture), places);
+      words = newRepository();
+      expect(await placesOn(picture), places);
+      expect(scanner.scanned, hasLength(1));
+    });
+
+    test('is only told of what a crop leaves', () async {
+      final picture = await place(
+        'cells',
+        lines,
+        crop: const ImageCrop(0, 0.5, 1, 1),
+      );
+      expect(await placesOn(picture), {'The nucleus': places['The nucleus']});
+    });
+
+    group('is read once more in pictures read before it was kept', () {
+      late PageImage picture;
+
+      setUp(() async {
+        picture = await place('cells', lines);
+        await words.wordsIn(picture);
+        await db
+            .into(db.settings)
+            .insertOnConflictUpdate(
+              SettingRow(
+                key: 'picture_words:${picture.fileId}',
+                value: '[["Cell parts",0.25,0.2],["The nucleus",0.325,0.85]]',
+              ),
+            );
+        words = newRepository();
+      });
+
+      test('and kept then', () async {
+        // Their words alone don't need it.
+        expect(await words.wordsIn(picture), 'Cell parts\nThe nucleus');
+        expect(scanner.scanned, hasLength(1));
+
+        for (var start = 0; start < 2; start++) {
+          expect(await placesOn(picture), places);
+          words = newRepository();
+        }
+        expect(scanner.scanned, hasLength(2));
+      });
+
+      test('unless it fails, which leaves the words', () async {
+        scanner.error = Exception('not ready');
+        for (var time = 0; time < 2; time++) {
+          expect(await placesOn(picture), {
+            'Cell parts': isEmpty,
+            'The nucleus': isEmpty,
+          });
+        }
+        expect(await words.wordsIn(picture), 'Cell parts\nThe nucleus');
+        expect(scanner.scanned, hasLength(2));
+      });
+    });
   });
 
   test("tries a picture that couldn't be read again only once the app "

@@ -288,6 +288,7 @@ void main() {
     await page.drawPixels(Rect.zero, 1);
     await page.pictureShare();
     await page.letterBoxes();
+    await page.words();
     await page.links();
     await pdfs.exportPdf([
       PageExport(
@@ -297,9 +298,9 @@ void main() {
       ),
     ], title: 'a');
 
-    // Import, texts, open, draw three ways, pictures, letters, links and
-    // export.
-    expect(noted, List.filled(10, fileId));
+    // Import, texts, open, draw three ways, pictures, letters, words, links
+    // and export.
+    expect(noted, List.filled(11, fileId));
     look();
     expect(noted.last, isNull);
   });
@@ -449,6 +450,9 @@ class _LookingPage implements OpenPdfPage {
 
   @override
   Future<List<Rect>> letterBoxes() => _looked(const []);
+
+  @override
+  Future<PdfPageWords?> words() => _looked(null);
 
   @override
   Future<List<PdfPageLink>> links() => _looked(const []);
