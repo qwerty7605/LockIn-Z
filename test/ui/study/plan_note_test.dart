@@ -46,8 +46,9 @@ void main() {
     Future<void> Function(WidgetTester tester) body, {
     PaidPlan? plan,
     double used = 0,
+    int trialPdfs = 5,
   }) => testWidgetsWithDatabase(description, (tester, AppDatabase db) async {
-    tryout = TryPlans(SettingsRepository(db));
+    tryout = TryPlans(SettingsRepository(db), trialPdfs: trialPdfs);
     plans = tryout.open();
     if (plan != null) {
       await plans.refresh();
@@ -90,6 +91,26 @@ void main() {
     await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
   }
+
+  testNote('without a plan nothing can be made, and it leads to the plans', (
+    tester,
+  ) async {
+    for (final (tab, make) in [
+      ('Summary', 'Make summary'),
+      ('Flashcards', 'Make flashcards'),
+      ('Quiz', 'Make quiz'),
+    ]) {
+      await tester.tap(find.widgetWithText(Tab, tab));
+      await tester.pumpAndSettle();
+      expect(canTap(tester, make), isFalse, reason: tab);
+      expect(
+        find.text('These are made by AI, which needs a plan.'),
+        findsOneWidget,
+      );
+      expect(canTap(tester, 'See the plans'), isTrue);
+    }
+    expect(openAi.requests, isEmpty);
+  }, trialPdfs: 0);
 
   testNote('the free try starts with the first thing made', (tester) async {
     expect(find.text('Free to try: 5 PDFs'), findsOneWidget);
@@ -270,7 +291,7 @@ void main() {
     preview.dispose();
   });
 
-  testWidgetsWithDatabase('from the free try to a plan, in the app', (
+  testWidgetsWithDatabase('from no plan to one, in the app', (
     tester,
     db,
   ) async {
@@ -284,13 +305,10 @@ void main() {
     await pumpApp(tester, db, plansPreview: preview, openAi: summaries(1));
     final context = tester.element(find.byType(Scaffold).first);
     final router = GoRouter.of(context);
-    final plans = context.read<PlanRepository>();
-    await plans.getStarted();
-    preview.use(5);
 
     router.go(Routes.studyPath(notebook.id));
     await tester.pumpAndSettle();
-    expect(find.text("You've used your 5 free PDFs."), findsOneWidget);
+    expect(canTap(tester, 'Make summary'), isFalse);
     await tester.tap(find.text('See the plans'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Get Basic'), 100);

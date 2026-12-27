@@ -1,6 +1,7 @@
-// The plans people pay for to use the study tools, and the free try before
-// them. They count only while the variable PLANS is `on`: without it
-// everyone may use the tools, within the limits in limits.js.
+// The plans people pay for to use the study tools. Only who has one may use
+// them, unless the variable PLANS is `off`: then everyone may, within the
+// limits in limits.js. There can be a free try before them, but there's none
+// unless the variable FREE_PDFS says how much.
 //
 // Nobody signs in. Who buys a plan gets a pass for it: a long random word
 // the app keeps and brings along. Their other phones get one too, for
@@ -26,8 +27,18 @@ export const planPdfs = { basic: 15, plus: 50 };
 /** How many more a refill has, for a plan that's used up. */
 export const refillPdfs = 35;
 
-/** How many each phone may try the study tools with, once and for free. */
-export const trialPdfs = 5;
+/** The most FREE_PDFS can give, so a slip there can't cost much. */
+const mostTrialPdfs = 20;
+
+/**
+ * How many PDFs each phone may try the study tools with, once and for free:
+ * what the variable FREE_PDFS says, and none if that's nothing sensible.
+ */
+export function trialPdfsOf(env) {
+  const text = String(env?.FREE_PDFS ?? '').trim();
+  const pdfs = /^\d{1,3}$/.test(text) ? Number(text) : 0;
+  return pdfs <= mostTrialPdfs ? pdfs : 0;
+}
 
 /** What a plan is paid for at a time, in months. */
 export const everyMonths = { month: 1, year: 12 };
@@ -128,8 +139,12 @@ export function addMonths(at, months) {
  * `exec(sql, ...params)` and returns the rows as objects.
  */
 export class PlanStore {
-  constructor(exec, { now = () => Date.now(), newId = () => crypto.randomUUID() } = {}) {
+  constructor(
+    exec,
+    { now = () => Date.now(), newId = () => crypto.randomUUID(), trialPdfs = 0 } = {},
+  ) {
     this.exec = exec;
+    this.trialPdfs = trialPdfs;
     this.now = now;
     this.newId = newId;
     for (const table of schema) exec(table);
@@ -221,6 +236,7 @@ export class PlanStore {
    * the wider [range].
    */
   startTrial({ device, newPass, network, range }) {
+    if (!this.trialPdfs) return { refused: 'needs_plan' };
     const [known] = this.exec('SELECT plan FROM trials WHERE device = ?', device);
     let id = known?.plan;
     if (!id) {
@@ -355,7 +371,9 @@ export class PlanStore {
   planOf(pass) {
     if (!pass) return null;
     const [row] = this.exec('SELECT plan FROM passes WHERE pass = ?', pass);
-    return row ? this.find('id', row.plan) : null;
+    const plan = row ? this.find('id', row.plan) : null;
+    // A free try is over for good once there are none.
+    return plan?.plan === 'trial' && !this.trialPdfs ? null : plan;
   }
 
   /**
@@ -404,7 +422,7 @@ export class PlanStore {
   }
 
   pdfsOf({ plan }) {
-    return plan === 'trial' ? trialPdfs : planPdfs[plan] ?? 0;
+    return plan === 'trial' ? this.trialPdfs : planPdfs[plan] ?? 0;
   }
 
   /** What's left of [plan], in millionths of a dollar. */

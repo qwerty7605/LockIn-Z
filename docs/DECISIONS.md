@@ -394,18 +394,21 @@ The server's address can be found in the app, so anyone can send it requests. A 
 
 Each limit can be taken away by itself on Cloudflare (`none`). One for everyone together stops the tools for all as soon as a few use them a lot, so it isn't for every stage of the app. What's set is kept there, not here. A hard limit on the key, on OpenAI's website, comes on top: a budget there without it only sends an alert.
 
-## Plans pay for the study tools, once they're switched on (2026-12-27)
-The study tools are the only part of the app that costs money each time it's used, so a plan is to pay for them: Basic with 15 PDFs a month or Plus with 50, by the month or the year, and one refill of 35 more for who uses theirs up. Everything else stays free. All of it is built, and off: until there's a shop to buy a plan in, everyone uses the study tools for free, as before. How it works on the server: `server/ai/README.md`, "Plans".
+## Plans pay for the study tools (2026-12-27)
+The study tools are the only part of the app that costs money each time it's used, so a plan is to pay for them: Basic with 15 PDFs a month or Plus with 50, by the month or the year, and one refill of 35 more for who uses theirs up. Everything else stays free. How it works on the server: `server/ai/README.md`, "Plans".
+- **No free try, for now.** The owner pays for every use from their own allowance, so only who has a plan may use the study tools. The server is shut unless it's told otherwise: forgetting a setting must not cost money. Flashcards people write themselves need no AI, and stay free, and so does everything made before a plan ended.
 - **Counted in PDFs, by what they really cost.** Nobody can picture a token. One PDF is what a summary, 50 flashcards and 50 quiz questions of some 50 pages cost, so a whole book counts as more than a handout. Counting files instead would make the longest ones a loss.
 - **By the month, not the day.** Students cram before exams, and a daily limit would stop them just then. What's left isn't carried over: who needs more for a month takes Plus for it, or the refill.
 - **Few choices.** The refill is only offered once a plan is used up, and is the only button there.
 - **No accounts.** The purchase itself proves who paid, so there's no name, email or password to keep or lose. A new phone gets the plan back from the shop.
 - **The server decides, not the app.** The app only shows what the server says is left, so a changed app gets nothing more.
-- **A phone is told by a fingerprint.** Without accounts, a free try could be had again by installing the app again. Android gives every app a number of its own for each phone that stays the same. The server gets a fingerprint of it, which says nothing else about the phone and can't be compared with other apps'.
+- **A phone would be told by a fingerprint.** It's only used if there's a free try again. Without accounts, one could be had again by installing the app again. Android gives every app a number of its own for each phone that stays the same. The server gets a fingerprint of it, which says nothing else about the phone and can't be compared with other apps'.
 - **A shop is one file on each side** (`src/shops.js` on the server, `shop.dart` in the app). Google Play goes there, and Apple's shop later, without touching the rest. Prices are only in the shop, and the app shows them as the shop says them, in the user's own money.
 - **The preview is an app of its own.** Its shop gives everything away, so it has another ID and name than the real app: it can't be mistaken for it, installed over it, or published as it. Its folder in Documents and its album are its own too, as Android lets no app write over another one's file, and the real app's backups would stop there.
 
 ## The study tools stay open to everyone, for now (2026-12-22)
+Replaced on 2026-12-27: they're for who has a plan, see "Plans pay for the study tools".
+
 A code lock for the AI study tools was built and put live on 2026-12-22 (merge 4f0bd3b), then undone the same day at the owner's word: for now they want everyone to use them. What that can cost is limited since 2026-12-23, see above. To bring the lock back, revert commit 51c4b6c.
 
 ## Codes people pick, as in Valorant (2026-12-23)

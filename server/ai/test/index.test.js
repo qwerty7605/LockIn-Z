@@ -26,6 +26,7 @@ beforeEach(() => {
   });
   env = {
     OPENAI_API_KEY: 'sk-secret',
+    PLANS: 'off',
     SPENDING: { idFromName: (name) => name, get: () => spending },
   };
 });

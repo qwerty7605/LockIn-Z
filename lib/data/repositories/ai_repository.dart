@@ -41,7 +41,8 @@ class AiRepository {
   /// [task], and asks for an answer shaped like the JSON [schema], named
   /// [schemaName]. What changes between requests goes in the [task], so
   /// OpenAI can reuse the rest (see [OpenAi.ask]). Counts what it uses,
-  /// even when it fails. Who needs a plan and has none gets the free try.
+  /// even when it fails. Who needs a plan and has none gets the free try,
+  /// if there is one.
   /// Throws [AiException] if it can't answer.
   Future<AiAnswer> ask({
     required String instructions,

@@ -6,10 +6,13 @@ import { afterEach, beforeEach, test } from 'node:test';
 
 import { pretendShop } from '../pretend/shop.js';
 import server, { AiSpending } from '../src/index.js';
-import { addMonths, mostRefusedADay, mostTrialsADay, pdf, planPdfs, trialPdfs } from '../src/plans.js';
+import { addMonths, mostRefusedADay, mostTrialsADay, pdf, planPdfs } from '../src/plans.js';
 import { shops } from '../src/shops.js';
 
 const realFetch = globalThis.fetch;
+
+/** How big the free try is where a test has one. */
+const trialPdfs = 5;
 
 let env;
 let db;
@@ -18,7 +21,10 @@ let now;
 /** A shop where a test says what each proof is of. */
 let shop;
 
-beforeEach(() => {
+beforeEach(() => setUp({ FREE_PDFS: String(trialPdfs) }));
+
+/** A new server with these [variables]. */
+function setUp(variables) {
   db = new DatabaseSync(':memory:');
   now = Date.parse('2027-01-10T08:00:00Z');
   const spending = new AiSpending(
@@ -29,12 +35,12 @@ beforeEach(() => {
         },
       },
     },
-    {},
+    variables,
     { now: () => now },
   );
   env = {
     OPENAI_API_KEY: 'sk-secret',
-    PLANS: 'on',
+    ...variables,
     SPENDING: { idFromName: (name) => name, get: () => spending },
   };
   shop = {
@@ -54,7 +60,7 @@ beforeEach(() => {
     },
   };
   shops.test = shop;
-});
+}
 
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -132,8 +138,32 @@ async function buy(proof = 'proof-1', plan = 'basic', every = 'month', more = {}
   return json.pass;
 }
 
-test('without the switch the study tools stay free, and there are no plans', async () => {
-  for (const off of [undefined, '', 'off', 'no', '0', 'false']) {
+test('nobody gets anything without a plan, unless something is set', async () => {
+  for (const PLANS of [undefined, '', 'on', 'no', '0', 'false', 'of']) {
+    setUp({ PLANS });
+    const asked = openAiAnswers();
+
+    const { json } = await overview();
+    assert.equal(json.on, true, String(PLANS));
+    assert.equal(json.trial, null);
+    const { status, json: tried } = await tryOut();
+    assert.equal(status, 402);
+    assert.equal(tried.error.code, 'needs_plan');
+    assert.equal(tried.pass, undefined);
+    for (const pass of [undefined, 'f'.repeat(64)]) {
+      const { status, json } = await study(pass);
+      assert.equal(status, 402);
+      assert.equal(json.error.code, 'needs_plan');
+    }
+    assert.equal(asked.length, 0);
+
+    assert.equal((await study(await buy())).status, 200);
+    assert.equal(asked.length, 1);
+  }
+});
+
+test('switched off, the study tools are free, and there are no plans', async () => {
+  for (const off of ['off', ' OFF ']) {
     env.PLANS = off;
     const asked = openAiAnswers({ cost: 1 });
 

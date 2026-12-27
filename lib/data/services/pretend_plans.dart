@@ -291,12 +291,14 @@ DateTime addMonths(DateTime time, int months) {
 /// Counts what's left of one user's plan, by the main rules of
 /// `server/ai/src/plans.js`.
 class PretendPlanServer implements PlanServer {
-  PretendPlanServer({DateTime Function()? clock})
+  PretendPlanServer({DateTime Function()? clock, this.trialPdfs = 0})
     : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
 
-  static const trialPdfs = 5;
+  /// How big the free try is. There's none for now.
+  final int trialPdfs;
+
   static const refillPdfs = 35;
   static const pdfs = {StudyPlan.basic: 15, StudyPlan.plus: 50};
 
@@ -329,13 +331,14 @@ class PretendPlanServer implements PlanServer {
       trialPdfs: trialPdfs,
       pdfs: pdfs,
       refillPdfs: refillPdfs,
-      yours: pass != null && pass == _pass ? yours : null,
+      yours: pass != null && pass == _pass && _hasSome ? yours : null,
     );
   }
 
   @override
   Future<GivenPlan> startTrial(String fingerprint) async {
     _throwIfOffline();
+    if (trialPdfs == 0) throw const PlanException(PlanProblem.noPlan);
     return _given();
   }
 
@@ -369,6 +372,9 @@ class PretendPlanServer implements PlanServer {
   void _throwIfOffline() {
     if (isOffline) throw const PlanException(PlanProblem.offline);
   }
+
+  /// Whether there's a plan, or a free try.
+  bool get _hasSome => trialPdfs > 0 || _plan != null;
 
   PretendPlan? get _plan => PretendPlan.read(_proof, _clock());
 
@@ -438,7 +444,7 @@ class PretendPlanServer implements PlanServer {
 
   /// Why nothing can be made with [pass] now; null if something can.
   AiProblem? refusal(String? pass) {
-    if (pass == null || pass != _pass) return AiProblem.needsPlan;
+    if (pass == null || pass != _pass || !_hasSome) return AiProblem.needsPlan;
     final yours = this.yours;
     return yours.hasEnded
         ? AiProblem.planEnded

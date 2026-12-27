@@ -20,11 +20,11 @@ A home or phone is told by its internet address, as there are no accounts: every
 Whatever these are, set a **hard limit** on OpenAI's website too: API keys → edit the server's key → Monthly spend limit → Set hard limit. A spend alert there only sends a message. When it's reached, or the credit runs out, the app says so. Give the server a restricted key that may only use chat completions, so a key that leaks is worth little.
 
 ## Plans
-The server can have people pay for the study tools: a plan with so many PDFs each month, and a free try before it. **It's off**, and everyone uses the tools for free within the limits above, until the variable `PLANS` is `on` on Cloudflare's website. Don't turn it on before there's a shop in `src/shops.js`, or people can't get past the free try. Google Play goes there once the app may be sold; the file says what a shop has to be able to do, and nothing else on the server needs to change.
+The server can have people pay for the study tools: a plan with so many PDFs each month. **Without a plan nobody can use them**, unless the variable `PLANS` is `off` on Cloudflare's website: then everyone uses them for free, within the limits above. So a server put online without it is shut, and stays shut until there's a shop in `src/shops.js` to buy a plan in. Google Play goes there once the app may be sold; the file says what a shop has to be able to do, and nothing else on the server needs to change.
 
 | | PDFs | |
 |---|---|---|
-| Free try | 5, once for each phone | `trialPdfs` in `src/plans.js`; 0 for none |
+| Free try | none, unless the variable `FREE_PDFS` says how many (20 at most), once for each phone | `trialPdfsOf` |
 | Basic | 15 a month | `planPdfs` |
 | Plus | 50 a month | `planPdfs` |
 | Refill, once a plan is used up | 35 more, until the month ends; on a yearly plan for a month | `refillPdfs` |
@@ -35,10 +35,10 @@ What they cost is set in the shop, and the app shows the shop's prices.
 - **The last one goes through** as long as anything is left, since nobody can tell before how long an answer gets. What it takes beyond that is on the house.
 - **Who has a plan:** nobody signs in. The phone shows the server its purchase, the server asks the shop whether that's true, and the app gets a pass, a long random word it sends along. Another phone gets its own pass for showing the same purchase, up to ten. The storage has only fingerprints of passes.
 - **The shop is asked again** once a day and whenever a plan ends or renews. If it can't be asked then, the plan goes on for two more days.
-- **Who pays isn't held to the limits above**, as their plan has its own. The free tries are.
+- **Who pays isn't held to the limits above**, as their plan has its own. Free tries are.
 
 To try it on this computer, `pretend/worker.js` has a shop that believes whatever it's shown. It's never online, and a test checks that:
-`npx wrangler dev pretend/worker.js --var PLANS:on --var OPENAI_API_KEY:made-up`
+`npx wrangler dev pretend/worker.js --var OPENAI_API_KEY:made-up`
 
 ## Set up (once)
 In `server/ai`:

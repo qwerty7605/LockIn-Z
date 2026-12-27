@@ -328,13 +328,14 @@ Branch `feature/mark-found-words`. Done (2026-12-27)
 4. The marks stay on their words while the user writes, moves things, or adds and moves pages.
 5. Words on scanned pages come last: all others are found at once, while those pages are still being read. Handwriting in capital letters is read better, also by Writing to text. After the update, the first search in a notebook reads its pages once more, for where their words are.
 
-## 44. Plans for the study tools, built but off, 2026-12-27
-Everyone uses the study tools for free until the owner switches the plans on, which takes a shop first: Google Play, once the app may be sold there. The plans and why they are as they are: `docs/DECISIONS.md`.
-1. The server gives each phone one free try, counts what a plan has left, and asks the shop whether a purchase is real. What it needs from a shop is one file, `server/ai/src/shops.js`. Branch `feature/plans-server`. Done (2026-12-27)
+## 44. Plans for the study tools, 2026-12-27
+Only who has a plan is to use the study tools, with no free try for now. Plans are bought in a shop, which is still to come: Google Play, once the app may be sold there. The plans and why they are as they are: `docs/DECISIONS.md`.
+1. The server counts what a plan has left, and asks the shop whether a purchase is real. What it needs from a shop is one file, `server/ai/src/shops.js`. Branch `feature/plans-server`. Done (2026-12-27)
 2. In the app, ☰ → Plans takes the place of "AI usage" once plans are on: the user's plan with what's left of it and when there's more, both plans by the month or the year at the shop's own prices, what counts as one PDF, and "Bring back my plan" for a new phone. Study shows what's left under its buttons, and leads to Plans once that's nothing. Then the refill is the only button. What's made already stays usable without a plan. The server is only asked where the study tools are, so the menu says "Plans" once Study was opened. Branch `feature/plans`. Done (2026-12-27)
-3. The free try starts by itself with the first thing made. A plan comes back by itself on a new phone. What was paid for is kept on the phone until the server knows of it, so it isn't lost when the internet goes, the server is away or the app is closed just then.
+3. A plan comes back by itself on a new phone. What was paid for is kept on the phone until the server knows of it, so it isn't lost when the internet goes, the server is away or the app is closed just then.
 4. To see all of it before there's a shop: `flutter build apk --dart-define=PLANS_PREVIEW=true` makes a second app, "LockIn Z Preview", with a shop where nothing is paid, and buttons to use PDFs up or skip a month. It's installed beside the real one, and has its own notes.
-5. Left for when the app may be sold: Google Play in `shops.js` and `shop.dart`, a line about plans in Help and in the privacy policy, and `PLANS` set to `on` on Cloudflare.
+5. Left for when the app may be sold: Google Play in `shops.js` and `shop.dart`, and a line about plans in Help and in the privacy policy.
+6. No free try, at the owner's word: without a plan the Study buttons are off and lead to Plans. The server is shut for who has none, unless its variable `PLANS` is `off`. A free try can be had again with `FREE_PDFS`. Branch `feature/subscribers-only`. Done (2026-12-27)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

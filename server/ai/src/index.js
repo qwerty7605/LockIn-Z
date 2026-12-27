@@ -10,8 +10,8 @@
 // they stop once they've cost what AI_DOLLARS_A_MONTH, AI_DOLLARS_A_DAY and
 // AI_DOLLARS_A_DAY_EACH allow, unless one is `none` (see limits.js).
 //
-// With the variable PLANS `on`, the study tools need a plan, or a free try
-// (see plans.js). The app asks about those under /v1/plans.
+// The study tools need a plan, unless the variable PLANS is `off` (see
+// plans.js). The app asks about plans under /v1/plans.
 //
 // It also holds study with friends, under /v1/friends (see friends.js).
 //
