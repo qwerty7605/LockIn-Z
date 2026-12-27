@@ -4,6 +4,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/stroke.dart';
+import 'safe_upgrade.dart';
 import 'stroke_points_converter.dart';
 
 part 'app_database.g.dart';
@@ -627,24 +628,36 @@ class AppDatabase extends _$AppDatabase {
   /// these, and is used by queries that say exactly this.
   static const isTapeSql = "tool = 'tape'";
 
-  // Stays at 1 until the first release; see AGENTS.md.
+  /// Goes up by one with every change to the tables, with a step in
+  /// [upgradeSteps] and its tables in `test/data/database/schema/`; see
+  /// AGENTS.md.
   @override
   int get schemaVersion => 1;
 
+  /// How to get to each version of the database from the one before it, by
+  /// that version. A step stays as it is once the version is out, and names
+  /// what it adds itself: the tables here are those of today.
+  Map<int, UpgradeStep> get upgradeSteps => const {};
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: SafeUpgrade(this).run,
     beforeOpen: (details) async {
       // SQLite ignores foreign keys unless each connection turns them on.
       await customStatement('PRAGMA foreign_keys = ON');
       // The timer widget's button opens the file too, while the app may
       // be open: then one waits a moment for the other to finish writing.
       await customStatement('PRAGMA busy_timeout = 5000');
-      if (!details.wasCreated) await _addWhatsMissing();
+      if (details.wasCreated) return;
+      // Phones of testers have version 1 from before it was settled.
+      if (schemaVersion == 1) await addWhatsMissing();
+      await SafeUpgrade(this).forgetOldCopy();
     },
   );
 
-  /// Adds what came after testers had notebooks they want to keep.
-  Future<void> _addWhatsMissing() async {
+  /// Adds what came to version 1 after testers had notebooks they want to
+  /// keep. Only for that version: later changes are [upgradeSteps].
+  Future<void> addWhatsMissing() async {
     final migrator = createMigrator();
     // Only makes the table if it's missing.
     await migrator.createTable(pageTexts);
