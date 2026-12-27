@@ -1765,7 +1765,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// All that's on [page] as it is now, read for this if it isn't loaded.
-  Future<PageContent> _contentOf(PageInk page) async {
+  Future<PageContent> contentOf(PageInk page) async {
     if (!page.isLoaded) {
       // With the changes still being saved.
       await _saving;
@@ -1851,7 +1851,7 @@ class EditorViewModel extends ChangeNotifier {
     final repository = _designRepository;
     if (repository == null || !canSaveDesign) return null;
     final page = _pages[_currentPage];
-    final content = await _contentOf(page);
+    final content = await contentOf(page);
     final files = <String, DesignFile>{};
     for (final image in content.images) {
       if (files.containsKey(image.fileId)) continue;
@@ -1960,7 +1960,7 @@ class EditorViewModel extends ChangeNotifier {
       );
     _currentPage = index;
     notifyListeners();
-    _enqueue(() => _pageRepository.insertPage(page));
+    _savePages(() => _pageRepository.insertPage(page));
     return index;
   }
 
@@ -2004,7 +2004,7 @@ class EditorViewModel extends ChangeNotifier {
       _currentPage--;
     }
     notifyListeners();
-    _enqueue(() => _pageRepository.deletePage(page.pageId));
+    _savePages(() => _pageRepository.deletePage(page.pageId));
     // Its painters stop listening when the screen rebuilds, which is allowed
     // after disposal.
     page.dispose();
@@ -2025,7 +2025,7 @@ class EditorViewModel extends ChangeNotifier {
     _currentPage = _pages.indexOf(viewed);
     notifyListeners();
     final order = [for (final page in _pages) page.pageId];
-    _enqueue(() => _pageRepository.reorderPages(notebookId, order));
+    _savePages(() => _pageRepository.reorderPages(notebookId, order));
   }
 
   /// Deletes [pages], keeping at least one page in the notebook.
@@ -2683,7 +2683,7 @@ class EditorViewModel extends ChangeNotifier {
     if (index <= _currentPage) _currentPage++;
     notifyListeners();
     var saved = false;
-    await _enqueue(() async {
+    await _savePages(() async {
       await _pageRepository.insertPage(
         page,
         content: PageChange(addedImages: [image]),
@@ -3609,7 +3609,18 @@ class EditorViewModel extends ChangeNotifier {
       (_tape[stroke.pageId] ??= {}).add(stroke.id);
     }
     _changedWhileRead?.add(change);
-    _enqueue(() => _pageRepository.applyChange(change));
+    _savePages(() => _pageRepository.applyChange(change));
+  }
+
+  /// Tells that something was written, moved or erased on the pages, or that
+  /// there are others now, or in another order.
+  final _pagesChanged = StreamController<void>.broadcast();
+  Stream<void> get pagesChanged => _pagesChanged.stream;
+
+  /// Runs [write], which saves what [pagesChanged] tells of.
+  Future<void> _savePages(Future<void> Function() write) {
+    if (!_disposed) _pagesChanged.add(null);
+    return _enqueue(write);
   }
 
   /// Runs writes one after another, in the order they were made, so a quick
@@ -4478,7 +4489,7 @@ class EditorViewModel extends ChangeNotifier {
     PageInk page,
     Map<String?, Uint8List> fonts,
   ) async {
-    final content = await _contentOf(page);
+    final content = await contentOf(page);
     final onDark = page.pdf == null && isDarkPaper(page.paper.color);
     final ink = [
       for (final stroke in content.strokes)
@@ -4701,6 +4712,7 @@ class EditorViewModel extends ChangeNotifier {
     unawaited(_pagesToShow.close());
     unawaited(_entriesToAdd.close());
     unawaited(_webLinks.close());
+    unawaited(_pagesChanged.close());
     plannerFill.dispose();
     _versionTimer?.cancel();
     _saveUndoNow();

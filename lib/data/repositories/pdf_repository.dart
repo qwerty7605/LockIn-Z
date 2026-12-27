@@ -369,5 +369,8 @@ class _NotedPage implements OpenPdfPage {
   Future<List<Rect>> letterBoxes() => _during(_page.letterBoxes);
 
   @override
+  Future<PdfPageWords?> words() => _during(_page.words);
+
+  @override
   Future<List<PdfPageLink>> links() => _during(_page.links);
 }

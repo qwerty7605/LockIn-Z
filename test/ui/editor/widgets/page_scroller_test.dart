@@ -37,6 +37,7 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
   GlobalKey<PageScrollerState>? shown,
   PenWatch? pens,
   Widget Function(BuildContext, Size, Rect? Function(int))? overlayBuilder,
+  double coveredTop = 0,
 }) async {
   tester.view
     ..physicalSize = view
@@ -58,6 +59,7 @@ Future<GlobalKey<PageScrollerState>> _pumpScroller(
         onQuickTouch: onQuickTouch,
         pens: pens,
         overlayBuilder: overlayBuilder,
+        coveredTop: coveredTop,
         pageBuilder: (context, index) => ColoredBox(
           color: const Color(0xFFFFFFFF),
           child: Text('Page $index'),
@@ -847,6 +849,132 @@ void main() {
       ..reveal(99, low);
     await tester.pump();
     expect(_page(tester, 2), third);
+  });
+
+  testWidgets('shows a word well in view, and stays if it is already', (
+    tester,
+  ) async {
+    int? current;
+    final key = await _pumpScroller(
+      tester,
+      coveredTop: 100,
+      onCurrentPageChanged: (index) => current = index,
+    );
+    final state = key.currentState!;
+
+    /// Shows the word at [share] of page [index]'s height, and returns where
+    /// its top is then.
+    Future<double> after(int index, double share) async {
+      state.showPart(index, Rect.fromLTWH(0.2, share, 0.1, 0.01));
+      await tester.pump();
+      final page = _page(tester, index);
+      return page.top + share * page.height;
+    }
+
+    // A third of the way down what's left of the view under the bar.
+    const wanted = 100 + 700 / 3;
+    expect(await after(4, 0.1), closeTo(wanted, 5));
+    expect(current, 4);
+    // It's in view: nothing moves.
+    final page = _page(tester, 4);
+    await after(4, 0.6);
+    await after(4, 0);
+    expect(_page(tester, 4), page);
+    // Too low, where the tools may be, and then under the bar.
+    expect(page.top + 0.9 * page.height, lessThan(800));
+    expect(await after(4, 0.9), closeTo(wanted, 5));
+    expect(_page(tester, 4).top + 0.5 * page.height, greaterThan(50));
+    expect(await after(4, 0.5), closeTo(wanted, 5));
+
+    // The first lines of the first page can't go that far down, but aren't
+    // under the bar.
+    expect(await after(0, 0.02), closeTo(100 + 16 + 0.02 * 520, 5));
+    // Nor the last ones of the last page.
+    expect(await after(9, 0.95), greaterThan(wanted));
+    expect(await after(9, 0.95), lessThan(800));
+
+    // Something longer than the view shows from its start.
+    state.showPart(3, const Rect.fromLTWH(0, 0.2, 1, 2.5));
+    await tester.pump();
+    final third = _page(tester, 3);
+    expect(third.top + 0.2 * third.height, closeTo(100 + 24, 0.01));
+    // Nothing there.
+    state
+      ..showPart(-1, const Rect.fromLTWH(0, 0, 1, 1))
+      ..showPart(99, const Rect.fromLTWH(0, 0, 1, 1));
+    await tester.pump();
+    expect(_page(tester, 3), third);
+  });
+
+  testWidgets('shows a word across a page zoomed in', (tester) async {
+    final key = await _pumpScroller(tester);
+    final middle = tester.getCenter(find.byType(PageScroller));
+    final fingers = [
+      await tester.startGesture(middle - const Offset(40, 0)),
+      await tester.startGesture(middle + const Offset(40, 0)),
+    ];
+    await fingers.first.moveBy(const Offset(-60, 0));
+    await fingers.last.moveBy(const Offset(60, 0));
+    for (final finger in fingers) {
+      await finger.up();
+    }
+    await tester.pumpAndSettle();
+    final wide = _page(tester, 0).width;
+    expect(wide, greaterThan(800));
+
+    for (final left in [0.45, 0.8]) {
+      key.currentState!.showPart(2, Rect.fromLTWH(left, 0.5, 0.05, 0.01));
+      await tester.pump();
+      final page = _page(tester, 2);
+      expect(page.width, closeTo(wide, 0.01));
+      expect(page.left + left * wide, inInclusiveRange(24, 376));
+      expect(page.left + (left + 0.05) * wide, inInclusiveRange(24, 376));
+    }
+  });
+
+  testWidgets('a bar over the top leaves the pages where they are, and can be '
+      'scrolled clear of', (tester) async {
+    final key = await _pumpScroller(tester);
+    Future<void> cover(double height) =>
+        _pumpScroller(tester, shown: key, coveredTop: height);
+    final first = _page(tester, 0);
+    expect(first.top, 16);
+
+    await cover(120);
+    expect(_page(tester, 0), first);
+    key.currentState!.scrollBy(-500);
+    await tester.pump();
+    expect(_page(tester, 0).top, 120 + 16);
+    // It shows a page's top below the bar too.
+    key.currentState!.showPage(3);
+    await tester.pump();
+    expect(_page(tester, 3).top, closeTo(120 + 16, 0.01));
+    key.currentState!.showPage(0);
+    await tester.pump();
+
+    // Once it's gone, there's no empty strip.
+    await cover(0);
+    expect(_page(tester, 0), first);
+    key.currentState!.showPage(3);
+    await tester.pump();
+    final third = _page(tester, 3);
+    await cover(120);
+    await cover(0);
+    expect(_page(tester, 3), third);
+  });
+
+  testWidgets('a lone page is in the middle of what a bar leaves', (
+    tester,
+  ) async {
+    final key = await _pumpScroller(tester, aspectRatios: const [1]);
+    expect(_page(tester, 0).center.dy, closeTo(400, 0.01));
+    await _pumpScroller(
+      tester,
+      shown: key,
+      aspectRatios: const [1],
+      coveredTop: 100,
+    );
+    expect(_page(tester, 0).center.dy, closeTo(450, 0.01));
   });
 
   testWidgets('scrolls by a distance, as far as the pages go', (tester) async {

@@ -56,6 +56,8 @@ Future<void> pumpEditor(
   FakePhotoPicker? photoPicker,
   FakePhotoStraightener? straightener,
   FakeScannedPdf? scannedPdf,
+  int? initialPage,
+  String find = '',
 }) async {
   tester.view
     ..physicalSize = size * pixelRatio
@@ -151,7 +153,7 @@ Future<void> pumpEditor(
               designRepository: PageDesignRepository(db),
               notebookId: notebookId,
             ),
-            child: const EditorScreen(),
+            child: EditorScreen(initialPage: initialPage, find: find),
           ),
         ),
       ),

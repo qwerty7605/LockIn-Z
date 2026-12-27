@@ -346,6 +346,199 @@ void main() {
     });
   });
 
+  group('where the words on a scan are', () {
+    /// How many pixels a page of [size] is drawn with for each point.
+    double scaleOf(Size size) =>
+        math.sqrt(PdfScanWordsRepository.pixels / (size.width * size.height));
+
+    /// A line the phone reads in [box], in points of the page as it's drawn,
+    /// whose words it says where they are, or not.
+    ScannedLine line(
+      String text,
+      Rect box, {
+      required double scale,
+      List<Rect> words = const [],
+      double angle = 0,
+    }) => ScannedLine(
+      text,
+      x: box.center.dx * scale,
+      y: box.center.dy * scale,
+      width: box.width * scale,
+      height: box.height * scale,
+      angle: angle,
+      wordBoxes: [
+        for (final word in words)
+          Rect.fromLTRB(
+            word.left * scale,
+            word.top * scale,
+            word.right * scale,
+            word.bottom * scale,
+          ),
+      ],
+    );
+
+    /// Where [part] of what was read on [page] is.
+    Future<Rect?> placeOf(
+      PdfScanWordsRepository repository,
+      PdfPageRef page,
+      String part,
+    ) async {
+      final words = (await repository.placedOn(page))!;
+      final start = words.text.indexOf(part);
+      return words.placeOf(start, start + part.length);
+    }
+
+    Matcher near(Rect box) => rectMoreOrLessEquals(box, epsilon: 1);
+
+    test('is kept with them, in points', () async {
+      const size = Size(612, 792);
+      final scale = scaleOf(size);
+      final pdf = FakeScannedPdf(db, [const []]);
+      pdf.scanner.lines[FakeTextScanner.pagePath(0)] = [
+        line(
+          'Plant cells',
+          const Rect.fromLTRB(50, 100, 170, 120),
+          scale: scale,
+          words: const [
+            Rect.fromLTRB(50, 100, 100, 120),
+            Rect.fromLTRB(120, 100, 170, 120),
+          ],
+        ),
+        // Whose words it doesn't place.
+        line(
+          'have walls',
+          const Rect.fromLTRB(50, 130, 150, 150),
+          scale: scale,
+        ),
+      ];
+      final pages = await import(pdf);
+      expect(await pdf.newRepository().placedOn(pages.single), isNull);
+      await read(pdf, pages);
+
+      for (var start = 0; start < 2; start++) {
+        final repository = pdf.newRepository();
+        expect(
+          await placeOf(repository, pages.single, 'cells'),
+          near(const Rect.fromLTRB(120, 100, 170, 120)),
+        );
+        expect(
+          await placeOf(repository, pages.single, 'walls'),
+          near(const Rect.fromLTRB(100, 130, 150, 150)),
+        );
+      }
+      expect(pdf.scanner.scanned, hasLength(1));
+    });
+
+    test('is right on pages lying any way', () async {
+      const size = Size(612, 792);
+      final scale = scaleOf(size);
+      // "cells" on the paper, and where that is once it's turned clockwise.
+      const place = Rect.fromLTRB(100, 200, 120, 260);
+      const turned = {
+        1: Rect.fromLTRB(532, 100, 592, 120),
+        2: Rect.fromLTRB(492, 532, 512, 592),
+        3: Rect.fromLTRB(200, 492, 260, 512),
+      };
+      for (final MapEntry(key: turns, value: box) in turned.entries) {
+        final pdf = FakeScannedPdf(db, [const []]);
+        pdf.scanner.lines.addAll({
+          FakeTextScanner.pagePath(0): [
+            line('slices', place, scale: scale, angle: -90.0 * turns),
+          ],
+          FakeTextScanner.pagePath(0, turns: turns): [
+            line('cells', box, scale: scale),
+          ],
+        });
+        final pages = await import(pdf);
+        expect(await read(pdf, pages), ['cells']);
+
+        expect(
+          await placeOf(pdf.newRepository(), pages.single, 'cells'),
+          near(place),
+          reason: 'turned $turns times',
+        );
+      }
+    });
+
+    test('is right on a long page read in pieces', () async {
+      const size = Size(500, 2175);
+      final scale = scaleOf(const Size(500, 775));
+      final pdf = FakeScannedPdf(db, [const []], sizes: const [size]);
+      for (final (part, words) in ['first', 'second', 'third'].indexed) {
+        pdf.scanner.lines[FakeTextScanner.pagePath(0, part: part)] = [
+          line(words, const Rect.fromLTRB(50, 300, 150, 320), scale: scale),
+        ];
+      }
+      final pages = await import(pdf);
+      await read(pdf, pages);
+
+      expect(
+        await placeOf(pdf.newRepository(), pages.single, 'third'),
+        near(const Rect.fromLTRB(50, 1700, 150, 1720)),
+      );
+    });
+
+    group('is read once more on pages read before it was kept', () {
+      late FakeScannedPdf pdf;
+      late PdfPageRef page;
+
+      setUp(() async {
+        pdf = FakeScannedPdf(db, [
+          ['Osmosis moves water.'],
+        ]);
+        final pages = await import(pdf);
+        await read(pdf, pages);
+        page = pages.single;
+        await db.customStatement('UPDATE pdf_scan_words SET places = NULL');
+      });
+
+      test('and kept then', () async {
+        for (var start = 0; start < 3; start++) {
+          expect(await placeOf(pdf.newRepository(), page, 'moves'), isNotNull);
+        }
+        expect(pdf.scanner.scanned, hasLength(2));
+        expect(pdf.reader.opened.every((pdf) => pdf.closed), isTrue);
+      });
+
+      test('unless it fails, which leaves the words', () async {
+        pdf.reader.undrawable = {0};
+        final repository = pdf.newRepository();
+        for (var time = 0; time < 2; time++) {
+          expect(await placeOf(repository, page, 'moves'), isNull);
+        }
+        expect(await read(pdf, [page]), ['Osmosis moves water.']);
+        // It isn't tried again and again.
+        expect(pdf.reader.opened, hasLength(2));
+
+        pdf.reader.undrawable = {};
+        expect(await placeOf(pdf.newRepository(), page, 'moves'), isNotNull);
+      });
+
+      test('but not while its PDF is left out', () async {
+        final readings = _FakeReadings();
+        pdf.store.readings = readings;
+        final repository = pdf.newRepository();
+        expect(await placeOf(repository, page, 'moves'), isNull);
+
+        readings.leavesOut = false;
+        expect(await placeOf(repository, page, 'moves'), isNotNull);
+      });
+    });
+
+    test('is nowhere on a page without words, or that is no scan', () async {
+      final pdf = FakeScannedPdf(db, [const [], const []]);
+      pdf.reader.texts = ['', 'photosynthesis ' * 20];
+      final pages = await import(pdf);
+      await pdf.newRepository().unread(pages, goOn: () => true);
+      await read(pdf, pages);
+
+      for (final page in pages) {
+        expect(await pdf.newRepository().placedOn(page), isNull);
+      }
+      expect(pdf.scanner.scanned, hasLength(1));
+    });
+  });
+
   test("a page the PDF doesn't have has no words", () async {
     final pdf = FakeScannedPdf(db, [
       ['Osmosis'],

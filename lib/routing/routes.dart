@@ -29,9 +29,12 @@ abstract final class Routes {
     return [id, if (beside != null && beside != id) beside];
   }
 
-  /// The notebook [id], showing the page at [pageIndex].
-  static String notebookAt(String id, int pageIndex) =>
-      '/notebooks/$id?page=$pageIndex';
+  /// The notebook [id], showing the page at [pageIndex], and what's on it
+  /// that has the words [find], if they're given.
+  static String notebookAt(String id, int pageIndex, {String? find}) => Uri(
+    path: '/notebooks/$id',
+    queryParameters: {'page': '$pageIndex', 'find': ?find},
+  ).toString();
 
   /// A notebook's study tools, nested under [editor]. Pushed over it, as
   /// two notebooks may be open there.

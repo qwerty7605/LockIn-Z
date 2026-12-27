@@ -9,8 +9,10 @@ import '../ink/ink_pointer.dart';
 import '../ink/selection_painter.dart';
 import '../ink/text_layer_painter.dart';
 import '../view_models/editor_view_model.dart';
+import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
 import '../view_models/page_pictures.dart';
+import 'found_words.dart';
 import 'paper_painter.dart';
 import 'paper_ruling.dart';
 import 'pdf_page_layer.dart';
@@ -24,6 +26,7 @@ class PageCanvas extends StatelessWidget {
     required this.ink,
     required this.pictures,
     this.plannerFill,
+    this.finder,
     required this.onPointerDown,
     required this.onPointerMove,
     required this.onPointerUp,
@@ -37,6 +40,9 @@ class PageCanvas extends StatelessWidget {
 
   /// For a planner's page, its entries and study time.
   final ValueListenable<PlannerFill>? plannerFill;
+
+  /// Marks the words it finds, while words are looked for.
+  final FindViewModel? finder;
   final ValueChanged<InkPointer> onPointerDown;
 
   /// Called as a pointer that touched this page moves, with where it is on
@@ -176,6 +182,8 @@ class PageCanvas extends StatelessWidget {
                           ),
                         ),
                 ),
+                if (finder case final finder?)
+                  FoundWords(finder: finder, page: ink, onDark: onDark),
               ],
             ),
           );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect, Size;
 
@@ -7,6 +8,7 @@ import 'package:drift/drift.dart';
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_text.dart';
 import '../../domain/models/outside_text.dart';
+import '../../domain/models/placed_words.dart';
 import '../../domain/models/schedule_reading.dart';
 import '../database/app_database.dart';
 import '../services/pdf_reader.dart';
@@ -55,7 +57,7 @@ class PdfScanWordsRepository {
   static const maxLength = 100000;
 
   /// The pages being read. Whoever else needs one waits for it.
-  final _underWay = <PdfPageRef, Future<String>>{};
+  final _underWay = <PdfPageRef, Future<PlacedWords>>{};
 
   /// Pages that couldn't be read. They're tried again the next time the app
   /// starts.
@@ -132,22 +134,51 @@ class PdfScanWordsRepository {
 
   static int _letters(String text) => _letter.allMatches(text).length;
 
-  Future<String?> _kept(PdfPageRef page) async =>
-      (await (_db.select(_db.pdfScanWords)..where(
-                (row) =>
-                    row.pdfFileId.equals(page.fileId) &
-                    row.pageIndex.equals(page.index),
-              ))
-              .getSingleOrNull())
-          ?.words;
+  /// What was read on [page], and where each word is, in points; null if it
+  /// isn't a scan, or nobody has read it yet. Pages read before the app kept
+  /// the places are read once more, which takes a second or two. If that
+  /// fails, nobody knows where the words are.
+  Future<PlacedWords?> placedOn(PdfPageRef page) async {
+    final kept = await _kept(page);
+    if (kept == null || kept.text.isEmpty) return null;
+    if (kept.isPlaced || _failed.contains(page)) return kept;
+    final reader = start();
+    try {
+      return await reader._reading(page, '');
+    } on PdfLeftOutException {
+      return kept;
+    } on Exception {
+      _failed.add(page);
+      return kept;
+    } finally {
+      await reader.close();
+    }
+  }
 
-  Future<void> _keep(PdfPageRef page, String words) => _db
+  Future<PlacedWords?> _kept(PdfPageRef page) async {
+    final row =
+        await (_db.select(_db.pdfScanWords)..where(
+              (row) =>
+                  row.pdfFileId.equals(page.fileId) &
+                  row.pageIndex.equals(page.index),
+            ))
+            .getSingleOrNull();
+    if (row == null) return null;
+    final places = row.places;
+    return PlacedWords(
+      row.words,
+      places == null ? const [] : PlacedWords.boxesFrom(jsonDecode(places)),
+    );
+  }
+
+  Future<void> _keep(PdfPageRef page, PlacedWords words) => _db
       .into(_db.pdfScanWords)
       .insertOnConflictUpdate(
         PdfScanWordsRow(
           pdfFileId: page.fileId,
           pageIndex: page.index,
-          words: words,
+          words: words.text,
+          places: jsonEncode(words.toNumbers()),
         ),
       );
 }
@@ -177,10 +208,10 @@ class PdfScanReader {
       return ownText;
     }
     try {
-      var words = await _pages._kept(page);
+      var words = (await _pages._kept(page))?.text;
       if (words == null) {
         if (onReading?.call() == false) throw const ReadingStoppedException();
-        words = await (_pages._underWay[page] ??= _read(page, ownText));
+        words = (await _reading(page, ownText)).text;
       }
       // What the PDF says itself has no reading mistakes, so it stays unless
       // the picture says clearly more.
@@ -195,7 +226,11 @@ class PdfScanReader {
     }
   }
 
-  Future<String> _read(PdfPageRef ref, String ownText) async {
+  /// Reads [ref], or waits for whoever does.
+  Future<PlacedWords> _reading(PdfPageRef ref, String ownText) =>
+      _pages._underWay[ref] ??= _read(ref, ownText);
+
+  Future<PlacedWords> _read(PdfPageRef ref, String ownText) async {
     try {
       final pdf = await (_pdfs[ref.fileId] ??= _pages._pdfRepository.open(
         ref.fileId,
@@ -205,7 +240,7 @@ class PdfScanReader {
       }
       final page = pdf.pages[ref.index];
       final isScan = _letters(ownText) == 0 || await page.pictureShare() >= 0.5;
-      final words = isScan ? await _wordsIn(page) : '';
+      final words = isScan ? await _wordsIn(page) : PlacedWords('', const []);
       await _pages._keep(ref, words);
       return words;
     } finally {
@@ -214,22 +249,32 @@ class PdfScanReader {
     }
   }
 
-  Future<String> _wordsIn(OpenPdfPage page) async {
+  Future<PlacedWords> _wordsIn(OpenPdfPage page) async {
     var lines = await _linesOf(page);
     // Pages lying on their side or upside down are read well, but not from
     // the top down.
-    final turns = _turnsToUpright(lines);
+    final turns = _turnsToUpright([for (final (line, _) in lines) line]);
     if (turns != 0) {
       _turns = (_turns + turns) % 4;
       lines = await _linesOf(page);
     }
-    return firstPart(
-      wellFormed(lines.map((line) => line.text).join('\n')).trim(),
+    final words = PlacedWords.lines([
+      for (final (line, onPage) in lines)
+        if (line.placed case PlacedWords(:final text, :final boxes))
+          PlacedWords(text, [for (final box in boxes) onPage(box)]),
+    ]);
+    final text = firstPart(
+      wellFormed(words.text).trim(),
       PdfScanWordsRepository.maxLength,
     );
+    return PlacedWords(text, [...words.boxes.take(PlacedWords.count(text))]);
   }
 
-  Future<List<ScannedLine>> _linesOf(OpenPdfPage page) async {
+  /// The lines on [page], turned to stand upright, and what tells where a box
+  /// in the picture a line was read in is on the page, in points.
+  Future<List<(ScannedLine, Rect Function(Rect box))>> _linesOf(
+    OpenPdfPage page,
+  ) async {
     final size = _turns.isEven ? page.size : page.size.flipped;
     if (size.isEmpty || !size.isFinite) {
       throw const FormatException('A page of no size');
@@ -242,9 +287,21 @@ class PdfScanReader {
       ),
       PdfScanWordsRepository.longestSide / pieces.first.longestSide,
     );
-    final lines = <ScannedLine>[];
+    final turns = _turns;
+    final lines = <(ScannedLine, Rect Function(Rect))>[];
     for (final (index, piece) in pieces.indexed) {
-      final picture = await page.drawPixels(piece, scale, quarterTurns: _turns);
+      Rect onPage(Rect box) {
+        final (from, to) = (
+          piece.topLeft + box.topLeft / scale,
+          piece.topLeft + box.bottomRight / scale,
+        );
+        return Rect.fromPoints(
+          _turnedBack(from, page.size, turns),
+          _turnedBack(to, page.size, turns),
+        );
+      }
+
+      final picture = await page.drawPixels(piece, scale, quarterTurns: turns);
       if (picture == null) throw const FormatException("Can't be drawn");
       // Two pieces share a strip, so that each line is whole on one of them.
       // The upper one keeps the lines in the strip's upper half.
@@ -256,11 +313,21 @@ class PdfScanReader {
           : (pieces[index + 1].top + piece.bottom) / 2 - piece.top;
       for (final line in await _pages._scanner.scanPixels(picture)) {
         final middle = line.y / scale;
-        if (middle >= from && middle < to) lines.add(line);
+        if (middle >= from && middle < to) lines.add((line, onPage));
       }
     }
     return lines;
   }
+
+  /// Where [point], on a page of [size] turned clockwise by [quarterTurns],
+  /// is on it unturned.
+  static Offset _turnedBack(Offset point, Size size, int quarterTurns) =>
+      switch (quarterTurns % 4) {
+        1 => Offset(point.dy, size.height - point.dx),
+        2 => Offset(size.width - point.dx, size.height - point.dy),
+        3 => Offset(size.width - point.dy, point.dx),
+        _ => point,
+      };
 
   /// The parts of a page of [size] to read one after another, from the top
   /// down: all of it, or pieces about as long as A4 paper.

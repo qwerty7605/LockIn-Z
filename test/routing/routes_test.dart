@@ -11,6 +11,16 @@ void main() {
     expect(Routes.notebooksAt(Uri.parse(Routes.notebookAt('a', 3))), ['a']);
   });
 
+  test('a notebook opens at a page, with words found on it', () {
+    expect(Routes.notebookAt('a', 3), '/notebooks/a?page=3');
+    for (final words in ['cells', 'a&b=c', '100% #1?', 'ñ 細胞 🙂', '../x']) {
+      final place = Uri.parse(Routes.notebookAt('a', 0, find: words));
+      expect(place.path, '/notebooks/a', reason: words);
+      expect(place.queryParameters, {'page': '0', 'find': words});
+      expect(Routes.notebooksAt(place), ['a']);
+    }
+  });
+
   test('no notebook is open over or beside its pages', () {
     for (final place in [
       Routes.notebooks,

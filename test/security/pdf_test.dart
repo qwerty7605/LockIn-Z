@@ -225,6 +225,14 @@ void main() {
           ).intersect(Offset.zero & page.size);
           (await page.draw(shown, 0.5).image)?.dispose();
           await page.letterBoxes();
+          if (await page.words() case (:final text, :final at)?) {
+            // Only where it can be shown.
+            for (var i = 0; i < min(text.length, 200); i++) {
+              final place = at(i, i + 5);
+              expect(place?.isFinite ?? true, isTrue, reason: name);
+            }
+            expect(at(text.length, text.length + 9), isNull, reason: name);
+          }
           expect(await page.pictureShare(), inInclusiveRange(0, 1));
           for (final link in await page.links()) {
             // Those it can't make sense of have neither.

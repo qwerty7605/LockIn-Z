@@ -165,6 +165,7 @@ class FakePdfReader implements PdfReader {
     final pdf = FakeOpenPdf(path, _sizes());
     for (final (i, page) in pdf.pages.indexed) {
       if (i < links.length) page.pageLinks = links[i];
+      if (i < texts.length) page.text = texts[i];
       if (i < pictureShares.length) page.share = pictureShares[i];
       page.isDrawable = !undrawable.contains(i);
     }
@@ -254,6 +255,20 @@ class FakeOpenPdfPage implements OpenPdfPage {
 
   @override
   Future<List<Rect>> letterBoxes() async => letters;
+
+  /// The text [words] gives, all on one line from (50, 100) on, each letter 10
+  /// wide and 20 high; null as for a page with too much of it.
+  String? text = '';
+
+  @override
+  Future<PdfPageWords?> words() async => switch (text) {
+    final text? => (
+      text: text,
+      at: (start, end) =>
+          Rect.fromLTRB(50 + 10.0 * start, 100, 50 + 10.0 * end, 120),
+    ),
+    null => null,
+  };
 
   /// The links [links] gives.
   List<PdfPageLink> pageLinks = const [];

@@ -11002,6 +11002,17 @@ class $PageWordsTable extends PageWords
       'CHECK ("handwriting_read" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _handwritingMeta = const VerificationMeta(
+    'handwriting',
+  );
+  @override
+  late final GeneratedColumn<String> handwriting = GeneratedColumn<String>(
+    'handwriting',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     pageId,
@@ -11009,6 +11020,7 @@ class $PageWordsTable extends PageWords
     words,
     pageUpdatedAt,
     handwritingRead,
+    handwriting,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -11068,6 +11080,15 @@ class $PageWordsTable extends PageWords
     } else if (isInserting) {
       context.missing(_handwritingReadMeta);
     }
+    if (data.containsKey('handwriting')) {
+      context.handle(
+        _handwritingMeta,
+        handwriting.isAcceptableOrUnknown(
+          data['handwriting']!,
+          _handwritingMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -11097,6 +11118,10 @@ class $PageWordsTable extends PageWords
         DriftSqlType.bool,
         data['${effectivePrefix}handwriting_read'],
       )!,
+      handwriting: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}handwriting'],
+      ),
     );
   }
 
@@ -11117,12 +11142,17 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
   /// False if it has handwriting that couldn't be read yet, because its
   /// language wasn't on the phone.
   final bool handwritingRead;
+
+  /// The page's lines of handwriting and where each word is on it, as JSON:
+  /// see `SearchRepository`. Null if they couldn't be read yet.
+  final String? handwriting;
   const PageWordsRow({
     required this.pageId,
     required this.notebookId,
     required this.words,
     required this.pageUpdatedAt,
     required this.handwritingRead,
+    this.handwriting,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11132,6 +11162,9 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
     map['words'] = Variable<String>(words);
     map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt);
     map['handwriting_read'] = Variable<bool>(handwritingRead);
+    if (!nullToAbsent || handwriting != null) {
+      map['handwriting'] = Variable<String>(handwriting);
+    }
     return map;
   }
 
@@ -11142,6 +11175,9 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       words: Value(words),
       pageUpdatedAt: Value(pageUpdatedAt),
       handwritingRead: Value(handwritingRead),
+      handwriting: handwriting == null && nullToAbsent
+          ? const Value.absent()
+          : Value(handwriting),
     );
   }
 
@@ -11156,6 +11192,7 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       words: serializer.fromJson<String>(json['words']),
       pageUpdatedAt: serializer.fromJson<DateTime>(json['pageUpdatedAt']),
       handwritingRead: serializer.fromJson<bool>(json['handwritingRead']),
+      handwriting: serializer.fromJson<String?>(json['handwriting']),
     );
   }
   @override
@@ -11167,6 +11204,7 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       'words': serializer.toJson<String>(words),
       'pageUpdatedAt': serializer.toJson<DateTime>(pageUpdatedAt),
       'handwritingRead': serializer.toJson<bool>(handwritingRead),
+      'handwriting': serializer.toJson<String?>(handwriting),
     };
   }
 
@@ -11176,12 +11214,14 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
     String? words,
     DateTime? pageUpdatedAt,
     bool? handwritingRead,
+    Value<String?> handwriting = const Value.absent(),
   }) => PageWordsRow(
     pageId: pageId ?? this.pageId,
     notebookId: notebookId ?? this.notebookId,
     words: words ?? this.words,
     pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
     handwritingRead: handwritingRead ?? this.handwritingRead,
+    handwriting: handwriting.present ? handwriting.value : this.handwriting,
   );
   PageWordsRow copyWithCompanion(PageWordsCompanion data) {
     return PageWordsRow(
@@ -11196,6 +11236,9 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       handwritingRead: data.handwritingRead.present
           ? data.handwritingRead.value
           : this.handwritingRead,
+      handwriting: data.handwriting.present
+          ? data.handwriting.value
+          : this.handwriting,
     );
   }
 
@@ -11206,14 +11249,21 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
           ..write('notebookId: $notebookId, ')
           ..write('words: $words, ')
           ..write('pageUpdatedAt: $pageUpdatedAt, ')
-          ..write('handwritingRead: $handwritingRead')
+          ..write('handwritingRead: $handwritingRead, ')
+          ..write('handwriting: $handwriting')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(pageId, notebookId, words, pageUpdatedAt, handwritingRead);
+  int get hashCode => Object.hash(
+    pageId,
+    notebookId,
+    words,
+    pageUpdatedAt,
+    handwritingRead,
+    handwriting,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -11222,7 +11272,8 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
           other.notebookId == this.notebookId &&
           other.words == this.words &&
           other.pageUpdatedAt == this.pageUpdatedAt &&
-          other.handwritingRead == this.handwritingRead);
+          other.handwritingRead == this.handwritingRead &&
+          other.handwriting == this.handwriting);
 }
 
 class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
@@ -11231,6 +11282,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
   final Value<String> words;
   final Value<DateTime> pageUpdatedAt;
   final Value<bool> handwritingRead;
+  final Value<String?> handwriting;
   final Value<int> rowid;
   const PageWordsCompanion({
     this.pageId = const Value.absent(),
@@ -11238,6 +11290,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     this.words = const Value.absent(),
     this.pageUpdatedAt = const Value.absent(),
     this.handwritingRead = const Value.absent(),
+    this.handwriting = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PageWordsCompanion.insert({
@@ -11246,6 +11299,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     required String words,
     required DateTime pageUpdatedAt,
     required bool handwritingRead,
+    this.handwriting = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : pageId = Value(pageId),
        notebookId = Value(notebookId),
@@ -11258,6 +11312,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     Expression<String>? words,
     Expression<DateTime>? pageUpdatedAt,
     Expression<bool>? handwritingRead,
+    Expression<String>? handwriting,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11266,6 +11321,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
       if (words != null) 'words': words,
       if (pageUpdatedAt != null) 'page_updated_at': pageUpdatedAt,
       if (handwritingRead != null) 'handwriting_read': handwritingRead,
+      if (handwriting != null) 'handwriting': handwriting,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11276,6 +11332,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     Value<String>? words,
     Value<DateTime>? pageUpdatedAt,
     Value<bool>? handwritingRead,
+    Value<String?>? handwriting,
     Value<int>? rowid,
   }) {
     return PageWordsCompanion(
@@ -11284,6 +11341,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
       words: words ?? this.words,
       pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
       handwritingRead: handwritingRead ?? this.handwritingRead,
+      handwriting: handwriting ?? this.handwriting,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11306,6 +11364,9 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     if (handwritingRead.present) {
       map['handwriting_read'] = Variable<bool>(handwritingRead.value);
     }
+    if (handwriting.present) {
+      map['handwriting'] = Variable<String>(handwriting.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11320,6 +11381,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
           ..write('words: $words, ')
           ..write('pageUpdatedAt: $pageUpdatedAt, ')
           ..write('handwritingRead: $handwritingRead, ')
+          ..write('handwriting: $handwriting, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -11366,8 +11428,17 @@ class $PdfScanWordsTable extends PdfScanWords
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _placesMeta = const VerificationMeta('places');
   @override
-  List<GeneratedColumn> get $columns => [pdfFileId, pageIndex, words];
+  late final GeneratedColumn<String> places = GeneratedColumn<String>(
+    'places',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [pdfFileId, pageIndex, words, places];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -11404,6 +11475,12 @@ class $PdfScanWordsTable extends PdfScanWords
     } else if (isInserting) {
       context.missing(_wordsMeta);
     }
+    if (data.containsKey('places')) {
+      context.handle(
+        _placesMeta,
+        places.isAcceptableOrUnknown(data['places']!, _placesMeta),
+      );
+    }
     return context;
   }
 
@@ -11425,6 +11502,10 @@ class $PdfScanWordsTable extends PdfScanWords
         DriftSqlType.string,
         data['${effectivePrefix}words'],
       )!,
+      places: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}places'],
+      ),
     );
   }
 
@@ -11442,10 +11523,15 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
 
   /// Empty if there's nothing to read on the page.
   final String words;
+
+  /// Where each of [words] is, in points, as JSON: see `PlacedWords`. Null
+  /// if they were read before this was kept.
+  final String? places;
   const PdfScanWordsRow({
     required this.pdfFileId,
     required this.pageIndex,
     required this.words,
+    this.places,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11453,6 +11539,9 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
     map['pdf_file_id'] = Variable<String>(pdfFileId);
     map['page_index'] = Variable<int>(pageIndex);
     map['words'] = Variable<String>(words);
+    if (!nullToAbsent || places != null) {
+      map['places'] = Variable<String>(places);
+    }
     return map;
   }
 
@@ -11461,6 +11550,9 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
       pdfFileId: Value(pdfFileId),
       pageIndex: Value(pageIndex),
       words: Value(words),
+      places: places == null && nullToAbsent
+          ? const Value.absent()
+          : Value(places),
     );
   }
 
@@ -11473,6 +11565,7 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
       pdfFileId: serializer.fromJson<String>(json['pdfFileId']),
       pageIndex: serializer.fromJson<int>(json['pageIndex']),
       words: serializer.fromJson<String>(json['words']),
+      places: serializer.fromJson<String?>(json['places']),
     );
   }
   @override
@@ -11482,6 +11575,7 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
       'pdfFileId': serializer.toJson<String>(pdfFileId),
       'pageIndex': serializer.toJson<int>(pageIndex),
       'words': serializer.toJson<String>(words),
+      'places': serializer.toJson<String?>(places),
     };
   }
 
@@ -11489,16 +11583,19 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
     String? pdfFileId,
     int? pageIndex,
     String? words,
+    Value<String?> places = const Value.absent(),
   }) => PdfScanWordsRow(
     pdfFileId: pdfFileId ?? this.pdfFileId,
     pageIndex: pageIndex ?? this.pageIndex,
     words: words ?? this.words,
+    places: places.present ? places.value : this.places,
   );
   PdfScanWordsRow copyWithCompanion(PdfScanWordsCompanion data) {
     return PdfScanWordsRow(
       pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
       pageIndex: data.pageIndex.present ? data.pageIndex.value : this.pageIndex,
       words: data.words.present ? data.words.value : this.words,
+      places: data.places.present ? data.places.value : this.places,
     );
   }
 
@@ -11507,37 +11604,42 @@ class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
     return (StringBuffer('PdfScanWordsRow(')
           ..write('pdfFileId: $pdfFileId, ')
           ..write('pageIndex: $pageIndex, ')
-          ..write('words: $words')
+          ..write('words: $words, ')
+          ..write('places: $places')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(pdfFileId, pageIndex, words);
+  int get hashCode => Object.hash(pdfFileId, pageIndex, words, places);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PdfScanWordsRow &&
           other.pdfFileId == this.pdfFileId &&
           other.pageIndex == this.pageIndex &&
-          other.words == this.words);
+          other.words == this.words &&
+          other.places == this.places);
 }
 
 class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
   final Value<String> pdfFileId;
   final Value<int> pageIndex;
   final Value<String> words;
+  final Value<String?> places;
   final Value<int> rowid;
   const PdfScanWordsCompanion({
     this.pdfFileId = const Value.absent(),
     this.pageIndex = const Value.absent(),
     this.words = const Value.absent(),
+    this.places = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PdfScanWordsCompanion.insert({
     required String pdfFileId,
     required int pageIndex,
     required String words,
+    this.places = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : pdfFileId = Value(pdfFileId),
        pageIndex = Value(pageIndex),
@@ -11546,12 +11648,14 @@ class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
     Expression<String>? pdfFileId,
     Expression<int>? pageIndex,
     Expression<String>? words,
+    Expression<String>? places,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (pdfFileId != null) 'pdf_file_id': pdfFileId,
       if (pageIndex != null) 'page_index': pageIndex,
       if (words != null) 'words': words,
+      if (places != null) 'places': places,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11560,12 +11664,14 @@ class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
     Value<String>? pdfFileId,
     Value<int>? pageIndex,
     Value<String>? words,
+    Value<String?>? places,
     Value<int>? rowid,
   }) {
     return PdfScanWordsCompanion(
       pdfFileId: pdfFileId ?? this.pdfFileId,
       pageIndex: pageIndex ?? this.pageIndex,
       words: words ?? this.words,
+      places: places ?? this.places,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11582,6 +11688,9 @@ class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
     if (words.present) {
       map['words'] = Variable<String>(words.value);
     }
+    if (places.present) {
+      map['places'] = Variable<String>(places.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11594,6 +11703,7 @@ class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
           ..write('pdfFileId: $pdfFileId, ')
           ..write('pageIndex: $pageIndex, ')
           ..write('words: $words, ')
+          ..write('places: $places, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -21280,6 +21390,7 @@ typedef $$PageWordsTableCreateCompanionBuilder = PageWordsCompanion Function({
   required String words,
   required DateTime pageUpdatedAt,
   required bool handwritingRead,
+  Value<String?> handwriting,
   Value<int> rowid,
 });
 typedef $$PageWordsTableUpdateCompanionBuilder = PageWordsCompanion Function({
@@ -21288,6 +21399,7 @@ typedef $$PageWordsTableUpdateCompanionBuilder = PageWordsCompanion Function({
   Value<String> words,
   Value<DateTime> pageUpdatedAt,
   Value<bool> handwritingRead,
+  Value<String?> handwriting,
   Value<int> rowid,
 });
 
@@ -21339,6 +21451,11 @@ class $$PageWordsTableFilterComposer
 
   ColumnFilters<bool> get handwritingRead => $composableBuilder(
     column: $table.handwritingRead,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get handwriting => $composableBuilder(
+    column: $table.handwriting,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21395,6 +21512,11 @@ class $$PageWordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get handwriting => $composableBuilder(
+    column: $table.handwriting,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PagesTableOrderingComposer get pageId {
     final $$PagesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -21443,6 +21565,11 @@ class $$PageWordsTableAnnotationComposer
 
   GeneratedColumn<bool> get handwritingRead => $composableBuilder(
     column: $table.handwritingRead,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get handwriting => $composableBuilder(
+    column: $table.handwriting,
     builder: (column) => column,
   );
 
@@ -21503,6 +21630,7 @@ class $$PageWordsTableTableManager
                 Value<String> words = const Value.absent(),
                 Value<DateTime> pageUpdatedAt = const Value.absent(),
                 Value<bool> handwritingRead = const Value.absent(),
+                Value<String?> handwriting = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PageWordsCompanion(
                 pageId: pageId,
@@ -21510,6 +21638,7 @@ class $$PageWordsTableTableManager
                 words: words,
                 pageUpdatedAt: pageUpdatedAt,
                 handwritingRead: handwritingRead,
+                handwriting: handwriting,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -21519,6 +21648,7 @@ class $$PageWordsTableTableManager
                 required String words,
                 required DateTime pageUpdatedAt,
                 required bool handwritingRead,
+                Value<String?> handwriting = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PageWordsCompanion.insert(
                 pageId: pageId,
@@ -21526,6 +21656,7 @@ class $$PageWordsTableTableManager
                 words: words,
                 pageUpdatedAt: pageUpdatedAt,
                 handwritingRead: handwritingRead,
+                handwriting: handwriting,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -21598,6 +21729,7 @@ typedef $$PdfScanWordsTableCreateCompanionBuilder =
       required String pdfFileId,
       required int pageIndex,
       required String words,
+      Value<String?> places,
       Value<int> rowid,
     });
 typedef $$PdfScanWordsTableUpdateCompanionBuilder =
@@ -21605,6 +21737,7 @@ typedef $$PdfScanWordsTableUpdateCompanionBuilder =
       Value<String> pdfFileId,
       Value<int> pageIndex,
       Value<String> words,
+      Value<String?> places,
       Value<int> rowid,
     });
 
@@ -21646,6 +21779,11 @@ class $$PdfScanWordsTableFilterComposer
 
   ColumnFilters<String> get words => $composableBuilder(
     column: $table.words,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get places => $composableBuilder(
+    column: $table.places,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21692,6 +21830,11 @@ class $$PdfScanWordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get places => $composableBuilder(
+    column: $table.places,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PdfFilesTableOrderingComposer get pdfFileId {
     final $$PdfFilesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -21730,6 +21873,9 @@ class $$PdfScanWordsTableAnnotationComposer
 
   GeneratedColumn<String> get words =>
       $composableBuilder(column: $table.words, builder: (column) => column);
+
+  GeneratedColumn<String> get places =>
+      $composableBuilder(column: $table.places, builder: (column) => column);
 
   $$PdfFilesTableAnnotationComposer get pdfFileId {
     final $$PdfFilesTableAnnotationComposer composer = $composerBuilder(
@@ -21786,11 +21932,13 @@ class $$PdfScanWordsTableTableManager
                 Value<String> pdfFileId = const Value.absent(),
                 Value<int> pageIndex = const Value.absent(),
                 Value<String> words = const Value.absent(),
+                Value<String?> places = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PdfScanWordsCompanion(
                 pdfFileId: pdfFileId,
                 pageIndex: pageIndex,
                 words: words,
+                places: places,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -21798,11 +21946,13 @@ class $$PdfScanWordsTableTableManager
                 required String pdfFileId,
                 required int pageIndex,
                 required String words,
+                Value<String?> places = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PdfScanWordsCompanion.insert(
                 pdfFileId: pdfFileId,
                 pageIndex: pageIndex,
                 words: words,
+                places: places,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

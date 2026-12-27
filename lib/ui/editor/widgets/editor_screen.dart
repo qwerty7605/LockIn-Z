@@ -25,6 +25,7 @@ import '../../alarms/widgets/alarm_switch.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/measured.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
@@ -78,10 +79,13 @@ import 'zoom_frame.dart';
 /// phones, and the zoom box along the bottom. A [SideBySide] above it says
 /// whether it shares the screen with another notebook.
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, this.initialPage});
+  const EditorScreen({super.key, this.initialPage, this.find = ''});
 
   /// The page to show first, from 0, such as one a search found.
   final int? initialPage;
+
+  /// The words to look for as it opens, from [initialPage] on.
+  final String find;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -112,7 +116,10 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Finds words on the pages, while the find bar is open.
   FindViewModel? _finder;
-  StreamSubscription<int>? _finderPages;
+  StreamSubscription<MatchToShow>? _finderMatches;
+
+  /// How much of the pages the find bar covers.
+  double _findBarHeight = 0;
 
   /// The zoom box, while it's open, and the page it was last on.
   ZoomBoxViewModel? _zoomBox;
@@ -338,7 +345,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _pens.removeListener(_cancelFinger);
-    unawaited(_finderPages?.cancel());
+    unawaited(_finderMatches?.cancel());
     unawaited(_plannerPages.cancel());
     unawaited(_webLinks.cancel());
     unawaited(_planEntries.cancel());
@@ -1241,6 +1248,7 @@ class _EditorScreenState extends State<EditorScreen> {
       if (!mounted || page == null) return;
       if (scroller != null && scroller.middleOfPage(page) != null) {
         scroller.showPage(page);
+        if (widget.find.isNotEmpty) _openFind(words: widget.find, from: page);
       } else if (tries > 1) {
         _showInitialPage(tries: tries - 1);
       }
@@ -1264,26 +1272,49 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  void _openFind() {
+  /// Opens the find bar, which looks for [words] at once if there are any and
+  /// shows the first match from the page at [from] on.
+  void _openFind({String words = '', int from = 0}) {
     if (_finder != null) return;
     final search = context.read<SearchRepository?>();
     if (search == null) return;
+    final viewModel = context.read<EditorViewModel>();
     final finder = FindViewModel(
       searchRepository: search,
-      notebookId: context.read<EditorViewModel>().notebookId,
+      notebookId: viewModel.notebookId,
+      pages: () => viewModel.pages,
+      contentOf: viewModel.contentOf,
+      changes: viewModel.pagesChanged,
+      query: words,
+      from: from,
     );
-    _finderPages = finder.pagesToShow.listen(
-      (index) => _scroller.currentState?.showPage(index),
-    );
+    _finderMatches = finder.toShow.listen(_showMatch);
     setState(() => _finder = finder);
   }
 
+  /// Shows [match] on its page, or the page if nobody knows where on it that
+  /// is.
+  Future<void> _showMatch(MatchToShow match) async {
+    // The find bar first gets as high as what it says about the match, and
+    // then the pages are told how much of them it covers.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final scroller = _scroller.currentState;
+    if (!mounted || scroller == null) return;
+    if (match.part case final part?) {
+      scroller.showPart(match.page, part);
+    } else {
+      scroller.showPage(match.page);
+    }
+  }
+
   void _closeFind() {
-    unawaited(_finderPages?.cancel());
+    unawaited(_finderMatches?.cancel());
     _finder?.dispose();
     setState(() {
       _finder = null;
-      _finderPages = null;
+      _finderMatches = null;
+      _findBarHeight = 0;
     });
   }
 
@@ -1513,6 +1544,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 quickTouches: viewModel.quickTouches.used,
                 onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
                 onCurrentPageChanged: viewModel.setCurrentPage,
+                coveredTop: _findBarHeight,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
                 overlayBuilder: switch (_zoomBox) {
@@ -1595,9 +1627,12 @@ class _EditorScreenState extends State<EditorScreen> {
               top: 0,
               left: 0,
               right: 0,
-              child: ChangeNotifierProvider.value(
-                value: finder,
-                child: FindBar(onClose: _closeFind),
+              child: Measured(
+                onSize: (size) => setState(() => _findBarHeight = size.height),
+                child: ChangeNotifierProvider.value(
+                  value: finder,
+                  child: FindBar(onClose: _closeFind),
+                ),
               ),
             ),
           if (place == ToolBarPlace.floating)
@@ -1831,6 +1866,7 @@ class _EditorScreenState extends State<EditorScreen> {
       ink: page,
       pictures: viewModel.pictures,
       plannerFill: viewModel.plannerFill,
+      finder: _finder,
       onPointerDown: (pointer) {
         // The hand of a pen that writes in the notebook beside this one.
         if (pointer.kind == PointerDeviceKind.touch && _pens.isDown) return;

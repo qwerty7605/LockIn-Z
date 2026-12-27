@@ -66,6 +66,7 @@ class MlKitTextScanner implements TextScanner {
   /// [line]'s middle, size and slant, from its corners: their box would
   /// be taller than the line on a crooked photo.
   static ScannedLine _lineOf(TextLine line) {
+    final words = [for (final word in line.elements) word.boundingBox];
     final corners = line.cornerPoints;
     if (corners.length == 4) {
       final [topLeft, topRight, _, bottomLeft] = corners;
@@ -81,9 +82,17 @@ class MlKitTextScanner implements TextScanner {
             math.atan2(topRight.y - topLeft.y, topRight.x - topLeft.x) *
             180 /
             math.pi,
+        wordBoxes: words,
       );
     }
     final box = line.boundingBox;
-    return ScannedLine.box(line.text, box.left, box.top, box.right, box.bottom);
+    return ScannedLine(
+      line.text,
+      x: box.center.dx,
+      y: box.center.dy,
+      width: box.width,
+      height: box.height,
+      wordBoxes: words,
+    );
   }
 }

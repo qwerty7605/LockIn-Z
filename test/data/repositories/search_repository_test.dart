@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,7 +22,7 @@ import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
-import 'package:material_ui/material_ui.dart' show Size;
+import 'package:material_ui/material_ui.dart' show Rect, Size;
 
 import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
@@ -74,10 +75,10 @@ void main() {
     addedAt: DateTime.utc(2026, 12, 20),
   );
 
-  Stroke writing(String pageId) => Stroke(
+  Stroke writing(String pageId, {StrokeTool tool = StrokeTool.pen}) => Stroke(
     id: 'ink$pageId',
     pageId: pageId,
-    tool: StrokeTool.pen,
+    tool: tool,
     color: 0xFF000000,
     width: 2,
     points: const [
@@ -265,6 +266,22 @@ void main() {
     );
   });
 
+  test("doesn't wait to hear about handwriting when there's nothing to "
+      'read', () async {
+    final notebook = await notebooks.createNotebook('Chemistry');
+    final page = (await pages.getPages(notebook.id)).single;
+    await pages.applyChange(PageChange(addedTexts: [typed(page.id, 'Acids')]));
+    await search.readChangedPages();
+    expect(handwriting.asked, 1);
+
+    // As ML Kit does while it reads a scanned page.
+    handwriting.wait = Completer<void>().future;
+    expect(await search.readChangedPages(), isFalse);
+    expect(await search.readChangedPages(notebookId: notebook.id), isFalse);
+    expect(await search.search('acids'), hasLength(1));
+    expect(handwriting.asked, 1);
+  });
+
   test('leaves out notebooks in Recently deleted', () async {
     final notebook = await notebooks.createNotebook('Old');
     final page = (await pages.getPages(notebook.id)).single;
@@ -290,5 +307,109 @@ void main() {
     handwriting.answers.add('Kumusta');
     expect(await search.readChangedPages(), isFalse);
     expect(await search.search('kumusta'), hasLength(1));
+  });
+
+  test('finds every place in a notebook, in the order its words are '
+      'read', () async {
+    pdfReader.texts = ['A cell. Cells divide.', 'No match'];
+    final notebook = await pdfs.importPdf('/a.pdf', fileName: 'a.pdf');
+    final [first, second] = await pages.getPages(notebook.id);
+    handwriting.answers.add('my CELL notes');
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          // Below the handwriting, though it was added first.
+          typed(first.id, 'cell wall and cell membrane').copyWith(y: 300),
+          typed(second.id, 'plant cell'),
+        ],
+        addedStrokes: [writing(first.id)],
+      ),
+    );
+    await search.readChangedPages(notebookId: notebook.id);
+
+    final found = await search.findInNotebook(notebook.id, 'cell');
+
+    expect(
+      [for (final m in found) (m.pageIndex, m.nth, m.match, m.after)],
+      [
+        (0, 0, 'cell', '. Cells divide. my CELL notes cell wall …'),
+        (0, 1, 'Cell', 's divide. my CELL notes cell wall and ce…'),
+        (0, 2, 'CELL', ' notes cell wall and cell membrane'),
+        (0, 3, 'cell', ' wall and cell membrane'),
+        (0, 4, 'cell', ' membrane'),
+        (1, 0, 'cell', ''),
+      ],
+    );
+    // Each page comes once among all notebooks.
+    expect(
+      [for (final m in await search.search('cell')) (m.pageIndex, m.nth)],
+      [(0, 0), (1, 0)],
+    );
+  });
+
+  test('finds no more on a page than anyone steps through', () async {
+    final notebook = await notebooks.createNotebook('Biology');
+    final page = (await pages.getPages(notebook.id)).single;
+    await pages.applyChange(
+      PageChange(addedTexts: [typed(page.id, 'e' * 5000)]),
+    );
+    await search.readChangedPages();
+
+    final found = await search.findInNotebook(notebook.id, 'E');
+
+    expect(found, hasLength(SearchRepository.mostOnPage));
+    expect(found.last.nth, SearchRepository.mostOnPage - 1);
+  });
+
+  group('where handwriting is', () {
+    late String pageId;
+
+    setUp(() async {
+      final notebook = await notebooks.createNotebook('Biology');
+      pageId = (await pages.getPages(notebook.id)).single.id;
+      await pages.applyChange(PageChange(addedStrokes: [writing(pageId)]));
+      handwriting.answers.add('cells');
+      await search.readChangedPages();
+    });
+
+    test('is kept with the words', () async {
+      final line = (await search.handwritingOn(pageId)).single;
+
+      expect(line.text, 'cells');
+      expect(line.boxes.single, const Rect.fromLTRB(40, 100, 140, 110));
+      expect(handwriting.lines, hasLength(1));
+    });
+
+    test("isn't known while its language isn't on the phone", () async {
+      handwriting.ready.clear();
+      await pages.applyChange(PageChange(addedStrokes: [writing(pageId)]));
+      expect(await search.readChangedPages(), isTrue);
+      expect(await search.handwritingOn(pageId), isEmpty);
+
+      // Once it is, without any change to the page.
+      handwriting
+        ..ready.add('en')
+        ..answers.addAll(['cells', 'cells']);
+      expect(await search.readChangedPages(), isFalse);
+      expect(await search.handwritingOn(pageId), isNotEmpty);
+    });
+
+    test('is none on a page nobody read yet', () async {
+      expect(await search.handwritingOn('another page'), isEmpty);
+    });
+  });
+
+  test('blank handwriting takes no words with it', () async {
+    final notebook = await notebooks.createNotebook('Biology');
+    final page = (await pages.getPages(notebook.id)).single;
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [writing(page.id)],
+        addedTexts: [typed(page.id, 'Cells')],
+      ),
+    );
+    handwriting.answers.add(' ');
+    await search.readChangedPages();
+    expect(await search.search('cells'), hasLength(1));
   });
 }

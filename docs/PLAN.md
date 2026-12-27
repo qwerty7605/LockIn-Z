@@ -320,6 +320,14 @@ Branch `feature/report-by-email`. Done (2026-12-27)
 2. "Send another way" shares it with any app, as before. Without an email app on the phone, the screen says to do that.
 3. The address is built in from `REPORTS_TO`, not in this repo. A build without it only has the second way.
 
+## 43. Found words are marked on the page, 2026-12-27
+Branch `feature/mark-found-words`. Done (2026-12-27)
+1. "Find in notebook" marks every place that has the words, on the page itself: in yellow, and the one it's at in orange with a line around it. That goes for typed text, PDFs, scanned pages, the words in pictures, and handwriting. Until now it only showed the page and the sentence.
+2. The arrows go from one place to the next, also on the same page, and "3 of 12" counts those. The page scrolls so the words show, clear of the find bar and the keyboard, unless they already do. With the bar open, the first page can be pulled down from under it.
+3. A page found on the home screen opens with the bar and the marks, without the keyboard.
+4. The marks stay on their words while the user writes, moves things, or adds and moves pages.
+5. Words on scanned pages come last: all others are found at once, while those pages are still being read. Handwriting in capital letters is read better, also by Writing to text. After the update, the first search in a notebook reads its pages once more, for where their words are.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

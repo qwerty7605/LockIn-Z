@@ -36,6 +36,7 @@ class PageScroller extends StatefulWidget {
     this.onQuickTouch,
     this.pens,
     this.overlayBuilder,
+    this.coveredTop = 0,
   });
 
   /// Each page's width over its height.
@@ -82,6 +83,10 @@ class PageScroller extends StatefulWidget {
   )?
   overlayBuilder;
 
+  /// How much of the view's top something lies over, such as the find bar.
+  /// The first page can be scrolled down below it.
+  final double coveredTop;
+
   @override
   State<PageScroller> createState() => PageScrollerState();
 }
@@ -126,6 +131,7 @@ class PageScrollerState extends State<PageScroller>
 
   // The column at zoom 1, worked out by _layOut.
   List<double> _aspects = const [];
+  double _covered = 0;
   List<int>? _columns;
   List<double> _tops = const [];
   List<double> _lefts = const [];
@@ -210,7 +216,10 @@ class PageScrollerState extends State<PageScroller>
     final from = inPlaceOf;
     return _clamp(
       from == null || from < 0 || from >= tops.length
-          ? Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom)
+          ? Offset(
+              _offset.dx,
+              (_pageTop(index) - widget.margin) * _zoom - _covered,
+            )
           : _offset +
                 Offset(
                       _lefts[index] - lefts[from],
@@ -270,13 +279,7 @@ class PageScrollerState extends State<PageScroller>
   /// view.
   void reveal(int index, Rect part) {
     if (index < 0 || index >= _tops.length || _viewport.isEmpty) return;
-    final page = _pageRect(index);
-    final wanted = Rect.fromLTRB(
-      page.left + part.left * page.width,
-      page.top + part.top * page.height,
-      page.left + part.right * page.width,
-      page.top + part.bottom * page.height,
-    ).inflate(_around);
+    final wanted = _partRect(index, part).inflate(_around);
     double by(double start, double end, double room) =>
         start < 0 || end - start > room ? start : math.max(0, end - room);
     final shift = Offset(
@@ -286,6 +289,56 @@ class PageScrollerState extends State<PageScroller>
     if (shift == Offset.zero || _clamp(_offset + shift) == _offset) return;
     _fling.stop();
     setState(() => _setView(_zoom, _offset + shift));
+  }
+
+  /// Shows [part] of the page at [index], in shares of its width and height,
+  /// and makes it the page being viewed. The view stays where it is if that's
+  /// well in it already; if not, [part] ends up a third of the way down, with
+  /// what comes before and after it.
+  void showPart(int index, Rect part) {
+    if (index < 0 || index >= _tops.length || _viewport.isEmpty) return;
+    _fling.stop();
+    final wanted = _partRect(index, part);
+    // From [from] to [to] in the view is where it may stay.
+    double by(double start, double end, double from, double to, double middle) {
+      if (start >= from && end <= to) return 0;
+      return end - start > to - from
+          ? start - from
+          : (start + end) / 2 - middle;
+    }
+
+    final height = _viewport.height - _covered;
+    final shift = Offset(
+      by(
+        wanted.left,
+        wanted.right,
+        _around,
+        _viewport.width - _around,
+        _viewport.width / 2,
+      ),
+      by(
+        wanted.top,
+        wanted.bottom,
+        _covered + _around,
+        // Bars such as the tools may lie over the lowest part.
+        _viewport.height - math.max(_around, height / 5),
+        _covered + height / 3,
+      ),
+    );
+    setState(() => _setView(_zoom, _offset + shift));
+    _setCurrentPage(index);
+  }
+
+  /// Where [part] of the page at [index], in shares of its width and height,
+  /// is in the view.
+  Rect _partRect(int index, Rect part) {
+    final page = _pageRect(index);
+    return Rect.fromLTRB(
+      page.left + part.left * page.width,
+      page.top + part.top * page.height,
+      page.left + part.right * page.width,
+      page.top + part.bottom * page.height,
+    );
   }
 
   /// Scrolls down by [distance], in logical pixels, or up when it's less
@@ -374,13 +427,14 @@ class PageScrollerState extends State<PageScroller>
   Offset _clamp(Offset offset) {
     final width = _viewport.width * _zoom;
     final height = _columnHeight * _zoom;
+    final room = _viewport.height - _covered;
     return Offset(
       width <= _viewport.width
           ? (width - _viewport.width) / 2
           : offset.dx.clamp(0.0, width - _viewport.width),
-      height <= _viewport.height
-          ? (height - _viewport.height) / 2
-          : offset.dy.clamp(0.0, height - _viewport.height),
+      height <= room
+          ? (height - room) / 2 - _covered
+          : offset.dy.clamp(-_covered, height - _viewport.height),
     );
   }
 
@@ -430,6 +484,7 @@ class PageScrollerState extends State<PageScroller>
     final aspects = widget.pageAspectRatios;
     final columns = widget.pageColumns;
     if (viewport == _viewport &&
+        widget.coveredTop == _covered &&
         listEquals(aspects, _aspects) &&
         listEquals(columns, _columns)) {
       return;
@@ -445,6 +500,7 @@ class PageScrollerState extends State<PageScroller>
         : null;
     final wasSpread = _columns != null;
     _viewport = viewport;
+    _covered = widget.coveredTop;
     _aspects = List.of(aspects);
     _columns = columns == null || columns.length != aspects.length
         ? null

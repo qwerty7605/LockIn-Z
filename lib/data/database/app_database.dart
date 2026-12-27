@@ -561,6 +561,10 @@ class PageWords extends Table {
   /// language wasn't on the phone.
   BoolColumn get handwritingRead => boolean()();
 
+  /// The page's lines of handwriting and where each word is on it, as JSON:
+  /// see `SearchRepository`. Null if they couldn't be read yet.
+  TextColumn get handwriting => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {pageId};
 }
@@ -578,6 +582,10 @@ class PdfScanWords extends Table {
 
   /// Empty if there's nothing to read on the page.
   TextColumn get words => text()();
+
+  /// Where each of [words] is, in points, as JSON: see `PlacedWords`. Null
+  /// if they were read before this was kept.
+  TextColumn get places => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {pdfFileId, pageIndex};
@@ -678,7 +686,9 @@ class AppDatabase extends _$AppDatabase {
         'CREATE INDEX IF NOT EXISTS $name ON $table ($columns)',
       );
     }
-    Future<void> addColumns(
+
+    /// Returns whether any were missing.
+    Future<bool> addColumns(
       TableInfo<Table, Object?> table,
       List<GeneratedColumn<Object>> wanted,
     ) async {
@@ -688,11 +698,14 @@ class AppDatabase extends _$AppDatabase {
         ).get())
           row.read<String>('name'),
       };
-      for (final column in wanted) {
-        if (!columns.contains(column.name)) {
-          await migrator.addColumn(table, column);
-        }
+      final missing = [
+        for (final column in wanted)
+          if (!columns.contains(column.name)) column,
+      ];
+      for (final column in missing) {
+        await migrator.addColumn(table, column);
       }
+      return missing.isNotEmpty;
     }
 
     await addColumns(pages, [
@@ -704,6 +717,11 @@ class AppDatabase extends _$AppDatabase {
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
     await addColumns(notebookVersions, [notebookVersions.pages]);
+    if (await addColumns(pageWords, [pageWords.handwriting])) {
+      // The next search reads the pages again, and where their words are.
+      await delete(pageWords).go();
+    }
+    await addColumns(pdfScanWords, [pdfScanWords.places]);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS strokes_tape ON strokes (page_id) '
       'WHERE $isTapeSql',

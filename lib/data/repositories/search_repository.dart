@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../domain/models/note_match.dart';
 import '../../domain/models/notebook.dart';
-import '../../domain/models/outside_text.dart';
+import '../../domain/models/notebook_page.dart';
+import '../../domain/models/page_image.dart';
+import '../../domain/models/placed_words.dart';
 import '../database/app_database.dart';
 import 'notebook_repository.dart';
 import 'notebook_text_repository.dart';
@@ -37,8 +41,9 @@ class SearchRepository {
   /// The most pages a search returns.
   static const maxMatches = 100;
 
-  /// How many letters show on each side of a match.
-  static const _around = 40;
+  /// The most matches found on one page. A page of print has fewer of its
+  /// most common letter.
+  static const mostOnPage = 300;
 
   Future<void>? _reading;
 
@@ -75,36 +80,47 @@ class SearchRepository {
     final pictures = _pictureWordsRepository;
     await pictures?.deleteUnused();
     final unreadPictures = await pictures?.unreadPages() ?? const <String>{};
-    final reader = await _notebookTextRepository.handwritingLanguage();
-    final kept = {
-      for (final row in await _db.select(_db.pageWords).get()) row.pageId: row,
-    };
+    final readBefore = _db.select(_db.pageWords);
+    final times = _db.selectOnly(_db.pages)
+      ..addColumns([_db.pages.id, _db.pages.updatedAt]);
+    if (onlyNotebookId != null) {
+      readBefore.where((row) => row.notebookId.equals(onlyNotebookId));
+      times.where(_db.pages.notebookId.equals(onlyNotebookId));
+    }
+    final kept = {for (final row in await readBefore.get()) row.pageId: row};
     final changedAt = <String, DateTime>{
-      for (final row in await (_db.selectOnly(
-        _db.pages,
-      )..addColumns([_db.pages.id, _db.pages.updatedAt])).get())
+      for (final row in await times.get())
         row.read(_db.pages.id)!: row.read(_db.pages.updatedAt)!,
     };
-    final notebooks = [
+    final pages = [
       for (final notebook in await _notebookRepository.watchNotebooks().first)
-        if (onlyNotebookId == null || notebook.id == onlyNotebookId) notebook,
+        if (onlyNotebookId == null || notebook.id == onlyNotebookId)
+          ...await _pageRepository.getPages(notebook.id),
     ];
+    final changed = {
+      for (final page in pages)
+        if (kept[page.id] case final row
+            when row == null ||
+                unreadPictures.contains(page.id) ||
+                !row.pageUpdatedAt.isAtSameMomentAs(changedAt[page.id]!))
+          page.id,
+    };
+    if (changed.isEmpty && kept.values.every((row) => row.handwritingRead)) {
+      // Without asking whether handwriting can be read: while the phone reads
+      // a scanned page, the answer waits until that's done.
+      onProgress?.call(0, 0);
+      return false;
+    }
+    final reader = await _notebookTextRepository.handwritingLanguage();
     final toRead = [
-      for (final notebook in notebooks)
-        for (final page in await _pageRepository.getPages(notebook.id))
-          if (kept[page.id] case final row
-              when row == null ||
-                  unreadPictures.contains(page.id) ||
-                  !row.pageUpdatedAt.isAtSameMomentAs(changedAt[page.id]!) ||
-                  (!row.handwritingRead && reader.canRead))
-            page,
+      for (final page in pages)
+        if (changed.contains(page.id) ||
+            reader.canRead && !kept[page.id]!.handwritingRead)
+          page,
     ];
     final reading = {for (final page in toRead) page.id};
     var unread = kept.values.any(
-      (row) =>
-          !row.handwritingRead &&
-          !reading.contains(row.pageId) &&
-          (onlyNotebookId == null || row.notebookId == onlyNotebookId),
+      (row) => !row.handwritingRead && !reading.contains(row.pageId),
     );
     final pdfTexts = <String, List<String>>{};
     for (final (index, page) in toRead.indexed) {
@@ -118,12 +134,18 @@ class SearchRepository {
       await _db
           .into(_db.pageWords)
           .insertOnConflictUpdate(
-            PageWordsRow(
+            // Not a row, whose null would leave what was read before.
+            PageWordsCompanion.insert(
               pageId: page.id,
               notebookId: page.notebookId,
               words: words.text,
               pageUpdatedAt: changedAt[page.id]!,
               handwritingRead: !words.handwritingUnread,
+              handwriting: Value(
+                words.handwritingUnread
+                    ? null
+                    : _handwritingJson(words.handwriting),
+              ),
             ),
           );
     }
@@ -173,9 +195,40 @@ class SearchRepository {
     }
   }
 
+  /// The lines of handwriting on page [pageId], as [readChangedPages] read
+  /// them, and where each of their words is, in page points. Empty if they
+  /// couldn't be read.
+  Future<List<PlacedWords>> handwritingOn(String pageId) async {
+    final row = await (_db.select(
+      _db.pageWords,
+    )..where((row) => row.pageId.equals(pageId))).getSingleOrNull();
+    final kept = row?.handwriting;
+    return kept == null ? const [] : _handwritingFrom(kept);
+  }
+
+  static String _handwritingJson(List<PlacedWords> lines) => jsonEncode([
+    for (final line in lines) [line.text, line.toNumbers()],
+  ]);
+
+  static List<PlacedWords> _handwritingFrom(String json) => [
+    for (final line in jsonDecode(json) as List<Object?>)
+      if (line case [final String text, final List<Object?> numbers])
+        PlacedWords(text, PlacedWords.boxesFrom(numbers)),
+  ];
+
+  /// The lines of text that show in [image], and where each of their words
+  /// is, as shares of the whole picture's width and height.
+  Future<List<PlacedWords>> wordsIn(PageImage image) async =>
+      await _pictureWordsRepository?.placedIn(image) ?? const [];
+
+  /// What was read on the scanned page [page] of a PDF, and where each word
+  /// is, in points; null if it's no scan, or wasn't read yet.
+  Future<PlacedWords?> wordsOnScan(PdfPageRef page) async =>
+      _pdfScanWordsRepository?.placedOn(page);
+
   /// Pages whose kept words contain [query], whatever the case, in
   /// notebooks not in Recently deleted: notebook by notebook, most recently
-  /// edited first, then page by page.
+  /// edited first, then page by page. Each comes with its first match.
   Future<List<NoteMatch>> search(String query) async {
     final words = query.trim();
     if (words.isEmpty) return const [];
@@ -186,7 +239,7 @@ class SearchRepository {
     final matches = [
       for (final row in await _pagesWith(words).get())
         if (notebooks[row.read<String>('notebook_id')] case final notebook?)
-          ?_matchOn(row, words, notebook),
+          ?_matchesOn(row, words, notebook).firstOrNull,
     ];
     final order = notebooks.keys.toList();
     matches.sort((a, b) {
@@ -198,8 +251,9 @@ class SearchRepository {
     return matches.take(maxMatches).toList();
   }
 
-  /// The pages of notebook [notebookId] whose kept words contain [query],
-  /// whatever the case, in page order.
+  /// Every place where the kept words of the pages of notebook [notebookId]
+  /// have [query], whatever the case: page by page, on each in the order its
+  /// words are read in, up to [mostOnPage].
   Future<List<NoteMatch>> findInNotebook(
     String notebookId,
     String query,
@@ -212,7 +266,7 @@ class SearchRepository {
     if (notebook == null) return const [];
     return [
       for (final row in await _pagesWith(words, notebookId: notebookId).get())
-        ?_matchOn(row, words, notebook),
+        ..._matchesOn(row, words, notebook).take(mostOnPage),
     ];
   }
 
@@ -239,56 +293,31 @@ class SearchRepository {
     );
   }
 
-  /// The match on the page of [row]. What's written there or in the PDF
-  /// itself comes before what was read on a scan.
-  static NoteMatch? _matchOn(QueryRow row, String words, Notebook notebook) {
+  /// The matches on the page of [row], found as they're asked for. What's
+  /// written there or in the PDF itself comes before what was read on a scan.
+  static Iterable<NoteMatch> _matchesOn(
+    QueryRow row,
+    String words,
+    Notebook notebook,
+  ) sync* {
+    final pattern = NoteMatch.matching(words);
+    final pageIndex = row.read<int>('position');
+    var nth = 0;
     for (final column in const ['words', 'scan_words']) {
-      final match = _match(
-        row.read<String?>(column) ?? '',
-        words,
-        notebookId: notebook.id,
-        notebookTitle: notebook.title,
-        pageIndex: row.read<int>('position'),
-      );
-      if (match != null) return match;
+      final text = row.read<String?>(column);
+      if (text == null) continue;
+      for (final found in pattern.allMatches(text)) {
+        yield NoteMatch(
+          notebookId: notebook.id,
+          notebookTitle: notebook.title,
+          pageIndex: pageIndex,
+          nth: nth++,
+          text: text,
+          start: found.start,
+          end: found.end,
+        );
+      }
     }
-    return null;
-  }
-
-  /// The first place in [text] that has [words], with what's around it;
-  /// null if none does.
-  static NoteMatch? _match(
-    String text,
-    String words, {
-    required String notebookId,
-    required String notebookTitle,
-    required int pageIndex,
-  }) {
-    // Not by lower-casing the text, which makes some letters two and moves
-    // the rest along.
-    final found = RegExp(
-      RegExp.escape(words),
-      caseSensitive: false,
-      unicode: true,
-    ).firstMatch(text);
-    if (found == null) return null;
-    final start = (found.start - _around).clamp(0, text.length);
-    final end = (found.end + _around).clamp(0, text.length);
-    // An emoji at either end may be cut in two there.
-    String flat(String part) =>
-        wellFormed(part.replaceAll(RegExp(r'\s+'), ' '));
-    return NoteMatch(
-      notebookId: notebookId,
-      notebookTitle: notebookTitle,
-      pageIndex: pageIndex,
-      before:
-          '${start > 0 ? '…' : ''}'
-          '${flat(text.substring(start, found.start))}',
-      match: flat(text.substring(found.start, found.end)),
-      after:
-          '${flat(text.substring(found.end, end))}'
-          '${end < text.length ? '…' : ''}',
-    );
   }
 
   static String _escape(String words) => words

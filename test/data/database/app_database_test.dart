@@ -151,6 +151,52 @@ void main() {
     },
   );
 
+  test('pages read before the places of words were kept are read again, '
+      'once', () async {
+    final temp = await Directory.systemTemp.createTemp('database');
+    addTearDown(() => temp.delete(recursive: true));
+    final file = File(p.join(temp.path, 'lockin_z.sqlite'));
+    final older = AppDatabase(NativeDatabase(file));
+    final notebook = await NotebookRepository(older).createNotebook('Biology');
+    final page = await older.select(older.pages).getSingle();
+    await older
+        .into(older.pageWords)
+        .insert(
+          PageWordsRow(
+            pageId: page.id,
+            notebookId: notebook.id,
+            words: 'Plant cells',
+            pageUpdatedAt: DateTime.utc(2026, 12, 20),
+            handwritingRead: true,
+          ),
+        );
+    await older.customStatement(
+      'ALTER TABLE page_words DROP COLUMN handwriting',
+    );
+    await older.customStatement(
+      'ALTER TABLE pdf_scan_words DROP COLUMN places',
+    );
+    await older.close();
+
+    var db = AppDatabase(NativeDatabase(file));
+    expect(await db.select(db.pageWords).get(), isEmpty);
+    expect(await db.select(db.pdfScanWords).get(), isEmpty);
+    final row = PageWordsRow(
+      pageId: page.id,
+      notebookId: notebook.id,
+      words: 'Plant cells',
+      pageUpdatedAt: DateTime.utc(2026, 12, 27),
+      handwritingRead: true,
+      handwriting: '[]',
+    );
+    await db.into(db.pageWords).insert(row);
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect(await db.select(db.pageWords).get(), [row]);
+    await db.close();
+  });
+
   test(
     'a database from before study tools gains them, and opens again',
     () async {

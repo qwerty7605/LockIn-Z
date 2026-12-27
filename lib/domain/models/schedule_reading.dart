@@ -4,8 +4,10 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' show Offset, Rect;
 
 import 'class_schedule.dart';
+import 'placed_words.dart';
 
 /// A line of text read from a picture: its middle, its size along and
 /// across the line, and how many degrees it's turned, in the picture's
@@ -18,6 +20,7 @@ class ScannedLine {
     required this.width,
     required this.height,
     this.angle = 0,
+    this.wordBoxes = const [],
   });
 
   /// A level line in the box from [left], [top] to [right], [bottom].
@@ -41,6 +44,26 @@ class ScannedLine {
   final double width;
   final double height;
   final double angle;
+
+  /// The box around each of its words, in the picture's pixels, as far as
+  /// the reader tells.
+  final List<Rect> wordBoxes;
+
+  /// Its words, and where each of them is.
+  PlacedWords get placed {
+    final words = PlacedWords(text, wordBoxes);
+    if (words.isPlaced) return words;
+    final turn = angle * math.pi / 180;
+    final (cos, sin) = (math.cos(turn).abs(), math.sin(turn).abs());
+    return PlacedWords.across(
+      text,
+      Rect.fromCenter(
+        center: Offset(x, y),
+        width: width * cos + height * sin,
+        height: width * sin + height * cos,
+      ),
+    );
+  }
 }
 
 /// A cell of a row, with where it is across, if known.

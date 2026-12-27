@@ -897,7 +897,11 @@ List<Widget> _noteMatchSlivers(
           ),
           onTap: () => _open(
             context,
-            Routes.notebookAt(match.notebookId, match.pageIndex),
+            Routes.notebookAt(
+              match.notebookId,
+              match.pageIndex,
+              find: viewModel.search.trim(),
+            ),
           ),
         );
       },

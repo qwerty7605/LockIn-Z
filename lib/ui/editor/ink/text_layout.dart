@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import '../../../domain/models/page_text.dart';
+import '../../../domain/models/placed_words.dart';
 import '../../../domain/models/text_font.dart';
 import 'page_image_frame.dart';
 
@@ -9,7 +10,7 @@ const textLineHeight = 1.3;
 
 /// [text] laid out in its frame's width, in page points. Dispose of it.
 TextPainter layOutText(PageText text) {
-  final rightToLeft = _rightToLeft.hasMatch(text.content);
+  final rightToLeft = readsFromRight(text.content);
   return TextPainter(
     text: TextSpan(
       text: text.content,
@@ -34,11 +35,6 @@ TextPainter layOutText(PageText text) {
     maxWidth: text.width,
   );
 }
-
-final _rightToLeft = RegExp(
-  r'^\P{L}*[\u0590-\u08FF\uFB1D-\uFEFC]',
-  unicode: true,
-);
 
 /// How wide the longest line of [text] is when no line wraps.
 double unwrappedWidth(PageText text) {

@@ -6,8 +6,8 @@ import '../../core/scan_reading_progress.dart';
 import '../../core/while_on_screen.dart';
 import '../view_models/find_view_model.dart';
 
-/// A bar to find words on a notebook's pages and step between the pages
-/// that have them.
+/// A bar to find words on a notebook's pages and go from one place that has
+/// them to the next.
 class FindBar extends StatefulWidget {
   const FindBar({super.key, required this.onClose});
 
@@ -19,6 +19,13 @@ class FindBar extends StatefulWidget {
 
 class _FindBarState extends State<FindBar> {
   final _focus = FocusNode(debugLabel: 'find');
+  late final _words = TextEditingController(
+    text: context.read<FindViewModel>().query,
+  );
+
+  /// Whether it opened with nothing to look for yet, so the user is about to
+  /// type it. Otherwise the keyboard would only cover what's found.
+  late final _asks = _words.text.isEmpty;
 
   /// Long enough for the menu that opened it to close, as it gives the
   /// keyboard back to the pages when it does.
@@ -27,6 +34,7 @@ class _FindBarState extends State<FindBar> {
   @override
   void initState() {
     super.initState();
+    if (!_asks) return;
     Future<void>.delayed(_focusDelay, () {
       if (mounted && !_focus.hasFocus) _focus.requestFocus();
     });
@@ -35,6 +43,7 @@ class _FindBarState extends State<FindBar> {
   @override
   void dispose() {
     _focus.dispose();
+    _words.dispose();
     super.dispose();
   }
 
@@ -69,8 +78,12 @@ class _FindBarState extends State<FindBar> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
+                    controller: _words,
                     focusNode: _focus,
-                    autofocus: true,
+                    autofocus: _asks,
+                    // The user turns to the pages. The keyboard would cover
+                    // them, and come back after each menu they close.
+                    onTapOutside: (_) => _focus.unfocus(),
                     textInputAction: TextInputAction.search,
                     decoration: const InputDecoration(
                       hintText: 'Find in this notebook',
