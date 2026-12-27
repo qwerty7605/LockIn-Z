@@ -1,0 +1,103 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/app.dart';
+import '../../helpers/database.dart';
+
+void main() {
+  // Since Android 16 the phone asks before Back is used whether the app wants
+  // it. If not, Back leaves the app.
+  late bool appWantsBack;
+
+  Future<void> openApp(WidgetTester tester, AppDatabase db) async {
+    appWantsBack = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+          appWantsBack = call.arguments as bool;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pumpApp(tester, db);
+  }
+
+  Future<void> goBack(WidgetTester tester) async {
+    expect(appWantsBack, isTrue, reason: 'Back would leave the app');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgetsWithDatabase('Back closes the menu, then leaves the app', (
+    tester,
+    db,
+  ) async {
+    await openApp(tester, db);
+    expect(appWantsBack, isFalse);
+
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppMenu), findsOneWidget);
+    await goBack(tester);
+    expect(find.byType(AppMenu), findsNothing);
+    expect(appWantsBack, isFalse);
+
+    // The same for a menu that was pulled in from the side, and closed by a
+    // tap beside it.
+    await tester.dragFrom(const Offset(2, 300), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppMenu), findsOneWidget);
+    expect(appWantsBack, isTrue);
+    await tester.tapAt(const Offset(780, 300));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppMenu), findsNothing);
+    expect(appWantsBack, isFalse);
+  });
+
+  testWidgetsWithDatabase('Back leads from every part of the app to the list', (
+    tester,
+    db,
+  ) async {
+    await openApp(tester, db);
+    for (final part in ['Planner', 'Flashcards', 'Help']) {
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.descendant(of: find.byType(AppMenu), matching: find.text(part)),
+        100,
+        scrollable: find.descendant(
+          of: find.byType(AppMenu),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: find.byType(AppMenu), matching: find.text(part)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppMenu), findsNothing);
+      await goBack(tester);
+      expect(
+        GoRouter.of(tester.element(find.byType(Scaffold).first)).state.uri.path,
+        Routes.notebooks,
+        reason: 'after $part',
+      );
+      expect(appWantsBack, isFalse, reason: 'after $part');
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
