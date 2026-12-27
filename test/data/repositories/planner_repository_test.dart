@@ -95,6 +95,29 @@ void main() {
     expect(await restored(1 << 40), [year, DayReminder.fixed(year)]);
   });
 
+  test('a newer backup also takes away what was removed since', () async {
+    final added = await planner.add(
+      item(
+        allDay: false,
+        before: const Duration(minutes: 5),
+      ).copyWith(endsAt: DateTime(2027, 1, 6, 2).toUtc()),
+    );
+    final json = (await planner.toJson()).cast<Map<String, Object?>>().single;
+    final newer = {
+      ...json,
+      'endsAt': null,
+      'remindBefore': null,
+      'updatedAt': now.add(const Duration(days: 1)).toIso8601String(),
+    };
+
+    await planner.restore([newer]);
+
+    final restored = (await planner.items()).single;
+    expect(restored.id, added.id);
+    expect(restored.updatedAt.isAfter(added.updatedAt), isTrue);
+    expect((restored.endsAt, restored.remindBefore), (null, null));
+  });
+
   group('holidays', () {
     setUp(() => planner = PlannerRepository(db, clock: () => now));
 
