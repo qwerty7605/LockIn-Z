@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../view_models/study_view_model.dart';
+import 'plan_note.dart';
 import 'study_messages.dart';
 import 'focus_sheet.dart';
 
@@ -31,8 +32,9 @@ class QuizTab extends StatelessWidget {
                 'The AI writes a multiple-choice quiz on this notebook\'s '
                 'notes, and explains each answer.',
             action: 'Make quiz',
-            onPressed: viewModel.canUseAi ? make : null,
+            onPressed: viewModel.canMake ? make : null,
           ),
+          PlanNote(viewModel: viewModel),
         ],
       );
     }
@@ -81,12 +83,13 @@ class QuizTab extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
-              onPressed: viewModel.canUseAi ? make : null,
+              onPressed: viewModel.canMake ? make : null,
               icon: const Icon(LucideIcons.sparkles),
               label: const Text('Make a new quiz'),
             ),
           ),
         ),
+        PlanNote(viewModel: viewModel),
       ],
     );
   }

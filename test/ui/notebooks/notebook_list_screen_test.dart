@@ -20,6 +20,7 @@ import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/phone_folder_repository.dart';
+import 'package:lockin_z/data/repositories/plan_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
@@ -244,6 +245,9 @@ Future<void> _pumpScreen(
       providers: [
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        ChangeNotifierProvider(
+          create: (context) => PlanRepository(context.read()),
+        ),
         ChangeNotifierProvider(
           create: (context) => AppLockViewModel(
             settingsRepository: context.read(),

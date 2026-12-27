@@ -2,10 +2,13 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/ai_repository.dart';
+import 'package:lockin_z/data/repositories/plan_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/services/pretend_plans.dart';
 import 'package:lockin_z/domain/models/ai_usage.dart';
 
 import '../../helpers/ai.dart';
+import '../../helpers/plans.dart';
 
 void main() {
   late AppDatabase db;
@@ -41,6 +44,76 @@ void main() {
       ),
     );
     expect(openAi.requests, isEmpty);
+  });
+
+  group('once a plan is needed', () {
+    late TryPlans tryout;
+    late TroubledPlanServer server;
+    late PlanRepository plans;
+    late FakeOpenAi openAi;
+
+    /// Asks as the real server answers: each answer costs half a PDF.
+    late AiRepository ai;
+
+    setUp(() {
+      tryout = TryPlans(SettingsRepository(db));
+      server = TroubledPlanServer(tryout.server);
+      plans = tryout.open(server: server);
+      openAi = FakeOpenAi((_) => chatAnswer({}, input: 0, output: 13000));
+      ai = AiRepository(
+        SettingsRepository(db),
+        openAi: PretendlyPaidAi(
+          tryout.server,
+          server: testServer,
+          newClient: openAi.newClient,
+        ),
+        plans: plans,
+      );
+    });
+    tearDown(() => plans.dispose());
+
+    Matcher refuses(AiProblem problem) => throwsA(
+      isA<AiException>().having((e) => e.problem, 'problem', problem),
+    );
+
+    test('the first request starts the free try, and is made', () async {
+      await ask(ai);
+      expect(openAi.requests, hasLength(1));
+      expect(plans.plans.yours!.isTrial, isTrue);
+      expect(plans.plans.yours!.left, closeTo(4.5, 1e-9));
+    });
+
+    test('it goes on until that is used up', () async {
+      for (var i = 0; i < 10; i++) {
+        await ask(ai);
+      }
+      expect(plans.canMake, isFalse);
+      await expectLater(ask(ai), refuses(AiProblem.trialUsed));
+      expect(openAi.requests, hasLength(10));
+
+      await tryout.buy(plans, basicMonthly);
+      await ask(ai);
+      expect(plans.plans.yours!.left, closeTo(14.5, 1e-9));
+      tryout.server.use(14.5);
+      await expectLater(ask(ai), refuses(AiProblem.usedUp));
+      expect(plans.canMake, isFalse);
+      tryout.now = tryout.now.add(const Duration(days: 40));
+      expect(plans.canMake, isTrue);
+      await ask(ai);
+      expect(plans.plans.yours!.left, closeTo(14.5, 1e-9));
+    });
+
+    test("it says why the free try can't start", () async {
+      server.problem = PlanProblem.tooOften;
+      await plans.refresh();
+      server.problem = null;
+      await plans.refresh();
+      server.problem = PlanProblem.tooOften;
+      await expectLater(ask(ai), refuses(AiProblem.tooManyTrials));
+      server.problem = PlanProblem.offline;
+      await expectLater(ask(ai), refuses(AiProblem.offline));
+      expect(openAi.requests, isEmpty);
+    });
   });
 
   test('asks gpt-6-luna, thinking a little', () async {

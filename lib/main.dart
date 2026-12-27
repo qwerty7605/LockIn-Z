@@ -8,12 +8,14 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'config/dependencies.dart';
 import 'data/database/app_database.dart';
+import 'data/repositories/plans_preview.dart';
 import 'data/repositories/problem_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
 import 'data/services/android_file_picker.dart';
 import 'data/services/home_screen_widget.dart';
+import 'data/services/pretend_plans.dart';
 import 'home_widget_button.dart';
 
 Future<void> main() async {
@@ -63,9 +65,15 @@ Future<void> main() async {
     settings.appLook().catchError((Object _) => const AppLook()),
     settings.appLock().catchError((Object _) => const AppLock()),
   ).wait;
+  final preview = isPlansPreview ? PlansPreview(settings) : null;
+  await preview?.load();
   runApp(
     MultiProvider(
-      providers: appProviders(database, problems: problems),
+      providers: appProviders(
+        database,
+        problems: problems,
+        plansPreview: preview,
+      ),
       child: LockInZApp(look: look, lock: lock),
     ),
   );

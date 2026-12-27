@@ -99,6 +99,11 @@ abstract final class Routes {
 
   static const aiPath = '/ai';
 
+  /// The plans for the study tools, nested under [notebooks].
+  static const plans = 'plans';
+
+  static const plansPath = '/plans';
+
   /// Recently deleted, nested under [notebooks].
   static const bin = 'bin';
 

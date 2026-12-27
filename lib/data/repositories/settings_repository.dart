@@ -62,6 +62,8 @@ class SettingsRepository {
   static const _library = 'library';
   static const _studyTimer = 'study_timer';
   static const _friendsAccount = 'friends_account';
+  static const _studyPlan = 'study_plan';
+  static const _plansPreview = 'plans_preview';
   static const _twoPages = 'two_pages';
   static const _shareSubject = 'share_subject';
   static const _look = 'app_look';
@@ -344,6 +346,27 @@ class SettingsRepository {
 
   Future<void> setFriendsAccount(Map<String, Object?>? account) =>
       _write(_friendsAccount, account);
+
+  /// The user's plan for the study tools, as PlanRepository keeps it, with
+  /// its pass: never in backups, as the pass is the key to it.
+  Future<Map<String, Object?>?> studyPlan() async =>
+      switch (await _read(_studyPlan)) {
+        final Map<String, Object?> plan => plan,
+        _ => null,
+      };
+
+  Future<void> setStudyPlan(Map<String, Object?> plan) =>
+      _write(_studyPlan, plan);
+
+  /// The pretend plans of a preview (see PlansPreview).
+  Future<Map<String, Object?>?> plansPreview() async =>
+      switch (await _read(_plansPreview)) {
+        final Map<String, Object?> preview => preview,
+        _ => null,
+      };
+
+  Future<void> setPlansPreview(Map<String, Object?> preview) =>
+      _write(_plansPreview, preview);
 
   /// Reads the settings again wherever they're watched, as the timer
   /// widget's button may have changed the study timer while the app was

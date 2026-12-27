@@ -19,7 +19,9 @@ import '../data/repositories/page_design_repository.dart';
 import '../data/repositories/page_repository.dart';
 import '../data/repositories/pdf_repository.dart';
 import '../data/repositories/pdf_scan_words_repository.dart';
+import '../data/repositories/plan_repository.dart';
 import '../data/repositories/planner_repository.dart';
+import '../data/repositories/plans_preview.dart';
 import '../data/repositories/problem_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/phone_backup_repository.dart';
@@ -60,9 +62,12 @@ import '../data/services/phone_region.dart';
 import '../data/services/photo_picker.dart';
 import '../data/services/photo_straightener.dart';
 import '../data/services/picture_decoder.dart';
+import '../data/services/plan_server.dart';
+import '../data/services/pretend_plans.dart';
 import '../data/services/recording_store.dart';
 import '../data/services/reminders.dart';
 import '../data/services/scan_store.dart';
+import '../data/services/shop.dart';
 import '../data/services/study_sound_player.dart';
 import '../data/services/text_scanner.dart';
 import '../data/services/wallpapers.dart';
@@ -75,9 +80,11 @@ import '../ui/editor/notebook_pdf.dart';
 /// [pictureDecoder] that needs no real images, a [photoPicker] that opens no
 /// camera, a [photoStraightener] and a [textScanner] that work on no real
 /// pictures, [openedFiles] that no other app sent, a [googleAccount] that
-/// signs in to no one, an [openAi] that sends nothing, a [studySoundPlayer]
-/// that plays nothing, [wallpapers] of no real phone, a [phoneRegion] that's
-/// the same wherever the tests run, and [problems] that keep no file.
+/// signs in to no one, an [openAi] that sends nothing, a [planServer] and
+/// [shop] where nobody pays, a [studySoundPlayer] that plays nothing,
+/// [wallpapers] of no real phone, a [phoneRegion] that's the same wherever the
+/// tests run, and [problems] that keep no file. A [plansPreview] takes the
+/// place of the server and the shop.
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   ProblemRepository? problems,
@@ -97,6 +104,9 @@ List<SingleChildWidget> appProviders(
   OpenedFiles? openedFiles,
   GoogleAccount? googleAccount,
   OpenAi? openAi,
+  PlanServer? planServer,
+  Shop shop = const NoShop(),
+  PlansPreview? plansPreview,
   Reminders? reminders,
   Alarms? alarms,
   StudySoundPlayer? studySoundPlayer,
@@ -282,8 +292,35 @@ List<SingleChildWidget> appProviders(
         pdfScanWordsRepository: context.read(),
       ),
     ),
+    if (plansPreview != null)
+      ChangeNotifierProvider<PlansPreview>.value(value: plansPreview),
+    ChangeNotifierProvider<PlanRepository>(
+      // Made at once: what was paid for just before the app was closed may
+      // not be set up yet.
+      lazy: false,
+      create: (_) {
+        final plans = PlanRepository(
+          SettingsRepository(database),
+          server: plansPreview?.server ?? planServer,
+          shop: plansPreview?.shop ?? shop,
+          clock: plansPreview?.now,
+        );
+        // The server is only asked where the study tools are used, but a
+        // preview's is in the app itself.
+        unawaited(plansPreview == null ? plans.start() : plans.refresh());
+        return plans;
+      },
+    ),
     Provider<AiRepository>(
-      create: (_) => AiRepository(SettingsRepository(database), openAi: openAi),
+      create: (context) => AiRepository(
+        SettingsRepository(database),
+        openAi:
+            openAi ??
+            (plansPreview == null
+                ? null
+                : PretendlyPaidAi(plansPreview.server)),
+        plans: context.read(),
+      ),
     ),
     Provider<StudyRepository>(
       create: (context) => StudyRepository(

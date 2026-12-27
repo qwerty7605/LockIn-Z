@@ -16,11 +16,12 @@ export const pretendShop = {
     // A change that waited until what was paid for was over.
     const hasChanged = Date.parse(said.next?.from) <= Date.now();
     const { plan, every, from } = hasChanged ? said.next : said;
-    const { renews = true, follows = null } = said;
+    const { renews = true, paid, follows = null } = said;
     const start = Date.parse(from);
     const months = everyMonths[every];
     if (!plan || !months || !Number.isFinite(start)) return null;
-    let times = 1;
+    // How often it was paid for before the user ended it.
+    let times = !hasChanged && Number.isInteger(paid) && paid > 0 ? paid : 1;
     while (renews && addMonths(start, times * months) <= Date.now()) times++;
     const until = addMonths(start, times * months);
     const next = hasChanged ? null : said.next ?? null;

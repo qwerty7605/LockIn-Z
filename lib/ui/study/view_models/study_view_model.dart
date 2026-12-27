@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/plan_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/notebook_text.dart';
 import '../../../domain/models/quiz.dart';
+import '../../../domain/models/study_plan.dart';
 import '../../../domain/models/summary.dart';
 import 'card_review.dart';
 
@@ -17,10 +19,13 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   StudyViewModel({
     required this.studyRepository,
     required this._aiRepository,
+    required this._planRepository,
     required this._settingsRepository,
     required NotebookRepository notebookRepository,
     required this.notebookId,
   }) {
+    _planRepository.addListener(_notify);
+    unawaited(_planRepository.refresh());
     _title = notebookRepository.watchNotebook(notebookId).listen((notebook) {
       if (notebook == null) return;
       _notebookTitle = notebook.title;
@@ -33,6 +38,7 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   @override
   final StudyRepository studyRepository;
   final AiRepository _aiRepository;
+  final PlanRepository _planRepository;
   final SettingsRepository _settingsRepository;
   final String notebookId;
   late final StreamSubscription<Object?> _title;
@@ -59,6 +65,16 @@ class StudyViewModel extends ChangeNotifier with CardReview {
 
   /// Whether this build can ask the AI.
   bool get canUseAi => _aiRepository.isAvailable;
+
+  /// Whether the user can have it make something now: once plans count,
+  /// that takes one that isn't used up, or the free try.
+  bool get canMake => canUseAi && _planRepository.canMake;
+
+  /// The plans there are, and the user's.
+  PlansOverview get plans => _planRepository.plans;
+
+  /// What day it is for them.
+  DateTime get planNow => _planRepository.now;
 
   /// The OpenAI model in use, to tell what requests cost.
   String get model => AiRepository.model;
@@ -345,6 +361,7 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   @override
   void dispose() {
     _isDisposed = true;
+    _planRepository.removeListener(_notify);
     _title.cancel();
     _cards.cancel();
     super.dispose();

@@ -561,6 +561,13 @@ test('the pretend shop sells what the pretend app says', async () => {
   assert.equal(refill.json.yours.refill.left, 35);
   const basic = JSON.stringify({ plan: 'basic', every: 'month', from, follows: proof, id: 3 });
   assert.equal((await claim(basic, { pass: json.pass })).json.yours.plan, 'basic');
+  // Ended in its third month, which is paid for.
+  const day = (months) => new Date(addMonths(now, months)).toISOString();
+  const ended = { plan: 'basic', every: 'month', from: day(-2), renews: false };
+  const { yours } = (await claim(JSON.stringify({ ...ended, paid: 3, id: 4 }))).json;
+  assert.equal(yours.renews, false);
+  assert.equal(yours.until.slice(0, 7), day(1).slice(0, 7));
+  assert.equal((await claim(JSON.stringify({ ...ended, id: 5 }))).status, 402);
   for (const wrong of ['nonsense', '{}', 'null', JSON.stringify({ plan: 'plus', every: 'day', from })]) {
     assert.equal((await claim(wrong)).status, 402, wrong);
   }

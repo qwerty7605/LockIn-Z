@@ -401,7 +401,9 @@ The study tools are the only part of the app that costs money each time it's use
 - **Few choices.** The refill is only offered once a plan is used up, and is the only button there.
 - **No accounts.** The purchase itself proves who paid, so there's no name, email or password to keep or lose. A new phone gets the plan back from the shop.
 - **The server decides, not the app.** The app only shows what the server says is left, so a changed app gets nothing more.
-- **A shop is one file on the server** (`src/shops.js`). Google Play goes there, and Apple's shop later, without touching the rest. Prices are only in the shop, in the user's own money.
+- **A phone is told by a fingerprint.** Without accounts, a free try could be had again by installing the app again. Android gives every app a number of its own for each phone that stays the same. The server gets a fingerprint of it, which says nothing else about the phone and can't be compared with other apps'.
+- **A shop is one file on each side** (`src/shops.js` on the server, `shop.dart` in the app). Google Play goes there, and Apple's shop later, without touching the rest. Prices are only in the shop, and the app shows them as the shop says them, in the user's own money.
+- **The preview is an app of its own.** Its shop gives everything away, so it has another ID and name than the real app: it can't be mistaken for it, installed over it, or published as it. Its folder in Documents and its album are its own too, as Android lets no app write over another one's file, and the real app's backups would stop there.
 
 ## The study tools stay open to everyone, for now (2026-12-22)
 A code lock for the AI study tools was built and put live on 2026-12-22 (merge 4f0bd3b), then undone the same day at the owner's word: for now they want everyone to use them. What that can cost is limited since 2026-12-23, see above. To bring the lock back, revert commit 51c4b6c.
