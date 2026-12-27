@@ -139,8 +139,9 @@ class WebImages {
       throw const WebImageException('The website took too long');
     } on http.ClientException catch (error) {
       throw WebImageException(error.message);
-    } on SocketException catch (error) {
-      throw WebImageException(error.message);
+    } on IOException catch (error) {
+      // Also what a Wi-Fi's sign-in page does to a safe connection.
+      throw WebImageException('$error');
     } finally {
       client.close();
     }

@@ -188,7 +188,8 @@ class DriveFiles {
       throw DriveBackupException(DriveBackupProblem.failed, error);
     } on http.ClientException catch (error) {
       throw DriveBackupException(DriveBackupProblem.failed, error);
-    } on SocketException catch (error) {
+    } on IOException catch (error) {
+      // Also what a Wi-Fi's sign-in page does to a safe connection.
       throw DriveBackupException(DriveBackupProblem.failed, error);
     } on TimeoutException catch (error) {
       throw DriveBackupException(DriveBackupProblem.failed, error);

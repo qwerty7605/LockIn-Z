@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lockin_z/data/services/web_images.dart';
 
+import '../../helpers/sign_in_page.dart';
+
 void main() {
   late Directory folder;
 
@@ -126,6 +128,17 @@ void main() {
 
     await expectLater(
       web.download('https://example.org/x.png'),
+      throwsA(isA<WebImageException>()),
+    );
+  });
+
+  test('says when the Wi-Fi wants a sign-in first', () async {
+    final web = WebImages(
+      directory: () async => Directory('${folder.path}/web'),
+    );
+
+    await expectLater(
+      web.download('${await signInPage()}/x.png'),
       throwsA(isA<WebImageException>()),
     );
   });

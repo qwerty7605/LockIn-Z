@@ -119,9 +119,7 @@ class FriendsApi {
         throw const FriendsException(FriendsProblem.signedOut);
       }
       return null;
-    } on SocketException {
-      throw const FriendsException(FriendsProblem.offline);
-    } on HttpException {
+    } on IOException {
       throw const FriendsException(FriendsProblem.offline);
     } on TimeoutException {
       throw const FriendsException(FriendsProblem.offline);
@@ -148,7 +146,8 @@ class FriendsApi {
                   ? client.get(uri, headers: headers)
                   : client.post(uri, headers: headers, body: jsonEncode(body)))
               .timeout(timeout);
-    } on SocketException {
+    } on IOException {
+      // Also what a Wi-Fi's sign-in page does to a safe connection.
       throw const FriendsException(FriendsProblem.offline);
     } on TimeoutException {
       throw const FriendsException(FriendsProblem.offline);
