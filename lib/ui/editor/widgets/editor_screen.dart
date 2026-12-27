@@ -40,6 +40,7 @@ import '../ink/ink_pointer.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
+import '../view_models/ruler_view_model.dart';
 import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
@@ -58,6 +59,7 @@ import 'planner_tabs.dart';
 import 'page_scroller.dart';
 import 'paper_sheet.dart';
 import 'player_bar.dart';
+import 'ruler.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
 import 'shown_page.dart';
@@ -123,6 +125,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// The zoom box, while it's open, and the page it was last on.
   ZoomBoxViewModel? _zoomBox;
+
+  /// The ruler, while it's on the pages.
+  RulerViewModel? _ruler;
   StreamSubscription<void>? _zoomBoxMoves;
   String? _zoomBoxPage;
 
@@ -352,6 +357,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _finder?.dispose();
     unawaited(_zoomBoxMoves?.cancel());
     _zoomBox?.dispose();
+    _ruler?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
     _imagesDropped.cancel();
@@ -472,6 +478,8 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
     _MenuItem.find => _openFind(),
     _MenuItem.zoomBox => _toggleZoomBox(viewModel),
+    _MenuItem.ruler => _toggleRuler(),
+    _MenuItem.laser => viewModel.switchTool(EditorTool.laser),
     _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
       !viewModel.drawWithFinger,
     ),
@@ -519,6 +527,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
+        ToolBarShortcut.ruler => _toggleRuler(),
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
@@ -1399,6 +1408,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Does what [touch] is set to do, and says so for a moment.
   void _onQuickTouch(QuickTouch touch, EditorViewModel viewModel) {
+    if (_ruler?.wasTouchedLast ?? false) return;
     final action = viewModel.quickTouches[touch];
     final page = viewModel.currentPage;
     final done = switch (action) {
@@ -1539,7 +1549,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 margin: isPhone ? 12 : 32,
                 panWithOneFinger: !viewModel.drawWithFinger,
                 holdsFingers: () =>
-                    viewModel.dragsWithFinger || (_zoomBox?.isHeld ?? false),
+                    viewModel.dragsWithFinger ||
+                    (_zoomBox?.isHeld ?? false) ||
+                    (_ruler?.isHeld ?? false),
                 pens: _pens,
                 quickTouches: viewModel.quickTouches.used,
                 onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
@@ -1547,17 +1559,33 @@ class _EditorScreenState extends State<EditorScreen> {
                 coveredTop: _findBarHeight,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
-                overlayBuilder: switch (_zoomBox) {
-                  null => null,
-                  final zoomBox => (context, view, pageRect) => ZoomFrameOnPage(
-                    zoomBox: zoomBox,
-                    view: view,
-                    pageRect: pageRect,
-                    pageAt: (at) => _pageUnder(at, zoomBox, viewModel),
-                    scrollBy: (distance) =>
-                        _scroller.currentState?.scrollBy(distance),
-                  ),
-                },
+                overlayBuilder: _zoomBox == null && _ruler == null
+                    ? null
+                    : (context, view, pageRect) => Stack(
+                        children: [
+                          if (_ruler case final ruler?)
+                            Positioned.fill(
+                              child: RulerOverPages(
+                                ruler: ruler,
+                                view: view,
+                                pointSize: _pointSize(viewModel, pageRect),
+                                onClose: _toggleRuler,
+                              ),
+                            ),
+                          if (_zoomBox case final zoomBox?)
+                            Positioned.fill(
+                              child: ZoomFrameOnPage(
+                                zoomBox: zoomBox,
+                                view: view,
+                                pageRect: pageRect,
+                                pageAt: (at) =>
+                                    _pageUnder(at, zoomBox, viewModel),
+                                scrollBy: (distance) =>
+                                    _scroller.currentState?.scrollBy(distance),
+                              ),
+                            ),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -1859,6 +1887,22 @@ class _EditorScreenState extends State<EditorScreen> {
   static const _minBrowserWidth = 320.0;
   static const _minPagesWidth = 280.0;
 
+  void _toggleRuler() {
+    final ruler = _ruler;
+    setState(() => _ruler = ruler == null ? RulerViewModel() : null);
+    ruler?.dispose();
+  }
+
+  /// How big a point of the page in view is on the screen.
+  double _pointSize(
+    EditorViewModel viewModel,
+    Rect? Function(int index) pageRect,
+  ) {
+    final index = viewModel.currentPage;
+    final page = pageRect(index);
+    return page == null ? 1 : page.width / viewModel.pages[index].width;
+  }
+
   Widget _pageCanvas(EditorViewModel viewModel, PageInk page) => ShownPage(
     viewModel: viewModel,
     page: page,
@@ -1870,7 +1914,18 @@ class _EditorScreenState extends State<EditorScreen> {
       onPointerDown: (pointer) {
         // The hand of a pen that writes in the notebook beside this one.
         if (pointer.kind == PointerDeviceKind.touch && _pens.isDown) return;
-        viewModel.pointerDown(page, pointer);
+        final ruler = _ruler;
+        // Fingers on it move it.
+        if (ruler?.holds(pointer.pointer) ?? false) return;
+        ruler?.wasTouchedLast = false;
+        final at = _scroller.currentState?.pageRect(
+          viewModel.pages.indexOf(page),
+        );
+        viewModel.pointerDown(
+          page,
+          pointer,
+          ruler: at == null ? null : ruler?.on(at, page.width),
+        );
       },
       onPointerMove: (pointer, at) {
         final (onPage, carried) = _follow(viewModel, page, pointer, at);
@@ -2169,6 +2224,24 @@ class _EditorScreenState extends State<EditorScreen> {
               child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
             ),
             PopupMenuItem(
+              value: _MenuItem.ruler,
+              enabled: canEdit,
+              child: MenuLabel(
+                LucideIcons.ruler,
+                'Ruler',
+                checked: _ruler != null,
+              ),
+            ),
+            PopupMenuItem(
+              value: _MenuItem.laser,
+              enabled: canEdit,
+              child: MenuLabel(
+                EditorTool.laser.icon,
+                EditorTool.laser.label,
+                checked: viewModel.tool == EditorTool.laser,
+              ),
+            ),
+            PopupMenuItem(
               value: _MenuItem.recordings,
               enabled:
                   canEdit &&
@@ -2411,6 +2484,8 @@ enum _MenuItem {
   drawWithFinger,
   autoText,
   zoomBox,
+  ruler,
+  laser,
   drawingSettings,
   toolBar,
   addPage,

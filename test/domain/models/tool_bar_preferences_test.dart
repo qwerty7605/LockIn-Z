@@ -10,9 +10,11 @@ void main() {
 
   test('the usual bar has every tool in order and no shortcuts', () {
     expect(const ToolBarPreferences().buttons, [
-      for (final tool in EditorTool.values) ToolBarButton.tool(tool),
+      for (final tool in EditorTool.values)
+        if (tool != EditorTool.laser) ToolBarButton.tool(tool),
     ]);
-    expect(const ToolBarPreferences().hiddenTools, isEmpty);
+    // It can be put there.
+    expect(const ToolBarPreferences().hiddenTools, [EditorTool.laser]);
     expect(
       ToolBarPreferences.fromJson(const {'place': 'top'}).buttons,
       ToolBarPreferences.standardButtons,

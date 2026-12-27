@@ -389,6 +389,12 @@ class PageScrollerState extends State<PageScroller>
     );
   }
 
+  /// Where the page at [index] is in the view; null until it's laid out.
+  Rect? pageRect(int index) =>
+      index < 0 || index >= _tops.length || _pageWidth == 0
+      ? null
+      : _pageRect(index);
+
   /// Where the page at [index] is in the view.
   Rect _pageRect(int index) => Rect.fromLTWH(
     _lefts[index] * _zoom - _offset.dx,

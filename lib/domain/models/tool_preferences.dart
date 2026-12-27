@@ -72,7 +72,11 @@ enum EditorTool {
     minSize: 6,
     maxSize: 72,
     defaultColor: 0xFF1B1B1F,
-  );
+  ),
+
+  /// Points things out to someone: its lines fade by themselves, and aren't
+  /// part of the page.
+  laser(null, defaultColor: 0xFFE53935);
 
   const EditorTool(
     this.strokeTool, {
@@ -91,6 +95,11 @@ enum EditorTool {
   /// 32-bit ARGB, or null if the tool has no color.
   final int? defaultColor;
 
+  /// Whether it has a button on the tool bar until the user says otherwise.
+  /// The laser is for showing others something, which most don't do daily:
+  /// it's in the ⋮ menu.
+  bool get startsOnBar => this != laser;
+
   /// Whether the tool has a size to pick.
   bool get hasSize => maxSize > 0;
 
@@ -104,7 +113,7 @@ enum EditorTool {
     eraser => const [8, 16, 40],
     tape => const [16, 24, 40],
     text => const [12, 16, 24],
-    lasso => const [],
+    lasso || laser => const [],
   };
 
   /// The kinds of ink it can draw with, the first being the default; empty
@@ -168,7 +177,11 @@ class ToolPreferences {
     if (json is! Map<String, Object?>) return const ToolPreferences();
     final tools = EditorTool.values.asNameMap();
     return ToolPreferences(
-      tool: tools[json['tool']] ?? EditorTool.pen,
+      tool: switch (tools[json['tool']]) {
+        // What's written next time would be gone.
+        null || EditorTool.laser => EditorTool.pen,
+        final tool => tool,
+      },
       sizes: {
         if (json['sizes'] case final Map<String, Object?> sizes)
           for (final MapEntry(:key, :value) in sizes.entries)

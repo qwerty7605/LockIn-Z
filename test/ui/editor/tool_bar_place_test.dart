@@ -211,7 +211,7 @@ void main() {
       expect(await PageRepository(db).getPages(notebook.id), hasLength(2));
       // Kept for next time.
       final saved = await SettingsRepository(db).toolBarPreferences();
-      expect(saved.hiddenTools, [EditorTool.pencil]);
+      expect(saved.hiddenTools, [EditorTool.pencil, EditorTool.laser]);
       expect(
         saved.buttons.last,
         const ToolBarButton.shortcut(ToolBarShortcut.addPage),

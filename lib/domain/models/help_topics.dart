@@ -134,6 +134,22 @@ const helpGroups = [
             'write in the shaded part at the end, the box moves on by '
             'itself.',
       ], also: 'tiny neat magnify zoom handwriting'),
+      HelpTopic('Draw straight with the ruler', [
+        'Tap ⋮ → *Ruler*. Start a line near its edge, and it runs straight '
+            'along it. The marks are centimeters on the page.',
+        'Drag the ruler with one finger to move it, and turn it with two. '
+            'Tapping the number turns it to the next of 0°, 45°, 90° and '
+            '135°.',
+        'Tap the × on it to put it away. ⋮ → *Toolbar* puts its button on the '
+            'toolbar.',
+      ], also: 'straight line measure angle degrees centimeters protractor'),
+      HelpTopic('Point something out with the laser', [
+        'Tap ⋮ → *Laser pointer* and draw on the page. The lines fade by '
+            'themselves and are never saved, so you can explain something '
+            'to classmates without marking your notes.',
+        'Pick another tool, or tap ⋮ → *Laser pointer* again, to go on '
+            'writing. ⋮ → *Toolbar* puts it on the toolbar for good.',
+      ], also: 'present presentation show teach red light fade'),
       HelpTopic('Type instead of writing', [
         'Pick *Text* in the toolbar and tap the page. To change it later, '
             'tap it with the same tool.',

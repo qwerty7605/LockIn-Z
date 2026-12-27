@@ -287,4 +287,5 @@ const penButtonTools = [
   EditorTool.brush,
   EditorTool.tape,
   EditorTool.shapes,
+  EditorTool.laser,
 ];

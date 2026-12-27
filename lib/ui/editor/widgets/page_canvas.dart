@@ -6,6 +6,7 @@ import '../ink/eraser_cursor.dart';
 import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
 import '../ink/ink_pointer.dart';
+import '../ink/laser_marks.dart';
 import '../ink/selection_painter.dart';
 import '../ink/text_layer_painter.dart';
 import '../view_models/editor_view_model.dart';
@@ -162,6 +163,9 @@ class PageCanvas extends StatelessWidget {
                       pageWidth: ink.width,
                     ),
                   ),
+                ),
+                IgnorePointer(
+                  child: LaserLayer(ink.laser, pageWidth: ink.width),
                 ),
                 // A ribbon on the corner of a bookmarked page. It doesn't
                 // take touches, so writing there still works.

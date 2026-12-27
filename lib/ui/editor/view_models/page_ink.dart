@@ -9,6 +9,7 @@ import '../../../domain/models/page_change.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_text.dart';
 import '../ink/eraser_cursor.dart';
+import '../ink/laser_marks.dart';
 import '../ink/erasing.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/rendered_stroke.dart';
@@ -101,6 +102,9 @@ class PageInk {
 
   /// The stroke being drawn: empty, or one stroke.
   final ValueNotifier<List<RenderedStroke>> active = ValueNotifier(const []);
+
+  /// What the laser pointer drew, until it fades.
+  final ValueNotifier<LaserMarks> laser = ValueNotifier(const LaserMarks());
 
   /// The eraser's outline while erasing.
   final ValueNotifier<EraserCursor?> eraser = ValueNotifier(null);
@@ -323,6 +327,7 @@ class PageInk {
     shownThrough.dispose();
     active.dispose();
     eraser.dispose();
+    laser.dispose();
     lasso.dispose();
     selection.dispose();
   }

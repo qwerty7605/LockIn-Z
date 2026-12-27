@@ -26,6 +26,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.shapes => 'Shapes',
     EditorTool.lasso => 'Lasso',
     EditorTool.text => 'Text',
+    EditorTool.laser => 'Laser pointer',
   };
 
   IconData get icon => switch (this) {
@@ -38,6 +39,7 @@ extension EditorToolLabels on EditorTool {
     EditorTool.shapes => LucideIcons.shapes,
     EditorTool.lasso => LucideIcons.lasso,
     EditorTool.text => LucideIcons.type,
+    EditorTool.laser => LucideIcons.flashlight,
   };
 }
 
@@ -61,6 +63,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.scanPages => 'Scan pages',
     ToolBarShortcut.zoomBox => 'Zoom box',
     ToolBarShortcut.openAnother => 'Open another notebook',
+    ToolBarShortcut.ruler => 'Ruler',
   };
 
   IconData get icon => switch (this) {
@@ -81,6 +84,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.scanPages => LucideIcons.scanText,
     ToolBarShortcut.zoomBox => LucideIcons.scanSearch,
     ToolBarShortcut.openAnother => LucideIcons.columns2,
+    ToolBarShortcut.ruler => LucideIcons.ruler,
   };
 }
 
@@ -109,6 +113,17 @@ List<Widget> _buttons(
       )
     else if (_favorite(viewModel, button.favorite) case final pen?)
       FavoritePenButton(viewModel: viewModel, pen: pen),
+  // Picked from the menu: shown while it's in use, so it's clear why lines
+  // fade, and how to get its options.
+  if (viewModel.tool == EditorTool.laser &&
+      !viewModel.toolBar.buttons.contains(
+        const ToolBarButton.tool(EditorTool.laser),
+      ))
+    ToolButton(
+      viewModel: viewModel,
+      tool: EditorTool.laser,
+      optionsSide: optionsSide,
+    ),
 ];
 
 /// The picked tool's quick colors and saved sizes, to change them with one

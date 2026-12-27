@@ -56,6 +56,8 @@ import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
 import '../ink/ink_pointer.dart';
+import '../ink/laser_marks.dart';
+import '../ink/ruled_line.dart';
 import '../ink/lasso.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
@@ -3118,8 +3120,14 @@ class EditorViewModel extends ChangeNotifier {
 
   /// A pointer touched [page], or [inZoomBox] what that shows of it. There
   /// fingers write until a pen is used, also while the hand is picked, which
-  /// is to scroll the pages.
-  void pointerDown(PageInk page, InkPointer pointer, {bool inZoomBox = false}) {
+  /// is to scroll the pages. Lines started near the [ruler] on the page run
+  /// along it.
+  void pointerDown(
+    PageInk page,
+    InkPointer pointer, {
+    bool inZoomBox = false,
+    RulerOnPage? ruler,
+  }) {
     final finger = pointer.kind == PointerDeviceKind.touch;
     if (finger) _fingersDown[pointer.pointer] = inZoomBox;
     if (_pickingColor) {
@@ -3162,7 +3170,7 @@ class EditorViewModel extends ChangeNotifier {
         if (gesture.isPen) return;
         _cancelGesture();
       }
-      _startGesture(page, pointer);
+      _startGesture(page, pointer, ruler);
       return;
     }
     if (gesture != null) {
@@ -3174,7 +3182,7 @@ class EditorViewModel extends ChangeNotifier {
       _startSelectionDrag(page, pointer);
       return;
     }
-    _startGesture(page, pointer);
+    _startGesture(page, pointer, ruler);
   }
 
   /// Stops what a finger is doing: a pen landed, maybe in a notebook open
@@ -3269,6 +3277,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
+    if (_ruled case final line?) pointer = line.follow(pointer);
     switch (gesture) {
       case _StrokeDraft(neat: _?):
         _dragNeat(gesture, pointer);
@@ -3288,6 +3297,13 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.lasso.value = List.unmodifiable(gesture.points);
       case _SelectionDrag():
         gesture.page.transformSelection(_dragTransform(gesture, pointer));
+      case _LaserDraft():
+        final at = Offset(pointer.x, pointer.y);
+        final marks = gesture.page.laser;
+        if ((at - marks.value.lines.last.points.last).distance < _minStep) {
+          return;
+        }
+        marks.value = marks.value.goingTo(at);
       case _TextTap():
         // A drag isn't a tap.
         if ((Offset(pointer.x, pointer.y) - gesture.at).distance >
@@ -3304,12 +3320,14 @@ class EditorViewModel extends ChangeNotifier {
   };
 
   /// Whether the gesture of [pointer] carries on onto another page when it
-  /// moves there: writing and erasing do; moving, selecting and shapes stay
-  /// on their page.
+  /// moves there: writing, erasing and pointing do; moving, selecting and shapes stay
+  /// on their page, and so do lines along the ruler.
   bool carriesAcross(int pointer) => switch (_gesture) {
+    _ when _ruled != null => false,
     final _StrokeDraft draft when draft.pointer == pointer =>
       draft.neat == null,
     final _Erase erase when erase.pointer == pointer => true,
+    final _LaserDraft laser when laser.pointer == pointer => true,
     _ => false,
   };
 
@@ -3431,6 +3449,9 @@ class EditorViewModel extends ChangeNotifier {
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
     _holdTimer?.cancel();
+    final ruled = _ruled;
+    _ruled = null;
+    if (ruled != null) pointer = ruled.follow(pointer);
     switch (gesture) {
       case _StrokeDraft():
         _stopWritingSound(gesture);
@@ -3443,7 +3464,7 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         final stroke = _strokeFrom(gesture);
         if (_isSpeckOfTape(stroke)) return;
-        final snapped = gesture.neat == null
+        final snapped = gesture.neat == null && ruled == null
             ? _snapToText(gesture.page, stroke)
             : null;
         final change = PageChange(addedStrokes: snapped ?? [stroke]);
@@ -3466,7 +3487,7 @@ class EditorViewModel extends ChangeNotifier {
         final shape = _shapeFrom(gesture);
         if (_isSpeckOfTape(shape)) return;
         final change = PageChange(
-          addedStrokes: gesture.kind == ShapeKind.line
+          addedStrokes: gesture.kind == ShapeKind.line && ruled == null
               ? _snapToText(gesture.page, shape) ?? [shape]
               : [shape],
         );
@@ -3505,6 +3526,8 @@ class EditorViewModel extends ChangeNotifier {
         notifyListeners();
       case _SelectionDrag():
         _transformSelection(gesture.page, _dragTransform(gesture, pointer));
+      case _LaserDraft():
+        _fadeLaserSoon();
       case _TextTap():
         final page = gesture.page;
         final text = page.textAt(gesture.at);
@@ -3647,7 +3670,19 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  void _startGesture(PageInk page, InkPointer pointer) {
+  /// The line along the ruler that's being drawn on, if any.
+  RuledLine? _ruled;
+
+  /// The line along [ruler] that a line of the picked tool from [pointer] on
+  /// follows. Null for tools that don't draw lines, and away from it.
+  RuledLine? _lineAlong(RulerOnPage? ruler, InkPointer pointer) =>
+      tool.drawsFreely ||
+          (tool == EditorTool.shapes && _tools.shape == ShapeKind.line)
+      ? ruler?.lineAt(Offset(pointer.x, pointer.y), width: toolSize)
+      : null;
+
+  void _startGesture(PageInk page, InkPointer pointer, RulerOnPage? ruler) {
+    _ruled = null;
     // The pen's eraser end erases whatever tool is picked, and so does its
     // side button unless another tool is picked for it.
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
@@ -3655,10 +3690,18 @@ class EditorViewModel extends ChangeNotifier {
       _startErase(page, pointer);
       return;
     }
+    if (tool == EditorTool.laser) {
+      // It only shows: nothing on the page moves.
+      _deselect();
+      _startLaser(page, pointer);
+      return;
+    }
     // What's selected moves whatever the tool, so a new image can be put in
     // place straight away. Touching elsewhere lets go of it.
     if (_startSelectionDrag(page, pointer)) return;
     _deselect();
+    final ruled = _ruled = _lineAlong(ruler, pointer);
+    if (ruled != null) pointer = ruled.follow(pointer);
     if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
     } else if (tool == EditorTool.text) {
@@ -3670,7 +3713,7 @@ class EditorViewModel extends ChangeNotifier {
       );
     } else if (tool == EditorTool.shapes) {
       _startShape(page, pointer, kind: _tools.shape);
-    } else if (_tools.straight.contains(tool)) {
+    } else if (ruled == null && _tools.straight.contains(tool)) {
       _startShape(page, pointer, kind: ShapeKind.line, levels: true);
     } else {
       _startDraft(page, pointer);
@@ -3680,6 +3723,7 @@ class EditorViewModel extends ChangeNotifier {
   void _cancelGesture() {
     final gesture = _gesture;
     _gesture = null;
+    _ruled = null;
     _holdTimer?.cancel();
     switch (gesture) {
       case null:
@@ -3696,9 +3740,50 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.lasso.value = const [];
       case _SelectionDrag():
         gesture.page.transformSelection(null);
+      case _LaserDraft():
+        gesture.page.laser.value = gesture.page.laser.value.withoutLast;
+        _fadeLaserSoon();
       case _TextTap():
         break;
     }
+  }
+
+  /// The pages with laser lines on them, and what fades those.
+  final _laserPages = <PageInk>{};
+  Timer? _laserTimer;
+
+  /// Starts a line of the laser pointer. The lines before it stay as long as
+  /// there are new ones, so a word can be underlined and circled.
+  void _startLaser(PageInk page, InkPointer pointer) {
+    _laserTimer?.cancel();
+    if (_laserPages.any((page) => page.laser.value.isFading)) _clearLaser();
+    _laserPages.add(page);
+    page.laser.value = page.laser.value.startingAt(
+      Offset(pointer.x, pointer.y),
+      toolColor!,
+    );
+    _gesture = _LaserDraft(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
+    );
+  }
+
+  void _fadeLaserSoon() {
+    _laserTimer?.cancel();
+    _laserTimer = Timer(LaserMarks.staysFor, () {
+      for (final page in _laserPages.where(_pages.contains)) {
+        page.laser.value = page.laser.value.fading;
+      }
+      _laserTimer = Timer(LaserMarks.fadesFor, _clearLaser);
+    });
+  }
+
+  void _clearLaser() {
+    for (final page in _laserPages.where(_pages.contains)) {
+      page.laser.value = const LaserMarks();
+    }
+    _laserPages.clear();
   }
 
   /// Each PDF page's letters, by page ID, read as the highlighter first
@@ -3836,7 +3921,8 @@ class EditorViewModel extends ChangeNotifier {
   /// Starts counting how long the pointer drawing [draft] holds still, or
   /// starts over if it moved on.
   void _watchForHold(_StrokeDraft draft, InkPointer pointer) {
-    if (!_tools.holdForShapes) return;
+    // Along the ruler it's neat already.
+    if (!_tools.holdForShapes || _ruled != null) return;
     final at = Offset(pointer.x, pointer.y);
     final since = draft.holdingAt;
     if (since != null && (at - since).distance <= _holdWobble * pointer.pixel) {
@@ -4727,6 +4813,7 @@ class EditorViewModel extends ChangeNotifier {
     _penFirstUsed.close();
     _textWanted.close();
     _stopSoundChecks();
+    _laserTimer?.cancel();
     _holdTimer?.cancel();
     _readTimer?.cancel();
     _languageMissing.close();
@@ -4905,6 +4992,15 @@ class _LassoDraft extends _Gesture {
   });
 
   final points = <Offset>[];
+}
+
+/// A line of the laser pointer.
+class _LaserDraft extends _Gesture {
+  _LaserDraft({
+    required super.page,
+    required super.pointer,
+    required super.isPen,
+  });
 }
 
 enum _DragKind { move, resize, turn }
