@@ -75,6 +75,7 @@ class _FindBarState extends State<FindBar> {
                     decoration: const InputDecoration(
                       hintText: 'Find in this notebook',
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
                     ),
                     onChanged: viewModel.setQuery,
                     onSubmitted: (_) => viewModel.next(),

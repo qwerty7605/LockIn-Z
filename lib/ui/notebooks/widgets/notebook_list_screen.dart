@@ -11,6 +11,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/keyboard.dart';
 import '../../core/scan_reading_progress.dart';
 import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
@@ -47,6 +48,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   bool _openingFiles = false;
   final _search = TextEditingController();
   bool _searching = false;
+
+  /// Keeps the search box when the bar around it gets a progress bar. A new
+  /// one would take the keyboard, even from under a notebook that opened.
+  final _searchBox = GlobalKey();
 
   @override
   void initState() {
@@ -229,6 +234,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       ),
                 title: _searching
                     ? WhileOnScreen(
+                        key: _searchBox,
                         onChanged: viewModel.setSearchShows,
                         child: TextField(
                           controller: _search,
@@ -237,6 +243,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                           decoration: const InputDecoration(
                             hintText: 'Search notebooks and notes',
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
                           ),
                           onChanged: viewModel.setSearch,
                         ),
@@ -662,6 +669,8 @@ class _LibraryGridState extends State<_LibraryGrid> {
     const cardRatio = 0.72;
     final itemCount = folders.length + notebooks.length;
     return CustomScrollView(
+      // What a search found is under the keyboard otherwise.
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         if (itemCount > 0)
           SliverPadding(
@@ -728,7 +737,7 @@ class _LibraryGridState extends State<_LibraryGrid> {
                     pinned: library.isPinned(notebook.id),
                     onOpen: selecting
                         ? () => viewModel.toggleNotebook(notebook.id)
-                        : () => context.go(Routes.notebook(notebook.id)),
+                        : () => _open(context, Routes.notebook(notebook.id)),
                     onSelect: () => viewModel.toggleNotebook(notebook.id),
                     canDrag: canDrag,
                     selecting: selecting,
@@ -795,6 +804,13 @@ class _ScansBeingRead extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Opens the notebook at [path]. A search is still there after it, but not
+/// its keyboard, which would cover what was found.
+void _open(BuildContext context, String path) {
+  closeKeyboard();
+  context.go(path);
 }
 
 /// Pages whose words have what's searched for, under the notebooks found
@@ -879,8 +895,10 @@ List<Widget> _noteMatchSlivers(
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          onTap: () =>
-              context.go(Routes.notebookAt(match.notebookId, match.pageIndex)),
+          onTap: () => _open(
+            context,
+            Routes.notebookAt(match.notebookId, match.pageIndex),
+          ),
         );
       },
     ),
