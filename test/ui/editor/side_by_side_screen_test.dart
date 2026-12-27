@@ -214,6 +214,67 @@ void main() {
       await _end(tester);
     });
 
+    testWidgetsWithDatabase('open from a button above the page on a tablet', (
+      tester,
+      db,
+    ) async {
+      final (biology, _) = await _start(tester, db);
+      await _open(tester, biology.id);
+      final button = find.byTooltip('Open another notebook');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await readFiles(tester);
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, 'Chemistry'));
+      await _settle(tester);
+      expect(find.byType(EditorScreen), findsNWidgets(2));
+      expect(button, findsNothing);
+
+      await tester.tap(find.byTooltip('Close this notebook'));
+      await _settle(tester);
+      expect(button, findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgetsWithDatabase('open from the toolbar on a phone, for those who '
+        'put a button there', (tester, db) async {
+      await SettingsRepository(db).setToolBarPreferences(
+        const ToolBarPreferences(
+          buttons: [
+            ToolBarButton.tool(EditorTool.pen),
+            ToolBarButton.shortcut(ToolBarShortcut.openAnother),
+          ],
+        ),
+      );
+      final (biology, _) = await _start(tester, db, size: _phone);
+      await _open(tester, biology.id);
+      // Not above the page too, where a phone has little room.
+      final button = find.byTooltip('Open another notebook');
+      expect(button, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(CompactToolBar), matching: button),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await readFiles(tester);
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, 'Chemistry'));
+      await _settle(tester);
+      expect(find.byType(EditorScreen), findsNWidgets(2));
+
+      // With two open there's no room for a third.
+      final buttons = tester.widgetList<IconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton && widget.tooltip == 'Open another notebook',
+        ),
+      );
+      expect(buttons, hasLength(2));
+      expect(buttons.map((button) => button.onPressed), everyElement(isNull));
+      await _end(tester);
+    });
+
     testWidgetsWithDatabase('can be one that is new, for notes in the same '
         'folder', (tester, db) async {
       final (biology, _) = await _start(tester, db);

@@ -12,6 +12,7 @@ import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
 import 'shape_picker.dart';
+import 'side_by_side.dart';
 
 /// Names and icons for the tools.
 extension EditorToolLabels on EditorTool {
@@ -59,6 +60,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.sharePage => 'Share page as image',
     ToolBarShortcut.scanPages => 'Scan pages',
     ToolBarShortcut.zoomBox => 'Zoom box',
+    ToolBarShortcut.openAnother => 'Open another notebook',
   };
 
   IconData get icon => switch (this) {
@@ -78,6 +80,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.sharePage => LucideIcons.share2,
     ToolBarShortcut.scanPages => LucideIcons.scanText,
     ToolBarShortcut.zoomBox => LucideIcons.scanSearch,
+    ToolBarShortcut.openAnother => LucideIcons.columns2,
   };
 }
 
@@ -790,6 +793,9 @@ class ShortcutButton extends StatelessWidget {
         switch (shortcut) {
           ToolBarShortcut.undo => viewModel.canUndo,
           ToolBarShortcut.redo => viewModel.canRedo,
+          // No more than two fit.
+          ToolBarShortcut.openAnother =>
+            SideBySide.maybeOf(context)?.onOpenAnother != null,
           _ => true,
         };
     return _ToolBarButton(

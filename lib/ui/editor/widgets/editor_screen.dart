@@ -512,6 +512,9 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
+        ToolBarShortcut.openAnother => SideBySide.maybeOf(
+          context,
+        )?.onOpenAnother?.call(),
       };
 
   /// Takes a photo with the camera, and puts it on the page in view.
@@ -1938,6 +1941,14 @@ class _EditorScreenState extends State<EditorScreen> {
             icon: const Icon(LucideIcons.globe),
             onPressed: _toggleBrowser,
           ),
+        // On phones it's in the menu, and can go on the tool bar.
+        if (!isPhone)
+          if (SideBySide.maybeOf(context)?.onOpenAnother case final open?)
+            IconButton(
+              tooltip: 'Open another notebook',
+              icon: const Icon(LucideIcons.columns2),
+              onPressed: open,
+            ),
         if (canEdit && viewModel.isRecording) ...[
           viewModel.isRecordingPaused
               ? IconButton(
