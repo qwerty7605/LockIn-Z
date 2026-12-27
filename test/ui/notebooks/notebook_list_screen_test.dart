@@ -68,6 +68,17 @@ import '../../helpers/study.dart';
 const _phone = Size(412, 915);
 const _tablet = Size(1280, 800);
 
+/// Reads PDFs only once a test says so.
+class _SlowPdfReader extends FakePdfReader {
+  final isReady = Completer<void>();
+
+  @override
+  Future<List<Size>> pageSizes(String path) async {
+    await isReady.future;
+    return super.pageSizes(path);
+  }
+}
+
 Future<void> _pumpScreen(
   WidgetTester tester,
   AppDatabase db, {
@@ -731,6 +742,39 @@ void main() {
       final [second, _] = await ids(db);
       expect(editorFor(second), findsOneWidget);
       expect(opened.timesDone, 2);
+    });
+
+    testWidgetsWithDatabase('puts away the keyboard of a search', (
+      tester,
+      db,
+    ) async {
+      final opened = FakeOpenedFiles();
+      final reader = _SlowPdfReader();
+      await _pumpScreen(tester, db, openedFiles: opened, pdfReader: reader);
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'lesson');
+      await _waitForNoteSearch(tester);
+      expect(tester.testTextInput.isVisible, isTrue);
+      final box = tester.state(find.byType(EditableText));
+
+      // A bar shows meanwhile. It mustn't bring a new search box, which would
+      // take the keyboard, also from under the notebook.
+      opened.open(sentFile('/cache/Lesson 3.pdf', FileKind.pdf));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(tester.state(find.byType(EditableText)), same(box));
+
+      reader.isReady.complete();
+      await tester.pumpAndSettle();
+      final [id] = await ids(db);
+      expect(editorFor(id), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      GoRouter.of(tester.element(editorFor(id))).pop();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'lesson'), findsOneWidget);
     });
 
     testWidgetsWithDatabase('opens the notebook that has it already', (
@@ -1855,6 +1899,30 @@ void main() {
     await tester.tap(find.text('Physics · page 2'));
     await tester.pumpAndSettle();
     expect(find.text('Editor for ${notebook.id}1'), findsOneWidget);
+
+    // Back shows what was found, without the keyboard over it.
+    GoRouter.of(tester.element(find.textContaining('Editor for'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Physics · page 2'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgetsWithDatabase('scrolling through what was found puts the keyboard '
+      'away', (tester, db) async {
+    for (var i = 0; i < 12; i++) {
+      await NotebookRepository(db).createNotebook('Physics $i');
+    }
+    await _pumpScreen(tester, db);
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'physics');
+    await _waitForNoteSearch(tester);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.drag(find.byType(NotebookCard).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.widgetWithText(TextField, 'physics'), findsOneWidget);
   });
 
   /// Pumps until [found], with time for the database.
