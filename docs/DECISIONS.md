@@ -394,6 +394,15 @@ The server's address can be found in the app, so anyone can send it requests. A 
 
 Each limit can be taken away by itself on Cloudflare (`none`). One for everyone together stops the tools for all as soon as a few use them a lot, so it isn't for every stage of the app. What's set is kept there, not here. A hard limit on the key, on OpenAI's website, comes on top: a budget there without it only sends an alert.
 
+## Plans pay for the study tools, once they're switched on (2026-12-27)
+The study tools are the only part of the app that costs money each time it's used, so a plan is to pay for them: Basic with 15 PDFs a month or Plus with 50, by the month or the year, and one refill of 35 more for who uses theirs up. Everything else stays free. All of it is built, and off: until there's a shop to buy a plan in, everyone uses the study tools for free, as before. How it works on the server: `server/ai/README.md`, "Plans".
+- **Counted in PDFs, by what they really cost.** Nobody can picture a token. One PDF is what a summary, 50 flashcards and 50 quiz questions of some 50 pages cost, so a whole book counts as more than a handout. Counting files instead would make the longest ones a loss.
+- **By the month, not the day.** Students cram before exams, and a daily limit would stop them just then. What's left isn't carried over: who needs more for a month takes Plus for it, or the refill.
+- **Few choices.** The refill is only offered once a plan is used up, and is the only button there.
+- **No accounts.** The purchase itself proves who paid, so there's no name, email or password to keep or lose. A new phone gets the plan back from the shop.
+- **The server decides, not the app.** The app only shows what the server says is left, so a changed app gets nothing more.
+- **A shop is one file on the server** (`src/shops.js`). Google Play goes there, and Apple's shop later, without touching the rest. Prices are only in the shop, in the user's own money.
+
 ## The study tools stay open to everyone, for now (2026-12-22)
 A code lock for the AI study tools was built and put live on 2026-12-22 (merge 4f0bd3b), then undone the same day at the owner's word: for now they want everyone to use them. What that can cost is limited since 2026-12-23, see above. To bring the lock back, revert commit 51c4b6c.
 

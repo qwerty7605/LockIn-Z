@@ -20,7 +20,7 @@ Also: the owner's colors on an always-light, mostly white look, and the app icon
 Every part above is built. What's left, in order:
 1. Everything above is in `main` since 2026-12-21, merged from `develop` at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
 2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
-3. Before the app goes to more people, none of it decided yet: who may use the study tools and how much (they have spending limits, section 23), a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
+3. Before the app goes to more people, none of it decided yet: the plans for the study tools connected to Google Play and switched on (section 44; the tools have spending limits too, section 23), a release signing key (release builds use the debug key for now), database migrations from then on, a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
 ## 1. Canvas, drawing tools, colors
@@ -327,6 +327,10 @@ Branch `feature/mark-found-words`. Done (2026-12-27)
 3. A page found on the home screen opens with the bar and the marks, without the keyboard.
 4. The marks stay on their words while the user writes, moves things, or adds and moves pages.
 5. Words on scanned pages come last: all others are found at once, while those pages are still being read. Handwriting in capital letters is read better, also by Writing to text. After the update, the first search in a notebook reads its pages once more, for where their words are.
+
+## 44. Plans for the study tools, built but off, 2026-12-27
+Everyone uses the study tools for free until the owner switches the plans on, which takes a shop first: Google Play, once the app may be sold there. The plans and why they are as they are: `docs/DECISIONS.md`.
+1. The server gives each phone one free try, counts what a plan has left, and asks the shop whether a purchase is real. What it needs from a shop is one file, `server/ai/src/shops.js`. Branch `feature/plans-server`. Done (2026-12-27)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

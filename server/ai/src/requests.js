@@ -1,10 +1,10 @@
 // What both parts of the server need to take requests from anyone: readers
 // that stop at a size, and answers that say what's wrong.
 
-/** An error the app understands: [code] says which. */
-export function problem(status, code, message) {
+/** An error the app understands: [code] says which. [more] goes along. */
+export function problem(status, code, message, more = {}) {
   return Response.json(
-    { error: { message, type: 'server_error', code } },
+    { error: { message, type: 'server_error', code }, ...more },
     { status },
   );
 }
