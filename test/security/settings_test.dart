@@ -122,17 +122,18 @@ void main() {
   Map<String, Object?> copyOf(Map<String, Object?> json) =>
       jsonDecode(jsonEncode(json)) as Map<String, Object?>;
 
-  test('restoring them takes any value anywhere', () async {
-    final good = await goodSettings(notebookId: hostileId(1), now: now);
-    await use(good);
-    final places = placesIn(good).toList();
-    // Or it wouldn't be all the settings.
-    expect(places.length, greaterThan(250));
+  // Four of the values in each place, others at the next place. Each is a
+  // test of its own, as they take a while.
+  for (var i = 0; i < 4; i++) {
+    test('restoring them takes any value anywhere, ${i + 1} of 4', () async {
+      final good = await goodSettings(notebookId: hostileId(1), now: now);
+      await use(good);
+      final places = placesIn(good).toList();
+      // Or it wouldn't be all the settings.
+      expect(places.length, greaterThan(250));
 
-    final values = hostileValues.entries.toList();
-    for (final (at, place) in places.indexed) {
-      // Four of the values each, others at the next place.
-      for (var i = 0; i < 4; i++) {
+      final values = hostileValues.entries.toList();
+      for (final (at, place) in places.indexed) {
         final MapEntry(key: name, :value) =
             values[(at + i * 5) % values.length];
         final json = copyOf(good);
@@ -143,8 +144,8 @@ void main() {
           fail('${place.join('.')} with $name: $error');
         }
       }
-    }
-  });
+    });
+  }
 
   for (final MapEntry(key: name, :value) in hostileValues.entries) {
     test('restoring them takes $name everywhere', () async {

@@ -384,6 +384,9 @@ Branch `feature/page-tables`. Done (2026-12-28).
 3. Search finds words in it and marks their cells. The Reviewer, reading aloud and copying read it row by row. PDFs keep its words as text.
 4. The database is at version 3 (`table_look` in `page_texts` and `sticker_texts`). Older versions of the app open files with tables and show the words.
 
+## 52. Calculator, 2026-12-28
+Branch `feature/calculator`. Done (2026-12-28). In ☰, a notebook's ⋮, and as a button for the toolbar. Sums with brackets, percents as on phones, powers, roots, angles in degrees or radians, logarithms and factorials (`calculate`, our own reader of sums). It keeps the last 20 until the app closes, and in a notebook puts the sum and its result on the page as text.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

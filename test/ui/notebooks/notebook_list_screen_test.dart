@@ -370,6 +370,7 @@ void main() {
       'Notebooks',
       'Planner',
       'Study timer',
+      'Calculator',
       'Study time',
       'Study with friends',
       'Recently deleted',
@@ -379,8 +380,19 @@ void main() {
       'Storage',
       'AI usage',
     ]) {
+      // The last ones may be further down.
+      await tester.scrollUntilVisible(
+        find.text(item),
+        100,
+        scrollable: find.descendant(
+          of: find.byType(Drawer),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(find.text(item), findsOneWidget, reason: item);
     }
+    await tester.ensureVisible(find.text('Labels'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Labels'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
