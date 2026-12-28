@@ -482,3 +482,12 @@ The owner wants every page symmetrical, choices that don't grow when tapped, and
 - `EvenRow` and `EvenWrap` are render objects, as `LayoutBuilder` can't be used in dialogs, which ask how big their contents would like to be.
 - Segmented buttons are for two to five choices, chips for a few more, and a list to open for many or for ones the user makes, such as subjects: it takes one line with two subjects or twenty.
 - A button that can't be used now is gray instead of gone, so nothing under a finger moves.
+
+## Settings (2026-12-29)
+The ☰ menu had 18 lines, more than a phone shows. Android's own guide: a menu has the parts of the app people go to, Settings has what's set once and seldom looked at again, and Help comes last.
+- What decided where each went is how often it's opened, not what it's about. The calculator and Recently deleted stayed in the menu; colors, backup, storage, the app's lock, widgets, alarms and plans moved.
+- Each line in Settings says how things are ("On, 1 minute after you leave the app") or what's behind it, so most visits end there.
+- Labels aren't a setting: they're edited where they're used, on the home screen and in a notebook's Labels.
+- A backup that failed shows at Settings in the menu, and then at Backup, so moving it hid no warning.
+- Back from these pages goes to Settings, as they're under it in the app's addresses too.
+

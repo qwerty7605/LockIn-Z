@@ -42,6 +42,8 @@ import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
 import '../ui/scan/view_models/scan_view_model.dart';
 import '../ui/scan/widgets/scan_screen.dart';
+import '../ui/settings/view_models/settings_view_model.dart';
+import '../ui/settings/widgets/settings_screen.dart';
 import '../ui/storage/view_models/storage_view_model.dart';
 import '../ui/storage/widgets/storage_screen.dart';
 import '../ui/study/view_models/study_view_model.dart';
@@ -223,19 +225,6 @@ GoRouter createRouter() => GoRouter(
           ),
         ),
         GoRoute(
-          path: Routes.storage,
-          builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => StorageViewModel(
-              storageRepository: context.read(),
-              versionRepository: context.read(),
-              pdfRepository: context.read(),
-              recordingRepository: context.read(),
-              imageRepository: context.read(),
-            ),
-            child: const StorageScreen(),
-          ),
-        ),
-        GoRoute(
           path: Routes.planner,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => PlannerViewModel(
@@ -293,11 +282,6 @@ GoRouter createRouter() => GoRouter(
             child: const StudyStatsScreen(),
           ),
         ),
-        // Its view model is the whole app's, made above the router.
-        GoRoute(
-          path: Routes.look,
-          builder: (context, state) => const LookScreen(),
-        ),
         GoRoute(
           path: Routes.help,
           builder: (context, state) => ChangeNotifierProvider(
@@ -327,82 +311,114 @@ GoRouter createRouter() => GoRouter(
           ),
         ),
         GoRoute(
-          path: Routes.ai,
+          path: Routes.settings,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => AiUsageViewModel(aiRepository: context.read()),
-            child: const AiUsageScreen(),
-          ),
-        ),
-        GoRoute(
-          path: Routes.plans,
-          builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => PlansViewModel(planRepository: context.read()),
-            child: const PlansScreen(),
-          ),
-        ),
-        GoRoute(
-          path: Routes.backup,
-          builder: (context, state) => ChangeNotifierProvider(
-            create: (context) => BackupViewModel(
-              phoneBackupRepository: context.read(),
-              phoneFolderRepository: context.read(),
-              notebookFileRepository: context.read(),
-              recordingRepository: context.read(),
-              settingsRepository: context.read(),
-              coverRepository: context.read(),
-              schedulePhotoRepository: context.read(),
-            ),
-            child: const BackupScreen(),
+            create: (context) =>
+                SettingsViewModel(phoneBackupRepository: context.read()),
+            child: const SettingsScreen(),
           ),
           routes: [
+            // Its view model is the whole app's, made above the router.
             GoRoute(
-              path: Routes.phoneRestore,
-              builder: (context, state) => ChangeNotifierProvider(
-                create: (context) => PhoneRestoreViewModel(
-                  phoneBackupRepository: context.read(),
-                  coverRepository: context.read(),
-                  schedulePhotoRepository: context.read(),
-                  settingsRepository: context.read(),
-                  plannerRepository: context.read(),
-                  reminderRepository: context.read(),
-                  pdfRepository: context.read(),
-                  recordingRepository: context.read(),
-                  imageRepository: context.read(),
-                  picksFolder: state.uri.queryParameters.containsKey('pick'),
-                ),
-                child: const PhoneRestoreScreen(),
-              ),
+              path: Routes.look,
+              builder: (context, state) => const LookScreen(),
             ),
             GoRoute(
-              path: Routes.driveBackup,
+              path: Routes.backup,
               builder: (context, state) => ChangeNotifierProvider(
-                create: (context) => DriveBackupViewModel(
+                create: (context) => BackupViewModel(
+                  phoneBackupRepository: context.read(),
+                  phoneFolderRepository: context.read(),
+                  notebookFileRepository: context.read(),
+                  recordingRepository: context.read(),
+                  settingsRepository: context.read(),
                   coverRepository: context.read(),
                   schedulePhotoRepository: context.read(),
-                  driveBackupRepository: context.read(),
-                  settingsRepository: context.read(),
                 ),
-                child: const DriveBackupScreen(),
+                child: const BackupScreen(),
               ),
               routes: [
                 GoRoute(
-                  path: Routes.driveRestore,
+                  path: Routes.phoneRestore,
                   builder: (context, state) => ChangeNotifierProvider(
-                    create: (context) => DriveRestoreViewModel(
+                    create: (context) => PhoneRestoreViewModel(
+                      phoneBackupRepository: context.read(),
                       coverRepository: context.read(),
                       schedulePhotoRepository: context.read(),
-                      driveBackupRepository: context.read(),
                       settingsRepository: context.read(),
                       plannerRepository: context.read(),
                       reminderRepository: context.read(),
                       pdfRepository: context.read(),
                       recordingRepository: context.read(),
                       imageRepository: context.read(),
+                      picksFolder: state.uri.queryParameters.containsKey(
+                        'pick',
+                      ),
                     ),
-                    child: const DriveRestoreScreen(),
+                    child: const PhoneRestoreScreen(),
                   ),
                 ),
+                GoRoute(
+                  path: Routes.driveBackup,
+                  builder: (context, state) => ChangeNotifierProvider(
+                    create: (context) => DriveBackupViewModel(
+                      coverRepository: context.read(),
+                      schedulePhotoRepository: context.read(),
+                      driveBackupRepository: context.read(),
+                      settingsRepository: context.read(),
+                    ),
+                    child: const DriveBackupScreen(),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: Routes.driveRestore,
+                      builder: (context, state) => ChangeNotifierProvider(
+                        create: (context) => DriveRestoreViewModel(
+                          coverRepository: context.read(),
+                          schedulePhotoRepository: context.read(),
+                          driveBackupRepository: context.read(),
+                          settingsRepository: context.read(),
+                          plannerRepository: context.read(),
+                          reminderRepository: context.read(),
+                          pdfRepository: context.read(),
+                          recordingRepository: context.read(),
+                          imageRepository: context.read(),
+                        ),
+                        child: const DriveRestoreScreen(),
+                      ),
+                    ),
+                  ],
+                ),
               ],
+            ),
+            GoRoute(
+              path: Routes.storage,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) => StorageViewModel(
+                  storageRepository: context.read(),
+                  versionRepository: context.read(),
+                  pdfRepository: context.read(),
+                  recordingRepository: context.read(),
+                  imageRepository: context.read(),
+                ),
+                child: const StorageScreen(),
+              ),
+            ),
+            GoRoute(
+              path: Routes.ai,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) =>
+                    AiUsageViewModel(aiRepository: context.read()),
+                child: const AiUsageScreen(),
+              ),
+            ),
+            GoRoute(
+              path: Routes.plans,
+              builder: (context, state) => ChangeNotifierProvider(
+                create: (context) =>
+                    PlansViewModel(planRepository: context.read()),
+                child: const PlansScreen(),
+              ),
             ),
           ],
         ),

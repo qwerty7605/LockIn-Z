@@ -473,7 +473,8 @@ class _PlaceButton extends StatelessWidget {
   );
 }
 
-/// The labels, to show the notebooks with one from every folder.
+/// The labels, to show the notebooks with one from every folder, and a way
+/// to edit them.
 class _LabelBar extends StatelessWidget {
   const _LabelBar({required this.viewModel});
 
@@ -502,6 +503,12 @@ class _LabelBar extends StatelessWidget {
                     viewModel.showLabel(value ? label.id : null),
               ),
             ),
+          ActionChip(
+            avatar: const Icon(LucideIcons.pencil),
+            label: const Text('Edit'),
+            tooltip: 'Rename, recolor or delete labels',
+            onPressed: () => showLabelEditor(context),
+          ),
         ],
       ),
     );

@@ -6,6 +6,7 @@ import '../../core/ai_text.dart';
 import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/section_heading.dart';
 import '../view_models/ai_usage_view_model.dart';
 
 /// How much the study tools have used the AI on this phone, and about
@@ -26,7 +27,7 @@ class AiUsageScreen extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 600),
+                  constraints: const BoxConstraints(maxWidth: 700),
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 8,
@@ -46,37 +47,13 @@ class AiUsageScreen extends StatelessWidget {
                                     'of the app.',
                         ),
                       ),
-                      _Heading('Used on this ${deviceName(context)}'),
+                      SectionHeading('Used on this ${deviceName(context)}'),
                       _Usage(viewModel: viewModel),
                     ],
                   ),
                 ),
               ),
             ),
-    );
-  }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
     );
   }
 }

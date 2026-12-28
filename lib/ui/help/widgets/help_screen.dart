@@ -22,7 +22,7 @@ class HelpScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<HelpViewModel>();
     return Scaffold(
-      appBar: AppBar(title: const ScreenTitle('Help')),
+      appBar: AppBar(title: const ScreenTitle('Help and feedback')),
       body: SafeArea(
         top: false,
         bottom: false,

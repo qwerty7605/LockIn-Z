@@ -919,8 +919,7 @@ class NotebookListViewModel extends ChangeNotifier {
     final backups = _phoneBackupRepository;
     if (backups == null || !backups.isAvailable) return;
     try {
-      final status = await backups.status();
-      final fails = status.isOn && status.problem != null;
+      final fails = (await backups.status()).fails;
       if (_isDisposed || fails == _phoneBackupFails) return;
       _phoneBackupFails = fails;
       notifyListeners();

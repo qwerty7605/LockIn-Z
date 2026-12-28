@@ -42,7 +42,7 @@ class DriveBackupScreen extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 600),
+                  constraints: const BoxConstraints(maxWidth: 700),
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 8,

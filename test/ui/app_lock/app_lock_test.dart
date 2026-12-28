@@ -114,21 +114,15 @@ void main() {
     expect(find.textContaining('has no screen lock anymore'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('the menu turns it on, and says when it locks', (
+  testWidgetsWithDatabase('Settings turns it on, and says when it locks', (
     tester,
     db,
   ) async {
     final phone = FakePhoneLock();
     await pumpApp(tester, db, phoneLock: phone);
     final settings = SettingsRepository(db);
-    final menu = find.byTooltip('Menu');
     final onOff = find.widgetWithText(SwitchListTile, 'Lock LockIn Z');
-    await tester.tap(menu);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('App lock'), 100);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('App lock'));
-    await tester.pumpAndSettle();
+    await openSetting(tester, 'App lock');
     expect(find.text('After 1 minute'), findsNothing);
 
     await tester.tap(onOff);
@@ -155,12 +149,7 @@ void main() {
       'first', (tester, db) async {
     final phone = FakePhoneLock(answer: PhoneLockAnswer.noLock);
     await pumpApp(tester, db, phoneLock: phone);
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('App lock'), 100);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('App lock'));
-    await tester.pumpAndSettle();
+    await openSetting(tester, 'App lock');
     final onOff = find.widgetWithText(SwitchListTile, 'Lock LockIn Z');
     SwitchListTile asShown() => tester.widget(onOff);
     expect(find.textContaining('has no screen lock yet'), findsOneWidget);
@@ -192,8 +181,7 @@ void main() {
     db,
   ) async {
     await pumpApp(tester, db, phoneLock: FakePhoneLock(isSupported: false));
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
+    await openPart(tester, 'Settings');
     await tester.scrollUntilVisible(find.text('AI usage'), 100);
     expect(find.text('App lock'), findsNothing);
   });

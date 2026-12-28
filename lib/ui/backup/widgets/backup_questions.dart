@@ -31,10 +31,7 @@ Future<bool> askAboutEarlierBackup(
             ),
           ],
           const SizedBox(height: 16),
-          const Text(
-            'You can also do it later: tap the menu at the top left, then '
-            'Backup.',
-          ),
+          const Text('You can also do it later, in Settings → Backup.'),
         ],
       ),
       actions: [

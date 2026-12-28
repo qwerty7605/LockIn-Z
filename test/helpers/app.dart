@@ -10,6 +10,8 @@ import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/open_ai.dart';
 import 'package:lockin_z/data/services/plan_server.dart';
+import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
+import 'package:lockin_z/ui/settings/widgets/settings_screen.dart';
 import 'package:provider/provider.dart';
 
 import 'drive.dart';
@@ -89,5 +91,31 @@ Future<void> pumpApp(
       ),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// Opens the part of the app called [name] from the ☰ menu of the home screen.
+Future<void> openPart(WidgetTester tester, String name) async {
+  await tester.tap(find.byTooltip('Menu'));
+  await tester.pumpAndSettle();
+  await _tapRow(tester, find.byType(AppMenu), name);
+}
+
+/// Opens [name] from Settings, starting from the home screen.
+Future<void> openSetting(WidgetTester tester, String name) async {
+  await openPart(tester, 'Settings');
+  await _tapRow(tester, find.byType(SettingsScreen), name);
+}
+
+/// Taps the row called [name] in [list], scrolled to first.
+Future<void> _tapRow(WidgetTester tester, Finder list, String name) async {
+  final row = find.descendant(of: list, matching: find.text(name));
+  await tester.scrollUntilVisible(
+    row,
+    100,
+    scrollable: find.descendant(of: list, matching: find.byType(Scrollable)),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(row);
   await tester.pumpAndSettle();
 }

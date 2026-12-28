@@ -151,7 +151,7 @@ class RestoreScaffold<P extends Object> extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
+            constraints: const BoxConstraints(maxWidth: 700),
             child: body,
           ),
         ),
@@ -163,7 +163,7 @@ class RestoreScaffold<P extends Object> extends StatelessWidget {
                 child: Align(
                   heightFactor: 1,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 568),
+                    constraints: const BoxConstraints(maxWidth: 668),
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(

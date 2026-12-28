@@ -66,7 +66,7 @@ void main() {
                   Scaffold(appBar: AppBar(), body: const Text('Bin')),
             ),
             GoRoute(
-              path: Routes.storage,
+              path: '${Routes.settings}/${Routes.storage}',
               builder: (_, _) => ChangeNotifierProvider(
                 create: (_) => StorageViewModel(
                   storageRepository: StorageRepository(

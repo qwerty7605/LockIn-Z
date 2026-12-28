@@ -183,9 +183,12 @@ class _WithoutFiles extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Your PDFs, pictures and recordings are one folder up. To bring '
-            'them back too, pick the "LockIn Z" folder itself.',
+          const Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: Text(
+              'Your PDFs, pictures and recordings are one folder up. To bring '
+              'them back too, pick the "LockIn Z" folder itself.',
+            ),
           ),
           Align(
             alignment: AlignmentDirectional.centerEnd,

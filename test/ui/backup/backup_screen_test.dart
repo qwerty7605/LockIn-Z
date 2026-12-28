@@ -73,7 +73,7 @@ Future<void> _pumpScreen(
         builder: (context, state) => const Text('Notebook list'),
         routes: [
           GoRoute(
-            path: Routes.backup,
+            path: '${Routes.settings}/${Routes.backup}',
             builder: (context, state) => ChangeNotifierProvider(
               create: (_) => BackupViewModel(
                 phoneBackupRepository: backups,

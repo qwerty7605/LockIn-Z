@@ -141,6 +141,11 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
         ),
       ),
       actions: [
+        if (library.labels.isNotEmpty)
+          TextButton(
+            onPressed: () => showLabelEditor(context),
+            child: const Text('Edit labels'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Done'),

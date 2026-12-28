@@ -39,7 +39,7 @@ Future<void> _pumpScreen(
             const Scaffold(body: Text('Notebook list')),
         routes: [
           GoRoute(
-            path: '${Routes.backup}/${Routes.phoneRestore}',
+            path: '${Routes.settings}/${Routes.backup}/${Routes.phoneRestore}',
             builder: (context, state) => ChangeNotifierProvider(
               create: (_) => PhoneRestoreViewModel(
                 phoneBackupRepository: backups,

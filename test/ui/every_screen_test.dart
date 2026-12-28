@@ -703,10 +703,17 @@ class _Walk {
         ? find.byTooltip('Create')
         : find.text('Create');
     await see('home');
+    await tap(find.widgetWithText(ActionChip, 'Edit'));
+    await see('edit labels');
+    await back();
     await tap(find.byTooltip('Menu'));
     await see('menu');
     await toEnd();
     await see('menu, end');
+    await choose('Settings');
+    await see('settings');
+    await toEnd();
+    await see('settings, end');
     await back();
     await tap(find.byTooltip('Sort'));
     await see('sort');
@@ -724,13 +731,11 @@ class _Walk {
     await toEnd();
     await see('new planner, end');
     await back();
-    for (final label in ['Labels', 'Home screen widgets']) {
-      await tap(find.byTooltip('Menu'));
-      await choose(label);
-      await see(label);
-      await back();
-    }
-    await tap(find.byTooltip('Menu'));
+    await back();
+    await go(Routes.settingsPath);
+    await choose('Home screen widgets');
+    await see('home screen widgets');
+    await back();
     await choose('App lock');
     await see('app lock, no screen lock');
     _phoneLock.answer = PhoneLockAnswer.unlocked;
@@ -747,6 +752,7 @@ class _Walk {
     _phoneLock.answer = PhoneLockAnswer.unlocked;
     await tap(find.text('Unlock'));
     await back();
+    await go(Routes.notebooks);
     for (final label in ['Move to', 'Labels', 'Change cover', 'Rename']) {
       await tap(find.byTooltip('More options').first);
       if (label == 'Move to') await see('notebook options');
@@ -1508,7 +1514,7 @@ class _Walk {
     await go(Routes.studyPath(_notes));
     await see('study, needs a plan');
     await go(Routes.notebooks);
-    await tap(find.byTooltip('Menu'));
+    await go(Routes.settingsPath);
     await choose('Plans');
     await see('plans, to pick from');
     await toEnd();

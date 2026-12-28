@@ -272,6 +272,7 @@ void main() {
         Routes.phoneRestorePath,
         Routes.driveBackupPath,
         Routes.scanPath,
+        Routes.settingsPath,
         Routes.helpPath,
         Routes.reportPath,
       ]) {

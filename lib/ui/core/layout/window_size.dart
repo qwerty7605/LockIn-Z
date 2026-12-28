@@ -57,6 +57,11 @@ EdgeInsets columnMargins(BuildContext context) {
   );
 }
 
+/// [columnMargins] for a page of rows, which have 16 of their own at both
+/// sides, so they can be tapped beside their words too.
+EdgeInsets rowMargins(BuildContext context) =>
+    columnMargins(context) - const EdgeInsets.symmetric(horizontal: 16);
+
 /// How wide a page's column is at most.
 const _columnWidth = 668.0;
 
