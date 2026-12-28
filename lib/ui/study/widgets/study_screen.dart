@@ -1,6 +1,9 @@
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../routing/routes.dart';
 import '../view_models/study_view_model.dart';
 import 'flashcards_tab.dart';
 import 'quiz_tab.dart';
@@ -31,9 +34,16 @@ class StudyScreen extends StatelessWidget {
         appBar: AppBar(
           title: Text(
             viewModel.notebookTitle.isEmpty
-                ? 'Study'
-                : 'Study: ${viewModel.notebookTitle}',
+                ? 'Reviewer'
+                : 'Reviewer: ${viewModel.notebookTitle}',
           ),
+          actions: [
+            IconButton(
+              tooltip: 'Send feedback',
+              icon: const Icon(LucideIcons.messageSquareText),
+              onPressed: () => context.push(Routes.reportPath),
+            ),
+          ],
           bottom: TabBar(
             // Leaves "Flashcards" its room on a phone with big words.
             labelPadding: const EdgeInsets.symmetric(horizontal: 4),

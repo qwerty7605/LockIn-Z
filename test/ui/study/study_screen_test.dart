@@ -25,8 +25,8 @@ void main() {
       openAi: FakeOpenAi.withoutServer(),
     );
 
-    expect(find.text('Study: Biology'), findsOneWidget);
-    expect(find.textContaining("aren't switched on"), findsOneWidget);
+    expect(find.text('Reviewer: Biology'), findsOneWidget);
+    expect(find.textContaining("isn't switched on"), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,7 @@ import 'package:lockin_z/domain/models/opened_file.dart';
 import 'package:lockin_z/domain/models/outside_text.dart';
 import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
+import 'package:lockin_z/domain/models/problem_report.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -173,7 +175,11 @@ void main() {
       );
       final problems = someProblems(db, log: log)
         // The keyboard and the clipboard only give whole letters.
-        ..draft = (words: wellFormed(text), pictures: const []);
+        ..draft = (
+          kind: FeedbackKind.problem,
+          words: wellFormed(text),
+          pictures: const [],
+        );
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -284,7 +290,19 @@ void main() {
 
         check(route);
         if (route == Routes.reportPath) {
-          await tester.tap(find.text("See what's sent"));
+          final sent = find.text("See what's sent");
+          // Not by dragging, which would scroll the long words instead.
+          final list = tester
+              .state<ScrollableState>(find.byType(Scrollable).first)
+              .position;
+          while (sent.evaluate().isEmpty &&
+              list.pixels < list.maxScrollExtent) {
+            list.jumpTo(math.min(list.pixels + 200, list.maxScrollExtent));
+            await tester.pump();
+          }
+          await tester.ensureVisible(sent);
+          await tester.pump();
+          await tester.tap(sent);
           await settle();
           check("$route, what's sent");
         }

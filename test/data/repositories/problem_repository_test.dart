@@ -11,6 +11,7 @@ import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/services/picture_bytes.dart';
 import 'package:lockin_z/domain/models/noted_error.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/problem_report.dart';
 
 import '../../helpers/images.dart';
 import '../../helpers/photos.dart';
@@ -336,7 +337,11 @@ void main() {
       width: 1,
       height: 1,
     );
-    problems.draft = (words: 'It', pictures: [picture]);
+    problems.draft = (
+      kind: FeedbackKind.idea,
+      words: 'It',
+      pictures: [picture],
+    );
     expect(problems.draft.words, 'It');
     problems.forgetDraft();
     expect(problems.draft.words, isEmpty);

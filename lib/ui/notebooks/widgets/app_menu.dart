@@ -142,8 +142,8 @@ class AppMenu extends StatelessWidget {
               (context) => context.go(Routes.helpPath),
             ),
             item(
-              LucideIcons.messageSquareWarning,
-              'Report a problem',
+              LucideIcons.messageSquareText,
+              'Send feedback',
               (context) => context.go(Routes.reportPath),
             ),
           ],

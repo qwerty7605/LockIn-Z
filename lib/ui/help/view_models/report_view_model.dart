@@ -4,28 +4,32 @@ import '../../../data/repositories/problem_repository.dart';
 import '../../../data/services/picture_files.dart';
 import '../../../domain/models/problem_report.dart';
 
-/// A report of a problem while the user writes it: their words, pictures,
-/// and facts about the app and the device, unless they leave those out.
+/// Feedback while the user writes it: a problem, an idea or anything else,
+/// in their words, with pictures, and facts about the app and the device, unless they leave those out.
 class ReportViewModel extends ChangeNotifier {
   ReportViewModel({required this._problemRepository})
-    : _words = _problemRepository.draft.words,
+    : _kind = _problemRepository.draft.kind,
+      _words = _problemRepository.draft.words,
       _pictures = _problemRepository.draft.pictures;
 
   final ProblemRepository _problemRepository;
 
+  FeedbackKind _kind;
   String _words;
   List<KeptPicture> _pictures;
-  bool _sendsFacts = true;
+  bool? _sendsFacts;
   bool _isPicking = false;
   ReportFacts? _facts;
   Future<void>? _gathering;
   bool _isDisposed = false;
 
+  FeedbackKind get kind => _kind;
   String get words => _words;
   List<KeptPicture> get pictures => _pictures;
 
-  /// Whether facts about the app and the device go along.
-  bool get sendsFacts => _sendsFacts;
+  /// Whether facts about the app and the device go along. Only a problem
+  /// needs them, unless the user says otherwise.
+  bool get sendsFacts => _sendsFacts ?? _kind == FeedbackKind.problem;
 
   /// Whether pictures the user picked are being read.
   bool get isPicking => _isPicking;
@@ -40,7 +44,8 @@ class ReportViewModel extends ChangeNotifier {
   String? get reportsTo => _problemRepository.reportsTo;
 
   /// Everything that's sent, besides the pictures.
-  String get text => reportText(_words, _sendsFacts ? _facts : null);
+  String get text =>
+      reportText(_words, sendsFacts ? _facts : null, kind: _kind);
 
   /// Looks up the facts, for a [screen] like this.
   Future<void> gather(ScreenFacts screen) => _gathering = () async {
@@ -57,7 +62,17 @@ class ReportViewModel extends ChangeNotifier {
   /// none.
   Future<bool> writeEmail() async {
     await ready;
-    return _problemRepository.writeEmail(text, pictures: _pictures);
+    return _problemRepository.writeEmail(
+      text,
+      kind: _kind,
+      pictures: _pictures,
+    );
+  }
+
+  void setKind(FeedbackKind value) {
+    _kind = value;
+    _keepDraft();
+    notifyListeners();
   }
 
   void setWords(String value) {
@@ -98,8 +113,11 @@ class ReportViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _keepDraft() =>
-      _problemRepository.draft = (words: _words, pictures: _pictures);
+  void _keepDraft() => _problemRepository.draft = (
+    kind: _kind,
+    words: _words,
+    pictures: _pictures,
+  );
 
   /// The report is on its way, so the next one starts empty.
   void sent() => _problemRepository.forgetDraft();

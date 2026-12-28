@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/services/ai_reports.dart';
 import 'package:lockin_z/domain/models/ai_report.dart';
+import 'package:lockin_z/domain/models/problem_report.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/study/widgets/ai_report_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,7 +97,11 @@ void main() {
       'way', (tester, db) async {
     reports.result = AiReportResult.offline;
     final problems = await pumpButton(tester, db);
-    problems.draft = (words: 'The page went white', pictures: []);
+    problems.draft = (
+      kind: FeedbackKind.idea,
+      words: 'The page went white',
+      pictures: [],
+    );
     await tester.tap(find.text('Offensive'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send'));
@@ -112,6 +117,7 @@ void main() {
     await tester.tap(find.text('Send another way'));
     await tester.pumpAndSettle();
     expect(find.text('The problem report'), findsOneWidget);
+    expect(problems.draft.kind, FeedbackKind.problem);
     expect(
       problems.draft.words,
       allOf(

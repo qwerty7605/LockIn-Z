@@ -60,11 +60,16 @@ class ProblemRepository {
   Future<void>? _reading;
   Timer? _writing;
 
-  /// The report being written, for when the user looks at something else in
+  /// The feedback being written, for when the user looks at something else in
   /// the app before they send it.
-  ({String words, List<KeptPicture> pictures}) draft = _emptyDraft;
+  ({FeedbackKind kind, String words, List<KeptPicture> pictures}) draft =
+      _emptyDraft;
 
-  static const _emptyDraft = (words: '', pictures: <KeptPicture>[]);
+  static const _emptyDraft = (
+    kind: FeedbackKind.problem,
+    words: '',
+    pictures: <KeptPicture>[],
+  );
 
   void forgetDraft() => draft = _emptyDraft;
 
@@ -216,11 +221,12 @@ class ProblemRepository {
   /// the user sends there. False if there's no email app.
   Future<bool> writeEmail(
     String text, {
+    FeedbackKind kind = FeedbackKind.problem,
     required List<KeptPicture> pictures,
   }) async => switch (reportsTo) {
     final address? => await _email.write(
       to: address,
-      subject: reportSubject,
+      subject: kind.subject,
       text: text,
       pictures: [
         for (final (i, picture) in pictures.indexed)
@@ -232,7 +238,7 @@ class ProblemRepository {
 
   /// What a report's picture at [index] is called.
   static String pictureName(KeptPicture picture, int index) =>
-      'Problem ${index + 1}.${picture.format.extension}';
+      'Picture ${index + 1}.${picture.format.extension}';
 
   /// Has the user pick at most [most] pictures for a report. Each comes
   /// without what its file tells besides, such as where a photo was taken.

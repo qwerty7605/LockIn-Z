@@ -13,7 +13,7 @@ import '../../core/screen_title.dart';
 import '../../core/try_or_tell.dart';
 import '../view_models/report_view_model.dart';
 
-/// Writes a report of a problem, and opens the email app with it or another
+/// Writes feedback on any part of the app, and opens the email app with it or another
 /// app the user picks. It shows everything that's sent, and sends nothing by
 /// itself.
 class ReportScreen extends StatefulWidget {
@@ -93,7 +93,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final origin = box == null
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
-    return _send("Couldn't share the report.", (viewModel) async {
+    return _send("Couldn't share your feedback.", (viewModel) async {
       await viewModel.ready;
       final text = viewModel.text;
       final pictures = viewModel.pictures;
@@ -108,7 +108,7 @@ class _ReportScreenState extends State<ReportScreen> {
       final result = await SharePlus.instance.share(
         ShareParams(
           text: text,
-          subject: reportSubject,
+          subject: viewModel.kind.subject,
           files: pictures.isEmpty
               ? null
               : [
@@ -147,7 +147,7 @@ class _ReportScreenState extends State<ReportScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Did you send it?'),
-        content: const Text('If not, your report is still here.'),
+        content: const Text('If not, your words are still here.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -178,7 +178,7 @@ class _ReportScreenState extends State<ReportScreen> {
       color: theme.colorScheme.onSurfaceVariant,
     );
     return Scaffold(
-      appBar: AppBar(title: const ScreenTitle('Report a problem')),
+      appBar: AppBar(title: const ScreenTitle('Send feedback')),
       body: SafeArea(
         top: false,
         bottom: false,
@@ -194,6 +194,21 @@ class _ReportScreenState extends State<ReportScreen> {
               ),
               children: [
                 Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final kind in FeedbackKind.values)
+                        ChoiceChip(
+                          label: Text(kind.label),
+                          selected: kind == viewModel.kind,
+                          onSelected: (_) => viewModel.setKind(kind),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
                     controller: _words,
@@ -202,9 +217,18 @@ class _ReportScreenState extends State<ReportScreen> {
                     maxLines: 12,
                     maxLength: longestReport,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: "What's wrong, or missing?",
-                      hintText: 'What did you do, and what happened then?',
+                    decoration: InputDecoration(
+                      labelText: switch (viewModel.kind) {
+                        FeedbackKind.problem => "What's wrong?",
+                        FeedbackKind.idea => "What's your idea?",
+                        FeedbackKind.other => 'What would you like to say?',
+                      },
+                      hintText: switch (viewModel.kind) {
+                        FeedbackKind.problem =>
+                          'What did you do, and what happened then?',
+                        FeedbackKind.idea => 'What would it help you with?',
+                        FeedbackKind.other => null,
+                      },
                       alignLabelWithHint: true,
                     ),
                   ),
@@ -280,7 +304,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Text(
-                      'Your email app opens with the report written in it, to '
+                      'Your email app opens with this written in it, to '
                       '$address. You send it there: LockIn Z sends nothing by '
                       'itself. As with any email, your email address shows.',
                       style: quiet,

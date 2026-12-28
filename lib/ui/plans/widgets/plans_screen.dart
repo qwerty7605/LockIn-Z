@@ -139,7 +139,7 @@ class _FreeTry extends StatelessWidget {
       title: Text('Try it for free: ${pdfsText(pdfs)}'),
       subtitle: const Text(
         'They start with the first thing you make in a notebook, under '
-        'Study.',
+        'Reviewer.',
       ),
     ),
   );

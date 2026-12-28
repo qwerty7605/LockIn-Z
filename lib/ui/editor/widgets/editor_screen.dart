@@ -515,6 +515,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.recordings => _showRecordings(viewModel),
     _MenuItem.exportPdf => _exportPdf(viewModel),
     _MenuItem.sharePageImage => _sharePageImage(viewModel),
+    _MenuItem.feedback => unawaited(context.push(Routes.reportPath)),
   };
 
   /// Does what the tool bar's [shortcut] does: undoes, redoes, or what
@@ -2164,7 +2165,7 @@ class _EditorScreenState extends State<EditorScreen> {
           itemBuilder: (context) => [
             const PopupMenuItem(
               value: _MenuItem.study,
-              child: MenuLabel(LucideIcons.graduationCap, 'Study'),
+              child: MenuLabel(LucideIcons.graduationCap, 'Reviewer'),
             ),
             const PopupMenuItem(
               value: _MenuItem.studyTimer,
@@ -2346,6 +2347,10 @@ class _EditorScreenState extends State<EditorScreen> {
               value: _MenuItem.sharePageImage,
               enabled: canEdit && !viewModel.isExporting,
               child: const MenuLabel(LucideIcons.share2, 'Share page as image'),
+            ),
+            const PopupMenuItem(
+              value: _MenuItem.feedback,
+              child: MenuLabel(LucideIcons.messageSquareText, 'Send feedback'),
             ),
           ],
         ),
@@ -2586,6 +2591,7 @@ enum _MenuItem {
   recordings,
   exportPdf,
   sharePageImage,
+  feedback,
 }
 
 /// Tells the user to tap ink to pick its color, with a way out.

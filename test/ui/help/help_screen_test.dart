@@ -61,7 +61,7 @@ void main() {
     await pumpApp(tester, db);
     for (final (line, screen) in [
       ('Help', find.byType(HelpScreen)),
-      ('Report a problem', find.byType(ReportScreen)),
+      ('Send feedback', find.byType(ReportScreen)),
     ]) {
       await tester.tap(find.byTooltip('Menu'));
       await tester.pumpAndSettle();
@@ -136,7 +136,7 @@ void main() {
     await search(tester, 'qwxz');
     expect(find.text('Nothing found'), findsOneWidget);
     // There's still somewhere to go.
-    expect(find.text('Report a problem'), findsOneWidget);
+    expect(find.text('Send feedback'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Clear'));
     expect(find.text('Nothing found'), findsNothing);
@@ -171,12 +171,12 @@ void main() {
     await open(tester, db);
     await search(tester, 'no sound in a recording');
     await tap(tester, find.text('A recording has no sound'));
-    await tap(tester, find.text('Report a problem').last);
+    await tap(tester, find.text('Send feedback').last);
     expect(find.byType(ReportScreen), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Report a problem'));
+    await tap(tester, find.text('Send feedback'));
     expect(find.byType(ReportScreen), findsOneWidget);
   });
 

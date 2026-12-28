@@ -157,6 +157,12 @@ const helpGroups = [
         "Nothing is read until you ask. It's your phone's own voice, so it's "
             'free and works without internet.',
       ], also: 'listen voice speak audio text to speech tts commute sleep bed'),
+      HelpTopic('Tell what is wrong, or share an idea', [
+        'Tap ☰ → *Send feedback*. In a notebook it is in ⋮ too. Pick '
+            '*A problem*, *An idea* or *Something else*, and write it down. '
+            'You can add pictures.',
+        'You see all of it before it goes, and nothing is sent by itself.',
+      ], also: 'feedback suggestion suggest report bug contact request email'),
       HelpTopic('Report something the AI got wrong', [
         'Below a summary or a quiz question, tap *Report this summary* or '
             '*Report this question*. In a flashcard review, tap the flag at '
@@ -257,11 +263,11 @@ const helpGroups = [
     'Summaries, flashcards, quizzes, recording, the timer, friends',
     [
       HelpTopic('Get a summary, flashcards or a quiz from your notes', [
-        'Open the notebook, then tap ⋮ → *Study*.',
+        'Open the notebook, then tap ⋮ → *Reviewer*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet.',
         'It can make mistakes, so check what matters in your notes.',
-      ], also: 'ai chatgpt exam test reviewer questions make generate'),
+      ], also: 'ai chatgpt exam test study questions make generate'),
       HelpTopic(
         'Learn with flashcards',
         [
@@ -434,7 +440,7 @@ const helpGroups = [
   HelpGroup(
     HelpKind.trouble,
     "When something doesn't work",
-    'Alarms, recordings, the keyboard, the study tools',
+    'Alarms, recordings, the keyboard, the Reviewer',
     [
       HelpTopic(
         'An alarm or reminder came late, or not at all',
@@ -462,11 +468,11 @@ const helpGroups = [
         'It shows when you tap a text box with a pen, so you can write there '
             'by hand. Tap the text box with a finger for the keyboard.',
       ], also: 'typing keys stylus missing small'),
-      HelpTopic("The study tools don't answer", [
-        'They need internet. If you have that, wait a little and try again.',
+      HelpTopic("The Reviewer doesn't answer", [
+        'It needs internet. If you have that, wait a little and try again.',
         'The notebook also needs some words. In photos, printed pages work '
             'best.',
-      ], also: 'ai summary quiz flashcards error failed'),
+      ], also: 'ai study summary quiz flashcards error failed'),
       HelpTopic("A PDF doesn't open", [
         'It may be damaged, or locked with a password. Take the password '
             'off in the app or website it is from, and import it again.',
@@ -477,7 +483,7 @@ const helpGroups = [
           'Check that your {device} has free space: tap ☰ → *Storage*. Then '
               'close other apps and open LockIn Z again. Your notes are safe: '
               'they save while you write.',
-          'If it happens again, tap ☰ → *Report a problem*. What the app '
+          'If it happens again, tap ☰ → *Send feedback*. What the app '
               'noted about it can go along.',
         ],
         opens: HelpPlace.storage,
