@@ -14,6 +14,7 @@ import '../../straighten/widgets/straighten_screen.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 import 'convert_sheet.dart';
+import 'link_picker.dart';
 import 'text_editor_dialog.dart';
 
 /// Copies what's selected in [viewModel], or cuts it if [cut], and says so
@@ -126,6 +127,16 @@ class SelectionBar extends StatelessWidget {
         : viewModel.editText(edited);
   }
 
+  /// Makes the selected text a link, or changes where it leads.
+  Future<void> _pickLink(BuildContext context) async {
+    final text = viewModel.selectedText;
+    if (text == null) return;
+    final picked = await pickLink(context, viewModel);
+    if (picked != null && viewModel.selectedText?.id == text.id) {
+      viewModel.setTextLink(picked.link);
+    }
+  }
+
   Future<void> _pickFont(BuildContext context) async {
     final text = viewModel.selectedText;
     if (text == null) return;
@@ -195,6 +206,18 @@ class SelectionBar extends StatelessWidget {
                       icon: const Icon(LucideIcons.scanText),
                       onPressed: () => showConvertSheet(context, viewModel),
                     ),
+                  if (viewModel.selectedText?.link case final link?) ...[
+                    IconButton(
+                      tooltip: 'Open link',
+                      icon: const Icon(LucideIcons.squareArrowOutUpRight),
+                      onPressed: () => viewModel.followLink(link),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove link',
+                      icon: const Icon(LucideIcons.unlink),
+                      onPressed: () => viewModel.setTextLink(null),
+                    ),
+                  ],
                   if (viewModel.selectedText != null) ...[
                     IconButton(
                       tooltip: 'Edit text',
@@ -261,6 +284,12 @@ class SelectionBar extends StatelessWidget {
                             child: Text(name),
                           ),
                       ],
+                    ),
+                  if (viewModel.selectedText != null)
+                    IconButton(
+                      tooltip: 'Link to a page or notebook',
+                      icon: const Icon(LucideIcons.link),
+                      onPressed: () => _pickLink(context),
                     ),
                   IconButton(
                     tooltip: 'Turn right',

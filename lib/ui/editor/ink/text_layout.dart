@@ -21,6 +21,8 @@ TextPainter layOutText(PageText text) {
         fontSize: text.fontSize,
         height: textLineHeight,
         color: Color(text.color),
+        decoration: text.link == null ? null : TextDecoration.underline,
+        decorationColor: Color(text.color),
       ),
     ),
     strutStyle: StrutStyle(

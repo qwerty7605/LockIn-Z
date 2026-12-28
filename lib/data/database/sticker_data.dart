@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/page_link.dart';
 import '../../domain/models/stroke.dart';
 import 'app_database.dart';
 import 'notebook_data.dart';
@@ -141,6 +142,7 @@ class StickerData {
             width: text.size('width'),
             height: text.size('height'),
             rotation: text.angle('rotation'),
+            link: PageLink.parse(text.stringOrNull('link'))?.toString(),
           ),
         );
       }
@@ -235,6 +237,7 @@ class StickerData {
                       'width': text.width,
                       'height': text.height,
                       if (text.rotation != 0) 'rotation': text.rotation,
+                      'link': ?text.link,
                     },
                 ],
             },

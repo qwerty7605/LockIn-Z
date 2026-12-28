@@ -131,10 +131,16 @@ class VersionCopies {
       final fileIds = {
         for (final MapEntry(key: id, value: from) in source.entries) from: id,
       };
+      final pageIds = {for (final page in saved.pages) page.id: newId()};
       for (final (position, page) in saved.pages.indexed) {
         final data = await page.read(position);
         await data
-            .copy(newId: newId, notebookId: copy.notebook.id, fileIds: fileIds)
+            .copy(
+              newId: newId,
+              notebookId: copy.notebook.id,
+              fileIds: fileIds,
+              pageIds: pageIds,
+            )
             .insert(_db);
       }
       return (

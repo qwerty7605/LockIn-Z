@@ -1,4 +1,5 @@
 import 'page_image.dart';
+import 'page_link.dart';
 import 'page_text.dart';
 import 'stroke.dart';
 
@@ -100,6 +101,7 @@ class StickerText {
     required this.width,
     required this.height,
     this.rotation = 0,
+    this.link,
   });
 
   final String content;
@@ -120,6 +122,9 @@ class StickerText {
   /// How far it's turned clockwise about its middle, in radians.
   final double rotation;
 
+  /// Where a tap on it goes, as `PageText.link`.
+  final PageLink? link;
+
   /// This text on page [pageId], as [id], where it is in the sticker.
   PageText onPage({
     required String id,
@@ -137,6 +142,7 @@ class StickerText {
     width: width,
     height: height,
     rotation: rotation,
+    link: link,
     addedAt: addedAt,
   );
 
@@ -151,5 +157,6 @@ class StickerText {
     width: text.width,
     height: text.height,
     rotation: text.rotation,
+    link: text.link,
   );
 }

@@ -6,6 +6,7 @@ import '../../domain/models/notebook_page.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/page_link.dart';
 import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
@@ -91,6 +92,43 @@ class PageRepository {
       if (content != null) await applyChange(content);
       await _touchNotebook(page.notebookId, now);
     });
+  }
+
+  /// The pages of notebook [notebookId] to link to, in order: their IDs, and
+  /// the names of those bookmarked.
+  Future<List<({String id, String? bookmark})>> pagesToLink(
+    String notebookId,
+  ) async {
+    final query = _db.select(_db.pages)
+      ..where((page) => page.notebookId.equals(notebookId))
+      ..orderBy([(page) => OrderingTerm.asc(page.position)]);
+    return [
+      for (final page in await query.get())
+        (id: page.id, bookmark: page.bookmark),
+    ];
+  }
+
+  /// Where [link] leads now: the notebook, and the page's place in it. Null
+  /// if it's gone or in Recently deleted.
+  Future<({String notebookId, int index})?> placeOf(PageLink link) async {
+    final row = await _db
+        .customSelect(
+          link.pageId == null
+              ? 'SELECT id AS notebook, 0 AS position FROM notebooks '
+                    'WHERE id = ?1 AND id NOT IN '
+                    '(SELECT notebook_id FROM binned_notebooks)'
+              : 'SELECT notebook_id AS notebook, position FROM pages '
+                    'WHERE id = ?1 AND notebook_id NOT IN '
+                    '(SELECT notebook_id FROM binned_notebooks)',
+          variables: [Variable(link.pageId ?? link.notebookId)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : (
+            notebookId: row.read<String>('notebook'),
+            index: row.read<int>('position'),
+          );
   }
 
   /// Deletes the page with [pageId] and its ink, moving the pages after it
@@ -398,6 +436,7 @@ class PageRepository {
     width: row.width,
     height: row.height,
     rotation: row.rotation,
+    link: PageLink.parse(row.link),
     addedAt: row.addedAt,
   );
 
@@ -413,6 +452,7 @@ class PageRepository {
     width: text.width,
     height: text.height,
     rotation: text.rotation,
+    link: text.link?.toString(),
     addedAt: text.addedAt,
     createdAt: now,
     updatedAt: now,

@@ -369,6 +369,14 @@ Branch `feature/feedback`. Done (2026-12-28).
 2. The Report buttons on what the AI wrote stay beside it, as Google Play asks. When they can't send, they go on in Send feedback.
 3. The screen with the summary, flashcards and quiz is called "Reviewer", what students in the Philippines call what they study from before an exam. It was "Study", which was also in Study timer, Study time and Study with friends; those keep their names. In the code it's still `study`.
 
+## 50. Links on pages, 2026-12-28
+Branch `feature/page-links`. Done (2026-12-28).
+1. ⋮ → "Add a link" puts underlined text on the page in view that leads to a page of the notebook, another notebook, or a page of that one. Any typed text can become a link, or stop being one, from the selection bar.
+2. A tap follows it, with a finger or pen and whatever tool draws; the lasso and the text tool select it instead. For a few seconds "Go back" returns to where the user was.
+3. A page is found by its ID, so links still lead there after pages move. What's deleted, or in Recently deleted, says so. In a copy of a notebook, links to its own pages lead to the copy's.
+4. The database is at version 2 (`link` in `page_texts` and `sticker_texts`), the first change since version 1 was settled. Links go along in notebook files, backups, versions, stickers and undo. Older versions of the app open such files and show the words.
+5. PDFs show the words, but nothing to tap yet.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

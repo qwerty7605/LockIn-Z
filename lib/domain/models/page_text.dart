@@ -1,4 +1,5 @@
 import 'page_item.dart';
+import 'page_link.dart';
 
 /// Typed text on a page, such as handwriting turned into text. It lies
 /// over the images and under the ink.
@@ -15,6 +16,7 @@ class PageText implements PageItem {
     required this.width,
     required this.height,
     this.rotation = 0,
+    this.link,
     required this.addedAt,
   });
 
@@ -46,6 +48,9 @@ class PageText implements PageItem {
   @override
   final double rotation;
 
+  /// Where a tap on it goes; null for text that's no link.
+  final PageLink? link;
+
   /// When it was put on the page. Text added later lies on top.
   final DateTime addedAt;
 
@@ -59,6 +64,7 @@ class PageText implements PageItem {
     double? width,
     double? height,
     double? rotation,
+    PageLink? Function()? link,
   }) => PageText(
     id: id,
     pageId: pageId,
@@ -71,6 +77,7 @@ class PageText implements PageItem {
     width: width ?? this.width,
     height: height ?? this.height,
     rotation: rotation ?? this.rotation,
+    link: link == null ? this.link : link(),
     addedAt: addedAt,
   );
 }
