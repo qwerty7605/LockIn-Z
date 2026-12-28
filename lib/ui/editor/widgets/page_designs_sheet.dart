@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_design.dart';
+import '../../core/ask.dart';
 import '../../notebooks/widgets/notebook_dialogs.dart';
 import '../view_models/editor_view_model.dart';
 import 'design_picture.dart';
@@ -79,24 +80,13 @@ class _PageDesignsSheet extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, PageDesign design) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete the design "${design.name}"?'),
-        content: const Text('Pages made from it stay as they are.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final sure = await ask(
+      context,
+      title: 'Delete the design "${design.name}"?',
+      text: 'Pages made from it stay as they are.',
+      yes: 'Delete',
     );
-    if (sure ?? false) await viewModel.deleteDesign(design.id);
+    if (sure) await viewModel.deleteDesign(design.id);
   }
 
   @override

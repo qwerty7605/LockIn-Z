@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/page_paper.dart';
+import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
@@ -161,27 +162,15 @@ class _PageOverviewState extends State<PageOverview> {
     Set<String> picked,
   ) async {
     final count = picked.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(count == 1 ? 'Delete 1 page?' : 'Delete $count pages?'),
-        content: const Text(
+    final confirmed = await ask(
+      context,
+      title: count == 1 ? 'Delete 1 page?' : 'Delete $count pages?',
+      text:
           'Everything on them will be deleted. Version history can still '
           'bring back an earlier copy of the notebook.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      yes: 'Delete',
     );
-    if (!(confirmed ?? false) || !mounted) return;
+    if (!confirmed || !mounted) return;
     viewModel.deletePages(
       viewModel.pages.where((page) => picked.contains(page.pageId)),
     );

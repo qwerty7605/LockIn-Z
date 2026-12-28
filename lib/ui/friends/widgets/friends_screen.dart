@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/friends_api.dart';
 import '../../../domain/models/friend.dart';
+import '../../core/ask.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
@@ -147,28 +148,16 @@ void _tellOtherCode(
 }
 
 Future<void> _leave(BuildContext context, FriendsViewModel viewModel) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Stop sharing?'),
-      content: Text(
+  final confirmed = await ask(
+    context,
+    title: 'Stop sharing?',
+    text:
         'Your name, code and friends are deleted from the server, so '
         'someone else can take your code. Your study time on this '
         '${deviceName(context)} stays, and you can join again later.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Stop sharing'),
-        ),
-      ],
-    ),
+    yes: 'Stop sharing',
   );
-  if (!(confirmed ?? false) || !context.mounted) return;
+  if (!confirmed || !context.mounted) return;
   await _tryOrTell(context, viewModel.leave);
 }
 

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../data/repositories/problem_repository.dart';
 import '../../../data/services/picture_files.dart';
 import '../../../domain/models/problem_report.dart';
+import '../../core/ask.dart';
 import '../../core/choice_bar.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
@@ -144,24 +145,14 @@ class _ReportScreenState extends State<ReportScreen> {
     setState(() => _isSending = false);
     if (opened != true) return;
     // The phone only tells that another app opened, not what they did there.
-    final isSent = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Did you send it?'),
-        content: const Text('If not, your words are still here.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Not yet'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Yes'),
-          ),
-        ],
-      ),
+    final isSent = await ask(
+      context,
+      title: 'Did you send it?',
+      text: 'If not, your words are still here.',
+      yes: 'Yes',
+      no: 'Not yet',
     );
-    if (isSent != true || !mounted) return;
+    if (!isSent || !mounted) return;
     viewModel.sent();
     navigator.pop();
     messenger.showSnackBar(

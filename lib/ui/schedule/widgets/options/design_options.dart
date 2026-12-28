@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../domain/models/class_schedule.dart';
 import '../../../../domain/models/own_schedule_design.dart';
 import '../../../../domain/models/schedule_designs.dart';
+import '../../../core/ask.dart';
 import '../../../core/menu_label.dart';
 import '../../../core/screen_title.dart';
 import '../../../core/side_scroll.dart';
@@ -496,24 +497,13 @@ Future<void> _changeOwn(BuildContext context, OwnScheduleDesign own) async {
     if (name != null) await viewModel.renameDesign(own.id, name);
     return;
   }
-  final sure = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Delete ${own.name}?'),
-      content: const Text('Schedules that look like it stay as they are.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
+  final sure = await ask(
+    context,
+    title: 'Delete ${own.name}?',
+    text: 'Schedules that look like it stay as they are.',
+    yes: 'Delete',
   );
-  if (sure ?? false) await viewModel.deleteDesign(own.id);
+  if (sure) await viewModel.deleteDesign(own.id);
 }
 
 Future<String?> _askForName(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/drive_backup.dart';
 import '../../../routing/routes.dart';
+import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../../core/time_text.dart';
@@ -137,30 +138,18 @@ Future<void> _connect(
   if (!connected) return;
   final missing = await viewModel.notebooksNotHere();
   if (missing == 0 || !context.mounted) return;
-  final restore = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Restore your notebooks?'),
-      content: Text(
-        missing == 1
-            ? "Your Google Drive backup has a notebook that isn't on this "
-                  '${deviceName(context)}. Bring it here now?'
-            : 'Your Google Drive backup has $missing notebooks that aren\'t '
-                  'on this ${deviceName(context)}. Bring them here now?',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Not now'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Restore'),
-        ),
-      ],
-    ),
+  final restore = await ask(
+    context,
+    title: 'Restore your notebooks?',
+    text: missing == 1
+        ? "Your Google Drive backup has a notebook that isn't on this "
+              '${deviceName(context)}. Bring it here now?'
+        : 'Your Google Drive backup has $missing notebooks that aren\'t '
+              'on this ${deviceName(context)}. Bring them here now?',
+    yes: 'Restore',
+    no: 'Not now',
   );
-  if ((restore ?? false) && context.mounted) {
+  if (restore && context.mounted) {
     context.go(Routes.driveRestorePath);
   }
 }
@@ -204,26 +193,13 @@ class _AccountTile extends StatelessWidget {
 
   Future<void> _disconnect(BuildContext context) async {
     final viewModel = context.read<DriveBackupViewModel>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Disconnect Google account?'),
-        content: const Text(
-          'Backups stop. What\'s already in your Google Drive stays there.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Disconnect'),
-          ),
-        ],
-      ),
+    final confirmed = await ask(
+      context,
+      title: 'Disconnect Google account?',
+      text: 'Backups stop. What\'s already in your Google Drive stays there.',
+      yes: 'Disconnect',
     );
-    if (confirmed ?? false) await viewModel.disconnect();
+    if (confirmed) await viewModel.disconnect();
   }
 
   @override

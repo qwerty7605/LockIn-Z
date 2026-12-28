@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_paper.dart';
+import '../../core/ask.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
@@ -49,29 +50,16 @@ class _OwnTabs extends StatelessWidget {
 
   Future<void> _delete(BuildContext context, PlannerTab tab) async {
     final pages = viewModel.sectionPageCount(tab.id);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete the tab "${tab.name}"?'),
-        content: Text(
-          pages == 0
-              ? 'It has no pages yet.'
-              : "Its ${_pages(pages)} and everything on them will be "
-                    "deleted. This can't be undone.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await ask(
+      context,
+      title: 'Delete the tab "${tab.name}"?',
+      text: pages == 0
+          ? 'It has no pages yet.'
+          : "Its ${_pages(pages)} and everything on them will be "
+                "deleted. This can't be undone.",
+      yes: 'Delete',
     );
-    if (confirmed ?? false) viewModel.deletePlannerTab(tab.id);
+    if (confirmed) viewModel.deletePlannerTab(tab.id);
   }
 
   static String _pages(int count) => count == 1 ? '1 page' : '$count pages';
