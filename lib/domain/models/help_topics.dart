@@ -150,11 +150,13 @@ const helpGroups = [
         'The bar at the bottom pauses, goes back or on a sentence, and changes '
             'the speed and the voice. The × stops it. It goes on with the '
             'screen off, with Pause and Stop in the notification.',
+        'To fall asleep to it, tap the speed, then *Sleep timer*, and pick '
+            'when it pauses.',
         'In a flashcard review, tap the speaker at the top to have each card '
             'read as it shows. Tap it again to turn that off.',
         "Nothing is read until you ask. It's your phone's own voice, so it's "
             'free and works without internet.',
-      ], also: 'listen voice speak audio text to speech tts commute'),
+      ], also: 'listen voice speak audio text to speech tts commute sleep bed'),
       HelpTopic('Report something the AI got wrong', [
         'Below a summary or a quiz question, tap *Report this summary* or '
             '*Report this question*. In a flashcard review, tap the flag at '

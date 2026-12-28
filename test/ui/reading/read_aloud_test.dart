@@ -41,7 +41,7 @@ void main() {
     await tester.tap(find.byTooltip('Pause'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Go on'), findsOneWidget);
-    await tester.tap(find.byTooltip('Speed and voice'));
+    await tester.tap(find.byTooltip('Speed, voice and sleep timer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.5×'));
     await tester.pumpAndSettle();
@@ -49,7 +49,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(voice.said.last, (text: 'Second.', speed: 1.5, language: null));
 
-    await tester.tap(find.byTooltip('Speed and voice'));
+    await tester.tap(find.byTooltip('Speed, voice and sleep timer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sleep timer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('30 minutes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pauses in 30 min'), findsOneWidget);
+    await tester.tap(find.byTooltip('Speed, voice and sleep timer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Voice'));
     await tester.pumpAndSettle();

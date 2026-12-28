@@ -355,6 +355,7 @@ Branch `feature/read-aloud`. Done (2026-12-27). Android only for now; iOS needs 
 3. Flashcards are read as they show, the answer only once it's shown, if the speaker in a review is tapped. Off by default and remembered.
 4. It goes on with the screen off (`ReadingService.kt`), with Pause and Stop in a notification that doesn't say what's read. It pauses for calls and other apps' sound, and when headphones are pulled out.
 5. Only voices on the phone are used, never those that send words to the internet. A phone without one gets a message that says where to get it.
+6. A sleep timer (2026-12-28, branch `feature/sleep-timer`), beside the speed and the voice: after 5 to 60 minutes reading pauses at the end of the sentence, to go on from there. Off each time reading starts.
 
 ## 48. Reporting what the AI wrote, 2026-12-27
 Branch `feature/report-ai`. Done in the app and the server's code (2026-12-27); the server isn't online with it yet, and until then the app offers to send it another way. Google Play asks for this, within the app.

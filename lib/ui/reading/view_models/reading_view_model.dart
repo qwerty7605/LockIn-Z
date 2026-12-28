@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -40,6 +41,7 @@ class ReadingViewModel extends ChangeNotifier {
     int from = 0,
     this.onPart,
     required this.onEnd,
+    this._now = DateTime.now,
   }) : _part = from {
     _voice.take(_onEvent);
     unawaited(_start());
@@ -54,6 +56,19 @@ class ReadingViewModel extends ChangeNotifier {
 
   /// Called once when it ends by itself or by the notification's Stop, null.
   final void Function(ReadingEnd? why) onEnd;
+  final DateTime Function() _now;
+
+  /// How long the sleep timer can be set to.
+  static const sleepTimes = [
+    Duration(minutes: 5),
+    Duration(minutes: 15),
+    Duration(minutes: 30),
+    Duration(minutes: 45),
+    Duration(minutes: 60),
+  ];
+
+  Duration? _sleepsAfter;
+  DateTime? _sleepsAt;
 
   ReadingPreferences _preferences = const ReadingPreferences();
   int _part;
@@ -79,6 +94,29 @@ class ReadingViewModel extends ChangeNotifier {
 
   /// Whether the words of a part are being read off its page.
   bool get isLoading => _isLoading;
+
+  /// What the sleep timer was set to; null while it's off.
+  Duration? get sleepsAfter => _sleepsAfter;
+
+  /// How many minutes are left until it pauses, the last one counted whole;
+  /// null while it's off.
+  int? get sleepsIn => switch (_sleepsAt) {
+    final at? => math.max(1, (at.difference(_now()).inSeconds / 60).ceil()),
+    null => null,
+  };
+
+  /// Pauses once [after] is over and the sentence being read then ends.
+  /// Null turns that off.
+  void setSleep(Duration? after) {
+    _sleepsAfter = after;
+    _sleepsAt = after == null ? null : _now().add(after);
+    _notify();
+  }
+
+  bool get _isBedtime => switch (_sleepsAt) {
+    final at? => !_now().isBefore(at),
+    null => false,
+  };
 
   double get speed => _preferences.speed;
   String? get language => _preferences.language;
@@ -155,7 +193,10 @@ class ReadingViewModel extends ChangeNotifier {
     if (_isDisposed || _isOver) return;
     switch (event) {
       case VoiceEvent.done:
-        if (_isPlaying) unawaited(next());
+        if (!_isPlaying) return;
+        if (_isBedtime) toggle();
+        // Paused, that's the sentence to go on from.
+        unawaited(next());
       case VoiceEvent.failed:
         _end(ReadingEnd.failed);
       case VoiceEvent.pause:
@@ -169,6 +210,8 @@ class ReadingViewModel extends ChangeNotifier {
 
   /// Pauses, or goes on from the start of the sentence.
   void toggle() {
+    // Its time came, or ran out while paused: going on isn't cut short.
+    if (_isBedtime) _sleepsAfter = _sleepsAt = null;
     _isPlaying = !_isPlaying;
     if (_isPlaying) {
       _kept.stop();
