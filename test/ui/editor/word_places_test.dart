@@ -13,9 +13,11 @@ import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
+import 'package:lockin_z/domain/models/page_table.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/ui/editor/ink/text_layout.dart';
 import 'package:lockin_z/ui/editor/view_models/page_ink.dart';
 import 'package:lockin_z/ui/editor/view_models/word_places.dart';
 import 'package:material_ui/material_ui.dart';
@@ -175,6 +177,32 @@ void main() {
     pages = PageRepository(db);
   });
   tearDown(() => db.close());
+
+  test('words in a table are marked in their cells', () async {
+    final page = await open();
+    final table = fitted(
+      typed(
+        page,
+        'Acid\tsour\nBase\tbitter, not sour',
+      ).copyWith(table: PageTable(columns: const [1, 1], rowHeight: 40)),
+    );
+    await pages.applyChange(PageChange(addedTexts: [table]));
+
+    final found = await find(page, 'sour');
+    expect(found, hasLength(2));
+    final [first, second] = [for (final (_, place) in found) place!.bounds];
+    // Both in the second column, one row below the other.
+    for (final bounds in [first, second]) {
+      expect(bounds.left, greaterThan(300));
+      expect(bounds.right, lessThan(500));
+    }
+    expect(first.bottom, lessThan(240));
+    expect(second.top, greaterThan(240));
+
+    // Over the line between two cells, it's marked in both.
+    final [(_, across)] = await find(page, 'acid\tsour');
+    expect(across!.boxes, hasLength(2));
+  });
 
   test('each match is where its words are, in the order search has '
       'them', () async {

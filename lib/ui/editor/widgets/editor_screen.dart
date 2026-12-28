@@ -71,6 +71,7 @@ import 'recordings_sheet.dart';
 import 'selection_bar.dart';
 import 'shown_page.dart';
 import 'side_by_side.dart';
+import 'table_editor.dart';
 import 'text_editor_dialog.dart';
 import '../../../domain/models/page_link.dart';
 import '../../../domain/models/page_text.dart';
@@ -323,6 +324,21 @@ class _EditorScreenState extends State<EditorScreen> {
     if (edit.item.rings && mounted) await askToRing(context);
   }
 
+  /// Puts a table the user fills in on the page in view.
+  Future<void> _addTable(EditorViewModel viewModel) async {
+    final made = await showTableEditor(context);
+    if (made == null || !mounted) return;
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    viewModel.addTable(
+      page,
+      point.offset * (page.width / point.pageSize.width),
+      made.cells,
+      made.table,
+    );
+  }
+
   /// Puts a link the user picks on the page in view, as text.
   Future<void> _addLink(EditorViewModel viewModel) async {
     final picked = await pickLink(context, viewModel);
@@ -459,6 +475,9 @@ class _EditorScreenState extends State<EditorScreen> {
     EditorViewModel viewModel,
     ({PageInk page, Offset at, PageText? text}) wanted,
   ) async {
+    if (wanted.text?.table != null) {
+      return editSelectedTable(context, viewModel);
+    }
     final typed = await showTextEditor(
       context,
       text: wanted.text?.content ?? '',
@@ -580,6 +599,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.insertImage => _insertImages(viewModel),
     _MenuItem.paste => _paste(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
+    _MenuItem.table => unawaited(_addTable(viewModel)),
     _MenuItem.link => unawaited(_addLink(viewModel)),
     _MenuItem.recordings => _showRecordings(viewModel),
     _MenuItem.exportPdf => _exportPdf(viewModel),
@@ -2377,6 +2397,11 @@ class _EditorScreenState extends State<EditorScreen> {
               child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
             ),
             PopupMenuItem(
+              value: _MenuItem.table,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.table, 'Add a table'),
+            ),
+            PopupMenuItem(
               value: _MenuItem.link,
               enabled: canEdit,
               child: const MenuLabel(LucideIcons.link, 'Add a link'),
@@ -2672,6 +2697,7 @@ enum _MenuItem {
   insertImage,
   paste,
   stickers,
+  table,
   link,
   recordings,
   exportPdf,

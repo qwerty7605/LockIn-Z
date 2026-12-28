@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import '../../../domain/models/page_text.dart';
 import 'page_image_frame.dart';
 import 'selection_painter.dart';
+import 'table_layout.dart';
 import 'text_layout.dart';
 
 /// Paints a page's typed text, bottom first, with selected text where a
@@ -58,6 +59,13 @@ class TextLayerPainter extends CustomPainter {
 
 /// Paints [text] where it is on its page, in page points.
 void paintText(Canvas canvas, PageText text) {
+  if (text.table != null) {
+    final table = TableLayout(text)..paint(canvas);
+    for (final cell in table.cells) {
+      paintText(canvas, cell.text);
+    }
+    return;
+  }
   final middle = text.frame.center;
   final painter = layOutText(text);
   canvas

@@ -377,6 +377,13 @@ Branch `feature/page-links`. Done (2026-12-28).
 4. The database is at version 2 (`link` in `page_texts` and `sticker_texts`), the first change since version 1 was settled. Links go along in notebook files, backups, versions, stickers and undo. Older versions of the app open such files and show the words.
 5. PDFs show the words, but nothing to tap yet.
 
+## 51. Tables on pages, 2026-12-28
+Branch `feature/page-tables`. Done (2026-12-28).
+1. ⋮ → "Add a table" opens a screen to fill one in: up to 12 columns and 40 rows, wider or narrower columns, a marked first row, and three row heights. Left empty, it's a grid to write in by hand.
+2. On the page it moves, turns, resizes, and changes color, font and size like typed text. A corner scales it, and the bottom gives rows more room. "Edit table" in the selection bar, or a tap with the text tool, opens the screen again.
+3. Search finds words in it and marks their cells. The Reviewer, reading aloud and copying read it row by row. PDFs keep its words as text.
+4. The database is at version 3 (`table_look` in `page_texts` and `sticker_texts`). Older versions of the app open files with tables and show the words.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

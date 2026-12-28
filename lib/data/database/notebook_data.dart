@@ -8,6 +8,7 @@ import '../../domain/models/outside_text.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/page_link.dart';
+import '../../domain/models/page_table.dart';
 import '../../domain/models/stroke.dart';
 import 'app_database.dart';
 import 'stroke_points_converter.dart';
@@ -599,6 +600,7 @@ class PageData {
             rotation: text.angle('rotation'),
             // Only links have one.
             link: PageLink.parse(text.stringOrNull('link'))?.toString(),
+            tableLook: PageTable.parse(text.stringOrNull('table'))?.toString(),
             addedAt: text.time('addedAt'),
             createdAt: text.time('createdAt'),
             updatedAt: text.time('updatedAt'),
@@ -779,6 +781,7 @@ class PageData {
           'height': text.height,
           if (text.rotation != 0) 'rotation': text.rotation,
           'link': ?text.link,
+          'table': ?text.tableLook,
           'addedAt': jsonTime(text.addedAt),
           'createdAt': jsonTime(text.createdAt),
           'updatedAt': jsonTime(text.updatedAt),

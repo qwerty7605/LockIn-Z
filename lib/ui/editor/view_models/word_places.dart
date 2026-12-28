@@ -13,6 +13,7 @@ import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/placed_words.dart';
 import '../ink/page_image_frame.dart';
+import '../ink/table_layout.dart';
 import '../ink/text_layout.dart';
 import 'page_ink.dart';
 
@@ -160,17 +161,47 @@ class _TypedPiece extends _Piece {
   @override
   Iterable<WordPlace?> placesOf(Iterable<Match> found) {
     if (found.isEmpty) return const [];
+    final ranges = [
+      for (final match in found) (start: match.start, end: match.end),
+    ];
+    if (_text.table == null) return _placesOf(ranges);
+    final cells = TableLayout(_text).cells;
+    return [
+      for (final (:start, :end) in ranges)
+        _together([
+          for (final cell in cells)
+            if (start < cell.start + cell.text.content.length &&
+                end > cell.start)
+              ..._TypedPiece(cell.text)._placesOf([
+                (
+                  start: math.max(0, start - cell.start),
+                  end: math.min(cell.text.content.length, end - cell.start),
+                ),
+              ]),
+        ]),
+    ];
+  }
+
+  /// What was found over more than one cell, as one place.
+  WordPlace? _together(List<WordPlace?> places) {
+    final boxes = [for (final place in places) ...?place?.boxes];
+    return boxes.isEmpty ? null : WordPlace(boxes, angle: _text.rotation);
+  }
+
+  List<WordPlace?> _placesOf(List<({int start, int end})> ranges) {
     final painter = layOutText(_text);
     try {
       return [
-        for (final match in found)
+        for (final (:start, :end) in ranges)
           _placeOf([
             // Word by word: a space at the end of a line isn't marked.
-            for (final word in _word.allMatches(match[0]!))
+            for (final word in _word.allMatches(
+              _text.content.substring(start, end),
+            ))
               for (final box in painter.getBoxesForSelection(
                 TextSelection(
-                  baseOffset: match.start + word.start,
-                  extentOffset: match.start + word.end,
+                  baseOffset: start + word.start,
+                  extentOffset: start + word.end,
                 ),
               ))
                 box.toRect(),

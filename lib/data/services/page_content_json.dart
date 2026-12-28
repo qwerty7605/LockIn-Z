@@ -5,6 +5,7 @@ import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/page_link.dart';
+import '../../domain/models/page_table.dart';
 import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
 import '../database/stroke_points_converter.dart';
@@ -128,6 +129,7 @@ Map<String, Object?> pageTextToJson(PageText text) => {
   'height': text.height,
   'rotation': text.rotation,
   'link': ?text.link?.toString(),
+  'table': ?text.table?.toString(),
   'addedAt': text.addedAt.toUtc().toIso8601String(),
 };
 
@@ -144,6 +146,7 @@ PageText pageTextFromJson(Map<String, Object?> json) => PageText(
   height: _size(json['height']),
   rotation: _place(json['rotation']),
   link: PageLink.parse(json['link'] as String?),
+  table: PageTable.parse(json['table'] as String?),
   addedAt: _time(json['addedAt']),
 );
 

@@ -146,10 +146,12 @@ class InkSelection {
     final thin = onlyText ? _roomySide : _thin;
     final flat = height < thin && width >= _roomySide;
     final upright = width < thin && height >= _roomySide;
-    // Text is as high as its lines, so there's no stretching it that way.
+    // Text is as high as its lines, so there's no stretching it that way,
+    // but a table's rows can get more room.
+    final onlyLines = onlyText && texts.every((text) => text.table == null);
     final lying = turned == 0 || _quarterTurns(turned).isEven;
     bool useless(SelectionHandle handle) =>
-        onlyText && !handle.isCorner && (handle.side.dx == 0) == lying;
+        onlyLines && !handle.isCorner && (handle.side.dx == 0) == lying;
     return {
       for (final handle in SelectionHandle.values)
         if (useless(handle)

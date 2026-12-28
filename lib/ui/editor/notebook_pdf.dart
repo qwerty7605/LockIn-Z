@@ -8,6 +8,7 @@ import '../../data/repositories/pdf_repository.dart';
 import '../../domain/models/page_export.dart';
 import '../../domain/models/page_text.dart';
 import 'ink/pdf_shapes.dart';
+import 'ink/table_layout.dart';
 import 'ink/text_export.dart';
 import 'widgets/paper_ruling.dart';
 import 'widgets/planner_print.dart';
@@ -35,6 +36,7 @@ class NotebookPdf {
       });
       final texts = <TextExport>[];
       final drawnTexts = <ImageExport>[];
+      final textLines = <PdfShape>[];
       final printed = switch (page.paper.template) {
         final template? => plannerPrint(
           template,
@@ -44,10 +46,13 @@ class NotebookPdf {
       };
       for (final text in [...printed, ...content.texts]) {
         final font = fonts[text.font] ??= await _fonts.bytesOf(text.font);
-        if (textExport(text, font) case final export?) {
-          texts.add(export);
-        } else {
-          drawnTexts.add(await drawText(text));
+        textLines.addAll(textShapes(text));
+        for (final plain in plainTextsOf(text)) {
+          if (textExport(plain, font) case final export?) {
+            texts.add(export);
+          } else {
+            drawnTexts.add(await drawText(plain));
+          }
         }
       }
       exports.add(
@@ -77,6 +82,7 @@ class NotebookPdf {
           ],
           texts: texts,
           ink: [
+            ...textLines,
             for (final stroke in content.strokes)
               ...strokeShapes(stroke, onDark: onDark),
           ],

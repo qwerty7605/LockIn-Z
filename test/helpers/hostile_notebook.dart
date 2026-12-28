@@ -174,6 +174,7 @@ final _goodNotebook = {
         {
           'id': hostileId(9),
           'link': '${hostileId(1)}/${hostileId(10)}',
+          'table': '{"columns":[1e308,-5,0,1e308],"rowHeight":1e308}',
           'content': 'Mitosis has four phases',
           'font': 'google:Caveat',
           'fontSize': 18.0,

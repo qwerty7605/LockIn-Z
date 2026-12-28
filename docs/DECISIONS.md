@@ -446,3 +446,8 @@ They go to our server, not by email. Google Play's rule for AI apps wants them s
 - A link is typed text with a place to go to, not a new kind of thing on the page: moving, coloring, undo, stickers, files, backups and versions all work with it as they are.
 - It names the page by its ID, not its number, so it still leads there after pages move.
 - Another notebook opens in place of this one, with "Go back", rather than on top of it: the same notebook open twice would save over itself.
+
+## Tables on pages (2026-12-28)
+- A table is typed text with a look (`PageTable`): a line for each row, tabs between cells. Search, copying, the Reviewer, reading aloud, undo, stickers, files and backups read it with nothing of their own to learn, and older versions of the app show its words.
+- It's filled in on a screen of its own, not on the page: cells on a phone's page are too small to type in.
+- No formulas: it's for notes, not a spreadsheet.

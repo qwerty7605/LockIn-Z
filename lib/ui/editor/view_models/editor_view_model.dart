@@ -45,6 +45,7 @@ import '../../../domain/models/page_clip.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_link.dart';
+import '../../../domain/models/page_table.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/scan.dart';
@@ -72,6 +73,7 @@ import '../ink/steady_ink.dart';
 import '../ink/stroke_outline.dart';
 import '../ink/text_export.dart';
 import '../ink/text_highlight.dart';
+import '../ink/table_layout.dart';
 import '../ink/text_layout.dart';
 import '../widgets/paper_ruling.dart';
 import 'page_ink.dart';
@@ -1148,6 +1150,60 @@ class EditorViewModel extends ChangeNotifier {
     return rest;
   }
 
+  /// Puts a [table] with [cells] on [page], centered on [center], in page
+  /// points, as wide as text from elsewhere, and selects it, in one undo
+  /// step.
+  void addTable(
+    PageInk page,
+    Offset center,
+    List<List<String>> cells,
+    PageTable table,
+  ) {
+    if (cells.isEmpty || _disposed || !_pages.contains(page)) return;
+    _cancelGesture();
+    _deselect();
+    final width = page.width * _textBlockWidth;
+    final sized = fitted(
+      PageText(
+        id: _uuid.v7(),
+        pageId: page.pageId,
+        content: PageTable.contentOf(cells),
+        font: _text.font,
+        fontSize: _tools.sizeOf(EditorTool.text),
+        color: _tools.colorOf(EditorTool.text)!,
+        x: 0,
+        y: 0,
+        width: width,
+        height: table.rowHeight,
+        table: table,
+        addedAt: _clock(),
+      ),
+    );
+    final text = sized.copyWith(
+      x: (center.dx - width / 2).clamp(0, page.width - width),
+      y: (center.dy - sized.height / 2).clamp(
+        0,
+        math.max(0, page.height - sized.height),
+      ),
+    );
+    final change = PageChange(addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    _selectionPage = page;
+    _justDrawnShape = false;
+    notifyListeners();
+  }
+
+  /// Makes the selected table say [cells] and look like [table].
+  void editTable(List<List<String>> cells, PageTable table) {
+    if (cells.isEmpty) return;
+    _changeText(
+      (text) =>
+          text.copyWith(content: PageTable.contentOf(cells), table: table),
+    );
+  }
+
   /// Adds pages like [after] after it, as many as [content] needs, and puts
   /// it on them as [addTextBlock] does, but selects nothing. Returns the
   /// index of the first and how many there are.
@@ -2152,7 +2208,7 @@ class EditorViewModel extends ChangeNotifier {
     final before = selectedText;
     if (page == null || before == null) return;
     final changed = change(before);
-    if (changed.content.trim().isEmpty) {
+    if (changed.content.trim().isEmpty && changed.table == null) {
       deleteSelection();
       return;
     }
@@ -4648,6 +4704,7 @@ class EditorViewModel extends ChangeNotifier {
     final texts = <TextExport>[];
     // Text the PDF can't show goes in as pictures.
     final drawnTexts = <ImageExport>[];
+    final textLines = <PdfShape>[];
     final pageSize = Size(page.width, page.height);
     final planner = switch (page.paper.template) {
       final template? => [
@@ -4668,10 +4725,13 @@ class EditorViewModel extends ChangeNotifier {
       final font = fonts[text.font] ??= await _fontRepository.bytesOf(
         text.font,
       );
-      if (textExport(text, font) case final export?) {
-        texts.add(export);
-      } else {
-        drawnTexts.add(await drawText(text));
+      textLines.addAll(textShapes(text));
+      for (final plain in plainTextsOf(text)) {
+        if (textExport(plain, font) case final export?) {
+          texts.add(export);
+        } else {
+          drawnTexts.add(await drawText(plain));
+        }
       }
     }
     return PageExport(
@@ -4700,7 +4760,7 @@ class EditorViewModel extends ChangeNotifier {
         ...drawnTexts,
       ],
       texts: texts,
-      ink: ink,
+      ink: [...textLines, ...ink],
     );
   }
 
