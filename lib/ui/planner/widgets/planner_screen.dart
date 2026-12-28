@@ -11,6 +11,7 @@ import '../../alarms/widgets/alarms_sheet.dart';
 import '../../alarms/widgets/late_words.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/time_text.dart';
 import '../view_models/planner_view_model.dart';
 import 'holidays_sheet.dart';
 import 'kinds_sheet.dart';
@@ -239,6 +240,7 @@ Future<void> _edit(BuildContext context, PlanItem? item) async {
       await showKindsSheet(context, viewModel);
       return viewModel.kinds;
     },
+    clock: viewModel.now,
   );
   try {
     switch (edit) {
@@ -249,9 +251,20 @@ Future<void> _edit(BuildContext context, PlanItem? item) async {
         await viewModel.update(item);
       case DeletePlan() when item != null:
         await viewModel.delete(item.id);
-        messenger.showSnackBar(
-          SnackBar(content: Text('Deleted "${item.title}".')),
-        );
+        messenger
+          // At once, so Undo is never for one deleted earlier.
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Deleted "${item.title}".'),
+              // Goes away by itself, Undo button and all.
+              persist: false,
+              action: SnackBarAction(
+                label: 'Undo',
+                onPressed: () => unawaited(viewModel.putBack(item)),
+              ),
+            ),
+          );
       case DeletePlan() || null:
         break;
     }
@@ -398,15 +411,13 @@ class _DayPlan extends StatelessWidget {
 
   PlanRow _row(BuildContext context, PlanItem item, DateTime day) {
     final localizations = MaterialLocalizations.of(context);
-    String time(DateTime at) =>
-        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()));
     final end = item.endOn(day);
     final notebook = viewModel.notebookTitle(item.notebookId);
     final isOff = viewModel.isOff(item, day);
     final holiday = viewModel.holidayOf(item);
     return PlanRow(
-      when: item.allDay ? 'All day' : time(item.startOn(day)),
-      then: item.allDay || end == null ? null : time(end),
+      when: item.allDay ? 'All day' : timeText(context, item.startOn(day)),
+      then: item.allDay || end == null ? null : timeText(context, end),
       color: Color(item.kind.color),
       title: item.title,
       about: [
@@ -484,7 +495,7 @@ class _DayPlan extends StatelessWidget {
       when: [
         if (!DateUtils.isSameDay(at, day))
           localizations.formatShortMonthDay(at),
-        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+        timeText(context, at),
       ],
     );
   }
@@ -530,9 +541,7 @@ class _ComingUp extends StatelessWidget {
       if (viewModel.nextAlarm case final alarm?)
         PlanRow(
           when: _howSoon(alarm.at),
-          then: localizations.formatTimeOfDay(
-            TimeOfDay.fromDateTime(alarm.at.toLocal()),
-          ),
+          then: timeText(context, alarm.at),
           color: Theme.of(context).colorScheme.primary,
           title: alarm.title,
           about: 'Next alarm',

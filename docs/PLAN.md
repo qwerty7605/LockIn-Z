@@ -425,6 +425,13 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
    - Lists keep 16 at both sides, cards have no margin of their own, and on wide screens a page is a column in the middle (`columnMargins`).
    - Study time has its four totals in equal boxes, two by two on a phone, and each subject's name whole over its bar.
 3. The study timer: one Subject list instead of a chip for each, buttons that stay in place whatever they say, and times and sounds folded under a line that says how they are. Same branch. Done (2026-12-29)
+4. Checks before saving: what can't work is said beside its field and isn't saved, and what may be a mistake is asked about. Branch `feature/clear-checks`. Done (2026-12-29)
+   - A calendar entry's reminders that are too late already can't be picked. If one gets too late some other way, as when the day is changed, Save asks whether to save without it. An end before the start isn't saved; one after midnight is the next day's. What's typed and picked is in `plan_item_form.dart`, apart from the sheet, so all of it is tested without a screen.
+   - Subjects, kinds and labels need a name of their own. Classes need a name or code, the days they meet, and an end after the start. The days of a semester have to be in order. A flashcard needs both sides, and nothing typed is lost when one is missing.
+   - A deleted entry or flashcard can be put back with "Undo". A label, a friend and a saved version ask first, as nothing did before.
+   - Shared parts in `ui/core`: `NameField`, `PickField`, `ProblemText`, `FormButtons` and `ask()`, which replaced 25 copies of the same question box.
+   - Every time in the app follows the phone's setting for 24 hours (`time_text.dart`); the calendar and alarms didn't.
+   - A new kind now keeps "No class" and "Stops on days off", which were lost until it was edited once more.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

@@ -5,7 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/day_reminder.dart';
 import '../../../domain/models/plan_item.dart';
+import '../../core/even.dart';
 import '../../core/keyboard.dart';
+import '../../core/pick_field.dart';
+import '../../core/problem_text.dart';
+import '../../core/time_text.dart';
 import 'alarm_switch.dart';
 
 /// When to remind of something in the planner, and whether to ring like an
@@ -18,7 +22,9 @@ class ReminderFields extends StatelessWidget {
     required this.alarm,
     this.allDay = false,
     this.next,
-    this.isLate = false,
+    this.late,
+    this.now,
+    this.closest = _same,
     required this.onChanged,
   });
 
@@ -37,211 +43,252 @@ class ReminderFields extends StatelessWidget {
   /// When it comes next, to say so.
   final DateTime? next;
 
-  /// Whether it can't come any more, as its time has passed.
-  final bool isLate;
+  /// When it would have come, if its time has passed: it never comes.
+  final DateTime? late;
+
+  /// The time it is; null for the clock's.
+  final DateTime? now;
+
+  /// The reminder nearest to one that long before that's still to come; null
+  /// when it's too late for any. What it's too late for can't be picked.
+  final Duration? Function(Duration before) closest;
   final void Function(Duration? before, bool alarm) onChanged;
+
+  static Duration? _same(Duration before) => before;
 
   @override
   Widget build(BuildContext context) {
     final rings = alarm && before != null;
-    final icon = Icon(rings ? LucideIcons.alarmClock : LucideIcons.bell);
-    void pick(Duration? picked) {
-      onChanged(picked, alarm);
-      if (before == null && picked != null && alarm) {
-        unawaited(askToRing(context));
-      }
-    }
-
+    // The last one there could be.
+    final canRemind =
+        closest(allDay ? const DayReminder(0).before : Duration.zero) != null;
+    final fields = _Fields(
+      label: label,
+      icon: Icon(rings ? LucideIcons.alarmClock : LucideIcons.bell),
+      before: before,
+      closest: closest,
+      isWrong: late != null,
+      onPicked: canRemind || before != null
+          ? (picked) {
+              onChanged(picked, alarm);
+              if (before == null && picked != null && alarm) {
+                unawaited(askToRing(context));
+              }
+            }
+          : null,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (allDay)
-          _DayFields(label: label, icon: icon, before: before, onPicked: pick)
-        else
-          _Choice(
-            label: label,
-            icon: icon,
-            value: before,
-            choices: [
-              for (final minutes in PlanItem.reminderChoices)
-                Duration(minutes: minutes),
-            ],
-            text: reminderText,
-            onPicked: pick,
+        allDay ? _DayChoice(fields) : _TimeChoice(fields),
+        if (_about(context, canRemind: canRemind, rings: rings)
+            case final about?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: about,
           ),
-        if (before != null && (isLate || next != null))
-          _Next(at: isLate ? null : next, rings: rings),
         AlarmSwitch(
           title: 'Ring like an alarm',
           subtitle: 'Until you stop it, even with the app closed.',
           value: rings,
-          onChanged: (on) => onChanged(on ? before ?? _first : before, on),
+          onChanged: canRemind || before != null
+              ? (on) => onChanged(on ? before ?? _first : before, on)
+              : null,
         ),
       ],
     );
   }
 
+  /// When it comes, or why it doesn't.
+  Widget? _about(
+    BuildContext context, {
+    required bool canRemind,
+    required bool rings,
+  }) {
+    if (late case final late?) {
+      final when = dayAndTime(context, late, now: now);
+      final passed =
+          '${when.substring(0, 1).toUpperCase()}${when.substring(1)} has '
+          'passed';
+      return ProblemText(
+        canRemind
+            ? '$passed. Pick another one.'
+            : "$passed, so it won't ${rings ? 'ring' : 'come'}.",
+      );
+    }
+    final text = switch ((before, next)) {
+      (null, _) when !canRemind =>
+        "It has started already, so it can't remind you.",
+      (_?, final next?) =>
+        '${rings ? 'Rings' : 'Comes'} ${dayAndTime(context, next, now: now)}.',
+      _ => null,
+    };
+    return text == null
+        ? null
+        : Text(text, style: Theme.of(context).textTheme.bodySmall);
+  }
+
   /// When an alarm rings for something that had no reminder.
-  Duration get _first =>
-      allDay ? const DayReminder(0).before : PlanItem.firstAlarmBefore;
+  Duration? get _first =>
+      closest(allDay ? const DayReminder(0).before : PlanItem.firstAlarmBefore);
 }
 
-/// A list to pick when to remind from, with no reminder first.
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.icon,
-    required this.value,
-    required this.choices,
-    required this.text,
-    required this.onPicked,
-  });
-
-  final String label;
-  final Widget icon;
-  final Duration? value;
-  final List<Duration> choices;
-  final String Function(Duration? choice) text;
-  final ValueChanged<Duration?> onPicked;
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonFormField<Duration?>(
-    // Another field when the switch changes it, as a field keeps what was
-    // picked in it.
-    key: ValueKey(value),
-    initialValue: value,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: label, prefixIcon: icon),
-    items: [
-      // With one from when there were other choices.
-      for (final choice in [
-        null,
-        ...{...choices, ?value}.toList()..sort(),
-      ])
-        DropdownMenuItem(
-          value: choice,
-          child: Text(text(choice), overflow: TextOverflow.ellipsis),
-        ),
-    ],
-    onTap: closeKeyboard,
-    onChanged: onPicked,
-  );
-}
-
-/// How many days before something that lasts all day to remind of it, and at
-/// what time.
-class _DayFields extends StatelessWidget {
-  const _DayFields({
+/// What the lists to pick a reminder from need.
+class _Fields {
+  const _Fields({
     required this.label,
     required this.icon,
     required this.before,
+    required this.closest,
+    required this.isWrong,
     required this.onPicked,
   });
 
   final String label;
   final Widget icon;
   final Duration? before;
-  final ValueChanged<Duration?> onPicked;
+  final Duration? Function(Duration before) closest;
+  final bool isWrong;
+
+  /// Null when nothing can be picked.
+  final ValueChanged<Duration?>? onPicked;
+}
+
+/// How long before something starts to remind of it.
+class _TimeChoice extends StatelessWidget {
+  const _TimeChoice(this.fields);
+
+  final _Fields fields;
+
+  @override
+  Widget build(BuildContext context) => _Choice(
+    fields: fields,
+    choices: [
+      for (final minutes in PlanItem.reminderChoices)
+        Duration(minutes: minutes),
+    ],
+    text: reminderText,
+    isTooLate: (choice) => fields.closest(choice) != choice,
+  );
+}
+
+/// A list to pick when to remind from, with no reminder first.
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.fields,
+    required this.choices,
+    required this.text,
+    required this.isTooLate,
+  });
+
+  final _Fields fields;
+  final List<Duration> choices;
+  final String Function(Duration? choice) text;
+  final bool Function(Duration choice) isTooLate;
 
   @override
   Widget build(BuildContext context) {
-    final before = this.before;
+    final before = fields.before;
+    final gray = TextStyle(color: Theme.of(context).disabledColor);
+    return DropdownButtonFormField<Duration?>(
+      // Another field when the switch changes it, as a field keeps what was
+      // picked in it.
+      key: ValueKey(before),
+      initialValue: before,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: fields.label,
+        prefixIcon: fields.icon,
+        enabledBorder: fields.isWrong ? wrongBorder(context) : null,
+      ),
+      // What's picked is only its name, however late it is.
+      selectedItemBuilder: (context) => [
+        for (final choice in _all(before))
+          Text(text(choice), overflow: TextOverflow.ellipsis),
+      ],
+      items: [
+        for (final choice in _all(before))
+          if (choice != null && isTooLate(choice))
+            DropdownMenuItem(
+              value: choice,
+              enabled: false,
+              child: Text(
+                '${text(choice)} · too late',
+                overflow: TextOverflow.ellipsis,
+                style: gray,
+              ),
+            )
+          else
+            DropdownMenuItem(
+              value: choice,
+              child: Text(text(choice), overflow: TextOverflow.ellipsis),
+            ),
+      ],
+      onTap: closeKeyboard,
+      onChanged: fields.onPicked == null
+          ? null
+          : (picked) => fields.onPicked!(
+              picked == null ? null : fields.closest(picked) ?? picked,
+            ),
+    );
+  }
+
+  /// The [choices], with [before] from when there were others.
+  List<Duration?> _all(Duration? before) => [
+    null,
+    ...{...choices, ?before}.toList()..sort(),
+  ];
+}
+
+/// How many days before something that lasts all day to remind of it, and at
+/// what time.
+class _DayChoice extends StatelessWidget {
+  const _DayChoice(this.fields);
+
+  final _Fields fields;
+
+  @override
+  Widget build(BuildContext context) {
+    final before = fields.before;
     final reminder = before == null
         ? const DayReminder(0)
         : DayReminder.of(before);
     final days = _Choice(
-      label: label,
-      icon: icon,
-      value: before,
+      fields: fields,
       choices: [
         for (final days in DayReminder.dayChoices)
           reminder.copyWith(days: days).before,
       ],
       text: (before) =>
           dayReminderText(before == null ? null : DayReminder.of(before).days),
-      onPicked: onPicked,
+      // Another time on the same day is fine: it may still come then.
+      isTooLate: (choice) => switch (fields.closest(choice)) {
+        null => true,
+        final other =>
+          DayReminder.of(other).days != DayReminder.of(choice).days,
+      },
     );
     if (before == null) return days;
-    final DayReminder(:minute) = reminder;
-    final time = TimeOfDay(hour: minute ~/ 60, minute: minute % 60);
-    return Row(
+    return EvenRow(
       children: [
-        Expanded(child: days),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: () async {
-            closeKeyboard();
-            final picked = await showTimePicker(
-              context: context,
-              initialTime: time,
+        days,
+        PickField(
+          label: 'At',
+          text: minuteText(context, reminder.minute),
+          isWrong: fields.isWrong,
+          onTap: () async {
+            final minute = await pickMinute(
+              context,
+              reminder.minute,
               helpText: 'Remind me at',
             );
-            if (picked == null) return;
-            final minute = picked.hour * 60 + picked.minute;
-            onPicked(reminder.copyWith(minute: minute).before);
+            if (minute == null) return;
+            fields.onPicked?.call(reminder.copyWith(minute: minute).before);
           },
-          child: Text(MaterialLocalizations.of(context).formatTimeOfDay(time)),
         ),
       ],
     );
   }
-}
-
-/// Says when a reminder comes, or that it won't as its time has passed.
-class _Next extends StatelessWidget {
-  const _Next({required this.at, required this.rings});
-
-  /// Null when its time has passed.
-  final DateTime? at;
-  final bool rings;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final at = this.at;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Row(
-        children: [
-          if (at == null) ...[
-            Icon(
-              LucideIcons.circleAlert,
-              size: 18,
-              color: theme.colorScheme.error,
-            ),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: Text(
-              at == null
-                  ? 'Too late for this one: its time has passed.'
-                  : '${rings ? 'Rings' : 'Comes'} ${dayAndTime(context, at)}.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The day and time of [at], from now, such as "today at 6:30 AM".
-String dayAndTime(BuildContext context, DateTime at) {
-  final localizations = MaterialLocalizations.of(context);
-  final local = at.toLocal();
-  final now = DateTime.now();
-  final days = DateTime.utc(
-    local.year,
-    local.month,
-    local.day,
-  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-  final day = switch (days) {
-    0 => 'today',
-    1 => 'tomorrow',
-    _ => localizations.formatMediumDate(local),
-  };
-  return '$day at '
-      '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
 }
 
 /// How long [before] something starts, in words.

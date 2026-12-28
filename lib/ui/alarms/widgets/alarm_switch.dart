@@ -25,7 +25,9 @@ class AlarmSwitch extends StatelessWidget {
   /// What it does. That it's different during a class is added to it.
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// Null when it can't be switched.
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
@@ -46,12 +48,14 @@ class AlarmSwitch extends StatelessWidget {
                   : "$subtitle During a class it's only a notification.",
             ),
             value: value,
-            onChanged: (on) {
-              onChanged(on);
-              if (!on) return;
-              closeKeyboard();
-              unawaited(askToRing(context, again: true));
-            },
+            onChanged: onChanged == null
+                ? null
+                : (on) {
+                    onChanged!(on);
+                    if (!on) return;
+                    closeKeyboard();
+                    unawaited(askToRing(context, again: true));
+                  },
           ),
           if (value)
             TextButton.icon(

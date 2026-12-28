@@ -293,7 +293,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final edit = await showPlanItemSheet(
       context,
       day: add.day,
-      at: hour == null ? null : TimeOfDay(hour: hour, minute: 0),
+      start: hour == null ? null : hour * 60,
       // To-dos go in the page's list, and what's planned at an hour at that
       // hour, which an event does.
       kind: add.todo

@@ -157,6 +157,9 @@ class PlannerViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
 
+  /// The time it is.
+  DateTime now() => _clock();
+
   /// Today's date, in local time.
   DateTime get today => _today;
   DateTime get _today {
@@ -549,6 +552,12 @@ class PlannerViewModel extends ChangeNotifier {
 
   Future<void> delete(String id) async {
     await _plannerRepository.delete(id);
+    await _syncReminders();
+  }
+
+  /// Puts [item], which was deleted, back as it was, with its reminder.
+  Future<void> putBack(PlanItem item) async {
+    await _plannerRepository.putBack(item);
     await _syncReminders();
   }
 

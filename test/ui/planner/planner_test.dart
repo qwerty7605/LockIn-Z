@@ -14,6 +14,8 @@ import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/repeat.dart';
 import 'package:lockin_z/domain/models/subject.dart';
+import 'package:lockin_z/ui/core/pick_field.dart';
+import 'package:lockin_z/ui/core/problem_text.dart';
 import 'package:lockin_z/ui/planner/view_models/planner_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -587,7 +589,7 @@ void main() {
   });
 
   testWidgetsWithDatabase(
-    'a reminder says when it is too late, or during a class',
+    'a reminder says when it is during a class, and nothing of old ones',
     (tester, db) async {
       final alarms = FakeAlarms();
       final now = DateTime.now();
@@ -639,12 +641,258 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Yesterday'));
       await settle(tester);
-      expect(
-        find.text('Too late for this one: its time has passed.'),
-        findsOneWidget,
-      );
+      expect(find.text('30 minutes before'), findsOneWidget);
+      expect(find.byType(ProblemText), findsNothing);
+      // It's saved without a word, as its time stays as it was.
+      await save(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Edit'), findsNothing);
     },
   );
+
+  group('before it is saved,', () {
+    final day = DateTime(2027, 1, 12);
+    late DateTime now;
+    setUp(() => now = DateTime(2027, 1, 12, 13, 45));
+
+    Future<PlannerRepository> openNew(
+      WidgetTester tester,
+      AppDatabase db, {
+      Size size = const Size(1280, 800),
+    }) async {
+      await pumpPlanner(
+        tester,
+        db,
+        alarms: FakeAlarms(),
+        day: day,
+        clock: () => now,
+        size: size,
+      );
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Biology quiz');
+      return PlannerRepository(db);
+    }
+
+    Finder choice(String text) => find.descendant(
+      of: find.byWidgetPredicate((widget) => widget is DropdownMenuItem),
+      matching: find.text(text),
+    );
+
+    testWidgetsWithDatabase("a time that's past can't be picked for an alarm", (
+      tester,
+      db,
+    ) async {
+      final repository = await openNew(tester, db);
+      // It starts at 2:00 PM, in a quarter of an hour.
+      final ring = find.widgetWithText(SwitchListTile, 'Ring like an alarm');
+      await tester.ensureVisible(ring);
+      await tester.tap(ring);
+      await tester.pumpAndSettle();
+      expect(find.text('15 minutes before'), findsOneWidget);
+      expect(find.text('Rings today at 1:45 PM.'), findsOneWidget);
+
+      await tester.tap(find.text('15 minutes before'));
+      await tester.pumpAndSettle();
+      await tester.tap(choice('30 minutes before · too late'));
+      await tester.pumpAndSettle();
+      // It's still open, with nothing picked.
+      await tester.tap(choice('5 minutes before').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Rings today at 1:55 PM.'), findsOneWidget);
+      await save(tester);
+      final item = (await repository.items()).single;
+      expect(item.remindBefore, const Duration(minutes: 5));
+      expect(item.rings, isTrue);
+    });
+
+    testWidgetsWithDatabase(
+      "an alarm that can't ring any more is asked about",
+      (tester, db) async {
+        final repository = await openNew(tester, db);
+        await setTime(tester, 'Starts', 4, 0);
+        final ring = find.widgetWithText(SwitchListTile, 'Ring like an alarm');
+        await tester.ensureVisible(ring);
+        await tester.tap(ring);
+        await tester.pumpAndSettle();
+        expect(find.text('Rings today at 3:30 PM.'), findsOneWidget);
+
+        // Earlier after all: the alarm's time has passed now.
+        await setTime(tester, 'Starts', 2, 0);
+        expect(
+          find.text('Today at 1:30 PM has passed. Pick another one.'),
+          findsOneWidget,
+        );
+        await save(tester);
+        expect(find.text("This alarm won't ring"), findsOneWidget);
+        expect(
+          find.text('It was set for today at 1:30 PM, and that has passed.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Change it'));
+        await tester.pumpAndSettle();
+        expect(await repository.items(), isEmpty);
+        expect(find.byType(ProblemText).hitTestable(), findsOneWidget);
+
+        await save(tester);
+        await tester.tap(find.text('Save without it'));
+        await settle(tester);
+        final item = (await repository.items()).single;
+        expect(item.startsAt, DateTime(2027, 1, 12, 14).toUtc());
+        expect((item.remindBefore, item.alarm), (null, false));
+      },
+    );
+
+    testWidgetsWithDatabase('what has started has no reminder to pick', (
+      tester,
+      db,
+    ) async {
+      await openNew(tester, db);
+      await setTime(tester, 'Starts', 1, 0);
+      expect(
+        find.text("It has started already, so it can't remind you."),
+        findsOneWidget,
+      );
+      final ring = find.widgetWithText(SwitchListTile, 'Ring like an alarm');
+      expect(tester.widget<SwitchListTile>(ring).onChanged, isNull);
+      await tester.ensureVisible(find.text('No reminder'));
+      await tester.tap(find.text('No reminder'));
+      await tester.pumpAndSettle();
+      expect(choice('When it starts'), findsNothing);
+      // Unless it happens again.
+      await tester.ensureVisible(find.text("Doesn't repeat"));
+      await tester.tap(find.text("Doesn't repeat"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Every week').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(ring).onChanged, isNotNull);
+    });
+
+    testWidgetsWithDatabase('an end before the start is told, and stays open', (
+      tester,
+      db,
+    ) async {
+      final repository = await openNew(tester, db, size: const Size(360, 640));
+      // 3:00 at night, for 3:00 PM.
+      await setTime(tester, 'Ends', 3, 0, am: true);
+      const problem = "That's before it starts. Check AM and PM.";
+      expect(find.text(problem), findsOneWidget);
+      await save(tester);
+      expect(await repository.items(), isEmpty);
+      // It's what is in view, however far down the button is.
+      expect(find.text(problem).hitTestable(), findsOneWidget);
+
+      await tester.tap(find.byTooltip('No end'));
+      await tester.pumpAndSettle();
+      expect(find.text(problem), findsNothing);
+      await setTime(tester, 'Starts', 9, 0);
+      await setTime(tester, 'Ends', 12, 0, am: true);
+      expect(find.text('The next day'), findsOneWidget);
+      await save(tester);
+      final item = (await repository.items()).single;
+      expect(item.endsAt, DateTime(2027, 1, 13).toUtc());
+      expect(inRow('Biology quiz', '12:00 AM'), findsOneWidget);
+
+      // Opened and saved again, it still ends then.
+      await tester.tap(find.text('Biology quiz'));
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect((await repository.items()).single.endsAt, item.endsAt);
+    });
+
+    testWidgetsWithDatabase("it can't stop repeating before it starts", (
+      tester,
+      db,
+    ) async {
+      final repository = PlannerRepository(db);
+      await repository.add(
+        PlanItem(
+          id: '',
+          title: 'Chemistry',
+          kind: PlanKind.lesson,
+          startsAt: DateTime(2027, 1, 12, 9).toUtc(),
+          repeat: Repeat(every: RepeatEvery.day, until: DateTime(2027, 1, 14)),
+          createdAt: day,
+          updatedAt: day,
+        ),
+      );
+      await pumpPlanner(tester, db, day: day, clock: () => now);
+      await tester.tap(find.text('Chemistry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tuesday, January 12, 2027'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20').last);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final problem = find.text(
+        "That's before it first happens, on Wed, Jan 20.",
+      );
+      expect(problem, findsOneWidget);
+      await save(tester);
+      expect(problem.hitTestable(), findsOneWidget);
+      // Its calendar starts on that day, instead of failing.
+      await tester.tap(find.text('Thu, Jan 14'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(problem, findsNothing);
+      await save(tester);
+      expect(
+        (await repository.items()).single.repeat!.until,
+        DateTime(2027, 1, 20),
+      );
+    });
+  });
+
+  testWidgetsWithDatabase('a deleted entry can be put back as it was', (
+    tester,
+    db,
+  ) async {
+    final now = DateTime(2027, 1, 12, 7);
+    final repository = PlannerRepository(db);
+    final alarms = FakeAlarms();
+    final added = await repository.add(
+      PlanItem(
+        id: '',
+        title: 'Biology quiz',
+        kind: PlanKind.study,
+        startsAt: DateTime(2027, 1, 12, 9).toUtc(),
+        endsAt: DateTime(2027, 1, 12, 10).toUtc(),
+        note: 'Chapters 1 to 3',
+        remindBefore: const Duration(minutes: 30),
+        alarm: true,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await pumpPlanner(
+      tester,
+      db,
+      alarms: alarms,
+      day: DateTime(2027, 1, 12),
+      clock: () => now,
+    );
+    await settle(tester);
+    expect(alarms.ringing, hasLength(1));
+    await tester.tap(find.text('Biology quiz'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Delete'));
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    expect(await repository.items(), isEmpty);
+    expect(alarms.ringing, isEmpty);
+    expect(find.text('Deleted "Biology quiz".'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    final back = (await repository.items()).single;
+    expect((back.id, back.note), (added.id, 'Chapters 1 to 3'));
+    expect(
+      (back.startsAt, back.endsAt, back.updatedAt),
+      (added.startsAt, added.endsAt, added.updatedAt),
+    );
+    expect(alarms.ringing.map((alarm) => alarm.title), ['Study: Biology quiz']);
+    expect(find.text('Biology quiz'), findsOneWidget);
+  });
 
   testWidgetsWithDatabase('what is seldom used is in a menu', (
     tester,
@@ -874,14 +1122,22 @@ void main() {
       expect(find.text('Reminder'), findsNothing);
       expect(find.text('Reason (optional)'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('For this day only'));
-      await tester.tap(find.text('For this day only'));
+      final last = find.widgetWithText(PickField, 'Last day');
+      expect(find.text('For more days, pick the last one.'), findsOneWidget);
+      await tester.ensureVisible(last);
+      await tester.tap(last);
       await tester.pumpAndSettle();
       // The date picker's, over the planner's own month.
       await tester.tap(find.text('20').last);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(find.text('Until Wednesday, January 20, 2027'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: last,
+          matching: find.text('Wednesday, January 20, 2027'),
+        ),
+        findsOneWidget,
+      );
       // That's how it repeats, so that isn't asked as well.
       expect(find.text('Repeats'), findsNothing);
       await tester.ensureVisible(find.text('Save'));

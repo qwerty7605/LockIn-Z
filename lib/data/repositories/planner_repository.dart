@@ -304,6 +304,10 @@ class PlannerRepository {
     await (_db.delete(_db.planItems)..where((row) => row.id.equals(id))).go();
   }
 
+  /// Puts [item], which was deleted, back as it was.
+  Future<void> putBack(PlanItem item) =>
+      _db.into(_db.planItems).insertOnConflictUpdate(_toRow(item));
+
   /// Every entry, for backups.
   Future<List<Object?>> toJson() async => [
     for (final row in await _db.select(_db.planItems).get()) row.toJson(),

@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/domain/models/day_reminder.dart';
 import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
+import 'package:lockin_z/domain/models/repeat.dart';
 
 void main() {
   late AppDatabase db;
@@ -36,6 +37,31 @@ void main() {
     final onTheDay = const DayReminder(0, minute: 15).before;
     await planner.update(added.copyWith(remindBefore: onTheDay));
     expect((await planner.items()).single.remindBefore, onTheDay);
+  });
+
+  test('what is deleted can be put back just as it was', () async {
+    final added = await planner.add(
+      item(allDay: false, before: const Duration(minutes: 30)).copyWith(
+        note: 'Room 204',
+        alarm: true,
+        endsAt: DateTime(2027, 1, 6, 1).toUtc(),
+        repeat: Repeat(
+          every: RepeatEvery.week,
+          interval: 2,
+          weekdays: const {3},
+          until: DateTime(2027, 5, 5),
+        ),
+      ),
+    );
+    Future<Object?> saved() async => (await planner.toJson()).single;
+    final before = await saved();
+    await planner.delete(added.id);
+    expect(await planner.items(), isEmpty);
+    await planner.putBack(added);
+    expect(await saved(), before);
+    // Twice makes no second one.
+    await planner.putBack(added);
+    expect(await saved(), before);
   });
 
   test('one from before it had a time comes in the morning, not at '
