@@ -184,6 +184,34 @@ void main() {
     expect(_share.shared.single.text, 'LockIn Z: a problem\n\nMore pens');
   });
 
+  _testReport('an idea goes without facts, unless the user adds them', (
+    tester,
+    report,
+  ) async {
+    await report.tap(find.text('An idea'));
+    expect(find.text("What's your idea?"), findsOneWidget);
+    await report.write('More pens');
+    await report.tap(find.text("See what's sent"));
+    expect(report.shown, 'LockIn Z: an idea\n\nMore pens');
+
+    // It's still an idea after a look at something else.
+    await report.go(Routes.notebooks);
+    await report.go(Routes.reportPath);
+    await report.tap(find.byType(Switch));
+    await report.tap(find.text('Send'));
+    final sent = _share.shared.single;
+    expect(sent.subject, 'LockIn Z: an idea');
+    expect(sent.text, startsWith('LockIn Z: an idea\n\nMore pens\n\n---\n'));
+    await report.tap(find.text('Yes'));
+
+    await report.go(Routes.reportPath);
+    expect(find.text("What's wrong?"), findsOneWidget);
+    await report.tap(find.text('Something else'));
+    await report.write('Thanks!');
+    await report.tap(find.text('Send'));
+    expect(_share.shared.last.text, 'LockIn Z: feedback\n\nThanks!');
+  });
+
   _testReport('up to three pictures go along, without what they tell', (
     tester,
     report,
@@ -207,7 +235,7 @@ void main() {
 
     await report.tap(find.text('Send'));
     final sent = _share.shared.single;
-    expect(sent.fileNameOverrides, ['Problem 1.jpg', 'Problem 2.jpg']);
+    expect(sent.fileNameOverrides, ['Picture 1.jpg', 'Picture 2.jpg']);
     for (final file in sent.files!) {
       expect(file.mimeType, 'image/jpeg');
       final bytes = await tester.runAsync(file.readAsBytes);
@@ -273,7 +301,7 @@ void main() {
     FlutterError.onError = (_) {};
     await report.tap(find.text('Send'));
     FlutterError.onError = onError;
-    expect(find.text("Couldn't share the report."), findsOneWidget);
+    expect(find.text("Couldn't share your feedback."), findsOneWidget);
     expect(report.canSend, isTrue);
 
     await report.go(Routes.notebooks);
@@ -303,8 +331,8 @@ void main() {
       expect(message.subject, 'LockIn Z: a problem');
       expect(message.text, shown);
       expect(message.pictures.map((picture) => picture.$1), [
-        'Problem 1.jpg',
-        'Problem 2.jpg',
+        'Picture 1.jpg',
+        'Picture 2.jpg',
       ]);
       for (final (_, bytes) in message.pictures) {
         expect(latin1.decode(bytes), isNot(contains('Secret Phone')));

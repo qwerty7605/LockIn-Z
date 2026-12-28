@@ -45,7 +45,7 @@ void main() {
     );
 
     expect(
-      find.text("Study tools aren't switched on in this copy of the app."),
+      find.text("The Reviewer isn't switched on in this copy of the app."),
       findsOneWidget,
     );
   });

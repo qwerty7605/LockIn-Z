@@ -52,10 +52,10 @@ class HelpScreen extends StatelessWidget {
                   for (final topic in viewModel.found) _Topic(topic),
                 const Divider(indent: 16, endIndent: 16, height: 24),
                 ListTile(
-                  leading: const Icon(LucideIcons.messageSquareWarning),
-                  title: const Text('Report a problem'),
+                  leading: const Icon(LucideIcons.messageSquareText),
+                  title: const Text('Send feedback'),
                   subtitle: const Text(
-                    "Something doesn't work, or you miss something",
+                    "Something doesn't work, you miss something, or an idea",
                   ),
                   onTap: () => context.push(Routes.reportPath),
                 ),
@@ -245,7 +245,7 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
                   ),
                 TextButton(
                   onPressed: () => open(Routes.reportPath),
-                  child: const Text('Report a problem'),
+                  child: const Text('Send feedback'),
                 ),
               ],
             ),

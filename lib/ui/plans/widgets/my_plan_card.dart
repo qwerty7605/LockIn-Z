@@ -92,7 +92,7 @@ class MyPlanCard extends StatelessWidget {
   /// When the plan has new PDFs, is paid again or ends, line by line.
   List<String> _whatComes(BuildContext context) {
     if (plan.isTrial) {
-      return [if (!plan.isUsedUp) 'To try the study tools. They never expire.'];
+      return [if (!plan.isUsedUp) 'To try the Reviewer. They never expire.'];
     }
     if (plan.hasEnded) return const [];
     final again = plan.newOnesAt;

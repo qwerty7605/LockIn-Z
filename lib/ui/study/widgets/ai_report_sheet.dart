@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/problem_repository.dart';
 import '../../../data/services/ai_reports.dart';
 import '../../../domain/models/ai_report.dart';
+import '../../../domain/models/problem_report.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
 
@@ -107,12 +108,13 @@ class _AiReportSheetState extends State<_AiReportSheet> {
     );
   }
 
-  /// Goes on in the problem report, which any app can send. What was being
+  /// Goes on in Send feedback, which any app can send. What was being
   /// written there stays, below it.
   void _sendAnotherWay() {
     final problems = widget.problems!;
-    final (:words, :pictures) = problems.draft;
+    final (kind: _, :words, :pictures) = problems.draft;
     problems.draft = (
+      kind: FeedbackKind.problem,
       words: words.isEmpty ? '$_report' : '$_report\n\n$words',
       pictures: pictures,
     );

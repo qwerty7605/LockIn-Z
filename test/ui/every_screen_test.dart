@@ -1017,6 +1017,7 @@ class _Walk {
     _problems
       ..note(StateError('Not shown'), StackTrace.current, part: 'editor')
       ..draft = (
+        kind: FeedbackKind.problem,
         words:
             'I wrote on a PDF of 300 pages from Messenger, and after a while '
             'the page went white.\n\nIt came back when I closed it.',

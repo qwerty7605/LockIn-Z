@@ -140,13 +140,28 @@ class ReportFacts {
   static String _two(int number) => '$number'.padLeft(2, '0');
 }
 
-/// What a report is about, above its words and as an email's subject.
-const reportSubject = 'LockIn Z: a problem';
+/// What the user tells whoever makes the app.
+enum FeedbackKind {
+  problem('A problem', 'LockIn Z: a problem'),
+  idea('An idea', 'LockIn Z: an idea'),
+  other('Something else', 'LockIn Z: feedback');
 
-/// The words of a report the user sends: what they [wrote], and [facts], if
-/// they send those along.
-String reportText(String wrote, ReportFacts? facts) => [
-  reportSubject,
+  const FeedbackKind(this.label, this.subject);
+
+  final String label;
+
+  /// What stands above its words, and is an email's subject.
+  final String subject;
+}
+
+/// The words of the feedback the user sends: what they [wrote], and [facts],
+/// if they send those along.
+String reportText(
+  String wrote,
+  ReportFacts? facts, {
+  FeedbackKind kind = FeedbackKind.problem,
+}) => [
+  kind.subject,
   if (wrote.trim() case final words when words.isNotEmpty) ...['', words],
   if (facts != null) ...['', '---', '$facts'],
 ].join('\n');
