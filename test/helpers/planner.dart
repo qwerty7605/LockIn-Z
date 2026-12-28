@@ -88,6 +88,31 @@ Future<FakeReminders> pumpPlanner(
   return reminders;
 }
 
+/// Opens [name] in the calendar's menu.
+Future<void> openFromMenu(WidgetTester tester, String name) async {
+  await tester.tap(find.byTooltip('More'));
+  await settle(tester);
+  await tester.tap(find.text(name));
+  await settle(tester);
+}
+
+/// The row of [title] in a list of plans.
+Finder planRow(String title) =>
+    find.ancestor(of: find.text(title), matching: find.byType(InkWell)).first;
+
+/// [words] in the row of [title].
+Finder inRow(String title, String words) =>
+    find.descendant(of: planRow(title), matching: find.text(words));
+
+/// What reminds of [title] in its row: "Alarm", "Reminder" or "Reminder
+/// during a class".
+Finder reminderInRow(String title, String kind) => find.descendant(
+  of: planRow(title),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Icon && widget.semanticLabel == kind,
+  ),
+);
+
 /// Waits for the database and the phone's calendar, which need real time.
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {

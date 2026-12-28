@@ -70,7 +70,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
         SwitchListTile(
           value: settings.on,
           onChanged: _turn,
-          title: const Text('Show it in the planner'),
+          title: const Text('Show it in LockIn Z'),
           subtitle: Text(
             'Events from calendars like Google Calendar show here and on '
             "planner pages. They're read on this $device, never saved in "

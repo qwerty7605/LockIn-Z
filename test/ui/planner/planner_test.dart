@@ -67,10 +67,9 @@ void main() {
       await settle(tester);
       expect(find.textContaining('Nothing planned'), findsOneWidget);
 
-      await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await settle(tester);
-      expect(find.text('Show it in the planner'), findsOneWidget);
-      await tester.tap(find.text('Show it in the planner'));
+      await openFromMenu(tester, "Your tablet's calendar");
+      expect(find.text('Show it in LockIn Z'), findsOneWidget);
+      await tester.tap(find.text('Show it in LockIn Z'));
       await settle(tester);
       expect(phone.asked, 1);
       expect(find.text('Calendars'), findsOneWidget);
@@ -83,17 +82,19 @@ void main() {
       await settle(tester);
       expect(find.text('Org meeting'), findsOneWidget);
       expect(find.text('Founding Day'), findsNothing);
-      expect(find.textContaining('4:00 PM – 5:00 PM · School'), findsOneWidget);
+      for (final words in ['4:00 PM', '5:00 PM', 'School']) {
+        expect(inRow('Org meeting', words), findsOneWidget);
+      }
       expect(find.text('Room 204'), findsOneWidget);
 
-      await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await settle(tester);
+      await openFromMenu(tester, "Your tablet's calendar");
       await tester.tap(find.widgetWithText(CheckboxListTile, 'Holidays'));
       await settle(tester);
       await tester.tapAt(const Offset(20, 20));
       await settle(tester);
       expect(find.text('Founding Day'), findsOneWidget);
-      expect(find.textContaining('All day · Holidays'), findsOneWidget);
+      expect(inRow('Founding Day', 'All day'), findsOneWidget);
+      expect(inRow('Founding Day', 'Holidays'), findsOneWidget);
 
       // Tapping one opens it in the phone's calendar app.
       await tester.tap(find.text('Org meeting'));
@@ -102,9 +103,8 @@ void main() {
       expect(await PlannerRepository(db).items(), isEmpty);
 
       // Turned off, it goes, and the phone's settings can take back the OK.
-      await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await settle(tester);
-      await tester.tap(find.text('Show it in the planner'));
+      await openFromMenu(tester, "Your tablet's calendar");
+      await tester.tap(find.text('Show it in LockIn Z'));
       await settle(tester);
       expect(
         find.text('LockIn Z may still read your calendar.'),
@@ -130,9 +130,8 @@ void main() {
         phoneCalendar: PhoneCalendarRepository(db, service: phone),
       );
       await settle(tester);
-      await tester.tap(find.byTooltip("Your tablet's calendar"));
-      await settle(tester);
-      await tester.tap(find.text('Show it in the planner'));
+      await openFromMenu(tester, "Your tablet's calendar");
+      await tester.tap(find.text('Show it in LockIn Z'));
       await settle(tester);
       expect(
         find.text("Without your OK, LockIn Z can't show your calendar."),
@@ -145,7 +144,7 @@ void main() {
 
       // Turned down for good: only the phone's settings can allow it.
       phone.allowed = CalendarAccess.denied;
-      await tester.tap(find.text('Show it in the planner'));
+      await tester.tap(find.text('Show it in LockIn Z'));
       await settle(tester);
       expect(
         find.text("LockIn Z isn't allowed to read your calendar."),
@@ -197,6 +196,29 @@ void main() {
       expect(find.text('Editor for ${biology.id}'), findsOneWidget);
     },
   );
+
+  testWidgetsWithDatabase('another month shows a day of its own', (
+    tester,
+    db,
+  ) async {
+    await pumpPlanner(
+      tester,
+      db,
+      day: DateTime(2027, 1, 12),
+      clock: () => DateTime(2027, 1, 4),
+    );
+    expect(find.text('Tuesday, January 12, 2027'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next month'));
+    await settle(tester);
+    expect(find.text('February 2027'), findsOneWidget);
+    expect(find.text('Monday, February 1, 2027'), findsOneWidget);
+    // Back in the month with today, it's today.
+    await tester.tap(find.byTooltip('Previous month'));
+    await settle(tester);
+    expect(find.text('January 2027'), findsOneWidget);
+    // The button that goes there, and over the plans.
+    expect(find.text('Today'), findsNWidgets(2));
+  });
 
   testWidgetsWithDatabase('a to-do is ticked off when done', (
     tester,
@@ -306,7 +328,9 @@ void main() {
         day: tomorrow,
       );
       await settle(tester);
-      expect(find.textContaining('Class · Reminder 8:00 AM'), findsOneWidget);
+      expect(inRow('Biology', 'Class'), findsOneWidget);
+      expect(inRow('Biology', '8:00 AM'), findsOneWidget);
+      expect(reminderInRow('Biology', 'Reminder'), findsOneWidget);
       expect(find.textContaining('Next alarm'), findsNothing);
       expect(reminders.scheduled, hasLength(1));
 
@@ -318,9 +342,11 @@ void main() {
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
       await settle(tester);
-      expect(find.textContaining('Class · Alarm 8:00 AM'), findsOneWidget);
-      expect(find.text('Next alarm: tomorrow, 8:00 AM'), findsOneWidget);
-      expect(find.text('Class: Biology'), findsOneWidget);
+      expect(inRow('Biology', '8:00 AM'), findsOneWidget);
+      expect(reminderInRow('Biology', 'Alarm'), findsOneWidget);
+      for (final words in ['Next alarm', 'Tomorrow', '8:00 AM']) {
+        expect(inRow('Class: Biology', words), findsOneWidget);
+      }
       expect(reminders.scheduled, isEmpty);
       expect(
         alarms.ringing.single.at,
@@ -407,7 +433,8 @@ void main() {
     expect(reminders.askedToNotify, 1);
     await save();
     expect(alarms.ringing.single.title, 'Study: Review');
-    expect(find.textContaining('Alarm 8:30 AM'), findsOneWidget);
+    expect(inRow('Review', '8:30 AM'), findsOneWidget);
+    expect(reminderInRow('Review', 'Alarm'), findsOneWidget);
 
     // One to be quiet about.
     await add('Read');
@@ -417,7 +444,8 @@ void main() {
     expect(find.text('Comes tomorrow at 8:30 AM.'), findsOneWidget);
     await save();
     expect(alarms.ringing, hasLength(1));
-    expect(find.textContaining('Reminder 8:30 AM'), findsOneWidget);
+    expect(inRow('Read', '8:30 AM'), findsOneWidget);
+    expect(reminderInRow('Read', 'Reminder'), findsOneWidget);
 
     // Today at 8:00 AM, for the whole of tomorrow.
     await add('Fair', allDay: true);
@@ -470,11 +498,10 @@ void main() {
       );
       await pumpPlanner(tester, db, alarms: alarms, day: tomorrow);
       await settle(tester);
-      expect(find.textContaining('Alarm 7:30 AM'), findsOneWidget);
-      expect(
-        find.textContaining('Reminder 8:30 AM (during a class)'),
-        findsOneWidget,
-      );
+      expect(inRow('Biology', '7:30 AM'), findsOneWidget);
+      expect(reminderInRow('Biology', 'Alarm'), findsOneWidget);
+      expect(inRow('Math', '8:30 AM'), findsOneWidget);
+      expect(reminderInRow('Math', 'Reminder during a class'), findsOneWidget);
       expect(alarms.ringing.map((alarm) => alarm.title), ['Class: Biology']);
 
       // The user wants it all the same.
@@ -484,7 +511,7 @@ void main() {
       await settle(tester);
       await tester.tapAt(const Offset(20, 20));
       await settle(tester);
-      expect(find.textContaining('Alarm 8:30 AM'), findsOneWidget);
+      expect(reminderInRow('Math', 'Alarm'), findsOneWidget);
       expect(alarms.ringing.map((alarm) => alarm.title), [
         'Class: Biology',
         'Class: Math',
@@ -504,7 +531,7 @@ void main() {
     },
   );
 
-  testWidgetsWithDatabase('phones have the rest of the buttons in a menu', (
+  testWidgetsWithDatabase('what is seldom used is in a menu', (
     tester,
     db,
   ) async {
@@ -517,9 +544,9 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.byTooltip('Alarms'), findsOneWidget);
-    expect(find.byTooltip('Kinds and colors'), findsNothing);
     await tester.tap(find.byTooltip('More'));
     await settle(tester);
+    expect(find.text('Class schedule'), findsOneWidget);
     expect(find.text("Your phone's calendar"), findsOneWidget);
     await tester.tap(find.text('Kinds and colors'));
     await settle(tester);
@@ -671,7 +698,8 @@ void main() {
       expect(off.occursOn(day), isTrue);
       expect(off.allDay, isTrue);
       expect(isCrossed(tester), isTrue);
-      expect(find.textContaining('No class · 9:00 AM'), findsOneWidget);
+      expect(inRow('Cell biology', 'No class · Class'), findsOneWidget);
+      expect(inRow('Cell biology', '9:00 AM'), findsOneWidget);
       // It says so once, and isn't offered again.
       expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
       expect(
@@ -750,11 +778,11 @@ void main() {
       ).items()).singleWhere((item) => item.kind.isDayOff);
       expect(off.title, 'No class');
       expect(off.lastDate, DateTime(2027, 1, 20));
-      expect(find.text('All day · Jan 11 – Jan 20'), findsOneWidget);
+      expect(find.text('Jan 11 – Jan 20'), findsOneWidget);
       expect(isCrossed(tester), isTrue);
 
       // A reason can be given later, with nothing to erase first.
-      await tester.tap(find.text('All day · Jan 11 – Jan 20'));
+      await tester.tap(find.text('Jan 11 – Jan 20'));
       await tester.pumpAndSettle();
       final reason = find.byType(TextField).first;
       expect(tester.widget<TextField>(reason).controller!.text, isEmpty);
@@ -763,7 +791,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await settle(tester);
       expect(find.text('Semestral break'), findsOneWidget);
-      expect(find.text('All day · No class · Jan 11 – Jan 20'), findsOneWidget);
+      expect(find.text('No class · Jan 11 – Jan 20'), findsOneWidget);
     });
 
     testWidgetsWithDatabase('a day off can be for one subject', (
@@ -799,7 +827,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('Teacher is away'), findsOneWidget);
-      expect(find.text('All day · No class · Only Biology'), findsOneWidget);
+      expect(find.text('No class · Only Biology'), findsOneWidget);
       expect(isCrossed(tester), isTrue);
       expect(isCrossed(tester, 'Chemistry'), isFalse);
       // The other class can still be marked.
@@ -826,10 +854,9 @@ void main() {
       // Nothing that day would be off.
       expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
 
-      await tester.tap(find.byTooltip('Kinds and colors'));
-      await tester.pumpAndSettle();
+      await openFromMenu(tester, 'Kinds and colors');
       expect(find.text("Off when there's no class"), findsOneWidget);
-      await tester.tap(find.text('Exam'));
+      await tester.tap(find.widgetWithText(ListTile, 'Exam'));
       await tester.pumpAndSettle();
       final choice = find.widgetWithText(
         SwitchListTile,
@@ -881,7 +908,8 @@ void main() {
     expect(repeat.weekdays, {today.weekday, other});
     expect(repeat.until, isNotNull);
     expect(item.repeats, isTrue);
-    expect(find.textContaining('Every week on'), findsOneWidget);
+    // How it repeats is in the form, not in the list.
+    expect(find.textContaining('Every week on'), findsNothing);
   });
 
   test('every way to repeat is kept in the database', () async {
@@ -1000,8 +1028,7 @@ void main() {
     db,
   ) async {
     await pumpPlanner(tester, db);
-    await tester.tap(find.byTooltip('Kinds and colors'));
-    await tester.pumpAndSettle();
+    await openFromMenu(tester, 'Kinds and colors');
     expect(find.text('Kinds and colors'), findsOneWidget);
 
     // Exam becomes Long test.

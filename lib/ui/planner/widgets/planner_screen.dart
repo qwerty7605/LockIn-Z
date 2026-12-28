@@ -5,7 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../data/services/alarms.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../routing/routes.dart';
 import '../../alarms/widgets/alarms_sheet.dart';
@@ -18,6 +17,7 @@ import 'kinds_sheet.dart';
 import 'month_calendar.dart';
 import 'phone_calendar_sheet.dart';
 import 'plan_item_sheet.dart';
+import 'plan_rows.dart';
 
 /// The calendar: classes, exams, due dates, study sessions and to-dos, with
 /// what's coming up. Users know it as "Calendar" and as "planner" only the
@@ -66,8 +66,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
         month: viewModel.month,
         selected: viewModel.day,
         today: viewModel.today,
-        colorsOn: viewModel.colorsOn,
-        dayOffColor: viewModel.dayOffColor,
+        hasPlans: viewModel.hasPlansOn,
+        isDayOff: viewModel.isDayOff,
         onSelected: viewModel.selectDay,
         onMoveMonth: viewModel.moveMonth,
       );
@@ -84,12 +84,13 @@ class _PlannerScreenState extends State<PlannerScreen> {
       final bar = MediaQuery.paddingOf(context).bottom;
       body = isPhone
           ? ListView(
-              padding: EdgeInsets.fromLTRB(8, 0, 8, 96 + bar),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 96 + bar),
               children: [
                 ...notices,
                 calendar,
-                const Divider(height: 24),
+                const SizedBox(height: 16),
                 day,
+                const SizedBox(height: 24),
                 comingUp,
               ],
             )
@@ -111,14 +112,26 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 const VerticalDivider(width: 1),
                 Expanded(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + bar),
-                    children: [day],
+                    padding: EdgeInsets.fromLTRB(24, 8, 24, 96 + bar),
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 720),
+                          child: day,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             );
     }
     final more = [
+      (
+        name: 'Class schedule',
+        icon: LucideIcons.calendarRange,
+        open: () => unawaited(context.push(Routes.schedulePath)),
+      ),
       (
         name: 'Kinds and colors',
         icon: LucideIcons.palette,
@@ -144,38 +157,28 @@ class _PlannerScreenState extends State<PlannerScreen> {
             onPressed: viewModel.goToToday,
             child: const Text('Today'),
           ),
-          IconButton(
-            tooltip: 'Class schedule',
-            onPressed: () => context.push(Routes.schedulePath),
-            icon: const Icon(LucideIcons.calendarRange),
-          ),
           if (viewModel.hasAlarms)
             IconButton(
               tooltip: 'Alarms',
               onPressed: () => _openAlarms(context, viewModel),
               icon: const Icon(LucideIcons.alarmClock),
             ),
-          // Phones have no room for all of them.
-          if (isPhone)
-            PopupMenuButton<VoidCallback>(
-              tooltip: 'More',
-              icon: const Icon(LucideIcons.ellipsisVertical),
-              onSelected: (open) => open(),
-              itemBuilder: (context) => [
-                for (final (:name, :icon, :open) in more)
-                  PopupMenuItem(
-                    value: open,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(icon),
-                      title: Text(name),
-                    ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'More',
+            icon: const Icon(LucideIcons.ellipsisVertical),
+            onSelected: (open) => open(),
+            itemBuilder: (context) => [
+              for (final (:name, :icon, :open) in more)
+                PopupMenuItem(
+                  value: open,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(icon),
+                    title: Text(name),
                   ),
-              ],
-            )
-          else
-            for (final (:name, :icon, :open) in more)
-              IconButton(tooltip: name, onPressed: open, icon: Icon(icon)),
+                ),
+            ],
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -305,201 +308,185 @@ Future<void> _addDayOff(
   }
 }
 
+/// The words over a list of plans.
+class _Heading extends StatelessWidget {
+  const _Heading(this.text, {this.action});
+
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    // As high with a button beside the words as without.
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        ?action,
+      ],
+    ),
+  );
+}
+
+/// What there's to say when a list of plans is empty.
+class _Nothing extends StatelessWidget {
+  const _Nothing(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+/// What's on the day picked.
 class _DayPlan extends StatelessWidget {
   const _DayPlan({required this.viewModel});
 
   final PlannerViewModel viewModel;
 
+  /// The room beside the words of the button over the plans.
+  static const _buttonSide = 12.0;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final day = viewModel.day;
     final items = viewModel.itemsOn(day);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  day == viewModel.today
-                      ? 'Today'
-                      : MaterialLocalizations.of(context).formatFullDate(day),
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              if (viewModel.canAddDayOff(day))
-                TextButton.icon(
-                  onPressed: () => _addDayOff(context, viewModel, day),
-                  icon: const Icon(LucideIcons.calendarOff, size: 18),
-                  label: const Text('No class'),
-                ),
-            ],
-          ),
+        _Heading(
+          day == viewModel.today
+              ? 'Today'
+              : MaterialLocalizations.of(context).formatFullDate(day),
+          action: viewModel.canAddDayOff(day)
+              ? Transform.translate(
+                  // Its words end where the plans do.
+                  offset: const Offset(_buttonSide, 0),
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: _buttonSide,
+                      ),
+                    ),
+                    onPressed: () => _addDayOff(context, viewModel, day),
+                    icon: const Icon(LucideIcons.calendarOff, size: 18),
+                    label: const Text('No class'),
+                  ),
+                )
+              : null,
         ),
         if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-            child: Text(
-              'Nothing planned. Tap Add to plan a class, exam, due date or '
-              'study session.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        for (final item in items)
-          _PlanTile(viewModel: viewModel, item: item, day: day),
-        const SizedBox(height: 8),
+          const _Nothing(
+            'Nothing planned. Tap Add to plan a class, exam, due date or '
+            'study session.',
+          )
+        else
+          PlanRows([for (final item in items) _row(context, item, day)]),
       ],
     );
   }
-}
 
-class _PlanTile extends StatelessWidget {
-  const _PlanTile({
-    required this.viewModel,
-    required this.item,
-    required this.day,
-  });
-
-  final PlannerViewModel viewModel;
-  final PlanItem item;
-  final DateTime day;
-
-  @override
-  Widget build(BuildContext context) {
+  PlanRow _row(BuildContext context, PlanItem item, DateTime day) {
     final localizations = MaterialLocalizations.of(context);
-    final theme = Theme.of(context);
     String time(DateTime at) =>
         localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()));
     final end = item.endOn(day);
-    final when = item.allDay
-        ? 'All day'
-        : end == null
-        ? time(item.startOn(day))
-        : '${time(item.startOn(day))} – ${time(end)}';
     final notebook = viewModel.notebookTitle(item.notebookId);
-    final canTick = item.kind.canBeDone && !item.repeats;
     final isOff = viewModel.isOff(item, day);
     final holiday = viewModel.holidayOf(item);
-    final details = [
-      if (holiday != null) ...[
-        holiday.type.label,
-        if (holiday.isExpected) 'Not declared yet',
-      ] else ...[
-        if (isOff) 'No class',
-        when,
-        // A day off named after its kind says it once, and so does a class
-        // named after its subject.
-        if (item.kind.label != item.title) item.kind.label,
-        if (viewModel.subjectOf(item.subjectId) case final subject?
-            when subject.name.trim().toLowerCase() !=
-                item.title.trim().toLowerCase())
-          item.kind.isDayOff ? 'Only ${subject.name}' : subject.name,
-        if ((item.kind.isDayOff, item.lastDate) case (true, final last?))
-          '${localizations.formatShortMonthDay(item.firstDate)} – '
-              '${localizations.formatShortMonthDay(last)}'
-        else if (item.repeat case final repeat?)
-          repeat.describe(item.firstDate),
-        if (!isOff)
-          if (viewModel.reminderOn(item, day) case final reminder?)
-            _reminderWords(context, reminder),
-      ],
-    ].join(' · ');
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _open(context, viewModel, item),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 6,
-                color: Color(item.kind.color)
-                    .withValues(alpha: isOff ? 0.3 : 1),
+    return PlanRow(
+      when: item.allDay ? 'All day' : time(item.startOn(day)),
+      then: item.allDay || end == null ? null : time(end),
+      color: Color(item.kind.color),
+      title: item.title,
+      about: [
+        if (holiday != null) ...[
+          holiday.type.label,
+          if (holiday.isExpected) 'Not declared yet',
+        ] else ...[
+          if (isOff) 'No class',
+          // A day off named after its kind says it once, and so does a class
+          // named after its subject.
+          if (item.kind.label != item.title) item.kind.label,
+          if (viewModel.subjectOf(item.subjectId) case final subject?
+              when subject.name.trim().toLowerCase() !=
+                  item.title.trim().toLowerCase())
+            item.kind.isDayOff ? 'Only ${subject.name}' : subject.name,
+          // How it repeats is in its form. A break's dates are what it is.
+          if ((item.kind.isDayOff, item.lastDate) case (true, final last?))
+            '${localizations.formatShortMonthDay(item.firstDate)} – '
+                '${localizations.formatShortMonthDay(last)}',
+        ],
+      ].join(' · '),
+      note: item.note,
+      isCrossedOut: item.done || isOff,
+      isOff: isOff,
+      reminder: isOff
+          ? null
+          : switch (viewModel.reminderOn(item, day)) {
+              final reminder? => _reminder(context, reminder, day),
+              null => null,
+            },
+      link: notebook == null
+          ? null
+          : TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
               ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: isOff
-                              ? theme.colorScheme.onSurfaceVariant
-                              : null,
-                          decoration: item.done || isOff
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(details, style: theme.textTheme.bodySmall),
-                      if (item.note.isNotEmpty)
-                        Text(
-                          item.note,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      if (notebook != null)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () =>
-                              context.go(Routes.notebook(item.notebookId!)),
-                          icon: const Icon(LucideIcons.notebook, size: 18),
-                          label: Text(notebook),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              if (canTick)
-                Checkbox(
-                  value: item.done,
-                  semanticLabel: 'Done: ${item.title}',
-                  onChanged: (done) =>
-                      viewModel.setDone(item.id, done ?? false),
-                )
-              else if (item.isFromPhone)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Icon(
-                    deviceIcon(context),
-                    size: 18,
-                    semanticLabel:
-                        "From your ${deviceName(context)}'s calendar",
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+              onPressed: () => context.go(Routes.notebook(item.notebookId!)),
+              icon: const Icon(LucideIcons.notebook, size: 18),
+              label: Text(notebook),
+            ),
+      end: item.kind.canBeDone && !item.repeats
+          ? Checkbox(
+              value: item.done,
+              semanticLabel: 'Done: ${item.title}',
+              onChanged: (done) => viewModel.setDone(item.id, done ?? false),
+            )
+          : item.isFromPhone
+          ? Icon(
+              deviceIcon(context),
+              size: 18,
+              semanticLabel: "From your ${deviceName(context)}'s calendar",
+            )
+          : null,
+      onTap: () => _open(context, viewModel, item),
     );
   }
 
-  /// Such as "Alarm 7:30 AM", with the date if that's on another day.
-  String _reminderWords(BuildContext context, PlanReminder reminder) {
+  /// An alarm clock or a bell over the time it comes at, with the date if
+  /// that's on another day than [day].
+  static PlanRowReminder _reminder(
+    BuildContext context,
+    PlanReminder reminder,
+    DateTime day,
+  ) {
     final localizations = MaterialLocalizations.of(context);
     final at = reminder.at.toLocal();
-    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at));
-    return [
-      reminder.rings ? 'Alarm ' : 'Reminder ',
-      if (!DateUtils.isSameDay(at, day))
-        '${localizations.formatShortMonthDay(at)}, ',
-      time,
-      if (reminder.inClass) ' (during a class)',
-    ].join();
+    return (
+      icon: reminder.rings ? LucideIcons.alarmClock : LucideIcons.bell,
+      label: reminder.rings
+          ? 'Alarm'
+          : reminder.inClass
+          ? 'Reminder during a class'
+          : 'Reminder',
+      when: [
+        if (!DateUtils.isSameDay(at, day))
+          localizations.formatShortMonthDay(at),
+        localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+      ],
+    );
   }
 }
 
@@ -512,7 +499,7 @@ Future<void> _openAlarms(
   await viewModel.checkPhone();
 }
 
-/// The next alarm, and exams and due dates in the next two weeks.
+/// The next alarm and holiday, and exams and due dates in the next two weeks.
 class _ComingUp extends StatelessWidget {
   const _ComingUp({required this.viewModel});
 
@@ -520,66 +507,55 @@ class _ComingUp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final soon = viewModel.comingUp;
+    final localizations = MaterialLocalizations.of(context);
+    final days = [
+      if (viewModel.nextHoliday case final holiday?)
+        (
+          at: holiday.date,
+          title: holiday.name,
+          about: holiday.isExpected
+              ? 'Next holiday · Not declared yet'
+              : 'Next holiday',
+          color: viewModel.holidays.color,
+        ),
+      for (final (:item, :start) in viewModel.comingUp)
+        (
+          at: start.toLocal(),
+          title: item.title,
+          about: item.kind.label,
+          color: item.kind.color,
+        ),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    final rows = [
+      if (viewModel.nextAlarm case final alarm?)
+        PlanRow(
+          when: _howSoon(alarm.at),
+          then: localizations.formatTimeOfDay(
+            TimeOfDay.fromDateTime(alarm.at.toLocal()),
+          ),
+          color: Theme.of(context).colorScheme.primary,
+          title: alarm.title,
+          about: 'Next alarm',
+          onTap: () => _openAlarms(context, viewModel),
+        ),
+      for (final (:at, :title, :about, :color) in days)
+        PlanRow(
+          when: _howSoon(at),
+          then: localizations.formatShortMonthDay(at),
+          color: Color(color),
+          title: title,
+          about: about,
+          onTap: () => viewModel.selectDay(at),
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-          child: Text('Coming up', style: theme.textTheme.titleMedium),
-        ),
-        if (viewModel.nextAlarm case final alarm?)
-          Semantics(
-            // Or a screen reader takes it for one with the words around it.
-            container: true,
-            child: ListTile(
-              dense: true,
-              leading: const Icon(LucideIcons.alarmClock, size: 20),
-              title: Text('Next alarm: ${_when(context, alarm)}'),
-              subtitle: Text(alarm.title),
-              trailing: const Icon(LucideIcons.chevronRight, size: 20),
-              onTap: () => _openAlarms(context, viewModel),
-            ),
-          ),
-        if (viewModel.nextHoliday case final holiday?)
-          ListTile(
-            dense: true,
-            leading: CircleAvatar(
-              radius: 6,
-              backgroundColor: Color(viewModel.holidays.color),
-            ),
-            title: Text(holiday.name),
-            subtitle: Text(
-              holiday.isExpected
-                  ? 'Next holiday · Not declared yet'
-                  : 'Next holiday',
-            ),
-            trailing: Text(_howSoon(holiday.date)),
-            onTap: () => viewModel.selectDay(holiday.date),
-          ),
-        if (soon.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              'No exams or due dates in the next two weeks.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        for (final (:item, :start) in soon)
-          ListTile(
-            dense: true,
-            leading: CircleAvatar(
-              radius: 6,
-              backgroundColor: Color(item.kind.color),
-            ),
-            title: Text(item.title),
-            subtitle: Text(item.kind.label),
-            trailing: Text(_howSoon(start)),
-            onTap: () => viewModel.selectDay(start.toLocal()),
-          ),
+        const _Heading('Coming up'),
+        if (rows.isEmpty)
+          const _Nothing('No exams or due dates in the next two weeks.')
+        else
+          PlanRows(rows),
       ],
     );
   }
@@ -589,17 +565,6 @@ class _ComingUp extends StatelessWidget {
     1 => 'Tomorrow',
     final days => 'In $days days',
   };
-
-  String _when(BuildContext context, Alarm alarm) {
-    final localizations = MaterialLocalizations.of(context);
-    final at = alarm.at.toLocal();
-    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(at));
-    return switch (viewModel.daysUntil(at)) {
-      0 => 'today, $time',
-      1 => 'tomorrow, $time',
-      _ => '${localizations.formatMediumDate(at)}, $time',
-    };
-  }
 }
 
 /// Says that alarms don't ring, and opens what to do about it.
@@ -610,7 +575,7 @@ class _SilentAlarms extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    margin: const EdgeInsets.symmetric(vertical: 8),
     clipBehavior: Clip.antiAlias,
     child: ListTile(
       leading: Icon(
@@ -638,7 +603,7 @@ class _LateReminders extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    margin: const EdgeInsets.symmetric(vertical: 8),
     child: ListTile(
       leading: const Icon(LucideIcons.bellRing),
       title: Text(lateTitle(rings: viewModel.nextAlarm != null)),
@@ -675,7 +640,7 @@ class _HolidaysOffer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    margin: const EdgeInsets.symmetric(vertical: 8),
     child: Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(

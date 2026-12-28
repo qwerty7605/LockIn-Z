@@ -865,7 +865,7 @@ class _Walk {
     final device = size.shortestSide < 600 ? 'phone' : 'tablet';
     await open("Your $device's calendar");
     await see("phone's calendar");
-    await tap(find.text('Show it in the planner'));
+    await tap(find.text('Show it in LockIn Z'));
     await toEnd();
     await see("phone's calendar, on");
     await back();
