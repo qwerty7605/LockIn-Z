@@ -1,6 +1,6 @@
 # The Android libraries the app's packages bring along. Made by
 # tool/android_libraries.py, for the pubspec.lock with this fingerprint:
-# 8bb063c4317212bbbfba3060795aab178281435d545fe861533c05b204883d2e
+# 7a701c6367238d336216644e648bc3e1c31beeeeb987f04798ba317ad518af95
 androidx.activity:activity:1.13.0
 androidx.annotation:annotation-experimental:1.4.1
 androidx.annotation:annotation-jvm:1.10.0
@@ -98,6 +98,7 @@ androidx.window:window-java:1.2.0
 androidx.window:window:1.2.0
 androidx.work:work-runtime-ktx:2.11.2
 androidx.work:work-runtime:2.11.2
+com.android.billingclient:billing:9.1.0
 com.getkeepsafe.relinker:relinker:1.4.5
 com.google.android.datatransport:transport-api:2.2.1
 com.google.android.datatransport:transport-backend-cct:2.3.3

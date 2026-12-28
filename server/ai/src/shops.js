@@ -1,7 +1,6 @@
 // Where plans can be bought. The app only says what was paid for; the server
 // takes nobody's word for it, and asks the shop itself.
 //
-// There's no shop yet: Google Play goes here once the app may be sold there.
 // Each shop is an object under the name the app calls it by, with:
 //
 // - `check(proof, env)`: what was bought with [proof], the text the shop gave
@@ -22,4 +21,6 @@
 // - `done(proof, bought, env)`: tells the shop that it counts, once the
 //   server has kept it. Otherwise the shop gives the money back.
 
-export const shops = {};
+import { googlePlay } from './google_play.js';
+
+export const shops = { google: googlePlay };

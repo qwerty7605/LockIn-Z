@@ -20,7 +20,11 @@ A home or phone is told by its internet address, as there are no accounts: every
 Whatever these are, set a **hard limit** on OpenAI's website too: API keys → edit the server's key → Monthly spend limit → Set hard limit. A spend alert there only sends a message. When it's reached, or the credit runs out, the app says so. Give the server a restricted key that may only use chat completions, so a key that leaks is worth little.
 
 ## Plans
-The server can have people pay for the study tools: a plan with so many PDFs each month. **Without a plan nobody can use them**, unless the variable `PLANS` is `off` on Cloudflare's website: then everyone uses them for free, within the limits above. So a server put online without it is shut, and stays shut until there's a shop in `src/shops.js` to buy a plan in. Google Play goes there once the app may be sold; the file says what a shop has to be able to do, and nothing else on the server needs to change.
+The server can have people pay for the study tools: a plan with so many PDFs each month. **Without a plan nobody can use them**, unless the variable `PLANS` is `off` on Cloudflare's website: then everyone uses them for free, within the limits above. Plans are bought in Google Play (`src/google_play.js`); `src/shops.js` says what a shop has to be able to do.
+
+To ask Google Play what was paid for, the server needs the key of a service account. In the Play Console, under Users and permissions, that account gets only what it takes to see and answer purchases of this app. Its key file goes on Cloudflare as the **secret** `GOOGLE_PLAY_KEY`, by the owner, with `npx wrangler secret put GOOGLE_PLAY_KEY < key.json`, and never in the repo. Until it's there, purchases wait in the app.
+
+In the Play Console there are two subscriptions, `basic` and `plus`, each with the base plans `month` and `year`, and the one-time product `refill`.
 
 | | PDFs | |
 |---|---|---|

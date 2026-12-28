@@ -20,7 +20,7 @@ Also: the owner's colors on an always-light, mostly white look, and the app icon
 Every part above is built. What's left, in order:
 1. Everything above is in `main` since 2026-12-21, merged from `develop` at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
 2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
-3. Before the app goes to more people, none of it decided yet: the plans for the study tools connected to Google Play and switched on (section 44; the tools have spending limits too, section 23), a release signing key (release builds use the debug key for now), a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
+3. Before the app goes to more people, in work since 2026-12-28: trying the plans in Google Play (section 56), the closed test Google asks for and a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
 
 ## 1. Canvas, drawing tools, colors
@@ -402,6 +402,14 @@ Branch `feature/sticky-notes`. Done (2026-12-28). ⋮ → "Add a sticky note" pu
 Branch `feature/contents-and-replacing`. Done (2026-12-28).
 1. ⋮ → "Contents page", also in Bookmarks, lists bookmarks and typed titles and headings on a page at the start, each a link with its page's number. Tapping it again makes the list anew in its place and leaves what the user added there. Longer lists go on over more pages.
 2. "Replace" in the find bar changes typed words on every page in one undo step, also in tables and sticky notes, and keeps their styles.
+
+## 56. Plans in Google Play, 2026-12-28
+Branch `feature/google-play`. Built; it can be tried once the app is in the Play Console with its products.
+1. The app buys plans and refills through Google Play Billing (`google_play.dart`). A bigger plan starts at once and a smaller one when what was paid for is over.
+2. The server asks Google itself what was paid for (`server/ai/src/google_play.js`). It needs the key of a service account, a secret on Cloudflare. Without it, what people buy waits in the app.
+3. In the Play Console: the subscriptions `basic` and `plus`, each with the base plans `month` and `year`, and the one-time product `refill`.
+4. What goes to Google Play is signed with the owner's upload key: `LOCKIN_UPLOAD_KEY` names the file that says where it is. All other builds keep the debug key.
+5. Left: buying, changing, ending and a refill with Google's licence testers, who pay nothing.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

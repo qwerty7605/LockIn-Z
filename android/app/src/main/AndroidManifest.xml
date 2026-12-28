@@ -34,6 +34,8 @@
     <!-- Unlocks the app with the phone's fingerprint or face, once the user
          locks it: see AppLock.kt. The app only hears whether it was theirs. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Plans for the study tools are bought in Google Play. -->
+    <uses-permission android:name="com.android.vending.BILLING" />
     <!-- The LockIn Z folder in Documents, and class schedule pictures in
          the gallery, on Android 10 and older. Later versions let apps keep
          files there without asking. -->

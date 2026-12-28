@@ -211,7 +211,7 @@ class PlanRepository extends ChangeNotifier {
     _listen();
     _isBuying = true;
     _setBuying(Buying.nothing);
-    await _shop.buy(offer);
+    await _shop.buy(offer, from: _plans.yours?.paid);
   }
 
   /// The user has seen what became of what they bought.
