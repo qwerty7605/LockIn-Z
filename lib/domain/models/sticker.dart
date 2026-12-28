@@ -1,5 +1,6 @@
 import 'page_image.dart';
 import 'page_link.dart';
+import 'page_table.dart';
 import 'page_text.dart';
 import 'stroke.dart';
 
@@ -102,6 +103,7 @@ class StickerText {
     required this.height,
     this.rotation = 0,
     this.link,
+    this.table,
   });
 
   final String content;
@@ -125,6 +127,9 @@ class StickerText {
   /// Where a tap on it goes, as `PageText.link`.
   final PageLink? link;
 
+  /// How it looks as a table, if it is one.
+  final PageTable? table;
+
   /// This text on page [pageId], as [id], where it is in the sticker.
   PageText onPage({
     required String id,
@@ -143,6 +148,7 @@ class StickerText {
     height: height,
     rotation: rotation,
     link: link,
+    table: table,
     addedAt: addedAt,
   );
 
@@ -158,5 +164,6 @@ class StickerText {
     height: text.height,
     rotation: text.rotation,
     link: text.link,
+    table: text.table,
   );
 }

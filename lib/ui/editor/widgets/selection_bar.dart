@@ -15,6 +15,7 @@ import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 import 'convert_sheet.dart';
 import 'link_picker.dart';
+import 'table_editor.dart';
 import 'text_editor_dialog.dart';
 
 /// Copies what's selected in [viewModel], or cuts it if [cut], and says so
@@ -119,6 +120,7 @@ class SelectionBar extends StatelessWidget {
   Future<void> _editText(BuildContext context) async {
     final text = viewModel.selectedText;
     if (text == null) return;
+    if (text.table != null) return editSelectedTable(context, viewModel);
     final edited = await showTextEditor(context, text: text.content);
     if (edited == null || viewModel.selectedText?.id != text.id) return;
     // Text with nothing left in it goes.
@@ -220,7 +222,9 @@ class SelectionBar extends StatelessWidget {
                   ],
                   if (viewModel.selectedText != null) ...[
                     IconButton(
-                      tooltip: 'Edit text',
+                      tooltip: viewModel.selectedText?.table == null
+                          ? 'Edit text'
+                          : 'Edit table',
                       icon: const Icon(LucideIcons.squarePen),
                       onPressed: () => _editText(context),
                     ),
@@ -285,7 +289,8 @@ class SelectionBar extends StatelessWidget {
                           ),
                       ],
                     ),
-                  if (viewModel.selectedText != null)
+                  if (viewModel.selectedText case final text?
+                      when text.table == null)
                     IconButton(
                       tooltip: 'Link to a page or notebook',
                       icon: const Icon(LucideIcons.link),

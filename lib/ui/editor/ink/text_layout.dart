@@ -4,6 +4,7 @@ import '../../../domain/models/page_text.dart';
 import '../../../domain/models/placed_words.dart';
 import '../../../domain/models/text_font.dart';
 import 'page_image_frame.dart';
+import 'table_layout.dart';
 
 /// How far apart lines are, as a share of the font size, in every font.
 const textLineHeight = 1.3;
@@ -70,12 +71,17 @@ double unwrappedWidth(PageText text) {
 
 final _blankLines = RegExp(r'^\s*\n');
 
-/// [text] with its frame as high as its lines, its first line staying
-/// where it is.
+/// [text] with its frame as high as its lines, or a table's rows, its first
+/// line staying where it is.
 PageText fitted(PageText text) {
-  final painter = layOutText(text);
-  final height = painter.height;
-  painter.dispose();
+  final double height;
+  if (text.table != null) {
+    height = TableLayout(text).height;
+  } else {
+    final painter = layOutText(text);
+    height = painter.height;
+    painter.dispose();
+  }
   if ((height - text.height).abs() < 0.01) return text;
   final middle =
       text.frame.center +

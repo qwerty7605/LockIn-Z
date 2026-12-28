@@ -143,6 +143,14 @@ const helpGroups = [
         'Tap the × on it to put it away. ⋮ → *Toolbar* puts its button on the '
             'toolbar.',
       ], also: 'straight line measure angle degrees centimeters protractor'),
+      HelpTopic('Make a table', [
+        'Tap ⋮ → *Add a table*, type in it, or leave it empty to write in by '
+            'hand, and tap *Add*. *Row* and *Column* add more. The arrow above '
+            'a column makes it wider or narrower, or deletes it.',
+        'Drag the table to move it, and its corners or sides to resize it. '
+            'To change it later, tap it with the text tool, or select it and '
+            'tap *Edit table*.',
+      ], also: 'tables grid rows columns cells spreadsheet chart'),
       HelpTopic('Link to another page or notebook', [
         'Tap ⋮ → *Add a link*, and pick a page of this notebook, or another '
             'notebook. The link goes on the page as underlined text, which '

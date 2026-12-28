@@ -7,6 +7,7 @@ import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
 import '../../domain/models/page_link.dart';
+import '../../domain/models/page_table.dart';
 import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
@@ -437,6 +438,7 @@ class PageRepository {
     height: row.height,
     rotation: row.rotation,
     link: PageLink.parse(row.link),
+    table: PageTable.parse(row.tableLook),
     addedAt: row.addedAt,
   );
 
@@ -453,6 +455,7 @@ class PageRepository {
     height: text.height,
     rotation: text.rotation,
     link: text.link?.toString(),
+    tableLook: text.table?.toString(),
     addedAt: text.addedAt,
     createdAt: now,
     updatedAt: now,

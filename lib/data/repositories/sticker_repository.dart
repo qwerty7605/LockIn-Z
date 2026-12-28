@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/page_image.dart';
 import '../../domain/models/page_link.dart';
+import '../../domain/models/page_table.dart';
 import '../../domain/models/sticker.dart';
 import '../database/app_database.dart';
 import '../services/phone_clipboard.dart';
@@ -126,6 +127,7 @@ class StickerRepository {
           height: row.height,
           rotation: row.rotation,
           link: PageLink.parse(row.link),
+          table: PageTable.parse(row.tableLook),
         ),
       );
     }
@@ -302,6 +304,7 @@ class StickerRepository {
               height: text.height,
               rotation: text.rotation,
               link: text.link?.toString(),
+              tableLook: text.table?.toString(),
             ),
         ]);
     });
