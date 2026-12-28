@@ -629,8 +629,9 @@ void main() {
   });
 
   group('days off', () {
-    // A Monday.
+    // A Monday, too far from now to be coming up.
     final day = DateTime(2027, 1, 11);
+    final now = DateTime(2026, 12);
     Future<void> addClass(AppDatabase db, {String? subjectId}) =>
         PlannerRepository(db).add(
           PlanItem(
@@ -655,7 +656,7 @@ void main() {
       db,
     ) async {
       await addClass(db);
-      await pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day, clock: () => now);
       expect(isCrossed(tester), isFalse);
 
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
@@ -690,7 +691,7 @@ void main() {
       db,
     ) async {
       await addClass(db);
-      await pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day, clock: () => now);
       await tester.tap(find.widgetWithText(TextButton, 'No class'));
       await settle(tester);
       await tester.tap(find.text('18'));
@@ -713,7 +714,7 @@ void main() {
       db,
     ) async {
       await addClass(db);
-      await pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day, clock: () => now);
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'No class'));
@@ -782,7 +783,7 @@ void main() {
           updatedAt: day,
         ),
       );
-      await pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day, clock: () => now);
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Teacher is away');
@@ -821,7 +822,7 @@ void main() {
           updatedAt: day,
         ),
       );
-      await pumpPlanner(tester, db, day: day);
+      await pumpPlanner(tester, db, day: day, clock: () => now);
       // Nothing that day would be off.
       expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
 
