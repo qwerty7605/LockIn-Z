@@ -1,9 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
-
 import '../../../domain/models/page_image.dart';
+import 'picture_view_model.dart';
 
 /// What dragging on the crop frame takes: a corner or side, which moves
 /// that way, or the inside, which moves the whole frame.
@@ -30,10 +29,9 @@ enum CropHandle {
 /// the part to keep, or drags inside the frame to move it. Positions are
 /// in logical pixels on the picture as it's shown, at a size the screen
 /// gives.
-class CropViewModel extends ChangeNotifier {
-  CropViewModel({required this._crop, required Future<ui.Image> picture}) {
-    _load(picture);
-  }
+class CropViewModel extends PictureViewModel {
+  CropViewModel({required this._crop, required Future<ui.Image> picture})
+    : super(picture);
 
   /// The smallest share of the picture's width or height the frame keeps.
   static const minShare = 0.05;
@@ -42,9 +40,6 @@ class CropViewModel extends ChangeNotifier {
   static const reach = 24.0;
 
   ImageCrop _crop;
-  ui.Image? _picture;
-  bool _failed = false;
-  bool _disposed = false;
 
   CropHandle? _handle;
   ui.Offset _start = ui.Offset.zero;
@@ -53,32 +48,8 @@ class CropViewModel extends ChangeNotifier {
   /// The part of the picture kept.
   ImageCrop get crop => _crop;
 
-  /// The whole picture, decoded; null while it loads, or if it can't be.
-  ui.Image? get picture => _picture;
-
-  /// Whether the picture couldn't be read.
-  bool get failed => _failed;
-
   /// What the drag in progress moves, if one is.
   CropHandle? get dragging => _handle;
-
-  Future<void> _load(Future<ui.Image> picture) async {
-    try {
-      final loaded = await picture;
-      if (_disposed) {
-        loaded.dispose();
-        return;
-      }
-      _picture = loaded;
-    } catch (error, stackTrace) {
-      if (_disposed) return;
-      _failed = true;
-      FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stackTrace),
-      );
-    }
-    notifyListeners();
-  }
 
   /// The frame around the part kept, on the picture shown at [size].
   ui.Rect frameIn(ui.Size size) => ui.Rect.fromLTRB(
@@ -167,16 +138,13 @@ class CropViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  bool get canReset => !_crop.isWhole;
+
   /// Keeps the whole picture again.
+  @override
   void reset() {
     _crop = ImageCrop.whole;
     notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _picture?.dispose();
-    super.dispose();
   }
 }

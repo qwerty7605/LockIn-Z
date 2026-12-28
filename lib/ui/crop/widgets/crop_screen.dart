@@ -2,12 +2,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/page_image.dart';
 import '../view_models/crop_view_model.dart';
+import 'picture_page.dart';
 
 /// Opens the crop screen on the picture [loadPicture] gives, for an image
 /// showing [crop] of it, and returns the crop picked; null if the user
@@ -39,75 +39,51 @@ class CropScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<CropViewModel>();
-    final picture = viewModel.picture;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Cancel',
-          icon: const Icon(LucideIcons.x),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text('Crop'),
-        actions: [
-          TextButton(
-            onPressed: viewModel.crop.isWhole ? null : viewModel.reset,
-            child: const Text('Reset'),
-          ),
-          TextButton(
-            onPressed: picture == null
-                ? null
-                : () => Navigator.pop(context, viewModel.crop),
-            child: const Text('Done'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: picture == null
-          ? Center(
-              child: viewModel.failed
-                  ? const Text("Couldn't open the picture.")
-                  : const CircularProgressIndicator(),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final room = Size(
-                  math.max(0, constraints.maxWidth - 2 * _margin),
-                  math.max(0, constraints.maxHeight - 2 * _margin),
-                );
-                final fitted = applyBoxFit(
-                  BoxFit.contain,
-                  Size(picture.width.toDouble(), picture.height.toDouble()),
-                  room,
-                ).destination;
-                final shown = Alignment.center.inscribe(
-                  fitted,
-                  const Offset(_margin, _margin) & room,
-                );
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  dragStartBehavior: DragStartBehavior.down,
-                  onPanStart: (details) => viewModel.startDrag(
-                    details.localPosition - shown.topLeft,
-                    shown.size,
-                  ),
-                  onPanUpdate: (details) => viewModel.dragTo(
-                    details.localPosition - shown.topLeft,
-                    shown.size,
-                  ),
-                  onPanEnd: (_) => viewModel.endDrag(),
-                  onPanCancel: viewModel.endDrag,
-                  child: CustomPaint(
-                    size: constraints.biggest,
-                    painter: CropPainter(
-                      picture: picture,
-                      crop: viewModel.crop,
-                      shown: shown,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                );
-              },
+    return PicturePage(
+      title: 'Crop',
+      viewModel: viewModel,
+      onDone: () => Navigator.pop(context, viewModel.crop),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final picture = viewModel.picture!;
+          final room = Size(
+            math.max(0, constraints.maxWidth - 2 * _margin),
+            math.max(0, constraints.maxHeight - 2 * _margin),
+          );
+          final fitted = applyBoxFit(
+            BoxFit.contain,
+            Size(picture.width.toDouble(), picture.height.toDouble()),
+            room,
+          ).destination;
+          final shown = Alignment.center.inscribe(
+            fitted,
+            const Offset(_margin, _margin) & room,
+          );
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onPanStart: (details) => viewModel.startDrag(
+              details.localPosition - shown.topLeft,
+              shown.size,
             ),
+            onPanUpdate: (details) => viewModel.dragTo(
+              details.localPosition - shown.topLeft,
+              shown.size,
+            ),
+            onPanEnd: (_) => viewModel.endDrag(),
+            onPanCancel: viewModel.endDrag,
+            child: CustomPaint(
+              size: constraints.biggest,
+              painter: CropPainter(
+                picture: picture,
+                crop: viewModel.crop,
+                shown: shown,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
