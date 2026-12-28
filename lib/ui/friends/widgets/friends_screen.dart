@@ -10,6 +10,7 @@ import '../../core/choice_bar.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
+import '../../core/problem_text.dart';
 import '../../core/screen_title.dart';
 import '../../stats/view_models/study_stats_view_model.dart';
 import '../view_models/friends_view_model.dart';
@@ -327,10 +328,7 @@ class _Friends extends StatelessWidget {
           ),
           if (problem != null) ...[
             const SizedBox(height: 12),
-            Text(
-              friendsProblemText(problem),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
+            ProblemText(friendsProblemText(problem), isPage: true),
           ],
           if (overview != null && overview.incoming.isNotEmpty) ...[
             const SizedBox(height: 16),

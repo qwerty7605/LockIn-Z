@@ -2,8 +2,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/plan_item.dart';
+import '../../core/ask.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/name_field.dart';
 import '../view_models/planner_view_model.dart';
 
 /// Opens the list of kinds of entry, to rename, recolor, hide, reorder,
@@ -28,7 +30,13 @@ class _KindsList extends StatelessWidget {
   Future<void> _edit(BuildContext context, PlanKind? kind) async {
     final edit = await showDialog<_KindEdit>(
       context: context,
-      builder: (context) => _KindDialog(kind: kind),
+      builder: (context) => _KindDialog(
+        kind: kind,
+        others: [
+          for (final other in viewModel.kinds)
+            if (other != kind) other.label,
+        ],
+      ),
     );
     switch (edit) {
       case _SaveKind(:final kind):
@@ -176,9 +184,12 @@ class _DeleteKind extends _KindEdit {
 
 /// The name, color and behavior of [kind], or of a new kind.
 class _KindDialog extends StatefulWidget {
-  const _KindDialog({required this.kind});
+  const _KindDialog({required this.kind, required this.others});
 
   final PlanKind? kind;
+
+  /// The other kinds' names, which it can't have.
+  final List<String> others;
 
   @override
   State<_KindDialog> createState() => _KindDialogState();
@@ -191,6 +202,7 @@ class _KindDialogState extends State<_KindDialog> {
   late bool _isDeadline = widget.kind?.isDeadline ?? false;
   late bool _isDayOff = widget.kind?.isDayOff ?? false;
   late bool _stopsOnDaysOff = widget.kind?.stopsOnDaysOff ?? false;
+  String? _problem;
 
   @override
   void dispose() {
@@ -198,9 +210,17 @@ class _KindDialogState extends State<_KindDialog> {
     super.dispose();
   }
 
+  /// What's wrong with the name; not with one it had already.
+  String? get _wrong => _name.text.trim() == widget.kind?.label
+      ? null
+      : nameProblem(_name.text, others: widget.others);
+
   void _save() {
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    if (_wrong case final wrong?) {
+      setState(() => _problem = wrong);
+      return;
+    }
     final kind = widget.kind ?? PlanKind(id: '', label: name, color: _color);
     Navigator.pop(
       context,
@@ -226,34 +246,20 @@ class _KindDialogState extends State<_KindDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                ColorDot(
-                  color: _color,
-                  onTap: () async {
-                    final color = await showColorChoice(
-                      context,
-                      initial: _color,
-                    );
-                    if (color != null) setState(() => _color = color);
-                  },
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _name,
-                    autofocus: kind == null,
-                    maxLength: PlanKind.maxLabelLength,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'Long test, Org meeting, Work…',
-                      counterText: '',
-                    ),
-                    onSubmitted: (_) => _save(),
-                  ),
-                ),
-              ],
+            // Room for the label, which a dialog cuts off otherwise.
+            const SizedBox(height: 8),
+            NameField(
+              controller: _name,
+              color: _color,
+              onColor: (color) => setState(() => _color = color),
+              autofocus: kind == null,
+              maxLength: PlanKind.maxLabelLength,
+              hint: 'Long test, Org meeting, Work…',
+              problem: _problem,
+              onChanged: (_) {
+                if (_problem != null) setState(() => _problem = _wrong);
+              },
+              onDone: _save,
             ),
             const SizedBox(height: 8),
             SwitchListTile(
@@ -291,26 +297,13 @@ class _KindDialogState extends State<_KindDialog> {
         if (kind != null && !kind.isBuiltIn)
           TextButton(
             onPressed: () async {
-              final sure = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text('Delete "${kind.label}"?'),
-                  content: const Text(
-                    'Its entries stay in the calendar, as Events.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Delete'),
-                    ),
-                  ],
-                ),
+              final sure = await ask(
+                context,
+                title: 'Delete "${kind.label}"?',
+                text: 'Its entries stay in the calendar, as Events.',
+                yes: 'Delete',
               );
-              if (sure == true && context.mounted) {
+              if (sure && context.mounted) {
                 Navigator.pop(context, const _DeleteKind());
               }
             },

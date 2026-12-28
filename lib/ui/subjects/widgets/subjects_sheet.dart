@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repositories/subject_repository.dart';
 import '../../../domain/models/subject.dart';
+import '../../core/ask.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/name_field.dart';
 import '../view_models/subjects_view_model.dart';
 
 /// Opens the list of subjects, to add, rename, recolor, reorder or delete
@@ -33,8 +35,14 @@ Future<Subject?> editSubject(
 }) async {
   final edit = await showDialog<_SubjectEdit>(
     context: context,
-    builder: (context) =>
-        _SubjectDialog(subject: subject, color: viewModel.nextColor),
+    builder: (context) => _SubjectDialog(
+      subject: subject,
+      color: viewModel.nextColor,
+      others: [
+        for (final other in viewModel.subjects)
+          if (other.id != subject?.id) other.name,
+      ],
+    ),
   );
   switch (edit) {
     case _SaveSubject(:final subject):
@@ -167,10 +175,17 @@ class _DeleteSubject extends _SubjectEdit {
 
 /// The name, code and color of [subject], or of a new one in [color].
 class _SubjectDialog extends StatefulWidget {
-  const _SubjectDialog({required this.subject, required this.color});
+  const _SubjectDialog({
+    required this.subject,
+    required this.color,
+    required this.others,
+  });
 
   final Subject? subject;
   final int color;
+
+  /// The other subjects' names, which it can't have.
+  final List<String> others;
 
   @override
   State<_SubjectDialog> createState() => _SubjectDialogState();
@@ -180,6 +195,7 @@ class _SubjectDialogState extends State<_SubjectDialog> {
   late final _name = TextEditingController(text: widget.subject?.name ?? '');
   late final _code = TextEditingController(text: widget.subject?.code ?? '');
   late int _color = widget.subject?.color ?? widget.color;
+  String? _problem;
 
   @override
   void dispose() {
@@ -188,9 +204,17 @@ class _SubjectDialogState extends State<_SubjectDialog> {
     super.dispose();
   }
 
+  /// What's wrong with the name; not with one it had already.
+  String? get _wrong => _name.text.trim() == widget.subject?.name
+      ? null
+      : nameProblem(_name.text, others: widget.others);
+
   void _save() {
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    if (_wrong case final wrong?) {
+      setState(() => _problem = wrong);
+      return;
+    }
     final subject =
         widget.subject ?? Subject(id: '', name: name, color: _color);
     Navigator.pop(
@@ -210,42 +234,29 @@ class _SubjectDialogState extends State<_SubjectDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                ColorDot(
-                  color: _color,
-                  onTap: () async {
-                    final color = await showColorChoice(
-                      context,
-                      initial: _color,
-                    );
-                    if (color != null) setState(() => _color = color);
-                  },
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _name,
-                    autofocus: subject == null,
-                    maxLength: Subject.maxNameLength,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'Math, Biology…',
-                      counterText: '',
-                    ),
-                    onSubmitted: (_) => _save(),
-                  ),
-                ),
-              ],
+            // Room for the label, which a dialog cuts off otherwise.
+            const SizedBox(height: 8),
+            NameField(
+              controller: _name,
+              color: _color,
+              onColor: (color) => setState(() => _color = color),
+              autofocus: subject == null,
+              maxLength: Subject.maxNameLength,
+              capitalization: TextCapitalization.words,
+              hint: 'Math, Biology…',
+              problem: _problem,
+              onChanged: (_) {
+                if (_problem != null) setState(() => _problem = _wrong);
+              },
+              onDone: _save,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TextField(
               controller: _code,
               maxLength: Subject.maxCodeLength,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
-                labelText: 'Code (optional)',
+                labelText: 'Code',
                 hintText: 'IT-133',
                 counterText: '',
               ),
@@ -258,26 +269,13 @@ class _SubjectDialogState extends State<_SubjectDialog> {
         if (subject != null)
           TextButton(
             onPressed: () async {
-              final sure = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text('Delete "${subject.name}"?'),
-                  content: const Text(
-                    'The time you studied it stays in your totals.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Delete'),
-                    ),
-                  ],
-                ),
+              final sure = await ask(
+                context,
+                title: 'Delete "${subject.name}"?',
+                text: 'The time you studied it stays in your totals.',
+                yes: 'Delete',
               );
-              if (sure == true && context.mounted) {
+              if (sure && context.mounted) {
                 Navigator.pop(context, const _DeleteSubject());
               }
             },

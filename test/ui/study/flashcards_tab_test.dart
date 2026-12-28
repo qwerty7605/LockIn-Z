@@ -164,6 +164,38 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Or write your own card'), findsOneWidget);
+    // It comes back the same, with when it's due.
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Powerhouse?'), findsOneWidget);
+    expect(find.text('The mitochondrion'), findsOneWidget);
+    expect(find.text('1 card to review'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a card needs both sides, and keeps what is typed', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
+    await tester.tap(find.text('Flashcards'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Or write your own card'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Powerhouse?');
+    await tester.enterText(find.byType(TextField).at(1), '  ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type the answer.'), findsOneWidget);
+    expect(find.text('Type a question or a term.'), findsNothing);
+    expect(find.text('Powerhouse?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(1), 'Mitochondria');
+    await tester.pumpAndSettle();
+    expect(find.text('Type the answer.'), findsNothing);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mitochondria'), findsOneWidget);
+    expect(find.text('1 card to review'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('a tap anywhere on the card turns it over', (

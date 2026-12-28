@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/font_repository.dart';
 import '../../../domain/models/text_font.dart';
 import '../../core/ask.dart';
+import '../../core/problem_text.dart';
 import '../view_models/fonts_view_model.dart';
 
 /// Lets the user pick a font, with the one called [current] by its key
@@ -123,10 +124,7 @@ class _FontSheet extends StatelessWidget {
             if (viewModel.problem case final problem?)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  problem,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: ProblemText(problem, isPage: true),
               ),
             Expanded(
               child: ListView(

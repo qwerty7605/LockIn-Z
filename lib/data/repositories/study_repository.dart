@@ -375,6 +375,15 @@ class StudyRepository {
     await (_db.delete(_db.flashcards)..where((row) => row.id.equals(id))).go();
   });
 
+  /// Puts [card], which was deleted, back with when it's due.
+  Future<void> putBackFlashcard(Flashcard card) => _db.transaction(() async {
+    final now = _time();
+    await _db
+        .into(_db.flashcards)
+        .insertOnConflictUpdate(_row(card, updatedAt: now));
+    await _touch(card.notebookId, now);
+  });
+
   /// Records that [card] was remembered as [rating] says, and returns it
   /// with when it's next due.
   Future<Flashcard> review(Flashcard card, ReviewRating rating) async {

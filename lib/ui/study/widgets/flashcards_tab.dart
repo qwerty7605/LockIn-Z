@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard.dart';
 import '../../core/even.dart';
+import '../../core/problem_text.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
 import '../view_models/card_review.dart';
 import '../view_models/study_view_model.dart';
@@ -189,6 +192,7 @@ Future<void> _editCard(
   StudyViewModel viewModel, [
   Flashcard? card,
 ]) async {
+  final messenger = ScaffoldMessenger.of(context);
   final edit = await showDialog<_CardEdit>(
     context: context,
     builder: (context) => _CardDialog(card: card),
@@ -196,14 +200,24 @@ Future<void> _editCard(
   switch (edit) {
     case _CardEdit(delete: true):
       await viewModel.deleteFlashcard(card!);
-    case _CardEdit(:final front, :final back)
-        when front.isNotEmpty && back.isNotEmpty:
-      if (card == null) {
-        await viewModel.addFlashcard(front: front, back: back);
-      } else {
-        await viewModel.editFlashcard(card, front: front, back: back);
-      }
-    case _:
+      messenger
+        // At once, so Undo is never for one deleted earlier.
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Deleted the flashcard.'),
+            persist: false,
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () => unawaited(viewModel.putBackFlashcard(card)),
+            ),
+          ),
+        );
+    case _CardEdit(:final front, :final back) when card == null:
+      await viewModel.addFlashcard(front: front, back: back);
+    case _CardEdit(:final front, :final back):
+      await viewModel.editFlashcard(card!, front: front, back: back);
+    case null:
       break;
   }
 }
@@ -230,12 +244,29 @@ class _CardDialogState extends State<_CardDialog> {
   late final _front = TextEditingController(text: widget.card?.front);
   late final _back = TextEditingController(text: widget.card?.back);
 
+  /// Whether to say which side is empty: not before the user is done.
+  bool _tried = false;
+
   @override
   void dispose() {
     _front.dispose();
     _back.dispose();
     super.dispose();
   }
+
+  void _save() {
+    final front = _front.text.trim();
+    final back = _back.text.trim();
+    if (front.isEmpty || back.isEmpty) {
+      setState(() => _tried = true);
+    } else {
+      Navigator.pop(context, _CardEdit(front: front, back: back));
+    }
+  }
+
+  /// [words] when [side] is empty.
+  Widget? _missing(TextEditingController side, String words) =>
+      problemIn(_tried && side.text.trim().isEmpty ? words : null);
 
   @override
   Widget build(BuildContext context) {
@@ -245,23 +276,31 @@ class _CardDialogState extends State<_CardDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Room for the label, which a dialog cuts off otherwise.
+            const SizedBox(height: 8),
             TextField(
               controller: _front,
               autofocus: widget.card == null,
               minLines: 1,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Front: question or term',
+                error: _missing(_front, 'Type a question or a term.'),
               ),
+              onChanged: (_) => _tried ? setState(() {}) : null,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TextField(
               controller: _back,
               minLines: 1,
               maxLines: 6,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Back: answer'),
+              decoration: InputDecoration(
+                labelText: 'Back: answer',
+                error: _missing(_back, 'Type the answer.'),
+              ),
+              onChanged: (_) => _tried ? setState(() {}) : null,
             ),
           ],
         ),
@@ -277,13 +316,7 @@ class _CardDialogState extends State<_CardDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            _CardEdit(front: _front.text.trim(), back: _back.text.trim()),
-          ),
-          child: const Text('Save'),
-        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
       ],
     );
   }

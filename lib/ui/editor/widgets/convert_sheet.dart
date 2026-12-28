@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_preferences.dart';
+import '../../core/problem_text.dart';
 import '../view_models/editor_view_model.dart';
 import 'text_choices.dart';
 
@@ -147,10 +148,7 @@ class _ConvertSheetState extends State<_ConvertSheet> {
             if (_problem case final problem?)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  problem,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: ProblemText(problem, isPage: true),
               ),
             if (busy)
               Padding(

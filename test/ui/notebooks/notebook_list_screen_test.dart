@@ -40,6 +40,7 @@ import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
+import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
 import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
 import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
@@ -2138,6 +2139,16 @@ void main() {
       tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
       isTrue,
     );
+    // There's one of each name, and none without.
+    await tester.tap(find.byTooltip('Add label'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type a name.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'midterms');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add label'));
+    await tester.pumpAndSettle();
+    expect(find.text('You already have "Midterms".'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
@@ -2158,5 +2169,39 @@ void main() {
     await tester.pumpAndSettle();
     final library = await SettingsRepository(db).library();
     expect(library.coverOf(biology.id).color, Folder.colors[2]);
+
+    // Deleting the label says what it does first.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Labels'),
+      100,
+      scrollable: find.descendant(
+        of: find.byType(AppMenu),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.text('Labels'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete Midterms'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('It comes off 1 notebook. The notebook stays.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete Midterms'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete Midterms'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect((await SettingsRepository(db).library()).labels, isEmpty);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilterChip), findsNothing);
+    expect(find.widgetWithText(NotebookCard, 'Biology'), findsOneWidget);
   });
 }

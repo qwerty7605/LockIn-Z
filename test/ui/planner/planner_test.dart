@@ -1155,6 +1155,11 @@ void main() {
     // A kind of the user's own, ticked off when done.
     await tester.tap(find.text('New kind'));
     await tester.pumpAndSettle();
+    // Not one with a name there is.
+    await tester.enterText(find.byType(TextField), 'long test');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('You already have "Long test".'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Org meeting');
     await tester.tap(find.text('Tick off when done'));
     await tester.tap(find.text('Save'));

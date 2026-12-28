@@ -258,14 +258,11 @@ abstract final class AppTheme {
           borderRadius: const BorderRadius.all(Radius.circular(16)),
           borderSide: BorderSide(color: colors.outlineVariant),
         ),
-        // The line around it shows the color while typing.
-        floatingLabelStyle: WidgetStateTextStyle.resolveWith(
-          (states) => TextStyle(
-            color: states.contains(WidgetState.error)
-                ? colors.error
-                : colors.onSurfaceVariant,
-          ),
-        ),
+        // The line around it shows the color while typing, and that
+        // something's wrong. Words stay plain.
+        labelStyle: TextStyle(color: colors.onSurfaceVariant),
+        floatingLabelStyle: TextStyle(color: colors.onSurfaceVariant),
+        errorStyle: TextStyle(color: colors.onSurface),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

@@ -7,6 +7,7 @@ import '../../../data/repositories/sticker_repository.dart';
 import '../../../domain/models/sticker.dart';
 import '../../core/ask.dart';
 import '../../core/picture_files.dart';
+import '../../core/problem_text.dart';
 import '../sticker_packs.dart';
 import '../view_models/stickers_view_model.dart';
 import 'sticker_painter.dart';
@@ -215,7 +216,10 @@ class _StickerSheetState extends State<StickerSheet> {
               slivers: [
                 if (_problem case final problem?)
                   SliverToBoxAdapter(
-                    child: note(problem, color: theme.colorScheme.error),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                      child: ProblemText(problem, isPage: true),
+                    ),
                   ),
                 if (_pack case final pack?) ...[
                   SliverToBoxAdapter(
