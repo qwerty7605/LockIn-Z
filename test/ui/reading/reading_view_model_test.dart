@@ -131,6 +131,86 @@ void main() {
     silent.dispose();
   });
 
+  test('the sleep timer pauses after the sentence, once', () async {
+    final texts = ['One. Two. Three. Four.'];
+    var now = DateTime(2026, 12, 28, 22);
+    final reading = ReadingViewModel(
+      voice: voice,
+      settings: settings,
+      source: ReadyTexts(texts),
+      onEnd: ends.add,
+      now: () => now,
+    );
+    await pumpEventQueue();
+    // Off until it's asked for.
+    expect(reading.sleepsAfter, isNull);
+    expect(reading.sleepsIn, isNull);
+    reading.setSleep(const Duration(minutes: 15));
+    expect(reading.sleepsIn, 15);
+    now = now.add(const Duration(minutes: 14, seconds: 30));
+    await tell(VoiceEvent.done);
+    expect(reading.isPlaying, isTrue);
+    expect(reading.sleepsIn, 1);
+
+    now = now.add(const Duration(minutes: 1));
+    expect(reading.isPlaying, isTrue);
+    await tell(VoiceEvent.done);
+    expect(reading.isPlaying, isFalse);
+    // Not even the start of the next one is heard.
+    expect(said(), ['One.', 'Two.']);
+    expect(ends, isEmpty);
+    expect(voice.kept.last, isFalse);
+    expect(reading.sleepsAfter, isNull);
+
+    // Going on goes on, from the next sentence.
+    reading.toggle();
+    await pumpEventQueue();
+    expect(said().last, 'Three.');
+    await tell(VoiceEvent.done);
+    expect(reading.isPlaying, isTrue);
+    expect(said().last, 'Four.');
+
+    // Time that ran out while it was paused doesn't cut it short later.
+    reading
+      ..setSleep(const Duration(minutes: 5))
+      ..toggle();
+    now = now.add(const Duration(hours: 1));
+    reading.toggle();
+    await pumpEventQueue();
+    expect(reading.sleepsIn, isNull);
+    expect(reading.isPlaying, isTrue);
+
+    reading
+      ..setSleep(const Duration(minutes: 5))
+      ..setSleep(null);
+    now = now.add(const Duration(hours: 1));
+    await tell(VoiceEvent.done);
+    expect(ends, [ReadingEnd.finished]);
+    reading.dispose();
+  });
+
+  test('the sleep timer pauses between pages too', () async {
+    var now = DateTime(2026, 12, 28, 22);
+    final reading = ReadingViewModel(
+      voice: voice,
+      settings: settings,
+      source: ReadyTexts(['One.', 'Two.']),
+      onEnd: ends.add,
+      now: () => now,
+    );
+    await pumpEventQueue();
+    reading.setSleep(const Duration(minutes: 5));
+    now = now.add(const Duration(minutes: 5));
+    await tell(VoiceEvent.done);
+    expect(reading.isPlaying, isFalse);
+    expect(reading.sentence, 'Two.');
+    expect(said(), ['One.']);
+    reading.toggle();
+    await pumpEventQueue();
+    expect(said(), ['One.', 'Two.']);
+    reading.dispose();
+  });
+
   test('only one thing is read at a time', () async {
     final first = await read(['One.']);
     final second = await read(['Two.']);

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/reading_preferences.dart';
 import '../view_models/reading_view_model.dart';
+import 'sleep_timer_sheet.dart';
 import 'voice_sheet.dart';
 
 /// Pause, back, on, the speed and the voice of what's being read, and the
@@ -47,6 +48,22 @@ class ReadingBar extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (reading.sleepsIn case final minutes?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                    child: Row(
+                      children: [
+                        const Icon(LucideIcons.moon, size: 16),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Pauses in $minutes min',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -65,9 +82,15 @@ class ReadingBar extends StatelessWidget {
                           onPressed: () => showVoiceSheet(context, reading),
                           child: const Text('Voice'),
                         ),
+                        MenuItemButton(
+                          leadingIcon: const Icon(LucideIcons.moon),
+                          onPressed: () =>
+                              showSleepTimerSheet(context, reading),
+                          child: const Text('Sleep timer'),
+                        ),
                       ],
                       builder: (context, menu, _) => Tooltip(
-                        message: 'Speed and voice',
+                        message: 'Speed, voice and sleep timer',
                         child: TextButton(
                           onPressed: () =>
                               menu.isOpen ? menu.close() : menu.open(),
