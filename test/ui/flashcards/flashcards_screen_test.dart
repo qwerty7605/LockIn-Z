@@ -331,12 +331,21 @@ void main() {
     );
     await pump(tester, db);
 
+    const why = 'It needs at least one day. To stop it, turn it off above.';
+    expect(find.text(why), findsNothing);
     await tester.tap(find.text('Mon'));
     await settle(tester);
 
-    expect(tester.widget<WeekdayChoice>(find.byType(WeekdayChoice)).picked, {
-      DateTime.monday,
-    });
+    WeekdayChoice days() => tester.widget(find.byType(WeekdayChoice));
+    expect(days().picked, {DateTime.monday});
+    expect(find.text(why), findsOneWidget);
+
+    await tester.tap(find.text('Tue'));
+    await settle(tester);
+    expect(find.text(why), findsNothing);
+    await tester.tap(find.text('Mon'));
+    await settle(tester);
+    expect(days().picked, {DateTime.tuesday});
   });
 
   testWidgetsWithDatabase("says when the phone doesn't show notifications", (

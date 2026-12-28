@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/recording.dart';
 import '../../core/clock_text.dart';
+import '../../core/time_text.dart';
 import '../view_models/editor_view_model.dart';
 
 /// The notebook's recordings, newest first, to play or delete.
@@ -73,13 +74,9 @@ class _RecordingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final localizations = MaterialLocalizations.of(context);
-    final startedAt = recording.startedAt.toLocal();
-    final day = localizations.formatMediumDate(startedAt);
-    final time = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(startedAt),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+    final day = MaterialLocalizations.of(context)
+        .formatMediumDate(recording.startedAt.toLocal());
+    final time = timeText(context, recording.startedAt);
     // Unfinished: still recording, or being finished after being cut off.
     final duration = recording.duration;
     return ListTile(

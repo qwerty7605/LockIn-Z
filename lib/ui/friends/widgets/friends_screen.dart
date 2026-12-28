@@ -5,10 +5,12 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/friends_api.dart';
 import '../../../domain/models/friend.dart';
+import '../../core/ask.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
+import '../../core/problem_text.dart';
 import '../../core/screen_title.dart';
 import '../../stats/view_models/study_stats_view_model.dart';
 import '../view_models/friends_view_model.dart';
@@ -147,28 +149,16 @@ void _tellOtherCode(
 }
 
 Future<void> _leave(BuildContext context, FriendsViewModel viewModel) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Stop sharing?'),
-      content: Text(
+  final confirmed = await ask(
+    context,
+    title: 'Stop sharing?',
+    text:
         'Your name, code and friends are deleted from the server, so '
         'someone else can take your code. Your study time on this '
         '${deviceName(context)} stays, and you can join again later.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Stop sharing'),
-        ),
-      ],
-    ),
+    yes: 'Stop sharing',
   );
-  if (!(confirmed ?? false) || !context.mounted) return;
+  if (!confirmed || !context.mounted) return;
   await _tryOrTell(context, viewModel.leave);
 }
 
@@ -338,10 +328,7 @@ class _Friends extends StatelessWidget {
           ),
           if (problem != null) ...[
             const SizedBox(height: 12),
-            Text(
-              friendsProblemText(problem),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
+            ProblemText(friendsProblemText(problem), isPage: true),
           ],
           if (overview != null && overview.incoming.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -551,17 +538,32 @@ class _StudyRow extends StatelessWidget {
           if (!isMe)
             PopupMenuButton<String>(
               tooltip: 'Options for ${study.who.name}',
-              onSelected: (_) =>
-                  _tryOrTell(context, () => viewModel.remove(study.who.id)),
+              onSelected: (_) => _remove(context, viewModel),
               itemBuilder: (context) => const [
                 PopupMenuItem(
                   value: 'remove',
                   child: MenuLabel(LucideIcons.userMinus, 'Remove friend'),
                 ),
               ],
-            ),
+            )
+          // The time stays in line with those of friends, who have a menu.
+          else if (viewModel.ranking.length > 1)
+            const SizedBox(width: kMinInteractiveDimension),
         ],
       ),
     );
+  }
+
+  Future<void> _remove(BuildContext context, FriendsViewModel viewModel) async {
+    final sure = await ask(
+      context,
+      title: 'Remove ${study.who.name}?',
+      text:
+          "You don't see each other's study time any more. To be friends "
+          'again, one of you sends a new request.',
+      yes: 'Remove',
+    );
+    if (!sure || !context.mounted) return;
+    await _tryOrTell(context, () => viewModel.remove(study.who.id));
   }
 }

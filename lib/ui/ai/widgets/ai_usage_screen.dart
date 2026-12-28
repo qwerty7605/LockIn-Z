@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ai_text.dart';
+import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/ai_usage_view_model.dart';
@@ -145,26 +146,14 @@ class _Usage extends StatelessWidget {
   }
 
   Future<void> _reset(BuildContext context) async {
-    final reset = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Count from zero?'),
-        content: Text(
+    final reset = await ask(
+      context,
+      title: 'Count from zero?',
+      text:
           'This only resets the count on this ${deviceName(context)}. It '
           'changes nothing on the OpenAI account.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Count from zero'),
-          ),
-        ],
-      ),
+      yes: 'Count from zero',
     );
-    if (reset ?? false) await viewModel.resetUsage();
+    if (reset) await viewModel.resetUsage();
   }
 }

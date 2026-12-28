@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/services/friends_api.dart';
+import '../../core/problem_text.dart';
 import '../view_models/friends_view_model.dart';
 
 /// Sends a name and code typed in [NameFields], and keeps what's wrong with
@@ -125,8 +126,7 @@ class _NameFieldsState extends State<NameFields> {
           decoration: InputDecoration(
             labelText: widget.nameLabel,
             hintText: 'Such as Mia',
-            errorText: _aboutName.contains(problem) ? text : null,
-            errorMaxLines: 3,
+            error: problemIn(_aboutName.contains(problem) ? text : null),
             border: const OutlineInputBorder(),
           ),
           onChanged: _splitCode,
@@ -153,8 +153,7 @@ class _NameFieldsState extends State<NameFields> {
             prefixText: '#',
             helperText: widget.codeHelp,
             helperMaxLines: 3,
-            errorText: _aboutCode.contains(problem) ? text : null,
-            errorMaxLines: 3,
+            error: problemIn(_aboutCode.contains(problem) ? text : null),
             border: const OutlineInputBorder(),
           ),
           onSubmitted: (_) => widget.onDone(),
@@ -164,10 +163,7 @@ class _NameFieldsState extends State<NameFields> {
             !_aboutCode.contains(problem))
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              text,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            child: ProblemText(text),
           ),
       ],
     );

@@ -25,6 +25,7 @@ import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
 import '../../alarms/widgets/alarm_switch.dart';
 import '../../calculator/widgets/calculator_sheet.dart';
+import '../../core/ask.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
 import '../../core/layout/window_size.dart';
@@ -228,29 +229,18 @@ class _EditorScreenState extends State<EditorScreen> {
   /// Says why the pages of a PDF are blank, and asks whether to show it.
   Future<void> _offerLeftOutPdf(EditorViewModel viewModel) async {
     if (!mounted) return;
-    final show = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Show the PDF?'),
-        content: const Text(
+    final show = await ask(
+      context,
+      title: 'Show the PDF?',
+      text:
           'LockIn Z closed by itself while it was reading the PDF in this '
           'notebook, so the PDF is left out for now. If it closes again when '
           'you show it, something is wrong with the PDF.\n\n'
           'Your writing is safe either way.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Show it'),
-          ),
-        ],
-      ),
+      yes: 'Show it',
+      no: 'Not now',
     );
-    if (show == true && mounted) await viewModel.showLeftOutPdfs();
+    if (show && mounted) await viewModel.showLeftOutPdfs();
   }
 
   /// Web addresses that PDF links tapped go to.
@@ -303,7 +293,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final edit = await showPlanItemSheet(
       context,
       day: add.day,
-      at: hour == null ? null : TimeOfDay(hour: hour, minute: 0),
+      start: hour == null ? null : hour * 60,
       // To-dos go in the page's list, and what's planned at an hour at that
       // hour, which an event does.
       kind: add.todo
@@ -1425,26 +1415,13 @@ class _EditorScreenState extends State<EditorScreen> {
     Recording recording,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showDialog<bool>(
-      context: sheetContext,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this recording?'),
-        content: const Text(
-          "The ink written during it stays. This can't be undone.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await ask(
+      sheetContext,
+      title: 'Delete this recording?',
+      text: "The ink written during it stays. This can't be undone.",
+      yes: 'Delete',
     );
-    if (!(confirmed ?? false)) return;
+    if (!confirmed) return;
     try {
       await viewModel.deleteRecording(recording);
     } catch (error, stackTrace) {
@@ -1678,26 +1655,13 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _deletePage(EditorViewModel viewModel) async {
     final page = viewModel.pages[viewModel.currentPage];
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete page ${viewModel.currentPage + 1}?'),
-        content: const Text(
-          "Everything on it will be deleted. This can't be undone.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await ask(
+      context,
+      title: 'Delete page ${viewModel.currentPage + 1}?',
+      text: "Everything on it will be deleted. This can't be undone.",
+      yes: 'Delete',
     );
-    if (confirmed ?? false) viewModel.deletePage(page);
+    if (confirmed) viewModel.deletePage(page);
   }
 
   void _explainPenMode() {

@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repositories/sticker_repository.dart';
 import '../../../domain/models/sticker.dart';
+import '../../core/ask.dart';
 import '../../core/picture_files.dart';
+import '../../core/problem_text.dart';
 import '../sticker_packs.dart';
 import '../view_models/stickers_view_model.dart';
 import 'sticker_painter.dart';
@@ -114,24 +116,13 @@ class _StickerSheetState extends State<StickerSheet> {
 
   Future<void> _delete(Sticker sticker) async {
     final viewModel = _viewModel;
-    final delete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this sticker?'),
-        content: const Text('Copies of it already on pages stay.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final delete = await ask(
+      context,
+      title: 'Delete this sticker?',
+      text: 'Copies of it already on pages stay.',
+      yes: 'Delete',
     );
-    if (delete != true) return;
+    if (!delete) return;
     try {
       await viewModel.delete(sticker);
       _say(null);
@@ -225,7 +216,10 @@ class _StickerSheetState extends State<StickerSheet> {
               slivers: [
                 if (_problem case final problem?)
                   SliverToBoxAdapter(
-                    child: note(problem, color: theme.colorScheme.error),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                      child: ProblemText(problem, isPage: true),
+                    ),
                   ),
                 if (_pack case final pack?) ...[
                   SliverToBoxAdapter(

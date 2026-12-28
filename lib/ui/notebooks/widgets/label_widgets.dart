@@ -6,8 +6,11 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/cover_repository.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
+import '../../core/ask.dart';
 import '../../core/even.dart';
+import '../../core/name_field.dart';
 import '../../core/picture_files.dart';
+import '../../core/problem_text.dart';
 import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
 import '../view_models/notebook_list_view_model.dart';
@@ -67,6 +70,7 @@ class _NotebookLabelsDialog extends StatefulWidget {
 
 class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
   final _name = TextEditingController();
+  String? _problem;
 
   @override
   void dispose() {
@@ -74,9 +78,16 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
     super.dispose();
   }
 
+  String? _wrong(NotebookListViewModel viewModel) => nameProblem(
+    _name.text,
+    others: [for (final label in viewModel.library.sortedLabels) label.name],
+  );
+
   Future<void> _create(NotebookListViewModel viewModel) async {
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    final wrong = _wrong(viewModel);
+    setState(() => _problem = wrong);
+    if (wrong != null) return;
     _name.clear();
     await viewModel.createLabel(name, notebookId: widget.notebook.id);
   }
@@ -113,12 +124,17 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
               decoration: InputDecoration(
                 labelText: 'New label',
                 hintText: 'Such as Midterms or Lab',
+                error: problemIn(_problem),
                 suffixIcon: IconButton(
                   tooltip: 'Add label',
                   icon: const Icon(LucideIcons.plus),
                   onPressed: () => _create(viewModel),
                 ),
               ),
+              onChanged: (_) {
+                if (_problem == null) return;
+                setState(() => _problem = _wrong(viewModel));
+              },
               onSubmitted: (_) => _create(viewModel),
             ),
           ],
@@ -148,6 +164,28 @@ Future<void> showLabelEditor(BuildContext context) {
 
 class _LabelEditor extends StatelessWidget {
   const _LabelEditor();
+
+  /// Deletes [label] once the user is sure, as it comes off notebooks.
+  Future<void> _delete(
+    BuildContext context,
+    NotebookListViewModel viewModel,
+    NotebookLabel label,
+  ) async {
+    final count = viewModel.library.notebookLabels.values
+        .where((labels) => labels.contains(label.id))
+        .length;
+    final sure = await ask(
+      context,
+      title: 'Delete "${label.name}"?',
+      text: switch (count) {
+        0 => 'No notebook has this label.',
+        1 => 'It comes off 1 notebook. The notebook stays.',
+        _ => 'It comes off $count notebooks. The notebooks stay.',
+      },
+      yes: 'Delete',
+    );
+    if (sure) await viewModel.deleteLabel(label.id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +234,10 @@ class _LabelEditor extends StatelessWidget {
                                 confirmLabel: 'Rename',
                                 initialName: label.name,
                                 hint: 'Label',
+                                others: [
+                                  for (final other in labels)
+                                    if (other.id != label.id) other.name,
+                                ],
                               );
                               if (name != null) {
                                 await viewModel.changeLabel(
@@ -208,7 +250,7 @@ class _LabelEditor extends StatelessWidget {
                           IconButton(
                             tooltip: 'Delete ${label.name}',
                             icon: const Icon(LucideIcons.trash2),
-                            onPressed: () => viewModel.deleteLabel(label.id),
+                            onPressed: () => _delete(context, viewModel, label),
                           ),
                         ],
                       ),

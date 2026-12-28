@@ -467,6 +467,15 @@ The owner found the calendar overwhelming on their phone: dots in several colors
 - "Planner" was both this and a kind of notebook. Google Calendar, Samsung's and Apple's all call this a calendar. Only words users read changed; the code, the links that widgets open (`lockinz://planner`) and what's in backups keep the old name, so nothing made before breaks.
 - Calendar apps list calendars under the account they come from. Folding them keeps a phone with several accounts to a few lines.
 
+## Checks before saving (2026-12-29)
+The owner set an alarm for a time that had passed and only got a notice after saving. The rules since then, for every form:
+- What can never work isn't saved, and says why beside its field: a name that's missing, an end before the start. It says so once Save is tapped, or right after the choice that made it wrong, never before the user did anything.
+- What would work, but may not be meant, is asked about before saving, and the answers say what they do ("Change it", "Save without it"), never Yes or No. Asking about everything would teach people to tap past it.
+- What can't be picked any more is gray in its list and says why ("too late"), rather than missing.
+- Deleting one small thing happens at once, with "Undo" after it. Deleting what holds more, or what can't come back, asks first.
+- Problems have a red sign and line, and words in the usual color: color alone doesn't tell everyone, and red words are hard to read on dark pages.
+- Two entries may still be at the same time: students have those, and the calendar shows both.
+
 ## Even pages (2026-12-29)
 The owner wants every page symmetrical, choices that don't grow when tapped, and what's common and standard looked up before a screen is built.
 - What was uneven came from defaults: Material's lists have 16 at the start and 24 at the end, cards 4 all around, chips and segmented buttons a check mark that takes room only when they're picked. They're set once, in the theme and in `ui/core`, so new pages are even without anyone thinking of it.

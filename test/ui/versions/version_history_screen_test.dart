@@ -214,6 +214,29 @@ void main() {
     expect(find.text('Editor for ${notebook.id}'), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('asks before a version is deleted', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await _pump(tester, db, notebook.id);
+    await tester.tap(find.byTooltip('Save a version now'));
+    await tester.pumpAndSettle();
+    for (final (answer, isLeft) in [('Cancel', true), ('Delete', false)]) {
+      await tester.tap(find.text('Biology · 1 page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete this version'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this version?'), findsOneWidget);
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Biology · 1 page'),
+        isLeft ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
   testWidgetsWithDatabase('opens a version as a copy', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await _pump(tester, db, notebook.id);

@@ -2,9 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
+import '../../core/name_field.dart';
+import '../../core/problem_text.dart';
 
 /// Asks for a name for a notebook, or for a folder with [hint]. Returns null
-/// if the user cancels.
+/// if the user cancels. With [others], the names others of its sort have, it
+/// needs a name of its own; without, an empty one is fine.
 Future<String?> showNotebookNameDialog(
   BuildContext context, {
   required String title,
@@ -12,6 +15,7 @@ Future<String?> showNotebookNameDialog(
   String initialName = '',
   String hint = Notebook.defaultTitle,
   int maxLength = 100,
+  Iterable<String>? others,
 }) {
   return showDialog<String>(
     context: context,
@@ -21,6 +25,7 @@ Future<String?> showNotebookNameDialog(
       initialName: initialName,
       hint: hint,
       maxLength: maxLength,
+      others: others,
     ),
   );
 }
@@ -82,6 +87,7 @@ class _NotebookNameDialog extends StatefulWidget {
     required this.initialName,
     required this.hint,
     required this.maxLength,
+    required this.others,
   });
 
   final String title;
@@ -89,6 +95,7 @@ class _NotebookNameDialog extends StatefulWidget {
   final String initialName;
   final String hint;
   final int maxLength;
+  final Iterable<String>? others;
 
   @override
   State<_NotebookNameDialog> createState() => _NotebookNameDialogState();
@@ -108,7 +115,21 @@ class _NotebookNameDialogState extends State<_NotebookNameDialog> {
     super.dispose();
   }
 
-  void _submit() => Navigator.pop(context, _controller.text);
+  String? _problem;
+
+  String? get _wrong => switch (widget.others) {
+    final others? when _controller.text.trim() != widget.initialName =>
+      nameProblem(_controller.text, others: others),
+    _ => null,
+  };
+
+  void _submit() {
+    if (_wrong case final wrong?) {
+      setState(() => _problem = wrong);
+    } else {
+      Navigator.pop(context, _controller.text);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +140,14 @@ class _NotebookNameDialogState extends State<_NotebookNameDialog> {
         autofocus: true,
         maxLength: widget.maxLength,
         textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(labelText: 'Name', hintText: widget.hint),
+        decoration: InputDecoration(
+          labelText: 'Name',
+          hintText: widget.hint,
+          error: problemIn(_problem),
+        ),
+        onChanged: (_) {
+          if (_problem != null) setState(() => _problem = _wrong);
+        },
         onSubmitted: (_) => _submit(),
       ),
       actions: [

@@ -36,6 +36,10 @@ class FlashcardReminderViewModel extends ChangeNotifier {
   bool _canBeExact = true;
   CardsDue? _next;
 
+  /// Whether the user just tried to take away the last day.
+  bool get needsDay => _needsDay;
+  bool _needsDay = false;
+
   bool get isLoading => _isLoading;
 
   FlashcardReminder get reminder => _reminder;
@@ -67,6 +71,7 @@ class FlashcardReminderViewModel extends ChangeNotifier {
   });
 
   Future<void> setOn(bool on) async {
+    _needsDay = false;
     await _set(_reminder.copyWith(on: on));
     if (!on) return;
     await _try(() => _reminderRepository.askToNotify(again: true));
@@ -80,7 +85,11 @@ class FlashcardReminderViewModel extends ChangeNotifier {
   Future<void> setWeekday(int weekday, bool on) async {
     final weekdays = {..._reminder.weekdays};
     on ? weekdays.add(weekday) : weekdays.remove(weekday);
-    if (weekdays.isEmpty) return;
+    _needsDay = weekdays.isEmpty;
+    if (_needsDay) {
+      notifyListeners();
+      return;
+    }
     await _set(_reminder.copyWith(weekdays: weekdays));
   }
 

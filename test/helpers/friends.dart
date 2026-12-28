@@ -29,6 +29,7 @@ class FakeFriendsServer {
 
   final requests = <Map<String, Object?>>[];
   final accepted = <String>[];
+  final removed = <String>[];
 
   /// What GET /v1/friends answers, beside `me`.
   Map<String, Object?> overview = {
@@ -127,6 +128,9 @@ class FakeFriendsServer {
       case '/v1/friends/accept':
         accepted.add('${body['id']}');
         return json({'friends': true});
+      case '/v1/friends/remove':
+        removed.add('${body['id']}');
+        return json({'removed': true});
       default:
         return json({'removed': true});
     }

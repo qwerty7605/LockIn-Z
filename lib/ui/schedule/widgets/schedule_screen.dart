@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -8,9 +9,13 @@ import '../../../domain/models/class_schedule.dart';
 import '../../alarms/widgets/alarm_switch.dart';
 import '../../alarms/widgets/late_words.dart';
 import '../../alarms/widgets/reminder_fields.dart';
+import '../../core/ask.dart';
 import '../../core/color_choice.dart';
+import '../../core/form_buttons.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/pick_field.dart';
 import '../../core/screen_title.dart';
+import '../../core/time_text.dart';
 import '../view_models/schedule_view_model.dart';
 import 'class_sheet.dart';
 import 'picture_tab.dart';
@@ -157,28 +162,15 @@ class _ScheduleMenu extends StatelessWidget {
     ScheduleViewModel viewModel,
   ) async {
     final inPlanner = viewModel.schedule?.isInPlanner ?? false;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this schedule?'),
-        content: Text(
-          inPlanner
-              ? 'Its classes are taken out of the calendar too.'
-              : "Its classes and its picture's design are deleted.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final sure = await ask(
+      context,
+      title: 'Delete this schedule?',
+      text: inPlanner
+          ? 'Its classes are removed from your calendar too.'
+          : "Its classes and its picture's design are deleted.",
+      yes: 'Delete',
     );
-    if (sure ?? false) await viewModel.deleteSchedule();
+    if (sure) await viewModel.deleteSchedule();
   }
 }
 
@@ -430,7 +422,7 @@ class _PlannerCard extends StatelessWidget {
       return Card(
         child: ListTile(
           leading: const Icon(LucideIcons.calendarPlus),
-          title: const Text('Put the classes in your calendar'),
+          title: const Text('Add classes to your calendar'),
           subtitle: const Text('Every week, with a reminder if you like'),
           trailing: const Icon(LucideIcons.chevronRight),
           onTap: schedule.meetings.isEmpty
@@ -487,7 +479,7 @@ class _PlannerCard extends StatelessWidget {
               children: [
                 TextButton(
                   onPressed: () => _removeFromPlanner(context, viewModel),
-                  child: const Text('Take out'),
+                  child: const Text('Remove'),
                 ),
                 TextButton(
                   onPressed: () => _addToPlanner(context, viewModel),
@@ -556,11 +548,7 @@ class _ClassTile extends StatelessWidget {
 
 /// "Mon, Thu · 7:30–9:00 AM · CON101A", or what's still missing.
 String describeMeeting(BuildContext context, ClassMeeting meeting) {
-  final localizations = MaterialLocalizations.of(context);
-  String time(int minutes) => localizations.formatTimeOfDay(
-    TimeOfDay(hour: minutes ~/ 60 % 24, minute: minutes % 60),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  String time(int minute) => minuteText(context, minute);
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   return [
     if (meeting.weekdays.isEmpty)
@@ -706,9 +694,12 @@ Future<void> _addToPlanner(
 ) async {
   final ring = await viewModel.newOnesRing();
   if (!context.mounted) return;
-  final choice = await showDialog<_PlannerChoice>(
+  final choice = await showModalBottomSheet<_PlannerChoice>(
     context: context,
-    builder: (context) => _PlannerDialog(viewModel: viewModel, ring: ring),
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (context) => _PlannerSheet(viewModel: viewModel, ring: ring),
   );
   if (choice == null || !context.mounted) return;
   await _tryOrTell(context, () async {
@@ -719,9 +710,9 @@ Future<void> _addToPlanner(
       alarm: choice.alarm,
       makeSubjects: choice.makeSubjects,
     );
-    return 'Put $count ${count == 1 ? 'class time' : 'class times'} in '
+    return 'Added $count ${count == 1 ? 'class time' : 'class times'} to '
         'your calendar, every week.';
-  }, "Couldn't put the classes in the calendar.");
+  }, "Couldn't add the classes to the calendar.");
   if (choice.alarm && context.mounted) await askToRing(context);
 }
 
@@ -729,31 +720,19 @@ Future<void> _removeFromPlanner(
   BuildContext context,
   ScheduleViewModel viewModel,
 ) async {
-  final sure = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Take the classes out of the calendar?'),
-      content: const Text(
-        'The entries this schedule put in your calendar are deleted, with '
-        'their reminders, even if you changed them. The schedule stays.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Take out'),
-        ),
-      ],
-    ),
+  final sure = await ask(
+    context,
+    title: 'Remove the classes from your calendar?',
+    text:
+        'What this schedule added to your calendar is deleted, with its '
+        'reminders, even if you changed it. The schedule stays.',
+    yes: 'Remove',
   );
-  if (!(sure ?? false) || !context.mounted) return;
+  if (!sure || !context.mounted) return;
   await _tryOrTell(context, () async {
     await viewModel.removeFromPlanner();
-    return 'Took the classes out of the calendar.';
-  }, "Couldn't take the classes out.");
+    return 'Removed the classes from your calendar.';
+  }, "Couldn't remove the classes.");
 }
 
 typedef _PlannerChoice = ({
@@ -765,8 +744,8 @@ typedef _PlannerChoice = ({
 });
 
 /// The days of classes, a reminder, and whether to make subjects.
-class _PlannerDialog extends StatefulWidget {
-  const _PlannerDialog({required this.viewModel, required this.ring});
+class _PlannerSheet extends StatefulWidget {
+  const _PlannerSheet({required this.viewModel, required this.ring});
 
   final ScheduleViewModel viewModel;
 
@@ -774,10 +753,10 @@ class _PlannerDialog extends StatefulWidget {
   final bool ring;
 
   @override
-  State<_PlannerDialog> createState() => _PlannerDialogState();
+  State<_PlannerSheet> createState() => _PlannerSheetState();
 }
 
-class _PlannerDialogState extends State<_PlannerDialog> {
+class _PlannerSheetState extends State<_PlannerSheet> {
   late DateTime _first = widget.viewModel.suggestedDays.$1;
   late DateTime _last = widget.viewModel.suggestedDays.$2;
   late Duration? _remind =
@@ -787,85 +766,112 @@ class _PlannerDialogState extends State<_PlannerDialog> {
     _ => widget.ring,
   };
   bool _makeSubjects = true;
+  final _lastField = GlobalKey();
+
+  /// Whether they're there already, and this changes them.
+  bool get _isIn => widget.viewModel.schedule?.isInPlanner ?? false;
+
+  Future<DateTime?> _pickDay(DateTime initial, String helpText) =>
+      showDatePicker(
+        context: context,
+        initialDate: initial,
+        firstDate: DateTime(initial.year - 1),
+        lastDate: DateTime(initial.year + 2),
+        helpText: helpText,
+      );
+
+  Future<void> _pickFirst() async {
+    final day = await _pickDay(_first, 'First day of classes');
+    if (day == null) return;
+    setState(() {
+      // The semester moves with it when it would be over before it begins.
+      if (_last.isBefore(day)) {
+        final days = DateTime.utc(
+          _last.year,
+          _last.month,
+          _last.day,
+        ).difference(DateTime.utc(_first.year, _first.month, _first.day));
+        _last = DateTime(day.year, day.month, day.day + days.inDays.abs());
+      }
+      _first = day;
+    });
+  }
+
+  Future<void> _pickLast() async {
+    final day = await _pickDay(_last, 'Last day of classes');
+    if (day != null) setState(() => _last = day);
+  }
+
+  void _done() {
+    if (_last.isBefore(_first)) {
+      unawaited(
+        Scrollable.ensureVisible(_lastField.currentContext!, alignment: 0.5),
+      );
+      return;
+    }
+    Navigator.pop<_PlannerChoice>(context, (
+      first: _first,
+      last: _last,
+      remindBefore: _remind,
+      alarm: _alarm && _remind != null,
+      makeSubjects: _makeSubjects,
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
     final localizations = MaterialLocalizations.of(context);
-    Future<DateTime?> pick(DateTime initial) => showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(initial.year - 1),
-      lastDate: DateTime(initial.year + 2),
-    );
-    return AlertDialog(
-      title: const Text('Put the classes in your calendar'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(LucideIcons.calendarArrowUp),
-              title: const Text('First day of classes'),
-              subtitle: Text(localizations.formatMediumDate(_first)),
-              onTap: () async {
-                final day = await pick(_first);
-                if (day == null) return;
-                setState(() {
-                  _first = day;
-                  if (_last.isBefore(day)) {
-                    _last = DateTime(day.year, day.month, day.day + 17 * 7);
-                  }
-                });
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(LucideIcons.calendarArrowDown),
-              title: const Text('Last day of classes'),
-              subtitle: Text(localizations.formatMediumDate(_last)),
-              onTap: () async {
-                final day = await pick(_last);
-                if (day == null || day.isBefore(_first)) return;
-                setState(() => _last = day);
-              },
-            ),
-            ReminderFields(
-              label: 'Remind me',
-              before: _remind,
-              alarm: _alarm,
-              onChanged: (before, alarm) => setState(() {
-                _remind = before;
-                _alarm = alarm;
-              }),
-            ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Add them to my subjects'),
-              subtitle: const Text('For the study timer and Study time'),
-              value: _makeSubjects,
-              onChanged: (value) => setState(() => _makeSubjects = value),
-            ),
-          ],
-        ),
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + coveredBottom(context)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _isIn ? 'Classes in your calendar' : 'Add classes to your calendar',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          PickField(
+            label: 'First day of classes',
+            icon: LucideIcons.calendarArrowUp,
+            text: localizations.formatFullDate(_first),
+            onTap: _pickFirst,
+          ),
+          const SizedBox(height: 16),
+          PickField(
+            key: _lastField,
+            label: 'Last day of classes',
+            icon: LucideIcons.calendarArrowDown,
+            text: localizations.formatFullDate(_last),
+            helper: _last.isBefore(DateUtils.dateOnly(DateTime.now()))
+                ? 'Classes were over by today, so no reminder comes.'
+                : null,
+            problem: _last.isBefore(_first)
+                ? "That's before the first day."
+                : null,
+            onTap: _pickLast,
+          ),
+          const SizedBox(height: 16),
+          ReminderFields(
+            label: 'Remind me',
+            before: _remind,
+            alarm: _alarm,
+            onChanged: (before, alarm) => setState(() {
+              _remind = before;
+              _alarm = alarm;
+            }),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Add them to my subjects'),
+            subtitle: const Text('For the study timer and Study time'),
+            value: _makeSubjects,
+            onChanged: (value) => setState(() => _makeSubjects = value),
+          ),
+          const SizedBox(height: 16),
+          FormButtons(saveLabel: _isIn ? 'Save' : 'Add', onSave: _done),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, (
-            first: _first,
-            last: _last,
-            remindBefore: _remind,
-            alarm: _alarm && _remind != null,
-            makeSubjects: _makeSubjects,
-          )),
-          child: const Text('Put in'),
-        ),
-      ],
     );
   }
 }

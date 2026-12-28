@@ -950,11 +950,11 @@ class _Walk {
     // Back to its start.
     await go(Routes.notebooks);
     await go(Routes.schedulePath);
-    await tap(find.text('Put the classes in your calendar'));
+    await tap(find.text('Add classes to your calendar'));
     await see('classes in the planner');
     await toEnd();
     await see('classes in the planner, end');
-    await tap(find.text('Put in'));
+    await tap(find.text('Add'));
     await see('class schedule, in the planner');
     await tap(find.text('Alarm before each class'));
     await see('class schedule, without alarms');

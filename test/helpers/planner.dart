@@ -10,6 +10,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/services/phone_region.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/core/pick_field.dart';
 import 'package:lockin_z/ui/planner/view_models/planner_view_model.dart';
 import 'package:lockin_z/ui/planner/widgets/planner_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,6 +89,13 @@ Future<FakeReminders> pumpPlanner(
   return reminders;
 }
 
+/// Six in the morning of the day the tests run on, for those that plan
+/// something for today. Later on, the times they count on may have passed.
+DateTime earlyToday() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day, 6);
+}
+
 /// Opens [name] in the calendar's menu.
 Future<void> openFromMenu(WidgetTester tester, String name) async {
   await tester.tap(find.byTooltip('More'));
@@ -121,4 +129,40 @@ Future<void> settle(WidgetTester tester) async {
     );
     await tester.pumpAndSettle();
   }
+}
+
+/// Picks [hour]:[minute] in the afternoon, or in the morning if [am], for the
+/// field called [label].
+Future<void> setTime(
+  WidgetTester tester,
+  String label,
+  int hour,
+  int minute, {
+  bool am = false,
+}) async {
+  final field = find.widgetWithText(PickField, label);
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byIcon(Icons.keyboard_outlined));
+  await tester.pumpAndSettle();
+  final picker = find.byType(TimePickerDialog);
+  final typed = find.descendant(of: picker, matching: find.byType(TextField));
+  await tester.enterText(typed.first, '$hour');
+  await tester.enterText(typed.last, '$minute'.padLeft(2, '0'));
+  await tester.tap(
+    find.descendant(of: picker, matching: find.text(am ? 'AM' : 'PM')),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('OK'));
+  await tester.pumpAndSettle();
+}
+
+/// Taps Save, wherever it is, and waits.
+Future<void> save(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Save'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Save'));
+  await settle(tester);
 }

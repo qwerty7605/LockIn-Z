@@ -9,6 +9,8 @@ import 'package:lockin_z/data/services/pdf_reader.dart';
 import 'package:lockin_z/data/services/text_scanner.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
+import 'package:lockin_z/ui/core/pick_field.dart';
+import 'package:lockin_z/ui/core/problem_text.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
 import 'package:lockin_z/ui/schedule/widgets/class_sheet.dart';
 import 'package:lockin_z/ui/schedule/widgets/schedule_picture.dart';
@@ -19,6 +21,7 @@ import 'package:provider/provider.dart';
 import '../../helpers/alarms.dart';
 import '../../helpers/database.dart';
 import '../../helpers/photos.dart';
+import '../../helpers/planner.dart';
 import '../../helpers/reminders.dart';
 
 /// Waits for the database, which needs real time.
@@ -177,10 +180,10 @@ void main() {
       // Into the planner, an hour's reminder before each.
       await tester.tap(find.text('Classes'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Put the classes in your calendar'));
+      await tester.tap(find.text('Add classes to your calendar'));
       await tester.pumpAndSettle();
       expect(find.text('1 hour before'), findsOneWidget);
-      await tester.tap(find.text('Put in'));
+      await tester.tap(find.text('Add'));
       await _settle(tester);
 
       final items = (await tester.runAsync(PlannerRepository(db).items))!;
@@ -215,7 +218,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ring like an alarm'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Put in'));
+      await tester.tap(find.text('Save'));
       await _settle(tester);
       final quiet = (await tester.runAsync(PlannerRepository(db).items))!;
       expect(quiet.any((item) => item.alarm), isFalse);
@@ -258,13 +261,161 @@ void main() {
       await tester.pumpAndSettle();
       final room = tester.getRect(find.widgetWithText(TextField, 'Room'));
       expect(room.width, greaterThan(200));
-      final time = tester.getRect(find.byType(OutlinedButton).first);
+      final time = tester.getRect(find.widgetWithText(PickField, 'Starts'));
       expect(
         room.top,
         under ? greaterThan(time.bottom) : lessThan(time.bottom),
       );
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  group('a class', () {
+    ClassEdit? edit;
+
+    Future<void> open(WidgetTester tester, ScheduleClass each) async {
+      edit = null;
+      tester.view
+        ..physicalSize = const Size(360, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => edit = await showClassSheet(context, each),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    const blank = ScheduleClass(
+      id: '',
+      name: '',
+      color: 0xFFD32F2F,
+      meetings: [ClassMeeting(weekdays: {}, start: 480, end: 570)],
+    );
+
+    testWidgets('needs a name and its days, told once it is saved', (
+      tester,
+    ) async {
+      await open(tester, blank);
+      expect(find.byType(ProblemText), findsNothing);
+      await save(tester);
+      final name = find.text('Type the name of the class.');
+      final days = find.text('Pick the days it meets.');
+      expect(name.hitTestable(), findsOneWidget);
+      expect(days, findsOneWidget);
+      // A code is a name too.
+      await tester.ensureVisible(find.widgetWithText(TextField, 'Code'));
+      await tester.enterText(find.widgetWithText(TextField, 'Code'), 'IT 101');
+      await tester.pumpAndSettle();
+      expect(name, findsNothing);
+      await save(tester);
+      expect(edit, isNull);
+      expect(days.hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Mon'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProblemText), findsNothing);
+      await save(tester);
+      expect(edit!.saved!.code, 'IT 101');
+      expect(edit!.saved!.meetings.single.weekdays, {1});
+    });
+
+    testWidgets("can't end before it starts", (tester) async {
+      await open(
+        tester,
+        blank.copyWith(
+          name: 'Data Structures',
+          meetings: const [
+            ClassMeeting(weekdays: {2}, start: 780, end: 870),
+          ],
+        ),
+      );
+      const problem = "That's not after it starts. Check AM and PM.";
+      await setTime(tester, 'Ends', 2, 30, am: true);
+      expect(find.text(problem), findsOneWidget);
+      await save(tester);
+      expect(edit, isNull);
+      expect(find.text(problem).hitTestable(), findsOneWidget);
+      // Midnight is the end of the day.
+      await setTime(tester, 'Ends', 12, 0, am: true);
+      expect(find.text(problem), findsNothing);
+      // It stays as long as it was, up to midnight, however late it starts.
+      await setTime(tester, 'Starts', 11, 58);
+      expect(tester.takeException(), isNull);
+      await save(tester);
+      final meeting = edit!.saved!.meetings.single;
+      expect((meeting.start, meeting.end), (23 * 60 + 58, 24 * 60));
+    });
+
+    testWidgets('left unfinished says what it needs at once', (tester) async {
+      await open(tester, blank.copyWith(id: 'a', name: 'Physics'));
+      expect(find.text('Pick the days it meets.'), findsOneWidget);
+      // One without a time is fine: it isn't known yet.
+      await tester.ensureVisible(find.byTooltip('Remove this time'));
+      await tester.tap(find.byTooltip('Remove this time'));
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect(edit!.saved!.meetings, isEmpty);
+    });
+  });
+
+  testWidgetsWithDatabase("classes can't be over before they begin", (
+    tester,
+    db,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(800, 1280)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final schedules = ScheduleRepository(db);
+    await tester.pumpWidget(
+      _app(db, schedules, clock: () => DateTime(2027, 1, 12)),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Type it in'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name').last, 'Math');
+    await tester.tap(find.text('Tue'));
+    await tester.tap(find.text('Save'));
+    await _settle(tester);
+    await tester.tap(find.text('Add classes to your calendar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tuesday, January 12, 2027'), findsOneWidget);
+    expect(find.text('Tuesday, May 11, 2027'), findsOneWidget);
+
+    Future<void> pickDate(String field, String typed) async {
+      await tester.tap(find.widgetWithText(PickField, field));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, typed);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    await pickDate('Last day of classes', '01/04/2027');
+    expect(find.text("That's before the first day."), findsOneWidget);
+    await tester.tap(find.text('Add'));
+    await _settle(tester);
+    expect((await tester.runAsync(PlannerRepository(db).items))!, isEmpty);
+    expect(find.text("That's before the first day."), findsOneWidget);
+
+    await pickDate('Last day of classes', '05/28/2027');
+    expect(find.text("That's before the first day."), findsNothing);
+    // A later semester stays as long.
+    await pickDate('First day of classes', '08/03/2027');
+    expect(find.text('Friday, December 17, 2027'), findsOneWidget);
+    await tester.tap(find.text('Add'));
+    await _settle(tester);
+    final item = (await tester.runAsync(PlannerRepository(db).items))!.single;
+    expect(item.firstDate, DateTime(2027, 8, 3));
+    expect(item.repeat!.until, DateTime(2027, 12, 17));
   });
 
   testWidgetsWithDatabase('a class is typed in, then changed', (

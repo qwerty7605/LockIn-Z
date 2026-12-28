@@ -5,9 +5,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Children side by side from edge to edge, each as wide as the others, such
-/// as two buttons. When the widest one doesn't fit in its share, as with big
-/// words on a narrow phone, they go under each other instead, each from edge
-/// to edge.
+/// as two buttons or fields. When the widest one doesn't fit in its share, as
+/// with big words on a narrow phone, they go under each other instead, each
+/// from edge to edge.
 class EvenRow extends MultiChildRenderObjectWidget {
   const EvenRow({super.key, this.spacing = 8, required super.children});
 
@@ -105,6 +105,10 @@ abstract class _RenderEven extends RenderBox
   /// How the children go in [width].
   _Plan _planFor(double width);
 
+  /// Whether children of a row all begin at its top, however high they are.
+  /// Otherwise lower ones are in its middle.
+  bool get _fromTop;
+
   double _widest(double Function(RenderBox child) widthOf) {
     var widest = 0.0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
@@ -188,7 +192,7 @@ abstract class _RenderEven extends RenderBox
             _textDirection == TextDirection.ltr
                 ? start
                 : width - start - size.width,
-            top + (height - size.height) / 2,
+            _fromTop ? top : top + (height - size.height) / 2,
           ),
         );
       }
@@ -218,6 +222,10 @@ abstract class _RenderEven extends RenderBox
 class _RenderEvenRow extends _RenderEven {
   _RenderEvenRow(super._spacing, super._runSpacing, super._textDirection);
 
+  /// A field with something under it stays beside the others.
+  @override
+  bool get _fromTop => true;
+
   @override
   _Plan _planFor(double width) {
     final share = (width - spacing * (childCount - 1)) / childCount;
@@ -241,6 +249,9 @@ class _RenderEvenWrap extends _RenderEven {
     _fullRows = value;
     markNeedsLayout();
   }
+
+  @override
+  bool get _fromTop => false;
 
   @override
   _Plan _planFor(double width) {

@@ -80,13 +80,22 @@ void main() {
     late Duration? before;
     late bool alarm;
 
-    Future<void> pumpFields(WidgetTester tester, {bool allDay = false}) => pump(
+    Future<void> pumpFields(
+      WidgetTester tester, {
+      bool allDay = false,
+      DateTime? late,
+      DateTime? now,
+      Duration? Function(Duration before)? closest,
+    }) => pump(
       tester,
       StatefulBuilder(
         builder: (context, setState) => ReminderFields(
           before: before,
           alarm: alarm,
           allDay: allDay,
+          late: late,
+          now: now,
+          closest: closest ?? (before) => before,
           onChanged: (newBefore, newAlarm) => setState(() {
             before = newBefore;
             alarm = newAlarm;
@@ -130,6 +139,72 @@ void main() {
       expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       // It isn't asked with each one.
       expect(reminders.askedToNotify, 1);
+    });
+
+    testWidgets("can't be one that's too late", (tester) async {
+      // It starts in 20 minutes.
+      await pumpFields(
+        tester,
+        closest: (before) =>
+            before <= const Duration(minutes: 20) ? before : null,
+      );
+      await tester.tap(find.text('No reminder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 hour before · too late').last);
+      await tester.pumpAndSettle();
+      // Still open, with nothing picked.
+      expect(before, isNull);
+      await tester.tap(find.text('10 minutes before').last);
+      await tester.pumpAndSettle();
+      expect(before, const Duration(minutes: 10));
+      expect(find.textContaining('too late'), findsNothing);
+    });
+
+    testWidgets('says when the one there was is too late now', (tester) async {
+      before = const Duration(minutes: 30);
+      alarm = true;
+      await pumpFields(
+        tester,
+        late: DateTime(2027, 1, 12, 13, 30),
+        now: DateTime(2027, 1, 12, 13, 40),
+        closest: (before) =>
+            before <= const Duration(minutes: 20) ? before : null,
+      );
+      expect(
+        find.text('Today at 1:30 PM has passed. Pick another one.'),
+        findsOneWidget,
+      );
+      // Its name stays as it is.
+      expect(find.text('30 minutes before'), findsOneWidget);
+    });
+
+    testWidgets("says so when there's no time left for any", (tester) async {
+      Duration? none(Duration before) => null;
+      await pumpFields(tester, closest: none);
+      const why = "It has started already, so it can't remind you.";
+      expect(find.text(why), findsOneWidget);
+      expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+      await tester.tap(find.text('No reminder'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('1 hour before'), findsNothing);
+
+      // One that was picked can be taken off.
+      before = const Duration(minutes: 30);
+      alarm = true;
+      await pumpFields(
+        tester,
+        late: DateTime(2027, 1, 12, 13, 30),
+        now: DateTime(2027, 1, 12, 14, 10),
+        closest: none,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text("Today at 1:30 PM has passed, so it won't ring."),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(alarm, isFalse);
     });
 
     testWidgets('of a whole day is a day and a time', (tester) async {

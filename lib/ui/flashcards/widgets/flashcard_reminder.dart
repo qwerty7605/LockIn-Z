@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard_reminder.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/problem_text.dart';
+import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 import '../view_models/flashcard_reminder_view_model.dart';
 
@@ -155,7 +157,7 @@ class FlashcardReminderFields extends StatelessWidget {
               leading: const Icon(LucideIcons.clock),
               title: const Text('Time'),
               trailing: Text(
-                _time(context, reminder.minute),
+                minuteText(context, reminder.minute),
                 style: theme.textTheme.titleMedium,
               ),
               onTap: () => _pickTime(context, viewModel),
@@ -168,6 +170,13 @@ class FlashcardReminderFields extends StatelessWidget {
               onChanged: (day, on) => unawaited(viewModel.setWeekday(day, on)),
             ),
           ),
+          if (viewModel.needsDay)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: ProblemText(
+                'It needs at least one day. To stop it, turn it off above.',
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
@@ -225,7 +234,7 @@ class FlashcardReminderFields extends StatelessWidget {
       _ => MaterialLocalizations.of(context).formatMediumDate(at),
     };
     final cards = next.count == 1 ? '1 card' : '${next.count} cards';
-    return '$day at ${_time(context, at.hour * 60 + at.minute)}, $cards';
+    return '$day at ${minuteText(context, at.hour * 60 + at.minute)}, $cards';
   }
 }
 
@@ -239,11 +248,5 @@ String _when(BuildContext context, FlashcardReminder reminder) {
           for (var day = 1; day <= 7; day++)
             if (reminder.weekdays.contains(day)) _dayNames[day - 1],
         ].join(', ');
-  return '$days at ${_time(context, reminder.minute)}';
+  return '$days at ${minuteText(context, reminder.minute)}';
 }
-
-String _time(BuildContext context, int minute) =>
-    MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );

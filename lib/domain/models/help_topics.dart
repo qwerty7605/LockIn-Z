@@ -420,7 +420,7 @@ const helpGroups = [
         [
           'Tap ☰ → *Class schedule*. Take a photo of your study load, or tap '
               '*Type it in*. Then check the classes it found.',
-          '*Put the classes in your calendar* shows them on their days.',
+          '*Add classes to your calendar* shows them on their days.',
           '*Picture* makes a picture of your schedule, also for your '
               'wallpaper.',
         ],

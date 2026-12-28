@@ -240,6 +240,12 @@ class StudyViewModel extends ChangeNotifier with CardReview {
     await _reloadCards();
   }
 
+  /// Puts [card], which was deleted, back as it was.
+  Future<void> putBackFlashcard(Flashcard card) async {
+    await studyRepository.putBackFlashcard(card);
+    await _reloadCards();
+  }
+
   /// Starts reviewing the cards due now, the longest due first.
   void startReview() {
     final now = _now();

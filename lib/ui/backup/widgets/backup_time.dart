@@ -1,15 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/time_text.dart';
+
 /// When a backup was made, such as `today, 9:30 AM` or `Fri, Dec 25, 9:30
 /// AM`, or only the day if [time] is null.
-String backupTimeText(BuildContext context, DateTime time, {DateTime? now}) {
-  final local = time.toLocal();
-  final clock = MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(local),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
-  return '${backupDayText(context, time, now: now)}, $clock';
-}
+String backupTimeText(BuildContext context, DateTime time, {DateTime? now}) =>
+    '${backupDayText(context, time, now: now)}, ${timeText(context, time)}';
 
 /// The day a backup was made, such as `today` or `Fri, Dec 25`, with the year
 /// if it's another one.

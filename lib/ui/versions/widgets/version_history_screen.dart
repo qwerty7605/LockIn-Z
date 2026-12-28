@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/notebook_version.dart';
 import '../../../routing/routes.dart';
+import '../../core/ask.dart';
 import '../../core/screen_title.dart';
+import '../../core/time_text.dart';
 import '../view_models/version_history_view_model.dart';
 
 /// A notebook's saved versions, by day, newest first. Each can be opened as
@@ -90,7 +92,7 @@ class _VersionList extends StatelessWidget {
       rows.add(
         ListTile(
           leading: const Icon(LucideIcons.history),
-          title: Text(_timeOf(context, version.savedAt)),
+          title: Text(timeText(context, version.savedAt)),
           subtitle: Text(
             '${version.title} · '
             '${version.pageCount == 1 ? '1 page' : '${version.pageCount} pages'}',
@@ -111,7 +113,7 @@ class _VersionList extends StatelessWidget {
   Future<void> _choose(BuildContext context, NotebookVersion version) async {
     final when =
         '${_dayOf(context, version.savedAt)}, '
-        '${_timeOf(context, version.savedAt)}';
+        '${timeText(context, version.savedAt)}';
     final action = await showModalBottomSheet<_Action>(
       context: context,
       showDragHandle: true,
@@ -185,6 +187,15 @@ class _VersionList extends StatelessWidget {
           SnackBar(content: Text('Restored the version from $when.')),
         );
       case _Action.delete:
+        final sure = await ask(
+          context,
+          title: 'Delete this version?',
+          text:
+              'You can\'t go back to $when any more. The notebook stays as it '
+              'is now.',
+          yes: 'Delete',
+        );
+        if (!sure) return;
         await _tryOrTell(
           messenger,
           () => viewModel.delete(version),
@@ -272,10 +283,6 @@ String _dayOf(BuildContext context, DateTime time) {
   if (daysAgo == 1) return 'Yesterday';
   return MaterialLocalizations.of(context).formatMediumDate(local);
 }
-
-String _timeOf(BuildContext context, DateTime time) =>
-    MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(time.toLocal()));
 
 /// Runs [action]. If it fails, reports the error, shows [failureMessage]
 /// and returns null.

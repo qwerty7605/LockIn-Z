@@ -571,6 +571,24 @@ void main() {
       expect(await repository.flashcards(notebook.id), isEmpty);
     });
 
+    test('can be put back with when they are due', () async {
+      final notebook = await notebookWith(db, 'Notes');
+      final repository = study(FakeOpenAi());
+      final card = await repository.addFlashcard(
+        notebook.id,
+        front: 'A',
+        back: 'B',
+      );
+      final reviewed = await repository.review(card, ReviewRating.easy);
+      await repository.deleteFlashcard(card.id);
+      await repository.putBackFlashcard(reviewed);
+      final back = (await repository.flashcards(notebook.id)).single;
+      expect((back.id, back.front, back.back), (card.id, 'A', 'B'));
+      expect(back.due, reviewed.due);
+      expect(back.schedule, reviewed.schedule);
+      expect(back.createdAt, card.createdAt);
+    });
+
     test('come back later the better they were remembered', () async {
       final notebook = await notebookWith(db, 'Notes');
       final repository = study(FakeOpenAi());

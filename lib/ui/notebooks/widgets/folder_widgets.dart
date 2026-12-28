@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/library.dart';
+import '../../core/ask.dart';
 import '../../core/color_labels.dart';
 import '../../core/even.dart';
 import '../../core/menu_label.dart';
@@ -362,29 +363,14 @@ Future<bool> confirmDeleteFolder(
   BuildContext context, {
   required String name,
   required String movesTo,
-}) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Delete folder?'),
-      content: Text(
-        'The folder "$name" will be deleted. The notebooks and folders in '
-        "it won't be: they move to $movesTo.",
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete folder'),
-        ),
-      ],
-    ),
-  );
-  return confirmed ?? false;
-}
+}) => ask(
+  context,
+  title: 'Delete folder?',
+  text:
+      'The folder "$name" will be deleted. The notebooks and folders in '
+      "it won't be: they move to $movesTo.",
+  yes: 'Delete folder',
+);
 
 /// Asks before deleting [folders] folders, and [notebooks] notebooks with
 /// them, saying what happens to what's in the folders. Returns true to
@@ -394,40 +380,26 @@ Future<bool> confirmDeleteFolders(
   required int folders,
   required int notebooks,
   required String movesTo,
-}) async {
+}) {
   String count(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
   final what = [
     count(folders, 'folder'),
     if (notebooks > 0) count(notebooks, 'notebook'),
   ].join(' and ');
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Delete $what?'),
-      content: Text(
-        [
-          if (notebooks > 0)
-            notebooks == 1
-                ? 'The notebook goes to Recently deleted.'
-                : 'The notebooks go to Recently deleted.',
-          folders == 1
-              ? "The folder will be deleted, but what's in it won't be: it "
-                    'moves to $movesTo.'
-              : "The folders will be deleted, but what's in them won't be: "
-                    'it moves to $movesTo.',
-        ].join(' '),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
+  return ask(
+    context,
+    title: 'Delete $what?',
+    text: [
+      if (notebooks > 0)
+        notebooks == 1
+            ? 'The notebook goes to Recently deleted.'
+            : 'The notebooks go to Recently deleted.',
+      folders == 1
+          ? "The folder will be deleted, but what's in it won't be: it "
+                'moves to $movesTo.'
+          : "The folders will be deleted, but what's in them won't be: "
+                'it moves to $movesTo.',
+    ].join(' '),
+    yes: 'Delete',
   );
-  return confirmed ?? false;
 }

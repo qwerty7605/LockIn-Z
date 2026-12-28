@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/storage_use.dart';
 import '../../../routing/routes.dart';
+import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../../core/size_text.dart';
@@ -177,32 +178,17 @@ Future<void> _deleteVersions(
   StorageViewModel viewModel, [
   NotebookStorage? notebook,
 ]) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(
-        notebook == null
-            ? 'Delete all old versions?'
-            : 'Delete its old versions?',
-      ),
-      content: Text(
-        notebook == null
-            ? "Your notebooks stay as they are now, but you can't go back to "
-                  'how they were before.'
-            : '"${notebook.title}" stays as it is now, but you can\'t go back '
-                  'to how it was before.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
+  final confirmed = await ask(
+    context,
+    title: notebook == null
+        ? 'Delete all old versions?'
+        : 'Delete its old versions?',
+    text: notebook == null
+        ? "Your notebooks stay as they are now, but you can't go back to "
+              'how they were before.'
+        : '"${notebook.title}" stays as it is now, but you can\'t go back '
+              'to how it was before.',
+    yes: 'Delete',
   );
   if (confirmed != true || !context.mounted) return;
   await _tell(context, viewModel.deleteVersions(notebook?.id));

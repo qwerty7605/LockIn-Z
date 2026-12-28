@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repositories/font_repository.dart';
 import '../../../domain/models/text_font.dart';
+import '../../core/ask.dart';
+import '../../core/problem_text.dart';
 import '../view_models/fonts_view_model.dart';
 
 /// Lets the user pick a font, with the one called [current] by its key
@@ -51,24 +53,13 @@ class _FontSheet extends StatelessWidget {
 
   Future<void> _delete(BuildContext context, TextFont font) async {
     final viewModel = context.read<FontsViewModel>();
-    final delete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete ${font.name}?'),
-        content: const Text('Text in this font will change to Noto Sans.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final delete = await ask(
+      context,
+      title: 'Delete ${font.name}?',
+      text: 'Text in this font will change to Noto Sans.',
+      yes: 'Delete',
     );
-    if (delete ?? false) await viewModel.delete(font);
+    if (delete) await viewModel.delete(font);
   }
 
   @override
@@ -133,10 +124,7 @@ class _FontSheet extends StatelessWidget {
             if (viewModel.problem case final problem?)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  problem,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: ProblemText(problem, isPage: true),
               ),
             Expanded(
               child: ListView(
