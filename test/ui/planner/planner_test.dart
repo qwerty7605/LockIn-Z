@@ -121,6 +121,121 @@ void main() {
   );
 
   testWidgetsWithDatabase(
+    "the phone's calendars are folded under their accounts",
+    (tester, db) async {
+      PhoneCalendar calendar(String id, String name, String? account) =>
+          PhoneCalendar(
+            id: id,
+            name: name,
+            account: account,
+            color: 0xFF3F51B5,
+          );
+      final phone = FakePhoneCalendar(
+        allowed: CalendarAccess.allowed,
+        calendars: [
+          calendar('1', 'me@example.com', 'me@example.com'),
+          calendar('2', 'Family', 'me@example.com'),
+          calendar('3', 'Birthdays', 'me@example.com'),
+          calendar('4', 'Classes', 'school@example.com'),
+          calendar('5', 'Org', 'school@example.com'),
+          calendar('6', 'one@example.com', 'one@example.com'),
+          calendar('7', 'Notes', null),
+        ],
+      );
+      final repository = PhoneCalendarRepository(db, service: phone);
+      await repository.saveSettings(
+        const PhoneCalendarSettings(on: true, choices: {'3': false}),
+      );
+      await pumpPlanner(tester, db, phoneCalendar: repository);
+      await settle(tester);
+      await openFromMenu(tester, "Your tablet's calendar");
+      Future<Set<String>> shown() async {
+        final settings = await repository.settings();
+        return {
+          for (final each in phone.calendarList)
+            if (settings.shows(each)) each.id,
+        };
+      }
+
+      Checkbox box(String account) => tester.widget<Checkbox>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Checkbox &&
+              widget.semanticLabel == 'All calendars of $account',
+        ),
+      );
+
+      // An account's calendars show once it's opened. One with a single
+      // calendar is only that.
+      expect(find.text('2 of 3 shown'), findsOneWidget);
+      expect(find.text('All 2 shown'), findsOneWidget);
+      expect(find.text('Family'), findsNothing);
+      expect(find.text('Classes'), findsNothing);
+      expect(
+        find.widgetWithText(CheckboxListTile, 'one@example.com'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(CheckboxListTile, 'Notes'), findsOneWidget);
+      expect(find.text('On this tablet'), findsOneWidget);
+      expect(box('me@example.com').value, isNull);
+      expect(box('school@example.com').value, isTrue);
+
+      await tester.tap(find.text('me@example.com'));
+      await settle(tester);
+      expect(find.text('Main calendar'), findsOneWidget);
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Family'));
+      await settle(tester);
+      expect(find.text('1 of 3 shown'), findsOneWidget);
+      expect(await shown(), {'1', '4', '5', '6', '7'});
+
+      // All of an account's at once: on first, then off.
+      Future<void> tapBox(String account) async {
+        await tester.tap(find.byWidget(box(account)));
+        await settle(tester);
+      }
+
+      await tapBox('me@example.com');
+      expect(find.text('All 3 shown'), findsOneWidget);
+      expect(await shown(), {'1', '2', '3', '4', '5', '6', '7'});
+      await tapBox('me@example.com');
+      expect(find.text('None of 3 shown'), findsOneWidget);
+      expect(await shown(), {'4', '5', '6', '7'});
+      await tapBox('school@example.com');
+      expect(await shown(), {'6', '7'});
+    },
+  );
+
+  testWidgetsWithDatabase("one account's calendars show at once", (
+    tester,
+    db,
+  ) async {
+    PhoneCalendar calendar(String id, String name) => PhoneCalendar(
+      id: id,
+      name: name,
+      account: 'me@example.com',
+      color: 0xFF3F51B5,
+    );
+    final repository = PhoneCalendarRepository(
+      db,
+      service: FakePhoneCalendar(
+        allowed: CalendarAccess.allowed,
+        calendars: [calendar('1', 'me@example.com'), calendar('2', 'Family')],
+      ),
+    );
+    await repository.saveSettings(const PhoneCalendarSettings(on: true));
+    await pumpPlanner(tester, db, phoneCalendar: repository);
+    await settle(tester);
+    await openFromMenu(tester, "Your tablet's calendar");
+    expect(find.text('me@example.com'), findsOneWidget);
+    expect(find.byType(ExpansionTile), findsNothing);
+    expect(
+      find.widgetWithText(CheckboxListTile, 'Main calendar'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(CheckboxListTile, 'Family'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase(
     "the phone's calendar stays off when the phone says no",
     (tester, db) async {
       final phone = FakePhoneCalendar(answer: CalendarAccess.notAsked);

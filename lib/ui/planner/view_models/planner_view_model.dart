@@ -404,8 +404,9 @@ class PlannerViewModel extends ChangeNotifier {
   /// has asked the phone.
   CalendarAccess? get phoneAccess => _phoneAccess;
 
-  /// The phone's calendars, once [loadPhoneCalendars] has read them.
-  List<PhoneCalendar> get phoneCalendars => _phoneCalendars;
+  /// The phone's calendars by account, once [loadPhoneCalendars] has read
+  /// them.
+  List<PhoneAccount> get phoneAccounts => PhoneAccount.of(_phoneCalendars);
 
   /// Whether the planner shows the phone's [calendar].
   bool showsPhoneCalendar(PhoneCalendar calendar) =>
@@ -454,12 +455,18 @@ class PlannerViewModel extends ChangeNotifier {
     return on;
   }
 
-  /// Shows or hides the phone's [calendar] in the planner.
-  Future<void> setPhoneCalendarShown(PhoneCalendar calendar, bool shown) async {
+  /// Shows or hides [calendars] of the phone in the planner.
+  Future<void> setPhoneCalendarsShown(
+    Iterable<PhoneCalendar> calendars,
+    bool shown,
+  ) async {
     final repository = _phoneCalendar;
     if (repository == null) return;
     _phoneSettings = _phoneSettings.copyWith(
-      choices: {..._phoneSettings.choices, calendar.id: shown},
+      choices: {
+        ..._phoneSettings.choices,
+        for (final calendar in calendars) calendar.id: shown,
+      },
     );
     notifyListeners();
     await repository.saveSettings(_phoneSettings);

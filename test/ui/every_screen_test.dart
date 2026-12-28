@@ -868,6 +868,9 @@ class _Walk {
     await tap(find.text('Show it in LockIn Z'));
     await toEnd();
     await see("phone's calendar, on");
+    await tap(find.text('someone@example.com'));
+    await toEnd();
+    await see("phone's calendar, an account");
     await back();
     await tap(find.text('Add'));
     await see('new entry');
@@ -1966,9 +1969,29 @@ class _Walk {
       ),
       PhoneCalendar(
         id: 'b',
+        name: 'someone@example.com',
+        color: 0xFFF6BF26,
+        account: 'someone@example.com',
+      ),
+      PhoneCalendar(
+        id: 'c',
         name: 'Holidays in the Philippines',
         color: 0xFF2E7D32,
-        account: 'Phone',
+        account: 'someone@example.com',
+        hiddenOnPhone: true,
+      ),
+      PhoneCalendar(
+        id: 'd',
+        name: 'A calendar with quite a long name for a phone',
+        color: 0xFFD81B60,
+        account: 'someone.with.a.long.address@school.example.edu.ph',
+      ),
+      PhoneCalendar(
+        id: 'e',
+        name: 'calendar_displayname_local',
+        color: 0xFF546E7A,
+        account: 'account_name_local',
+        isLocal: true,
       ),
     ],
   );
