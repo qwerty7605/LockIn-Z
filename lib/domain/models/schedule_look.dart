@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'clean_text.dart';
 import 'outside_values.dart';
+import 'picture_place.dart';
 import 'schedule_designs.dart';
 import 'schedule_font.dart';
 
@@ -621,36 +622,32 @@ class ScheduleDesign {
 /// The user's photo behind a schedule.
 @immutable
 class SchedulePhoto {
-  const SchedulePhoto(this.id, {this.x = 0, this.y = 0});
+  const SchedulePhoto(this.id, {this.place = PicturePlace.middle});
 
   /// Its file's.
   final String id;
 
-  /// The part of it that shows, from -1 (the left or top) to 1 (the right
-  /// or bottom), as it seldom has the picture's shape.
-  final double x;
-  final double y;
+  /// The part of it that shows, which always fills the picture.
+  final PicturePlace place;
 
-  SchedulePhoto movedTo(double x, double y) =>
-      SchedulePhoto(id, x: x.clamp(-1, 1), y: y.clamp(-1, 1));
-
-  Map<String, Object?> toJson() => {'id': id, 'x': x, 'y': y};
+  Map<String, Object?> toJson() => {'id': id, ...place.toJson()};
 
   static SchedulePhoto? fromJson(Object? json) {
     if (json case {'id': final String id} when isId(id)) {
-      double place(Object? value) =>
-          value is num && value.isFinite ? value.toDouble().clamp(-1, 1) : 0;
-      return SchedulePhoto(id, x: place(json['x']), y: place(json['y']));
+      return SchedulePhoto(
+        id,
+        place: PicturePlace.fromJson(json).copyWith(whole: false),
+      );
     }
     return null;
   }
 
   @override
   bool operator ==(Object other) =>
-      other is SchedulePhoto && other.id == id && other.x == x && other.y == y;
+      other is SchedulePhoto && other.id == id && other.place == place;
 
   @override
-  int get hashCode => Object.hash(id, x, y);
+  int get hashCode => Object.hash(id, place);
 }
 
 /// What a schedule's picture shows, and how. The design can be changed for

@@ -147,7 +147,10 @@ Future<Map<String, Object?>> goodSettings({
       ],
       look: ScheduleLook(
         design: design.copyWith(backdrop: ScheduleBackdrop.photo, tilt: 2),
-        photo: SchedulePhoto(hostileId(51), x: 0.5, y: -0.5),
+        photo: SchedulePhoto(
+          hostileId(51),
+          place: const PicturePlace(x: 0.5, y: -0.5, zoom: 2),
+        ),
         heading: 'My week',
         subtitle: 'BSBio 2A',
         note: 'You can do this!',

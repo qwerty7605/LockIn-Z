@@ -27,6 +27,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/color_preferences.dart';
+import 'package:lockin_z/domain/models/picture_place.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/side_by_side.dart';
@@ -550,7 +551,9 @@ void main() {
     await schedules.save(
       const ClassSchedule(
         id: '',
-        look: ScheduleLook(photo: SchedulePhoto(photoId, y: 0.5)),
+        look: ScheduleLook(
+          photo: SchedulePhoto(photoId, place: PicturePlace(y: 0.5)),
+        ),
       ),
     );
     final design = scheduleDesignOf('candy')!.copyWith(tilt: 2);
@@ -569,7 +572,7 @@ void main() {
     final other = ScheduleRepository(otherDb);
     expect(
       (await other.schedules()).single.look.photo,
-      const SchedulePhoto(photoId, y: 0.5),
+      const SchedulePhoto(photoId, place: PicturePlace(y: 0.5)),
     );
     expect(otherStore.files.values.single, photo);
     expect(await other.designs(), [own]);

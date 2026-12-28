@@ -4,9 +4,12 @@ import 'package:provider/provider.dart';
 
 import '../../../../data/repositories/schedule_photo_repository.dart';
 import '../../../../domain/models/class_schedule.dart';
+import '../../../core/even.dart';
+import '../../../crop/widgets/place_screen.dart';
 import '../../drawing/schedule_backdrop.dart';
 import '../../drawing/schedule_pen.dart';
 import '../../view_models/schedule_view_model.dart';
+import '../schedule_picture.dart';
 import 'option_widgets.dart';
 
 /// Has the user pick a photo for the picture, and says so if it can't be
@@ -112,8 +115,8 @@ class BackgroundOptions extends StatelessWidget {
   }
 }
 
-/// The user's photo: another one, how much it's faded and blurred, and the
-/// part of it that shows.
+/// The user's photo: another one, the part of it that shows, and how much
+/// it's faded and blurred.
 class _PhotoOptions extends StatelessWidget {
   const _PhotoOptions({required this.schedule, required this.photo});
 
@@ -123,17 +126,27 @@ class _PhotoOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.read<ScheduleViewModel>();
-    final look = schedule.look;
-    final design = look.design;
+    final design = schedule.look.design;
+    final (photo, kept) = (this.photo, schedule.look.photo);
     return OptionGroup(
       title: 'Your photo',
       children: [
-        FilledButton.tonalIcon(
-          icon: const Icon(LucideIcons.imagePlus),
-          label: Text(photo == null ? 'Choose a photo' : 'Choose another'),
-          onPressed: () => choosePhoto(context),
+        EvenRow(
+          children: [
+            FilledButton.tonalIcon(
+              icon: const Icon(LucideIcons.imagePlus),
+              label: Text(photo == null ? 'Choose a photo' : 'Choose another'),
+              onPressed: () => choosePhoto(context),
+            ),
+            if (photo != null && kept != null)
+              FilledButton.tonalIcon(
+                icon: const Icon(LucideIcons.move),
+                label: const Text('Move and zoom'),
+                onPressed: () => _place(context, photo, kept),
+              ),
+          ],
         ),
-        if ((photo, look.photo) case (final photo?, final place?)) ...[
+        if (photo != null && kept != null) ...[
           const SizedBox(height: 8),
           OptionSlider(
             label: 'Fade',
@@ -150,32 +163,43 @@ class _PhotoOptions extends StatelessWidget {
                 viewModel.setDesign(design.copyWith(blur: value), part: 'blur'),
             onEnd: viewModel.endPart,
           ),
-          // Only one side of it is ever cut.
-          if (photo.image.width * look.size.height >
-              photo.image.height * look.size.width)
-            OptionSlider(
-              label: 'Left or right',
-              value: place.x,
-              min: -1,
-              onChanged: (value) => viewModel.setLook(
-                look.copyWith(photo: place.movedTo(value, place.y)),
-                part: 'place',
-              ),
-              onEnd: viewModel.endPart,
-            )
-          else
-            OptionSlider(
-              label: 'Up or down',
-              value: place.y,
-              min: -1,
-              onChanged: (value) => viewModel.setLook(
-                look.copyWith(photo: place.movedTo(place.x, value)),
-                part: 'place',
-              ),
-              onEnd: viewModel.endPart,
-            ),
         ],
       ],
+    );
+  }
+
+  /// Has the user pick which part of [photo] is behind the classes, with the
+  /// classes over it.
+  Future<void> _place(
+    BuildContext context,
+    OpenedPhoto photo,
+    SchedulePhoto kept,
+  ) async {
+    final viewModel = context.read<ScheduleViewModel>();
+    final size = schedule.look.size;
+    final place = await showPlaceScreen(
+      context,
+      title: 'Background',
+      place: kept.place,
+      shape: Size(size.width.toDouble(), size.height.toDouble()),
+      // The page closes its own.
+      loadPicture: () async => photo.image.clone(),
+      frame: (context, place) => SchedulePreview(
+        schedule: schedule.copyWith(
+          look: schedule.look.copyWith(
+            photo: SchedulePhoto(kept.id, place: place),
+          ),
+        ),
+        photo: photo,
+        showsClock: true,
+      ),
+    );
+    if (place == null) return;
+    // What changed under the page meanwhile stays.
+    final look = viewModel.schedule?.look;
+    if (look == null || look.photo?.id != kept.id) return;
+    viewModel.setLook(
+      look.copyWith(photo: SchedulePhoto(kept.id, place: place)),
     );
   }
 }

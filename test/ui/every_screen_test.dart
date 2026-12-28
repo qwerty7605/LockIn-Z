@@ -27,6 +27,7 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_photo_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
@@ -71,6 +72,8 @@ import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_frame.dart';
+import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
+import 'package:lockin_z/ui/schedule/widgets/picture_tab.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -289,6 +292,16 @@ class _BeachCovers extends CoverRepository {
   Future<String> pathOf(String id) async => _path;
 }
 
+/// The same photo behind schedules.
+class _BeachSchedules extends SchedulePhotoRepository {
+  _BeachSchedules(this._path) : super(MemoryImageStore());
+
+  final String _path;
+
+  @override
+  Future<String> pathOf(String id) async => _path;
+}
+
 /// Goes through the app, noting what doesn't fit.
 class _Walk {
   _Walk(this.tester, this.size, this.name);
@@ -402,6 +415,9 @@ class _Walk {
             ),
             Provider<PhoneBackupRepository>(create: (_) => _backups),
             Provider<CoverRepository>(create: (_) => _BeachCovers(_beach)),
+            Provider<SchedulePhotoRepository>(
+              create: (_) => _BeachSchedules(_beach),
+            ),
             Provider<SearchRepository>(
               create: (context) => _EndlessScans(
                 db,
@@ -1239,6 +1255,26 @@ class _Walk {
     await tap(find.byTooltip('See the whole picture'));
     await see('whole schedule picture');
     await back();
+    final viewModel = tester
+        .element(find.byType(PictureTab))
+        .read<ScheduleViewModel>();
+    final look = viewModel.schedule!.look;
+    viewModel.setLook(
+      look.copyWith(
+        photo: const SchedulePhoto(_beachId),
+        design: look.design.copyWith(backdrop: ScheduleBackdrop.photo),
+      ),
+    );
+    await wait();
+    await tap(find.text('Background'));
+    await see('schedule picture, a photo');
+    await downTo(find.text('Move and zoom'), last: true);
+    await tap(find.text('Move and zoom'));
+    await wait();
+    await see('move and zoom a schedule photo');
+    await back();
+    viewModel.setLook(look);
+    await wait();
   }
 
   Future<void> _otherScreens() async {

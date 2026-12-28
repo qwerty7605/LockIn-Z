@@ -13,9 +13,11 @@ import 'package:lockin_z/data/services/picture_bytes.dart';
 import 'package:lockin_z/data/services/picture_gallery.dart';
 import 'package:lockin_z/data/services/wallpapers.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/picture_place.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/schedule_font.dart';
 import 'package:lockin_z/ui/core/color_choice.dart';
+import 'package:lockin_z/ui/crop/widgets/place_screen.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
 import 'package:lockin_z/ui/schedule/widgets/options/design_options.dart';
 import 'package:lockin_z/ui/schedule/widgets/options/option_widgets.dart';
@@ -453,14 +455,22 @@ void main() {
       expect(screen.look.photo, isNotNull);
 
       // How much it's faded, and which part of it shows.
-      for (final label in ['Fade', 'Left or right']) {
-        final before = screen.look;
-        await tester.drag(await screen.slider(label), const Offset(60, 0));
-        await tester.pumpAndSettle();
-        expect(screen.look, isNot(before), reason: label);
-      }
-      expect(screen.look.photo!.x, isNot(0));
+      final before = screen.look;
+      await tester.drag(await screen.slider('Fade'), const Offset(60, 0));
+      await tester.pumpAndSettle();
+      expect(screen.look, isNot(before));
       expect(find.text('Choose another'), findsOneWidget);
+      for (final done in [false, true]) {
+        await screen.tap('Move and zoom');
+        // It's square, and a phone isn't, so there's more at both sides.
+        await tester.drag(find.byType(PlaceScreen), const Offset(300, 0));
+        await tester.pumpAndSettle();
+        await tester.tap(done ? find.text('Done') : find.byTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        expect(screen.look.photo!.place, PicturePlace(x: done ? -1 : 0));
+      }
+      screen.viewModel.undo();
+      expect(screen.look.photo!.place, PicturePlace.middle);
     });
 
     _testScreen("says so if it can't be opened", (tester, screen) async {

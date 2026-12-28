@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/class_schedule.dart';
+import '../../../domain/models/picture_place.dart';
 import '../../../domain/models/schedule_font.dart';
 import '../../core/readable_color.dart';
 
@@ -180,10 +181,7 @@ class SchedulePen {
   late final Rect photoPart = () {
     final image = photo!.image;
     final whole = Size(image.width.toDouble(), image.height.toDouble());
-    return Alignment(look.photo?.x ?? 0, look.photo?.y ?? 0).inscribe(
-      applyBoxFit(BoxFit.cover, whole, size).source,
-      Offset.zero & whole,
-    );
+    return (look.photo?.place ?? PicturePlace.middle).partIn(size, whole);
   }();
 
   /// The darkest, the middle and the lightest color of the photo behind the
