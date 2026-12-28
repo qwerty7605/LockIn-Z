@@ -89,6 +89,13 @@ Future<FakeReminders> pumpPlanner(
   return reminders;
 }
 
+/// Six in the morning of the day the tests run on, for those that plan
+/// something for today. Later on, the times they count on may have passed.
+DateTime earlyToday() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day, 6);
+}
+
 /// Opens [name] in the calendar's menu.
 Future<void> openFromMenu(WidgetTester tester, String name) async {
   await tester.tap(find.byTooltip('More'));

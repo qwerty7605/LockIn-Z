@@ -276,7 +276,7 @@ void main() {
     'adds an exam with a reminder, ticks off a to-do, and links a notebook',
     (tester, db) async {
       final biology = await NotebookRepository(db).createNotebook('Biology');
-      final reminders = await pumpPlanner(tester, db);
+      final reminders = await pumpPlanner(tester, db, clock: earlyToday);
       expect(find.textContaining('Nothing planned'), findsOneWidget);
 
       await tester.tap(find.text('Add'));
@@ -514,12 +514,13 @@ void main() {
     db,
   ) async {
     final alarms = FakeAlarms();
-    final now = DateTime.now();
+    final now = earlyToday();
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     final reminders = await pumpPlanner(
       tester,
       db,
       alarms: alarms,
+      clock: earlyToday,
       day: tomorrow,
     );
     Future<void> add(String title, {bool allDay = false}) async {
