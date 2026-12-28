@@ -126,6 +126,8 @@ class PlannerRepository {
         color: kind.color,
         canBeDone: kind.canBeDone,
         isDeadline: kind.isDeadline,
+        isDayOff: kind.isDayOff,
+        stopsOnDaysOff: kind.stopsOnDaysOff,
         hidden: kind.hidden,
       );
       await _writeKinds([...kinds, added]);

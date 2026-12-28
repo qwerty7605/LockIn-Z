@@ -64,6 +64,33 @@ void main() {
     expect(await saved(), before);
   });
 
+  test('a new kind keeps everything picked for it', () async {
+    final kind = await planner.saveKind(
+      const PlanKind(
+        id: '',
+        label: 'Suspension',
+        color: 0xFF1E5BD8,
+        isDayOff: true,
+        stopsOnDaysOff: true,
+        canBeDone: true,
+        isDeadline: true,
+        hidden: true,
+      ),
+    );
+    final kept = (await planner.kinds()).singleWhere(
+      (kept) => kept.id == kind.id,
+    );
+    expect(kept.toJson(), {...kind.toJson(), 'id': kind.id});
+    expect(kept.label, 'Suspension');
+    expect([
+      kept.isDayOff,
+      kept.stopsOnDaysOff,
+      kept.canBeDone,
+      kept.isDeadline,
+      kept.hidden,
+    ], everyElement(isTrue));
+  });
+
   test('one from before it had a time comes in the morning, not at '
       'midnight', () async {
     Future<Duration?> read(int minutes, {bool allDay = true}) async {
