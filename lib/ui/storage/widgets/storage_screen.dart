@@ -8,6 +8,8 @@ import '../../../routing/routes.dart';
 import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/section_heading.dart';
+import '../../core/sheet.dart';
 import '../../core/size_text.dart';
 import '../view_models/storage_view_model.dart';
 
@@ -101,7 +103,7 @@ class _Use extends StatelessWidget {
           ),
         ),
         if (offersVersions || offersDeleted || offersShared) ...[
-          const _Heading('Make room'),
+          const SectionHeading('Make room'),
           if (offersVersions)
             _Offer(
               icon: LucideIcons.history,
@@ -148,7 +150,7 @@ class _Use extends StatelessWidget {
             ),
         ],
         if (use.notebooks.isNotEmpty) ...[
-          const _Heading('Notebooks, biggest first'),
+          const SectionHeading('Notebooks, biggest first'),
           for (final notebook in use.notebooks)
             _NotebookRow(viewModel: viewModel, notebook: notebook),
         ],
@@ -206,18 +208,6 @@ Future<void> _tell(BuildContext context, Future<int?> freed) async {
         _ => 'Deleted. That made ${sizeText(bytes)} of room.',
       }),
     ),
-  );
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
   );
 }
 
@@ -353,6 +343,7 @@ class _Offer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
+    contentPadding: rowWithButton,
     leading: Icon(icon),
     title: Text(title),
     subtitle: Text(text),
@@ -391,10 +382,8 @@ class _NotebookRow extends StatelessWidget {
   }
 
   Future<void> _open(BuildContext context, List<StorageKind> kinds) async {
-    final action = await showModalBottomSheet<VoidCallback>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    final action = await showSheet<VoidCallback>(
+      context,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -408,7 +397,7 @@ class _NotebookRow extends StatelessWidget {
                   children: [
                     Text(
                       notebook.title,
-                      style: Theme.of(sheet).textTheme.titleMedium,
+                      style: Theme.of(sheet).textTheme.titleLarge,
                     ),
                     Text(sizeText(notebook.total)),
                     const SizedBox(height: 12),

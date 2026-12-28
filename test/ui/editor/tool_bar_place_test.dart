@@ -161,6 +161,50 @@ void main() {
     }
   });
 
+  testWidgetsWithDatabase("a tool's options have as much room to both edges "
+      'of a phone, and cover no tool', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: _phone);
+    Rect options() => tester.getRect(find.byType(ToolOptionsPanel));
+    // What shows of them, when they're too long to fit.
+    Rect card() => tester.getRect(
+      find
+          .ancestor(
+            of: find.byType(ToolOptionsPanel),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    for (final place in const ['Bottom', 'Top', 'Left', 'Right']) {
+      await _pick(tester, place);
+      for (final tool in const ['Pen', 'Shapes']) {
+        final why = '$tool, $place';
+        await tester.tap(find.byTooltip(tool));
+        await tester.pumpAndSettle();
+        if (find.byType(ToolOptionsPanel).evaluate().isEmpty) {
+          await tester.tap(find.byTooltip(tool));
+          await tester.pumpAndSettle();
+        }
+        final bar = _bar(tester);
+        expect(options().left, card().left, reason: why);
+        expect(options().right, card().right, reason: why);
+        expect(card().overlaps(bar), isFalse, reason: why);
+        final (before, after) = switch (place) {
+          'Left' => (card().left - bar.right, _phone.width - card().right),
+          'Right' => (card().left, bar.left - card().right),
+          _ => (card().left, _phone.width - card().right),
+        };
+        expect(before, closeTo(8, 0.01), reason: why);
+        expect(after, closeTo(8, 0.01), reason: why);
+        expect(card().top, greaterThanOrEqualTo(8), reason: why);
+        expect(card().bottom, lessThanOrEqualTo(_phone.height - 8));
+        await tester.tap(find.byTooltip(tool));
+        await tester.pumpAndSettle();
+        expect(find.byType(ToolOptionsPanel), findsNothing);
+      }
+    }
+  });
+
   testWidgetsWithDatabase('tools along a side scroll on a phone on its side', (
     tester,
     db,

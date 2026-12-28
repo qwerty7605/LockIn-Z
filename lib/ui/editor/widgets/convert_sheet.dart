@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_preferences.dart';
 import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
 import 'text_choices.dart';
 
@@ -12,11 +13,8 @@ import 'text_choices.dart';
 Future<void> showConvertSheet(
   BuildContext context,
   EditorViewModel viewModel,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+) => showSheet<void>(
+  context,
   // The sheet is outside the editor's provider, so it listens to the view
   // model directly.
   builder: (context) => ListenableBuilder(
@@ -129,9 +127,9 @@ class _ConvertSheetState extends State<_ConvertSheet> {
     final busy = _step == _Step.reading || _step == _Step.downloading;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        16,
+        sheetMargin,
         0,
-        16,
+        sheetMargin,
         // Above the keyboard.
         16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
@@ -173,7 +171,6 @@ class _ConvertSheetState extends State<_ConvertSheet> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Fix any mistakes here',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),

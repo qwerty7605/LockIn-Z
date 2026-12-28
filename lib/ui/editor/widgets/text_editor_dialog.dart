@@ -141,7 +141,8 @@ class _TextEditorState extends State<_TextEditor> {
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.all(color: theme.colorScheme.outline),
-        borderRadius: BorderRadius.circular(4),
+        // As other boxes to type in have them.
+        borderRadius: BorderRadius.circular(16),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 300),

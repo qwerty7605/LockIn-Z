@@ -250,7 +250,8 @@ void main() {
       await tester.tap(find.byTooltip('Pen'));
       await tester.pumpAndSettle();
       expect(find.text('Ballpoint'), findsOneWidget);
-      await tester.tapAt(const Offset(15, 500));
+      // The page, below the pen's options.
+      await tester.tapAt(const Offset(200, 820));
       await tester.pumpAndSettle();
       expect(find.text('Ballpoint'), findsNothing);
       expect(tester.testTextInput.isVisible, isFalse);

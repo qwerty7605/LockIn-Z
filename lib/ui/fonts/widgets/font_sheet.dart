@@ -7,6 +7,7 @@ import '../../../data/repositories/font_repository.dart';
 import '../../../domain/models/text_font.dart';
 import '../../core/ask.dart';
 import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import '../view_models/fonts_view_model.dart';
 
 /// Lets the user pick a font, with the one called [current] by its key
@@ -15,11 +16,8 @@ import '../view_models/fonts_view_model.dart';
 Future<({String? key})?> showFontSheet(
   BuildContext context, {
   required String? current,
-}) => showModalBottomSheet<({String? key})>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+}) => showSheet<({String? key})>(
+  context,
   builder: (context) => ChangeNotifierProvider(
     create: (context) => FontsViewModel(context.read<FontRepository>()),
     child: _FontSheet(current: current),
@@ -76,7 +74,7 @@ class _FontSheet extends StatelessWidget {
               names.any((name) => name.toLowerCase() == search.toLowerCase()),
         );
     Widget heading(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
       child: Text(
         text,
         style: theme.textTheme.titleSmall?.copyWith(
@@ -94,7 +92,7 @@ class _FontSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+              padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -109,12 +107,11 @@ class _FontSheet extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
               child: TextField(
                 decoration: const InputDecoration(
                   hintText: 'Search fonts',
                   prefixIcon: Icon(LucideIcons.search),
-                  border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 textInputAction: TextInputAction.search,
@@ -123,7 +120,7 @@ class _FontSheet extends StatelessWidget {
             ),
             if (viewModel.problem case final problem?)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
                 child: ProblemText(problem, isPage: true),
               ),
             Expanded(
@@ -148,6 +145,10 @@ class _FontSheet extends StatelessWidget {
                     ),
                   for (final font in fonts)
                     ListTile(
+                      // The one in use ends in a check mark, not a button.
+                      contentPadding: font.key == current
+                          ? null
+                          : sheetRowWithButton,
                       title: Text(
                         font.name,
                         style: TextStyle(fontFamily: font.key, fontSize: 20),

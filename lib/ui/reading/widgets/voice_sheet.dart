@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/reading_view_model.dart';
 
 /// Names of the languages phones mostly have voices for. Others show their
@@ -57,11 +58,8 @@ String voiceName(String tag) {
 /// Picks the language of the voice that reads, from those on the phone.
 Future<void> showVoiceSheet(BuildContext context, ReadingViewModel reading) {
   final languages = reading.languages();
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showSheet<void>(
+    context,
     builder: (context) => FutureBuilder(
       future: languages,
       builder: (context, found) {
@@ -92,7 +90,6 @@ Future<void> showVoiceSheet(BuildContext context, ReadingViewModel reading) {
               ),
               for (final tag in [null, ...tags])
                 ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   title: Text(tag == null ? "The phone's own" : voiceName(tag)),
                   selected: tag == reading.language,
                   trailing: tag == reading.language

@@ -29,10 +29,15 @@ class FormButtons extends StatelessWidget {
     spacing: 8,
     children: [
       if (onDelete != null)
-        TextButton.icon(
-          onPressed: onDelete,
-          icon: const Icon(LucideIcons.trash2),
-          label: const Text('Delete'),
+        Transform.translate(
+          // Its icon starts where the fields do: it has no frame, so the room
+          // around it isn't seen.
+          offset: const Offset(-12, 0),
+          child: TextButton.icon(
+            onPressed: onDelete,
+            icon: const Icon(LucideIcons.trash2),
+            label: const Text('Delete'),
+          ),
         ),
       Row(
         mainAxisSize: MainAxisSize.min,

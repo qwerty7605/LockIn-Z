@@ -30,44 +30,51 @@ class MyPlanCard extends StatelessWidget {
     final isGoing = paid != null && !plan.hasEnded;
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        // The button at its end has room around its words already.
-        padding: EdgeInsets.fromLTRB(16, 16, 16, isGoing ? 4 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                paid == null
-                    ? 'Free try'
-                    : '${plan.hasEnded ? 'Your last plan' : 'Your plan'}: '
-                          '${paidPlanText(paid)}',
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (plan.hasEnded || plan.isUsedUp)
-              Text(planOverText(context, plan, now: viewModel.now))
-            else ...[
-              ExcludeSemantics(
-                child: LinearProgressIndicator(
-                  value: all <= 0 ? 0 : (left / all).clamp(0, 1),
-                  minHeight: 8,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, isGoing ? 4 : 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    paid == null
+                        ? 'Free try'
+                        : '${plan.hasEnded ? 'Your last plan' : 'Your plan'}: '
+                              '${paidPlanText(paid)}',
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(pdfsLeftText(plan)),
-            ],
-            for (final line in _whatComes(context)) ...[
-              const SizedBox(height: 4),
-              Text(line, style: quiet),
-            ],
-            if (isGoing && plan.isUsedUp) _Refill(viewModel: viewModel),
-            if (isGoing) ...[
-              const SizedBox(height: 4),
-              Align(
+                const SizedBox(height: 12),
+                if (plan.hasEnded || plan.isUsedUp)
+                  Text(planOverText(context, plan, now: viewModel.now))
+                else ...[
+                  ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      value: all <= 0 ? 0 : (left / all).clamp(0, 1),
+                      minHeight: 8,
+                      borderRadius: const BorderRadius.all(Radius.circular(4)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(pdfsLeftText(plan)),
+                ],
+                for (final line in _whatComes(context)) ...[
+                  const SizedBox(height: 4),
+                  Text(line, style: quiet),
+                ],
+                if (isGoing && plan.isUsedUp) _Refill(viewModel: viewModel),
+              ],
+            ),
+          ),
+          if (isGoing)
+            Padding(
+              // The button has 12 of its own beside its words.
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+              child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: () => tryOrTell(
@@ -82,9 +89,8 @@ class MyPlanCard extends StatelessWidget {
                   ),
                 ),
               ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

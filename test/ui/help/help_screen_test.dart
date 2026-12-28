@@ -54,26 +54,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgetsWithDatabase('the menu leads to help and to telling a problem', (
-    tester,
-    db,
-  ) async {
+  testWidgetsWithDatabase('the menu leads to help, and that to telling a '
+      'problem', (tester, db) async {
     await pumpApp(tester, db);
-    for (final (line, screen) in [
-      ('Help', find.byType(HelpScreen)),
-      ('Send feedback', find.byType(ReportScreen)),
-    ]) {
-      await tester.tap(find.byTooltip('Menu'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text(line), 100);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(line));
-      await tester.pumpAndSettle();
-      expect(screen, findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(screen, findsNothing);
-    }
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Help and feedback'), 100);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Help and feedback'));
+    expect(find.byType(HelpScreen), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Send feedback'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(tester, find.text('Send feedback'));
+    expect(find.byType(ReportScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReportScreen), findsNothing);
+    expect(find.byType(HelpScreen), findsOneWidget);
   });
 
   testWidgetsWithDatabase('groups open to their topics, and those to steps', (

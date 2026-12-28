@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/search_engine.dart';
 import '../../core/menu_label.dart';
+import '../../core/sheet.dart';
 import '../../core/themes/app_theme.dart';
 import '../view_models/browser_view_model.dart';
 import '../web_page.dart';
@@ -855,9 +856,8 @@ Future<bool> showWebPictureSheet(
   BuildContext context,
   Future<WebPicture> picture,
 ) async =>
-    await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
+    await showSheet<bool>(
+      context,
       builder: (context) => _PictureSheet(picture: picture),
     ) ??
     false;
@@ -883,7 +883,7 @@ class _PictureSheet extends StatelessWidget {
               children: [
                 Text(
                   'Add this picture to your page?',
-                  style: theme.textTheme.titleMedium,
+                  style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 16),
                 SizedBox(

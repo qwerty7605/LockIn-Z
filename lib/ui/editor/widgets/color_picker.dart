@@ -8,6 +8,7 @@ import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import '../../core/color_wheel.dart';
+import '../../core/sheet.dart';
 
 /// Opens the color picker, as a bottom sheet on phones and a dialog on
 /// tablets, starting from [initial]. Returns the color picked as 32-bit
@@ -37,13 +38,11 @@ Future<int?> showColorPicker(
     ),
   );
   if (WindowSize.of(context) == WindowSize.compact) {
-    return showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    return showSheet<int>(
+      context,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           child: picker(context),
         ),
       ),
@@ -265,7 +264,6 @@ class _ColorPickerState extends State<ColorPicker> {
             decoration: const InputDecoration(
               labelText: 'Hex',
               prefixText: '#',
-              border: OutlineInputBorder(),
             ),
             maxLength: 6,
             buildCounter: (

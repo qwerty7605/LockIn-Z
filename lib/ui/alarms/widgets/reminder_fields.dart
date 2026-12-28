@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/day_reminder.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../core/even.dart';
-import '../../core/keyboard.dart';
+import '../../core/list_field.dart';
 import '../../core/pick_field.dart';
 import '../../core/problem_text.dart';
 import '../../core/time_text.dart';
@@ -64,7 +64,7 @@ class ReminderFields extends StatelessWidget {
         closest(allDay ? const DayReminder(0).before : Duration.zero) != null;
     final fields = _Fields(
       label: label,
-      icon: Icon(rings ? LucideIcons.alarmClock : LucideIcons.bell),
+      icon: rings ? LucideIcons.alarmClock : LucideIcons.bell,
       before: before,
       closest: closest,
       isWrong: late != null,
@@ -145,7 +145,7 @@ class _Fields {
   });
 
   final String label;
-  final Widget icon;
+  final IconData icon;
   final Duration? before;
   final Duration? Function(Duration before) closest;
   final bool isWrong;
@@ -190,19 +190,13 @@ class _Choice extends StatelessWidget {
   Widget build(BuildContext context) {
     final before = fields.before;
     final gray = TextStyle(color: Theme.of(context).disabledColor);
-    return DropdownButtonFormField<Duration?>(
-      // Another field when the switch changes it, as a field keeps what was
-      // picked in it.
-      key: ValueKey(before),
-      initialValue: before,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: fields.label,
-        prefixIcon: fields.icon,
-        enabledBorder: fields.isWrong ? wrongBorder(context) : null,
-      ),
+    return ListField<Duration?>(
+      label: fields.label,
+      icon: fields.icon,
+      isWrong: fields.isWrong,
+      picked: before,
       // What's picked is only its name, however late it is.
-      selectedItemBuilder: (context) => [
+      whenPicked: [
         for (final choice in _all(before))
           Text(text(choice), overflow: TextOverflow.ellipsis),
       ],
@@ -212,11 +206,8 @@ class _Choice extends StatelessWidget {
             DropdownMenuItem(
               value: choice,
               enabled: false,
-              child: Text(
-                '${text(choice)} · too late',
-                overflow: TextOverflow.ellipsis,
-                style: gray,
-              ),
+              // Over two lines where there's no room, as in half a row.
+              child: Text('${text(choice)} · too late', style: gray),
             )
           else
             DropdownMenuItem(
@@ -224,8 +215,7 @@ class _Choice extends StatelessWidget {
               child: Text(text(choice), overflow: TextOverflow.ellipsis),
             ),
       ],
-      onTap: closeKeyboard,
-      onChanged: fields.onPicked == null
+      onPicked: fields.onPicked == null
           ? null
           : (picked) => fields.onPicked!(
               picked == null ? null : fields.closest(picked) ?? picked,
@@ -269,7 +259,7 @@ class _DayChoice extends StatelessWidget {
       },
     );
     if (before == null) return days;
-    return EvenRow(
+    return EvenRow.fields(
       children: [
         days,
         PickField(

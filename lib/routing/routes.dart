@@ -69,50 +69,54 @@ abstract final class Routes {
 
   static const permissionsPath = '/permissions';
 
-  /// The ways to keep notebooks safe, nested under [notebooks] like
-  /// [editor].
+  /// What's set up once and rarely looked at, nested under [notebooks].
+  static const settings = 'settings';
+
+  static const settingsPath = '/settings';
+
+  /// The ways to keep notebooks safe, nested under [settings].
   static const backup = 'backup';
 
-  static const backupPath = '/backup';
+  static const backupPath = '$settingsPath/backup';
 
   /// Bringing notebooks back from a folder on this device, nested under
   /// [backup].
   static const phoneRestore = 'restore';
 
-  static const phoneRestorePath = '/backup/restore';
+  static const phoneRestorePath = '$backupPath/restore';
 
   /// The same, asking for the folder at once.
-  static const phoneRestorePickPath = '/backup/restore?pick=1';
+  static const phoneRestorePickPath = '$phoneRestorePath?pick=1';
 
   /// Google Drive backup, nested under [backup].
   static const driveBackup = 'drive';
 
-  static const driveBackupPath = '/backup/drive';
+  static const driveBackupPath = '$backupPath/drive';
 
   /// Restoring from Google Drive, nested under [driveBackup].
   static const driveRestore = 'restore';
 
-  static const driveRestorePath = '/backup/drive/restore';
+  static const driveRestorePath = '$driveBackupPath/restore';
 
-  /// The OpenAI key and usage for study tools, nested under [notebooks].
+  /// What the study tools used, nested under [settings].
   static const ai = 'ai';
 
-  static const aiPath = '/ai';
+  static const aiPath = '$settingsPath/ai';
 
-  /// The plans for the study tools, nested under [notebooks].
+  /// The plans for the study tools, nested under [settings].
   static const plans = 'plans';
 
-  static const plansPath = '/plans';
+  static const plansPath = '$settingsPath/plans';
 
   /// Recently deleted, nested under [notebooks].
   static const bin = 'bin';
 
   static const binPath = '/bin';
 
-  /// What takes up room on the device, nested under [notebooks].
+  /// What takes up room on the device, nested under [settings].
   static const storage = 'storage';
 
-  static const storagePath = '/storage';
+  static const storagePath = '$settingsPath/storage';
 
   /// The planner, nested under [notebooks].
   static const planner = 'planner';
@@ -138,10 +142,10 @@ abstract final class Routes {
 
   static const friendsPath = '/friends';
 
-  /// The app's colors and word size, nested under [notebooks].
+  /// The app's colors and word size, nested under [settings].
   static const look = 'look';
 
-  static const lookPath = '/look';
+  static const lookPath = '$settingsPath/look';
 
   /// How to do things in the app, nested under [notebooks].
   static const help = 'help';

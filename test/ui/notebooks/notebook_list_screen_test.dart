@@ -40,7 +40,6 @@ import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
-import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
 import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
 import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
@@ -200,7 +199,11 @@ Future<void> _pumpScreen(
             ),
           ),
           GoRoute(
-            path: Routes.backup,
+            path: Routes.settings,
+            builder: (context, state) => const Text('Settings screen'),
+          ),
+          GoRoute(
+            path: '${Routes.settings}/${Routes.backup}',
             builder: (context, state) => const Text('Backup screen'),
             routes: [
               GoRoute(
@@ -375,11 +378,8 @@ void main() {
       'Study time',
       'Study with friends',
       'Recently deleted',
-      'Labels',
-      'App lock',
-      'Backup',
-      'Storage',
-      'AI usage',
+      'Settings',
+      'Help and feedback',
     ]) {
       // The last ones may be further down.
       await tester.scrollUntilVisible(
@@ -392,12 +392,12 @@ void main() {
       );
       expect(find.text(item), findsOneWidget, reason: item);
     }
-    await tester.ensureVisible(find.text('Labels'));
+    await tester.ensureVisible(find.text('Calculator'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Labels'));
+    await tester.tap(find.text('Calculator'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
   });
 
   testWidgetsWithDatabase('a tablet shows the parts of the app by name', (
@@ -1029,7 +1029,7 @@ void main() {
     expect(find.text('Chemistry'), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('opens Backup from the menu, which says when '
+  testWidgetsWithDatabase('opens Settings from the menu, which says when '
       'backing up fails', (tester, db) async {
     final phoneBackups = FakePhoneBackups();
     await _pumpScreen(tester, db, phoneBackups: phoneBackups);
@@ -1052,9 +1052,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(mark, findsNothing);
 
-    await tester.tap(find.text('Backup'));
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Backup screen'), findsOneWidget);
+    expect(find.text('Settings screen'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('backs up on this device a while after a change, '
@@ -2173,17 +2173,7 @@ void main() {
     // Deleting the label says what it does first.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Labels'),
-      100,
-      scrollable: find.descendant(
-        of: find.byType(AppMenu),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await tester.tap(find.text('Labels'));
+    await tester.tap(find.widgetWithText(ActionChip, 'Edit'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete Midterms'));
     await tester.pumpAndSettle();

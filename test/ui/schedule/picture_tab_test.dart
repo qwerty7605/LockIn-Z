@@ -194,9 +194,24 @@ class _PictureScreen {
   /// Opens one of the kinds of options, such as "Colors".
   Future<void> section(String name) => tap(name);
 
-  /// The menu that has the buttons for designs where a row of them doesn't
-  /// fit.
+  /// The menu with what else can be done with designs, or with all of it
+  /// where a row of buttons doesn't fit.
   final designsMenu = find.byTooltip('More for designs');
+
+  /// Picks [name] in that menu.
+  Future<void> pickInMenu(String name) async {
+    await tap(designsMenu);
+    await tap(name);
+  }
+
+  /// Whether that menu has [name].
+  Future<bool> menuHas(String name) async {
+    await tap(designsMenu);
+    final has = find.text(name).evaluate().isNotEmpty;
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    return has;
+  }
 
   /// The look as it's saved, once it is.
   Future<ScheduleLook> saved() async {
@@ -236,7 +251,7 @@ void main() {
     await screen.open();
     final undo = find.widgetWithIcon(IconButton, LucideIcons.undo2);
     expect(tester.widget<IconButton>(undo).onPressed, isNull);
-    expect(find.text('Start it over'), findsNothing);
+    expect(await screen.menuHas('Start it over'), isFalse);
 
     await screen.tap('Dark');
     await screen.tap('Night');
@@ -255,7 +270,7 @@ void main() {
     expect((await screen.saved()).design, screen.look.design);
 
     await screen.section('Designs');
-    await screen.tap('Start it over');
+    await screen.pickInMenu('Start it over');
     expect(screen.look.design, scheduleDesignOf('night'));
   });
 
@@ -284,7 +299,7 @@ void main() {
     screen,
   ) async {
     await screen.open(look: ScheduleLook(design: scheduleDesignOf('candy')!));
-    await screen.tap('Save as mine');
+    await screen.pickInMenu('Save as mine');
     await tester.enterText(find.byType(TextField), 'Sweets');
     await screen.tap(inDialog('Save'));
     await screen.waitFor(find.text('Saved. Find "Sweets" under Mine.'));
@@ -292,7 +307,7 @@ void main() {
     expect(find.text('Sweets'), findsOneWidget);
     expect(find.text('Candy'), findsNothing);
 
-    await screen.tap('Rename or delete');
+    await screen.pickInMenu('Rename or delete');
     await screen.tap('Rename');
     await tester.enterText(find.byType(TextField), 'Sugar');
     await screen.tap(inDialog('Save'));
@@ -309,13 +324,13 @@ void main() {
     // it's changed.
     screen.viewModel.setLook(screen.look.copyWith(heading: 'My week'));
     await tester.pumpAndSettle();
-    expect(find.text('Rename or delete'), findsOneWidget);
+    expect(await screen.menuHas('Rename or delete'), isTrue);
     screen.viewModel.setDesign(screen.look.design.copyWith(corners: 0));
     await tester.pumpAndSettle();
-    expect(find.text('Rename or delete'), findsNothing);
-    expect(find.text('Save as mine'), findsOneWidget);
+    expect(await screen.menuHas('Rename or delete'), isFalse);
+    expect(await screen.menuHas('Save as mine'), isTrue);
     await screen.tap(find.byTooltip('Undo'));
-    expect(find.text('Rename or delete'), findsOneWidget);
+    expect(await screen.menuHas('Rename or delete'), isTrue);
 
     await tester.longPress(find.text('Sugar'));
     await tester.pumpAndSettle();
@@ -635,7 +650,7 @@ void main() {
     tester,
     screen,
   ) async {
-    for (final (size, bars, letters, hasMenu) in const [
+    for (final (size, bars, letters, isLow) in const [
       // As big as many phones are, with their three buttons.
       (Size(360, 800), FakeViewPadding(top: 28, bottom: 48), 1.0, false),
       (Size(360, 800), FakeViewPadding(top: 28, bottom: 24), 1.0, false),
@@ -667,12 +682,15 @@ void main() {
       );
       expectInside(picked);
       expect(tester.getSize(picked).width, greaterThanOrEqualTo(48));
-      expect(screen.designsMenu, hasMenu ? findsOneWidget : findsNothing);
-      if (hasMenu) {
-        expectInside(screen.designsMenu);
-        await tester.tap(screen.designsMenu);
+      expectInside(screen.designsMenu);
+      final inSight = isLow ? findsNothing : findsOneWidget;
+      expect(find.text('See all'), inSight);
+      expect(find.text('Surprise me'), inSight);
+      await screen.tap(screen.designsMenu);
+      expectInside(find.text('Save as mine'));
+      if (!isLow) {
+        await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
-        expectInside(find.text('Save as mine'));
       }
       expectInside(find.text('See all'));
       expectInside(find.text('Surprise me'));
@@ -820,7 +838,7 @@ void main() {
       await screen.tap(find.byTooltip('Close'));
 
       await screen.section('Designs');
-      if (screen.designsMenu.evaluate().isNotEmpty) {
+      if (find.text('See all').evaluate().isEmpty) {
         await screen.tap(screen.designsMenu);
       }
       await screen.tap('See all');

@@ -91,6 +91,9 @@ class _TableEditorState extends State<_TableEditor> {
   static const _cellWidth = 140.0;
   static const _sideWidth = 48.0;
 
+  /// The room at the end of a row: 16 with the 2 around each cell.
+  static const _endWidth = 14.0;
+
   EditedTable get _now => (
     cells: [
       for (final row in _rows) [for (final cell in row) cell.text],
@@ -169,7 +172,6 @@ class _TableEditorState extends State<_TableEditor> {
             onPressed: () => Navigator.pop(context, _now),
             child: Text(widget.table == null ? 'Add' : 'Save'),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(top: false, bottom: false, child: _body(context)),
@@ -184,9 +186,9 @@ class _TableEditorState extends State<_TableEditor> {
         // a few words can be read.
         final width = math.max(
           room.maxWidth,
-          _sideWidth + 8 + _cellWidth * columns.length,
+          _sideWidth + _endWidth + _cellWidth * columns.length,
         );
-        final each = (width - _sideWidth - 8) / columns.length;
+        final each = (width - _sideWidth - _endWidth) / columns.length;
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(
@@ -234,7 +236,6 @@ class _TableEditorState extends State<_TableEditor> {
                                   : TextInputAction.next,
                               textCapitalization: TextCapitalization.sentences,
                               decoration: InputDecoration(
-                                border: const OutlineInputBorder(),
                                 isDense: true,
                                 filled: _table.hasHeader && r == 0,
                                 hintText: _table.hasHeader && r == 0
@@ -278,9 +279,9 @@ class _TableEditorState extends State<_TableEditor> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Wrap(
-          spacing: 12,
+          spacing: 8,
           runSpacing: 8,
           children: [
             OutlinedButton.icon(

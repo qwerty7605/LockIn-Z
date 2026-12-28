@@ -5,6 +5,8 @@ import '../../../domain/models/notebook_page.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/list_field.dart';
+import '../../core/sheet.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
 /// What the user picked for a new planner.
@@ -33,11 +35,8 @@ Future<PlannerSetup?> showPlannerSetup(
   BuildContext context, {
   required DateTime today,
   bool spreads = false,
-}) => showModalBottomSheet<PlannerSetup>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<PlannerSetup>(
+  context,
   builder: (context) => _PlannerSetupForm(today: today, spreads: spreads),
 );
 
@@ -157,7 +156,6 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               decoration: InputDecoration(
                 labelText: 'Name',
                 hintText: _defaultTitle(),
-                border: const OutlineInputBorder(),
               ),
               textCapitalization: TextCapitalization.sentences,
               maxLength: 80,
@@ -200,32 +198,24 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               onChanged: (value) => setState(() => _undated = value),
             ),
             const SizedBox(height: 8),
-            if (!_undated) ...[
-              DropdownMenu<DateTime>(
-                label: const Text('Starts in'),
-                expandedInsets: EdgeInsets.zero,
-                initialSelection: _start,
-                dropdownMenuEntries: [
+            if (!_undated)
+              ListField<DateTime>(
+                label: 'Starts in',
+                helper:
+                    'It covers 12 months. For a school year, start in the '
+                    'month classes begin.',
+                picked: _start,
+                items: [
                   for (final month in _starts)
-                    DropdownMenuEntry(
+                    DropdownMenuItem(
                       value: month,
-                      label: '${_monthNames[month.month - 1]} ${month.year}',
+                      child: Text(
+                        '${_monthNames[month.month - 1]} ${month.year}',
+                      ),
                     ),
                 ],
-                onSelected: (month) {
-                  if (month != null) setState(() => _start = month);
-                },
+                onPicked: (month) => setState(() => _start = month),
               ),
-              // Under the menu, whose own help is cut off after one line.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Text(
-                  'It covers 12 months. For a school year, start in the '
-                  'month classes begin.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
             const SizedBox(height: 16),
             Text('Weeks start on', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

@@ -4,17 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/calculation.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 
 /// Opens the calculator. With [onInsert], what was worked out can be put on
 /// the page.
 Future<void> showCalculator(
   BuildContext context, {
   ValueChanged<String>? onInsert,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<void>(
+  context,
   constraints: const BoxConstraints(maxWidth: 480),
   builder: (context) => _Calculator(onInsert: onInsert),
 );
@@ -119,52 +117,56 @@ class _CalculatorState extends State<_Calculator> {
     final theme = Theme.of(context);
     final preview = _preview;
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + coveredBottom(context)),
+      padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('Calculator', style: theme.textTheme.titleLarge),
-              ),
-              if (_history.isNotEmpty)
-                PopupMenuButton<_Worked>(
-                  tooltip: 'What you worked out before',
-                  icon: const Icon(LucideIcons.history),
-                  onSelected: (worked) {
-                    final continues = RegExp(r'[+−×÷^(√]$').hasMatch(_sum);
-                    _set(continues ? '$_sum${worked.result}' : worked.result);
-                  },
-                  itemBuilder: (context) => [
-                    for (final worked in _history)
-                      PopupMenuItem(
-                        value: worked,
-                        child: Text(
-                          '${worked.sum} = ${worked.result}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+          Padding(
+            padding: sheetRowWithButton,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Calculator', style: theme.textTheme.titleLarge),
+                ),
+                if (_history.isNotEmpty)
+                  PopupMenuButton<_Worked>(
+                    tooltip: 'What you worked out before',
+                    icon: const Icon(LucideIcons.history),
+                    onSelected: (worked) {
+                      final continues = RegExp(r'[+−×÷^(√]$').hasMatch(_sum);
+                      _set(continues ? '$_sum${worked.result}' : worked.result);
+                    },
+                    itemBuilder: (context) => [
+                      for (final worked in _history)
+                        PopupMenuItem(
+                          value: worked,
+                          child: Text(
+                            '${worked.sum} = ${worked.result}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              IconButton(
-                tooltip: 'Copy the result',
-                icon: const Icon(LucideIcons.copy),
-                onPressed: _sum.isEmpty ? null : _copy,
-              ),
-              if (widget.onInsert != null)
+                    ],
+                  ),
                 IconButton(
-                  tooltip: 'Put it on the page',
-                  icon: const Icon(LucideIcons.filePlusCorner),
-                  onPressed: _sum.isEmpty ? null : _insert,
+                  tooltip: 'Copy the result',
+                  icon: const Icon(LucideIcons.copy),
+                  onPressed: _sum.isEmpty ? null : _copy,
                 ),
-            ],
+                if (widget.onInsert != null)
+                  IconButton(
+                    tooltip: 'Put it on the page',
+                    icon: const Icon(LucideIcons.filePlusCorner),
+                    onPressed: _sum.isEmpty ? null : _insert,
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
             // The end is what's being typed.
             reverse: true,
             child: Text(
@@ -173,13 +175,16 @@ class _CalculatorState extends State<_Calculator> {
               style: theme.textTheme.headlineMedium,
             ),
           ),
-          Text(
-            _error ?? (preview == null ? '' : '= $preview'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
+            child: Text(
+              _error ?? (preview == null ? '' : '= $preview'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -253,13 +258,17 @@ class _CalculatorState extends State<_Calculator> {
     _type(closes ? ')' : '(');
   }
 
-  Widget _row(List<Widget> keys) => Row(
-    children: [
-      for (final key in keys)
-        Expanded(
-          child: Padding(padding: const EdgeInsets.all(3), child: key),
-        ),
-    ],
+  Widget _row(List<Widget> keys) => Padding(
+    // Each key has 3 of its own around it.
+    padding: const EdgeInsets.symmetric(horizontal: sheetMargin - 3),
+    child: Row(
+      children: [
+        for (final key in keys)
+          Expanded(
+            child: Padding(padding: const EdgeInsets.all(3), child: key),
+          ),
+      ],
+    ),
   );
 
   Widget _key(

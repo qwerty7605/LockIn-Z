@@ -103,6 +103,44 @@ void main() {
     }
   });
 
+  testWidgetsWithDatabase("the day's plans and what's coming up line up", (
+    tester,
+    db,
+  ) async {
+    final today = DateTime(2027, 1, 4);
+    Future<void> add(String title, DateTime at, {bool reminds = false}) =>
+        PlannerRepository(db).add(
+          PlanItem(
+            id: '',
+            title: title,
+            kind: PlanKind.exam,
+            startsAt: at.toUtc(),
+            remindBefore: reminds ? const Duration(minutes: 30) : null,
+            createdAt: today,
+            updatedAt: today,
+          ),
+        );
+    await add('Quiz', DateTime(2027, 1, 4, 8), reminds: true);
+    await add('Finals', DateTime(2027, 1, 17, 8));
+    for (final width in const [360.0, 412.0]) {
+      await pumpPlanner(
+        tester,
+        db,
+        size: Size(width, 1400),
+        day: today,
+        clock: () => DateTime(2027, 1, 4, 7),
+      );
+      await settle(tester);
+      expect(inRow('Finals', 'In 13 days'), findsOne);
+      expect(
+        tester.getTopLeft(inRow('Quiz', 'Exam')).dx,
+        tester.getTopLeft(inRow('Finals', 'Exam')).dx,
+        reason: '$width',
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgetsWithDatabase('very big words go under each other instead', (
     tester,
     db,

@@ -6,27 +6,24 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/alarms.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../view_models/alarms_view_model.dart';
 import 'late_words.dart';
 
 /// Opens the alarms' sound, when they ring, a test, and what to do when they
 /// don't ring.
-Future<void> showAlarmsSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (context) => ChangeNotifierProvider(
-        create: (context) => AlarmsViewModel(
-          reminderRepository: context.read(),
-          plannerRepository: context.read(),
-          scheduleRepository: context.read(),
-        )..refresh(),
-        child: const _Alarms(),
-      ),
-    );
+Future<void> showAlarmsSheet(BuildContext context) => showSheet<void>(
+  context,
+  builder: (context) => ChangeNotifierProvider(
+    create: (context) => AlarmsViewModel(
+      reminderRepository: context.read(),
+      plannerRepository: context.read(),
+      scheduleRepository: context.read(),
+    )..refresh(),
+    child: const _Alarms(),
+  ),
+);
 
 class _Alarms extends StatefulWidget {
   const _Alarms();
@@ -61,14 +58,14 @@ class _AlarmsState extends State<_Alarms> {
     final state = viewModel.state;
     return ListView(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + coveredBottom(context)),
+      padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
           child: Text('Alarms', style: theme.textTheme.titleLarge),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
           child: Text(
             'They ring until you stop them, for up to 3 minutes, even with '
             'LockIn Z closed and your $device on silent.',
@@ -168,6 +165,7 @@ class _AlarmsState extends State<_Alarms> {
         ),
         if (viewModel.quietCount case final count when count > 0)
           ListTile(
+            contentPadding: sheetRowWithButton,
             leading: const Icon(LucideIcons.bell),
             title: Text(
               count == 1
@@ -187,9 +185,9 @@ class _AlarmsState extends State<_Alarms> {
         // Google's own phones let alarms be, until the user tells them not to.
         if (state.maker != 'google' || viewModel.silenced != null)
           Card(
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            margin: const EdgeInsets.fromLTRB(24, 8, 24, 0),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -199,7 +197,7 @@ class _AlarmsState extends State<_Alarms> {
                   ),
                   const SizedBox(height: 4),
                   Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.only(right: 12),
                     child: Text(_whatHelps(state, device)),
                   ),
                   Align(
@@ -246,6 +244,7 @@ class _Problem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
+    contentPadding: sheetRowWithButton,
     leading: Icon(icon, color: Theme.of(context).colorScheme.error),
     title: Text(title),
     subtitle: Text(text),

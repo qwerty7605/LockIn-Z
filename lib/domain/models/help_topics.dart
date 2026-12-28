@@ -73,8 +73,8 @@ const helpGroups = [
       HelpTopic(
         'Change how the app looks',
         [
-          'Tap ☰ → *Colors and words*: the main color, light or dark, and '
-              'how big the words are.',
+          'Tap ☰ → *Settings* → *Colors and words*: the main color, light or '
+              'dark, and how big the words are.',
         ],
         opens: HelpPlace.look,
         also: 'dark mode night theme letters font size bigger',
@@ -217,9 +217,9 @@ const helpGroups = [
             'free and works without internet.',
       ], also: 'listen voice speak audio text to speech tts commute sleep bed'),
       HelpTopic('Tell what is wrong, or share an idea', [
-        'Tap ☰ → *Send feedback*. In a notebook it is in ⋮ too. Pick '
-            '*A problem*, *An idea* or *Something else*, and write it down. '
-            'You can add pictures.',
+        'Tap ☰ → *Help and feedback* → *Send feedback*. In a notebook it is '
+            'in ⋮ too. Pick *A problem*, *An idea* or *Something else*, and '
+            'write it down. You can add pictures.',
         'You see all of it before it goes, and nothing is sent by itself.',
       ], also: 'feedback suggestion suggest report bug contact request email'),
       HelpTopic('Report something the AI got wrong', [
@@ -330,8 +330,8 @@ const helpGroups = [
       HelpTopic('Get, change or end a plan', [
         'Making summaries, flashcards and quizzes with AI needs a plan. '
             'Everything else in the app is free.',
-        'Tap ☰ → *Plans* to pick one. You pay in Google Play, by the month '
-            'or by the year.',
+        'Tap ☰ → *Settings* → *Plans* to pick one. You pay in Google Play, '
+            'by the month or by the year.',
         'To change it, pick another one there. To end it, open Google Play, '
             'tap your picture, then Payments & subscriptions. Deleting the '
             "app doesn't end it.",
@@ -456,8 +456,8 @@ const helpGroups = [
             'what is in your calendar.',
       ], also: 'digital journal diary calendar agenda monthly weekly daily'),
       HelpTopic('Put LockIn Z on your home screen', [
-        "Tap ☰ → *Home screen widgets*: today's plan, the study timer, or "
-            'the days left until your exams.',
+        "Tap ☰ → *Settings* → *Home screen widgets*: today's plan, the study "
+            'timer, or the days left until your exams.',
       ], also: 'widget countdown launcher'),
     ],
   ),
@@ -473,7 +473,7 @@ const helpGroups = [
               'work without internet.',
           'The app also keeps a backup in this {device}\'s Documents, in the '
               'LockIn Z folder. It stays there if the app is deleted. *Backup* '
-              'in ☰ says when it was last made.',
+              'in *Settings* says when it was last made.',
         ],
         opens: HelpPlace.backup,
         also:
@@ -483,8 +483,9 @@ const helpGroups = [
       HelpTopic(
         'Move to a new phone or tablet',
         [
-          'On the old one, tap ☰ → *Backup* → *Make a backup file*, and send '
-              'it to the new one. There, open it with LockIn Z.',
+          'On the old one, tap ☰ → *Settings* → *Backup* → *Make a backup '
+              'file*, and send it to the new one. There, open it with LockIn '
+              'Z.',
           'Or keep a copy in your own *Google Drive*, and bring it back on the '
               'new one. It is on the same screen.',
         ],
@@ -499,14 +500,14 @@ const helpGroups = [
             'version* turns this notebook back to how it was then.',
       ], also: 'history undo old before mistake deleted page recover'),
       HelpTopic('Lock the app', [
-        'Tap ☰ → *App lock*. It opens with the fingerprint, face or PIN '
-            'that unlocks your {device}.',
+        'Tap ☰ → *Settings* → *App lock*. It opens with the fingerprint, '
+            'face or PIN that unlocks your {device}.',
       ], also: 'password pin privacy private secret fingerprint security'),
       HelpTopic(
         'Make room on your {device}',
         [
-          'Tap ☰ → *Storage*. It shows what takes up room, and what can go '
-              'without losing any notes.',
+          'Tap ☰ → *Settings* → *Storage*. It shows what takes up room, and '
+              'what can go without losing any notes.',
         ],
         opens: HelpPlace.storage,
         also: 'space full memory delete big size clean',
@@ -556,11 +557,11 @@ const helpGroups = [
       HelpTopic(
         'The app is slow, or closed by itself',
         [
-          'Check that your {device} has free space: tap ☰ → *Storage*. Then '
-              'close other apps and open LockIn Z again. Your notes are safe: '
-              'they save while you write.',
-          'If it happens again, tap ☰ → *Send feedback*. What the app '
-              'noted about it can go along.',
+          'Check that your {device} has free space: tap ☰ → *Settings* → '
+              '*Storage*. Then close other apps and open LockIn Z again. Your '
+              'notes are safe: they save while you write.',
+          'If it happens again, tap ☰ → *Help and feedback* → *Send '
+              'feedback*. What the app noted about it can go along.',
         ],
         opens: HelpPlace.storage,
         also: 'crash crashes lag laggy freeze hang stops bug error',

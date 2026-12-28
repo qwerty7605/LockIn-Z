@@ -18,6 +18,7 @@ import '../../core/themes/app_theme.dart';
 import '../../core/try_or_tell.dart';
 import '../../core/while_on_screen.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../../timer/widgets/study_timer.dart';
@@ -251,8 +252,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                           textInputAction: TextInputAction.search,
                           decoration: const InputDecoration(
                             hintText: 'Search notebooks and notes',
+                            filled: false,
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
                           ),
                           onChanged: viewModel.setSearch,
                         ),
@@ -313,7 +316,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         ),
                     ],
                   ),
-                  const SizedBox(width: 8),
                 ],
                 bottom: busy
                     ? const PreferredSize(
@@ -440,7 +442,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                 label: Text(label),
               ),
             ),
-        const SizedBox(width: 8),
       ],
     );
   }
@@ -473,7 +474,8 @@ class _PlaceButton extends StatelessWidget {
   );
 }
 
-/// The labels, to show the notebooks with one from every folder.
+/// The labels, to show the notebooks with one from every folder, and a way
+/// to edit them.
 class _LabelBar extends StatelessWidget {
   const _LabelBar({required this.viewModel});
 
@@ -502,6 +504,12 @@ class _LabelBar extends StatelessWidget {
                     viewModel.showLabel(value ? label.id : null),
               ),
             ),
+          ActionChip(
+            avatar: const Icon(LucideIcons.pencil),
+            label: const Text('Edit'),
+            tooltip: 'Rename, recolor or delete labels',
+            onPressed: () => showLabelEditor(context),
+          ),
         ],
       ),
     );
@@ -1033,12 +1041,8 @@ enum _CreateAction { notebook, planner, folder, pdf, scan, notebookFile }
 /// What the + button makes: a notebook, a folder, or a notebook from a PDF,
 /// photos or a notebook file, in the folder being shown.
 Future<void> _showCreateMenu(BuildContext context) async {
-  final action = await showModalBottomSheet<_CreateAction>(
-    context: context,
-    showDragHandle: true,
-    // As high as the choices need: they'd be cut off at half the screen.
-    isScrollControlled: true,
-    useSafeArea: true,
+  final action = await showSheet<_CreateAction>(
+    context,
     builder: (context) => SafeArea(
       // Phones on their side may not fit every choice.
       child: SingleChildScrollView(

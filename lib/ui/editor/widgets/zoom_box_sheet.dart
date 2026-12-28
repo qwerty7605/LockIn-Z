@@ -2,16 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/zoom_box.dart';
 import '../view_models/zoom_box_view_model.dart';
+import '../../core/sheet.dart';
 
 /// Opens the zoom box's settings: whether it moves on by itself and how
 /// soon, and how far down the next line is on paper without lines.
 Future<void> showZoomBoxSettings(
   BuildContext context,
   ZoomBoxViewModel zoomBox,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
+) => showSheet<void>(
+  context,
   builder: (context) => ListenableBuilder(
     listenable: zoomBox,
     builder: (context, _) => _ZoomBoxSettings(zoomBox: zoomBox),
@@ -42,8 +41,8 @@ class _ZoomBoxSettings extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SheetTitle('Zoom box'),
             SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: const Text('Move on by itself'),
               subtitle: const Text(
                 'Once you write in the shaded part at the end, the box moves '

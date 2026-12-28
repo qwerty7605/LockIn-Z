@@ -6,6 +6,7 @@ import '../../../domain/models/tool_preferences.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
+import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
 
@@ -35,11 +36,8 @@ Future<void> showToolBarSheet(
   EditorViewModel viewModel, {
   required ToolBarPlace place,
   required bool wideBar,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<void>(
+  context,
   builder: (context) => ListenableBuilder(
     listenable: viewModel,
     builder: (context, _) => _ToolBarChoices(
@@ -162,7 +160,6 @@ class _ToolBarChoices extends StatelessWidget {
                 ),
               ),
             SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: const Text('Colors and sizes on the toolbar'),
               subtitle: const Text(
                 "The picked tool's colors and saved sizes, after its "
@@ -197,7 +194,7 @@ class _ToolBarChoices extends StatelessWidget {
           final label = _label(button);
           return ListTile(
             key: ValueKey(button.id),
-            contentPadding: const EdgeInsets.only(left: 24, right: 8),
+            contentPadding: sheetRowWithButton,
             leading: _icon(button),
             title: Text(label),
             trailing: Row(
@@ -269,7 +266,7 @@ class _ToolBarChoices extends StatelessWidget {
               ),
               for (final pen in pens)
                 ListTile(
-                  contentPadding: const EdgeInsets.only(left: 24, right: 8),
+                  contentPadding: sheetRowWithButton,
                   leading: _PenSwatch(pen),
                   title: Text(favoritePenName(pen)),
                   trailing: IconButton(
@@ -284,7 +281,7 @@ class _ToolBarChoices extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+                child: OutlinedButton.icon(
                   onPressed:
                       _listEquals(buttons, ToolBarPreferences.standardButtons)
                       ? null

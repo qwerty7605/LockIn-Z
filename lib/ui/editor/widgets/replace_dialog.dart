@@ -59,38 +59,32 @@ class _ReplaceDialogState extends State<_ReplaceDialog> {
           autofocus: widget.find.trim().isEmpty,
           maxLength: _most,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Find',
-            border: OutlineInputBorder(),
-            counterText: '',
-          ),
+          decoration: const InputDecoration(labelText: 'Find', counterText: ''),
           onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         TextField(
           controller: _to,
           autofocus: widget.find.trim().isNotEmpty,
           maxLength: _most,
           decoration: const InputDecoration(
             labelText: 'Replace with',
-            border: OutlineInputBorder(),
             counterText: '',
           ),
           onSubmitted: (_) => _done(),
         ),
-        CheckboxListTile(
+        const SizedBox(height: 8),
+        SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Whole words only'),
           value: _wholeWords,
-          onChanged: (value) => setState(() => _wholeWords = value ?? false),
+          onChanged: (value) => setState(() => _wholeWords = value),
         ),
-        CheckboxListTile(
+        SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Same capital letters'),
           value: _matchCase,
-          onChanged: (value) => setState(() => _matchCase = value ?? false),
+          onChanged: (value) => setState(() => _matchCase = value),
         ),
         Text(
           'Changes what you typed, on every page. Handwriting and the words '

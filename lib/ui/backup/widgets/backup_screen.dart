@@ -9,6 +9,7 @@ import '../../../domain/models/phone_backup.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/section_heading.dart';
 import '../../core/size_text.dart';
 import '../view_models/backup_view_model.dart';
 import 'backup_time.dart';
@@ -39,7 +40,7 @@ class BackupScreen extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
+            constraints: const BoxConstraints(maxWidth: 700),
             child: ListView(
               padding: EdgeInsets.only(
                 top: 8,
@@ -47,10 +48,10 @@ class BackupScreen extends StatelessWidget {
               ),
               children: [
                 if (viewModel.isAvailable && status != null) ...[
-                  _Heading('On this $device'),
+                  SectionHeading('On this $device'),
                   ..._onThisDevice(context, viewModel, status, device),
                   const Divider(height: 32),
-                  _Heading('Safe even if you lose this $device'),
+                  SectionHeading('Safe even if you lose this $device'),
                 ],
                 ListTile(
                   leading: const Icon(LucideIcons.cloudUpload),
@@ -288,16 +289,4 @@ class BackupScreen extends StatelessWidget {
       messenger.showSnackBar(SnackBar(content: Text(failure)));
     }
   }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-  );
 }

@@ -53,7 +53,6 @@ class _NoteEditorState extends State<_NoteEditor> {
           keyboardType: TextInputType.multiline,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            border: OutlineInputBorder(),
             hintText: 'What do you want to remember?',
           ),
         ),

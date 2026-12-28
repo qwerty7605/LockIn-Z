@@ -54,6 +54,9 @@ class _Day extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final style = theme.textTheme.labelMedium?.copyWith(
+      color: picked ? colors.onSecondaryContainer : colors.onSurfaceVariant,
+    );
     return Semantics(
       button: true,
       selected: picked,
@@ -84,15 +87,17 @@ class _Day extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 5),
+                      // Every round holds all the names and shows its own:
+                      // where they don't fit, they get smaller alike.
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          name.substring(0, 3),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: picked
-                                ? colors.onSecondaryContainer
-                                : colors.onSurfaceVariant,
-                          ),
+                        child: IndexedStack(
+                          alignment: Alignment.center,
+                          index: Repeat.weekdayNames.indexOf(name),
+                          children: [
+                            for (final name in Repeat.weekdayNames)
+                              Text(name.substring(0, 3), style: style),
+                          ],
                         ),
                       ),
                     ),

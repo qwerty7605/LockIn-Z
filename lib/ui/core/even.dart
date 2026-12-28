@@ -9,20 +9,31 @@ import 'package:flutter/widgets.dart';
 /// with big words on a narrow phone, they go under each other instead, each
 /// from edge to edge.
 class EvenRow extends MultiChildRenderObjectWidget {
-  const EvenRow({super.key, this.spacing = 8, required super.children});
+  const EvenRow({super.key, required super.children})
+    : spacing = 8,
+      runSpacing = 8;
 
-  /// Between the children, side by side or under each other.
+  /// Fields of a form. Their names stand on their upper edges, so under each
+  /// other they're as far apart as the form's other fields.
+  const EvenRow.fields({super.key, required super.children})
+    : spacing = 12,
+      runSpacing = 16;
+
+  /// Between the children, side by side.
   final double spacing;
+
+  /// Between them when they're under each other.
+  final double runSpacing;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderEvenRow(spacing, spacing, Directionality.of(context));
+      _RenderEvenRow(spacing, runSpacing, Directionality.of(context));
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderEvenRow)
         ..spacing = spacing
-        ..runSpacing = spacing
+        ..runSpacing = runSpacing
         ..textDirection = Directionality.of(context);
 }
 

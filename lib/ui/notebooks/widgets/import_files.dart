@@ -371,14 +371,14 @@ Future<void> _openPictures(
   if (place == null || !context.mounted) return;
   String? notebookId;
   switch (place) {
-    case PicturePlace.page:
+    case PicturesGoTo.page:
       await tryOrTell(
         context,
         () => viewModel.putOnPage(open!.id, pictures),
         failure,
       );
       return;
-    case PicturePlace.notebook:
+    case PicturesGoTo.notebook:
       final picked = await pickNotebook(
         context,
         title: pictures.length == 1 ? 'Add it to' : 'Add them to',
@@ -387,7 +387,7 @@ Future<void> _openPictures(
       );
       if (picked == null) return;
       notebookId = picked.id;
-    case PicturePlace.newNotebook:
+    case PicturesGoTo.newNotebook:
       break;
   }
   if (!context.mounted || !await _goToList(context) || !context.mounted) return;

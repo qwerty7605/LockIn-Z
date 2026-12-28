@@ -32,6 +32,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
+import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
 import '../../reading/view_models/pages_reading.dart';
@@ -56,6 +57,7 @@ import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
+import 'options_card.dart';
 import 'name_above_bar.dart';
 import 'page_canvas.dart';
 import 'paste_bar.dart';
@@ -1394,9 +1396,8 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _showRecordings(EditorViewModel viewModel) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
+    showSheet<void>(
+      context,
       builder: (sheetContext) => RecordingsSheet(
         viewModel: viewModel,
         onPlay: (recording) {

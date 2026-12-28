@@ -9,6 +9,7 @@ import 'package:lockin_z/data/services/shop.dart';
 import 'package:lockin_z/domain/models/study_plan.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/study/view_models/study_view_model.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -237,17 +238,10 @@ void main() {
     used: 15,
   );
 
-  Future<void> openMenu(WidgetTester tester, String item) async {
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text(item),
-      100,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
-    );
+  /// Opens Settings, scrolled to its last row, from the home screen.
+  Future<void> openSettings(WidgetTester tester) async {
+    await openPart(tester, 'Settings');
+    await tester.scrollUntilVisible(find.byIcon(LucideIcons.sparkles), 100);
     await tester.pumpAndSettle();
   }
 
@@ -256,7 +250,7 @@ void main() {
     final server = TroubledPlanServer(PretendPlanServer());
     final notebook = await notebookWith(db, 'Mitochondria make ATP.');
     await pumpApp(tester, db, planServer: server, openAi: summaries(1));
-    await openMenu(tester, 'AI usage');
+    await openSettings(tester);
     await tester.tap(find.text('AI usage'));
     await tester.pumpAndSettle();
     expect(server.asked, isEmpty);
@@ -269,21 +263,23 @@ void main() {
     // From then on the app knows of them.
     router.go(Routes.notebooks);
     await tester.pumpAndSettle();
-    await openMenu(tester, 'Plans');
+    await openSettings(tester);
+    expect(find.text('Plans'), findsOneWidget);
     expect(find.text('AI usage'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
 
-  testWidgetsWithDatabase('a preview has Plans in its menu at once', (
+  testWidgetsWithDatabase('a preview has Plans in Settings at once', (
     tester,
     db,
   ) async {
     final preview = PlansPreview(SettingsRepository(db));
     await preview.load();
     await pumpApp(tester, db, plansPreview: preview, openAi: summaries(1));
-    await openMenu(tester, 'Plans');
+    await openSettings(tester);
+    expect(find.text('Plans'), findsOneWidget);
     expect(find.text('AI usage'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
@@ -322,10 +318,11 @@ void main() {
     expect(find.text('All 15 PDFs left this month'), findsOneWidget);
     expect(canTap(tester, 'Make summary'), isTrue);
 
-    // Plans have the place in the menu of what the AI used.
+    // Plans have the place in Settings of what the AI used.
     router.go(Routes.notebooks);
     await tester.pumpAndSettle();
-    await openMenu(tester, 'Plans');
+    await openSettings(tester);
+    expect(find.text('Plans'), findsOneWidget);
     expect(find.text('AI usage'), findsNothing);
     await tester.tap(find.text('Plans'));
     await tester.pumpAndSettle();

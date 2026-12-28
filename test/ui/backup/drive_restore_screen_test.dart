@@ -83,7 +83,7 @@ Future<void> _pumpScreen(WidgetTester tester, _Phone phone) async {
             const Scaffold(body: Text('Notebook list')),
         routes: [
           GoRoute(
-            path: '${Routes.backup}/${Routes.driveBackup}',
+            path: '${Routes.settings}/${Routes.backup}/${Routes.driveBackup}',
             builder: (context, state) => const Text('Backup screen'),
             routes: [
               GoRoute(

@@ -73,6 +73,24 @@ void main() {
     }
   });
 
+  test('menus look alike, and show over a sheet in the dark', () {
+    for (final brightness in Brightness.values) {
+      final theme = AppTheme.of(const AppLook(), brightness);
+      final fill = theme.popupMenuTheme.color!;
+      final style = theme.menuTheme.style!;
+      expect(style.backgroundColor!.resolve({}), fill);
+      expect(style.shape!.resolve({}), theme.popupMenuTheme.shape);
+      if (brightness == Brightness.dark) {
+        expect(
+          fill.computeLuminance(),
+          greaterThan(
+            theme.bottomSheetTheme.backgroundColor!.computeLuminance(),
+          ),
+        );
+      }
+    }
+  });
+
   test('grays and words have no color, whatever the main color', () {
     for (final color in mainColors) {
       for (final brightness in Brightness.values) {

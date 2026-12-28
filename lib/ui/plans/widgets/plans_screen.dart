@@ -302,7 +302,7 @@ class BuyingCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
         // The button at its end has room around its words already.
-        padding: EdgeInsets.fromLTRB(16, 16, 16, isLate ? 4 : 16),
+        padding: EdgeInsets.fromLTRB(16, 16, isLate ? 4 : 16, isLate ? 4 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -317,6 +317,7 @@ class BuyingCard extends StatelessWidget {
                   Icon(icon),
                 const SizedBox(width: 16),
                 Expanded(child: Semantics(liveRegion: true, child: Text(text))),
+                if (isLate) const SizedBox(width: 12),
               ],
             ),
             if (isLate)

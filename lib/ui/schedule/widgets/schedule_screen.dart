@@ -15,6 +15,7 @@ import '../../core/form_buttons.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/pick_field.dart';
 import '../../core/screen_title.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../view_models/schedule_view_model.dart';
 import 'class_sheet.dart';
@@ -297,24 +298,28 @@ class _ClassesState extends State<_Classes> {
     return ListView(
       // Nothing is left under the phone's own bars.
       padding:
-          const EdgeInsets.fromLTRB(16, 16, 16, 32) +
+          const EdgeInsets.only(top: 16, bottom: 32) +
           MediaQuery.paddingOf(context),
       children: [
-        TextField(
-          controller: _title,
-          maxLength: ClassSchedule.maxTitleLength,
-          decoration: const InputDecoration(
-            labelText: 'Name',
-            hintText: 'Such as First semester 2026–2027',
-            counterText: '',
+        Padding(
+          padding: _sides,
+          child: TextField(
+            controller: _title,
+            maxLength: ClassSchedule.maxTitleLength,
+            decoration: const InputDecoration(
+              labelText: 'Name',
+              hintText: 'Such as First semester 2026–2027',
+              counterText: '',
+            ),
+            onChanged: viewModel.setTitle,
           ),
-          onChanged: viewModel.setTitle,
         ),
         const SizedBox(height: 12),
         _PlannerCard(schedule: schedule),
         if (unfinished > 0) ...[
           const SizedBox(height: 12),
           Card(
+            margin: _sides,
             color: theme.colorScheme.errorContainer,
             child: ListTile(
               leading: Icon(
@@ -335,62 +340,65 @@ class _ClassesState extends State<_Classes> {
           ),
         ],
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                schedule.classes.isEmpty
-                    ? 'No classes yet'
-                    : schedule.classes.length == 1
-                    ? '1 class'
-                    : '${schedule.classes.length} classes',
-                style: theme.textTheme.titleMedium,
+        Padding(
+          padding: rowWithButton,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  schedule.classes.isEmpty
+                      ? 'No classes yet'
+                      : schedule.classes.length == 1
+                      ? '1 class'
+                      : '${schedule.classes.length} classes',
+                  style: theme.textTheme.titleMedium,
+                ),
               ),
-            ),
-            PopupMenuButton<PhotoSource?>(
-              tooltip: 'Add from a photo or text',
-              icon: const Icon(LucideIcons.scanText),
-              onSelected: (source) => source == null
-                  ? _pasteText(context)
-                  : _readPhoto(context, source),
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: PhotoSource.camera,
-                  child: ListTile(
-                    leading: Icon(LucideIcons.camera),
-                    title: Text('Take a photo'),
-                    contentPadding: EdgeInsets.zero,
+              PopupMenuButton<PhotoSource?>(
+                tooltip: 'Add from a photo or text',
+                icon: const Icon(LucideIcons.scanText),
+                onSelected: (source) => source == null
+                    ? _pasteText(context)
+                    : _readPhoto(context, source),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: PhotoSource.camera,
+                    child: ListTile(
+                      leading: Icon(LucideIcons.camera),
+                      title: Text('Take a photo'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  value: PhotoSource.gallery,
-                  child: ListTile(
-                    leading: Icon(LucideIcons.image),
-                    title: Text('Choose a picture'),
-                    contentPadding: EdgeInsets.zero,
+                  PopupMenuItem(
+                    value: PhotoSource.gallery,
+                    child: ListTile(
+                      leading: Icon(LucideIcons.image),
+                      title: Text('Choose a picture'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  child: ListTile(
-                    leading: Icon(LucideIcons.clipboardPaste),
-                    title: Text('Paste text'),
-                    contentPadding: EdgeInsets.zero,
+                  PopupMenuItem(
+                    child: ListTile(
+                      leading: Icon(LucideIcons.clipboardPaste),
+                      title: Text('Paste text'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            IconButton(
-              tooltip: 'Add a class',
-              icon: const Icon(LucideIcons.plus),
-              onPressed: () => _addClass(context),
-            ),
-          ],
+                ],
+              ),
+              IconButton(
+                tooltip: 'Add a class',
+                icon: const Icon(LucideIcons.plus),
+                onPressed: () => _addClass(context),
+              ),
+            ],
+          ),
         ),
         for (final each in schedule.classes)
           _ClassTile(each: each, key: ValueKey(each.id)),
         if (schedule.classes.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
+            padding: const EdgeInsets.symmetric(vertical: 24) + _sides,
             child: Text(
               'Add classes from a photo of your study load, from pasted '
               'text, or one at a time with +.',
@@ -404,6 +412,9 @@ class _ClassesState extends State<_Classes> {
     );
   }
 }
+
+/// The sides of what isn't a row, which has them of its own.
+const _sides = EdgeInsets.symmetric(horizontal: 16);
 
 /// Whether the classes are in the planner, and buttons to change that.
 class _PlannerCard extends StatelessWidget {
@@ -420,6 +431,7 @@ class _PlannerCard extends StatelessWidget {
     final localizations = MaterialLocalizations.of(context);
     if (!schedule.isInPlanner) {
       return Card(
+        margin: _sides,
         child: ListTile(
           leading: const Icon(LucideIcons.calendarPlus),
           title: const Text('Add classes to your calendar'),
@@ -434,38 +446,46 @@ class _PlannerCard extends StatelessWidget {
     final first = schedule.firstDay;
     final last = schedule.lastDay;
     return Card(
+      margin: _sides,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        // The buttons have 12 of their own beside their words.
+        padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(LucideIcons.calendarCheck),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    first != null && last != null
-                        ? 'In your calendar, '
-                              '${localizations.formatMediumDate(first)} to '
-                              '${localizations.formatMediumDate(last)}'
-                        : 'In your calendar',
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.calendarCheck),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      first != null && last != null
+                          ? 'In your calendar, '
+                                '${localizations.formatMediumDate(first)} to '
+                                '${localizations.formatMediumDate(last)}'
+                          : 'In your calendar',
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            AlarmSwitch(
-              title: 'Alarm before each class',
-              subtitle: schedule.alarm
-                  ? '${reminderText(schedule.remindBefore)}, until you stop '
-                        'it.'
-                  : 'Rings until you stop it, even with the app closed.',
-              value: schedule.alarm,
-              onChanged: viewModel.setAlarm,
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: AlarmSwitch(
+                title: 'Alarm before each class',
+                subtitle: schedule.alarm
+                    ? '${reminderText(schedule.remindBefore)}, until you stop '
+                          'it.'
+                    : 'Rings until you stop it, even with the app closed.',
+                value: schedule.alarm,
+                onChanged: viewModel.setAlarm,
+              ),
             ),
             if (remindersLate)
               ListTile(
-                contentPadding: const EdgeInsets.only(right: 8),
+                contentPadding: EdgeInsets.zero,
                 leading: const Icon(LucideIcons.bellRing),
                 title: Text(lateTitle(rings: schedule.alarm)),
                 subtitle: Text(lateText(context, rings: schedule.alarm)),
@@ -519,7 +539,7 @@ class _ClassTile extends StatelessWidget {
     ];
     final title = each.title.isEmpty ? 'Untitled class' : each.title;
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
+      margin: const EdgeInsets.symmetric(vertical: 4) + _sides,
       child: ListTile(
         leading: ColorDot(color: each.color, size: 28),
         title: Text(
@@ -653,7 +673,6 @@ class _PasteDialogState extends State<_PasteDialog> {
           hintText:
               'Copy it from your school\'s website, a class a line, such '
               'as:\nIT 101  Intro to Computing  MTh 7:30-9 am  CON101A',
-          border: OutlineInputBorder(),
         ),
       ),
     ),
@@ -694,11 +713,8 @@ Future<void> _addToPlanner(
 ) async {
   final ring = await viewModel.newOnesRing();
   if (!context.mounted) return;
-  final choice = await showModalBottomSheet<_PlannerChoice>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
+  final choice = await showSheet<_PlannerChoice>(
+    context,
     builder: (context) => _PlannerSheet(viewModel: viewModel, ring: ring),
   );
   if (choice == null || !context.mounted) return;

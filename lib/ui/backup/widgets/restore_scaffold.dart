@@ -151,7 +151,7 @@ class RestoreScaffold<P extends Object> extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
+            constraints: const BoxConstraints(maxWidth: 700),
             child: body,
           ),
         ),
@@ -163,7 +163,7 @@ class RestoreScaffold<P extends Object> extends StatelessWidget {
                 child: Align(
                   heightFactor: 1,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 568),
+                    constraints: const BoxConstraints(maxWidth: 668),
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -214,6 +214,7 @@ class _Choices extends StatelessWidget {
         ),
         for (final notebook in viewModel.notebooks)
           CheckboxListTile(
+            contentPadding: rowWithButton,
             value: viewModel.isSelected(notebook.id),
             onChanged: enabled ? (_) => viewModel.toggle(notebook.id) : null,
             title: Text(
@@ -233,6 +234,7 @@ class _Choices extends StatelessWidget {
         if (viewModel.hasSettings) ...[
           const Divider(),
           CheckboxListTile(
+            contentPadding: rowWithButton,
             value: viewModel.withSettings,
             onChanged: enabled
                 ? (picked) => viewModel.setWithSettings(picked ?? false)

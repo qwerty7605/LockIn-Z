@@ -79,4 +79,7 @@ class PhoneBackupStatus {
 
   /// Why the last try didn't work; null if it did.
   final PhoneBackupProblem? problem;
+
+  /// Whether backups are to be made, and the last one wasn't.
+  bool get fails => isOn && problem != null;
 }

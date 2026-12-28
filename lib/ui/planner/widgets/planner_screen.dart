@@ -80,8 +80,14 @@ class _PlannerScreenState extends State<PlannerScreen> {
         if (viewModel.remindersLate) _LateReminders(viewModel),
         if (viewModel.offersHolidays) _HolidaysOffer(viewModel),
       ];
-      final comingUp = _ComingUp(viewModel: viewModel);
-      final day = _DayPlan(viewModel: viewModel);
+      final dayRows = _DayPlan.rowsOf(context, viewModel);
+      final comingRows = _ComingUp.rowsOf(context, viewModel);
+      final comingUp = _ComingUp(rows: comingRows, alongside: dayRows);
+      final day = _DayPlan(
+        viewModel: viewModel,
+        rows: dayRows,
+        alongside: comingRows,
+      );
       final bar = MediaQuery.paddingOf(context).bottom;
       body = isPhone
           ? ListView(
@@ -180,7 +186,6 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 ),
             ],
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(top: false, bottom: false, child: body),
@@ -363,9 +368,17 @@ class _Nothing extends StatelessWidget {
 
 /// What's on the day picked.
 class _DayPlan extends StatelessWidget {
-  const _DayPlan({required this.viewModel});
+  const _DayPlan({
+    required this.viewModel,
+    required this.rows,
+    required this.alongside,
+  });
 
   final PlannerViewModel viewModel;
+  final List<PlanRow> rows;
+
+  /// Of the list under this one.
+  final List<PlanRow> alongside;
 
   /// The room beside the words of the button over the plans.
   static const _buttonSide = 12.0;
@@ -373,7 +386,6 @@ class _DayPlan extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final day = viewModel.day;
-    final items = viewModel.itemsOn(day);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -398,18 +410,31 @@ class _DayPlan extends StatelessWidget {
                 )
               : null,
         ),
-        if (items.isEmpty)
+        if (rows.isEmpty)
           const _Nothing(
             'Nothing planned. Tap Add to plan a class, exam, due date or '
             'study session.',
           )
         else
-          PlanRows([for (final item in items) _row(context, item, day)]),
+          PlanRows(rows, alongside: alongside),
       ],
     );
   }
 
-  PlanRow _row(BuildContext context, PlanItem item, DateTime day) {
+  static List<PlanRow> rowsOf(
+    BuildContext context,
+    PlannerViewModel viewModel,
+  ) => [
+    for (final item in viewModel.itemsOn(viewModel.day))
+      _row(context, viewModel, item),
+  ];
+
+  static PlanRow _row(
+    BuildContext context,
+    PlannerViewModel viewModel,
+    PlanItem item,
+  ) {
+    final day = viewModel.day;
     final localizations = MaterialLocalizations.of(context);
     final end = item.endOn(day);
     final notebook = viewModel.notebookTitle(item.notebookId);
@@ -512,12 +537,29 @@ Future<void> _openAlarms(
 
 /// The next alarm and holiday, and exams and due dates in the next two weeks.
 class _ComingUp extends StatelessWidget {
-  const _ComingUp({required this.viewModel});
+  const _ComingUp({required this.rows, required this.alongside});
 
-  final PlannerViewModel viewModel;
+  final List<PlanRow> rows;
+
+  /// Of the list over this one.
+  final List<PlanRow> alongside;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _Heading('Coming up'),
+      if (rows.isEmpty)
+        const _Nothing('No exams or due dates in the next two weeks.')
+      else
+        PlanRows(rows, alongside: alongside),
+    ],
+  );
+
+  static List<PlanRow> rowsOf(
+    BuildContext context,
+    PlannerViewModel viewModel,
+  ) {
     final localizations = MaterialLocalizations.of(context);
     final days = [
       if (viewModel.nextHoliday case final holiday?)
@@ -537,10 +579,15 @@ class _ComingUp extends StatelessWidget {
           color: item.kind.color,
         ),
     ]..sort((a, b) => a.at.compareTo(b.at));
-    final rows = [
+    String howSoon(DateTime time) => switch (viewModel.daysUntil(time)) {
+      0 => 'Today',
+      1 => 'Tomorrow',
+      final days => 'In $days days',
+    };
+    return [
       if (viewModel.nextAlarm case final alarm?)
         PlanRow(
-          when: _howSoon(alarm.at),
+          when: howSoon(alarm.at),
           then: timeText(context, alarm.at),
           color: Theme.of(context).colorScheme.primary,
           title: alarm.title,
@@ -549,7 +596,7 @@ class _ComingUp extends StatelessWidget {
         ),
       for (final (:at, :title, :about, :color) in days)
         PlanRow(
-          when: _howSoon(at),
+          when: howSoon(at),
           then: localizations.formatShortMonthDay(at),
           color: Color(color),
           title: title,
@@ -557,23 +604,7 @@ class _ComingUp extends StatelessWidget {
           onTap: () => viewModel.selectDay(at),
         ),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _Heading('Coming up'),
-        if (rows.isEmpty)
-          const _Nothing('No exams or due dates in the next two weeks.')
-        else
-          PlanRows(rows),
-      ],
-    );
   }
-
-  String _howSoon(DateTime time) => switch (viewModel.daysUntil(time)) {
-    0 => 'Today',
-    1 => 'Tomorrow',
-    final days => 'In $days days',
-  };
 }
 
 /// Says that alarms don't ring, and opens what to do about it.
@@ -614,6 +645,7 @@ class _LateReminders extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.symmetric(vertical: 8),
     child: ListTile(
+      contentPadding: rowWithButton,
       leading: const Icon(LucideIcons.bellRing),
       title: Text(lateTitle(rings: viewModel.nextAlarm != null)),
       subtitle: Text(lateText(context, rings: viewModel.nextAlarm != null)),

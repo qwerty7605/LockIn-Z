@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_design.dart';
 import '../../core/ask.dart';
+import '../../core/sheet.dart';
 import '../../notebooks/widgets/notebook_dialogs.dart';
 import '../view_models/editor_view_model.dart';
 import 'design_picture.dart';
@@ -12,11 +13,8 @@ import 'design_picture.dart';
 Future<int?> showPageDesignsSheet(
   BuildContext context,
   EditorViewModel viewModel,
-) => showModalBottomSheet<int>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+) => showSheet<int>(
+  context,
   // The sheet is outside the editor's provider, so it listens to the view
   // model directly.
   builder: (context) => ListenableBuilder(
@@ -94,7 +92,7 @@ class _PageDesignsSheet extends StatelessWidget {
     final texts = Theme.of(context).textTheme;
     final designs = viewModel.designs;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

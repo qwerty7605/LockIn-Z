@@ -57,6 +57,20 @@ EdgeInsets columnMargins(BuildContext context) {
   );
 }
 
+/// [columnMargins] for a page of rows, which have 16 of their own at both
+/// sides, so they can be tapped beside their words too.
+EdgeInsets rowMargins(BuildContext context) =>
+    columnMargins(context) - const EdgeInsets.symmetric(horizontal: 16);
+
+/// The room around such a row that ends in a button without a frame or in a
+/// box to tick. They have 12 of their own around what's seen of them, which
+/// then ends where the other rows do.
+const rowWithButton = EdgeInsetsDirectional.only(start: 16, end: 4);
+
+/// The room around such a row that starts with a box to tick or a circle to
+/// pick, which have 11 of their own there.
+const rowFromChoice = EdgeInsetsDirectional.only(start: 16 - 11, end: 16);
+
 /// How wide a page's column is at most.
 const _columnWidth = 668.0;
 

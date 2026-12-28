@@ -463,7 +463,7 @@ They go to our server, not by email. Google Play's rule for AI apps wants them s
 The owner found the calendar overwhelming on their phone: dots in several colors, a gray band behind other months' days, and each entry's time, kind, dates and alarm in one line of words. Looked at how Google Calendar, Material's date picker and other calendar apps do it.
 - A dot says only that there's something on a day. What it is, is a tap away, and one color can't be mistaken for another.
 - Today has a ring and the day picked is filled, as in Material's date picker. The gray rounds of other months' days say "not here" without joining into a shape of their own.
-- The columns are as wide as the widest words in them, measured once for the whole list, rather than set widths: times are longer in some languages and with bigger words.
+- The columns are as wide as the widest words in them, measured once for the whole list, rather than set widths: times are longer in some languages and with bigger words. The day's plans and "Coming up" share the first column's width, so the two lists line up.
 - "Planner" was both this and a kind of notebook. Google Calendar, Samsung's and Apple's all call this a calendar. Only words users read changed; the code, the links that widgets open (`lockinz://planner`) and what's in backups keep the old name, so nothing made before breaks.
 - Calendar apps list calendars under the account they come from. Folding them keeps a phone with several accounts to a few lines.
 
@@ -482,3 +482,18 @@ The owner wants every page symmetrical, choices that don't grow when tapped, and
 - `EvenRow` and `EvenWrap` are render objects, as `LayoutBuilder` can't be used in dialogs, which ask how big their contents would like to be.
 - Segmented buttons are for two to five choices, chips for a few more, and a list to open for many or for ones the user makes, such as subjects: it takes one line with two subjects or twenty.
 - A button that can't be used now is gray instead of gone, so nothing under a finger moves.
+- A field's list opens over the field, as wide as it is (`ListField`). Flutter's own is 16 wider at the start and 24 at the end, so on a phone it ran into the right edge of the screen.
+- Fields under each other are 16 apart, and 12 where two share a row (`EvenRow.fields`). A field's name stands on its upper edge, and at 8 it touched the field above. The test that goes through every screen fails below 15.
+- Sheets, what slides up from the bottom, had 24 at their sides or 16, whichever came first. All of them open with `showSheet` now, which gives their rows Material's 24, and the test that goes through every screen fails when something in one is nearer to a side.
+- Question boxes are at most 560 wide, Material's own limit, which Flutter leaves out: on a tablet on its side one line of words ran across the whole screen.
+- A tool's options were a `MenuAnchor`, which pushes a menu that doesn't fit to the very edge of the screen, over the tools too. `OptionsCard` is placed by our own code: on a phone in the middle with the same room at both sides, and never over the tools.
+- Buttons without a frame, boxes to tick and circles to pick have about 12 around them that isn't seen, so a finger finds them. Right at the margin, they'd be further in than everything above them. Rows that end or start in one reach that much further (`rowWithButton`, `rowFromChoice`), and the bars at the top do the same (`actionsPadding`), so what's seen is 16 from both sides. Word buttons have the same 12 at both sides everywhere: Material gives those with an icon 16 at the end, and all of them less with big words. The test that goes through every screen looks for these too.
+
+## Settings (2026-12-29)
+The ☰ menu had 18 lines, more than a phone shows. Android's own guide: a menu has the parts of the app people go to, Settings has what's set once and seldom looked at again, and Help comes last.
+- What decided where each went is how often it's opened, not what it's about. The calculator and Recently deleted stayed in the menu; colors, backup, storage, the app's lock, widgets, alarms and plans moved.
+- Each line in Settings says how things are ("On, 1 minute after you leave the app") or what's behind it, so most visits end there.
+- Labels aren't a setting: they're edited where they're used, on the home screen and in a notebook's Labels.
+- A backup that failed shows at Settings in the menu, and then at Backup, so moving it hid no warning.
+- Back from these pages goes to Settings, as they're under it in the app's addresses too.
+

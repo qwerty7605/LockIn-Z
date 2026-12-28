@@ -12,6 +12,7 @@ import '../../core/name_field.dart';
 import '../../core/picture_files.dart';
 import '../../core/problem_text.dart';
 import '../../core/readable_color.dart';
+import '../../core/sheet.dart';
 import '../../core/themes/app_theme.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
@@ -100,6 +101,8 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
     return AlertDialog(
       // The name too, so a long one leaves room on a phone on its side.
       scrollable: true,
+      // A box to tick has 11 of its own around it.
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 12, 24),
       title: Text('Labels for "${widget.notebook.title}"'),
       content: SizedBox(
         width: 360,
@@ -108,6 +111,7 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
           children: [
             for (final label in library.sortedLabels)
               CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
                 value: has.contains(label.id),
                 onChanged: (value) => viewModel.setNotebookLabel(
                   widget.notebook.id,
@@ -141,6 +145,11 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
         ),
       ),
       actions: [
+        if (library.labels.isNotEmpty)
+          TextButton(
+            onPressed: () => showLabelEditor(context),
+            child: const Text('Edit labels'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Done'),
@@ -193,6 +202,10 @@ class _LabelEditor extends StatelessWidget {
     final labels = viewModel.library.sortedLabels;
     return AlertDialog(
       title: const Text('Labels'),
+      // The buttons at both ends of a row have 12 of their own.
+      contentPadding: labels.isEmpty
+          ? null
+          : const EdgeInsets.fromLTRB(12, 16, 12, 24),
       content: SizedBox(
         width: 360,
         child: labels.isEmpty
@@ -205,6 +218,7 @@ class _LabelEditor extends StatelessWidget {
                   for (final label in labels)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
+                      horizontalTitleGap: 4,
                       leading: IconButton(
                         tooltip: 'Color of ${label.name}',
                         icon: Icon(LucideIcons.tag, color: Color(label.color)),
@@ -271,11 +285,8 @@ class _LabelEditor extends StatelessWidget {
 /// Lets the user pick how [notebook]'s cover looks: a color or a picture.
 Future<void> showCoverSheet(BuildContext context, Notebook notebook) {
   final viewModel = context.read<NotebookListViewModel>();
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+  return showSheet<void>(
+    context,
     builder: (context) => ChangeNotifierProvider.value(
       value: viewModel,
       child: _CoverSheet(notebook: notebook),

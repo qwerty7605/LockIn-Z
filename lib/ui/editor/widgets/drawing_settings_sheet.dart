@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_preferences.dart';
 import '../view_models/editor_view_model.dart';
+import '../../core/sheet.dart';
 import 'tool_bar.dart';
 
 /// Names for the quick touches.
@@ -41,10 +42,8 @@ extension QuickTouchActionLabels on QuickTouchAction {
 Future<void> showDrawingSettings(
   BuildContext context,
   EditorViewModel viewModel,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
+) => showSheet<void>(
+  context,
   // The sheet is outside the editor's provider, so it listens to the view
   // model directly.
   builder: (context) => ListenableBuilder(
@@ -76,8 +75,8 @@ class _DrawingSettings extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SheetTitle('Drawing settings'),
             SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: const Text('Writing sound'),
               subtitle: const Text(
                 'The sound of writing on paper as you write: the pencil, '
@@ -112,7 +111,6 @@ class _DrawingSettings extends StatelessWidget {
               ),
             const Divider(indent: 24, endIndent: 24),
             SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: const Text('Hold for a perfect shape'),
               subtitle: const Text(
                 "Draw a line, circle, box or triangle, then hold still "
@@ -262,7 +260,6 @@ class _QuickTouchTile extends StatelessWidget {
           ),
       ],
       builder: (context, menu, _) => ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
         title: Text(touch.label),
         subtitle: Text(picked.label),
         trailing: const Icon(LucideIcons.chevronDown),

@@ -6,6 +6,7 @@ import 'package:lockin_z/ui/core/name_field.dart';
 import 'package:lockin_z/ui/core/pick_field.dart';
 import 'package:lockin_z/ui/core/problem_text.dart';
 import 'package:lockin_z/ui/core/themes/app_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fonts.dart';
@@ -145,11 +146,12 @@ void main() {
       final save = tester.getRect(find.byType(FilledButton));
       expect(save.right, form.right);
       if (isBeside) {
-        expect(delete.left, form.left);
+        // It has no frame, so it's what's in it that starts there.
+        expect(tester.getRect(find.byIcon(LucideIcons.trash2)).left, form.left);
         expect(delete.center.dy, save.center.dy);
       } else {
         expect(delete.top, greaterThanOrEqualTo(save.bottom));
-        expect(delete.right, form.right);
+        expect(delete.right, lessThanOrEqualTo(form.right));
       }
     }
     // Something new has nothing to delete; Save stays at the end.

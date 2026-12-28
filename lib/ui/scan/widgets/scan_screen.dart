@@ -53,7 +53,6 @@ class ScanScreen extends StatelessWidget {
           actions: [
             if (isShort && pages.isNotEmpty)
               PageLookMenu(look: viewModel.look, onPicked: onLookPicked),
-            const SizedBox(width: 8),
           ],
         ),
         body: SafeArea(

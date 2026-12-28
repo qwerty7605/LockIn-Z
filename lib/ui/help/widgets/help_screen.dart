@@ -10,6 +10,7 @@ import '../../../routing/routes.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
 import '../view_models/help_view_model.dart';
 
@@ -22,7 +23,7 @@ class HelpScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<HelpViewModel>();
     return Scaffold(
-      appBar: AppBar(title: const ScreenTitle('Help')),
+      appBar: AppBar(title: const ScreenTitle('Help and feedback')),
       body: SafeArea(
         top: false,
         bottom: false,
@@ -211,11 +212,8 @@ class _About extends StatelessWidget {
 Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
   closeKeyboard();
   final router = GoRouter.of(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showSheet<void>(
+    context,
     builder: (context) {
       void open(String path) {
         Navigator.pop(context);
@@ -247,7 +245,7 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
                     onPressed: () => open(_pathOf(place)),
                     child: Text('Open ${place.label}'),
                   ),
-                TextButton(
+                OutlinedButton(
                   onPressed: () => open(Routes.reportPath),
                   child: const Text('Send feedback'),
                 ),

@@ -43,9 +43,14 @@ void main() {
     expect(missing, isEmpty);
   });
 
-  test('calls the parts it opens what the menu calls them', () {
-    final menu = File('lib/ui/notebooks/widgets/app_menu.dart')
-        .readAsStringSync();
+  test('calls the parts it opens what the menu and Settings call them', () {
+    final menu = [
+      for (final path in [
+        'lib/ui/notebooks/widgets/app_menu.dart',
+        'lib/ui/settings/widgets/settings_screen.dart',
+      ])
+        File(path).readAsStringSync(),
+    ].join();
 
     for (final place in HelpPlace.values) {
       expect(menu, contains("'${place.label}'"));

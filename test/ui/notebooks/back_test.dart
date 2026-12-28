@@ -72,7 +72,12 @@ void main() {
     db,
   ) async {
     await openApp(tester, db);
-    for (final part in ['Calendar', 'Flashcards', 'Help']) {
+    for (final part in [
+      'Calendar',
+      'Flashcards',
+      'Settings',
+      'Help and feedback',
+    ]) {
       await tester.tap(find.byTooltip('Menu'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(

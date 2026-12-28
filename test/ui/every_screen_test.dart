@@ -61,6 +61,10 @@ import 'package:lockin_z/domain/models/subject.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/backup/widgets/backup_questions.dart';
+import 'package:lockin_z/ui/core/even.dart';
+import 'package:lockin_z/ui/core/layout/window_size.dart';
+import 'package:lockin_z/ui/core/list_field.dart';
+import 'package:lockin_z/ui/core/sheet.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
@@ -144,7 +148,8 @@ void main() {
           debugDisableShadows = true;
           FlutterError.onError = handler;
         }
-        expect(walk.problems.toSet(), isEmpty);
+        final problems = walk.problems.toSet();
+        expect(problems, isEmpty, reason: problems.join('\n'));
       });
     }
   }
@@ -388,6 +393,9 @@ class _Walk {
     _findSquashed();
     _findCovered();
     _findUnderBars();
+    _findUneven();
+    _findFurtherIn();
+    _findCrowded();
     _keepProblems();
     _count++;
     final folder = _shots;
@@ -501,6 +509,189 @@ class _Walk {
       ];
       _new.add('under the bars: ${widget.runtimeType} $words at $place');
     }
+  }
+
+  /// Looks for words and icons nearer to a side of a sheet or top bar than
+  /// those of the others are, and for a sheet that starts further in.
+  void _findUneven() {
+    for (final sheet in find.byType(BottomSheet).evaluate()) {
+      final card = tester.getRect(
+        find
+            .descendant(of: _this(sheet), matching: find.byType(Material))
+            .first,
+      );
+      for (final (i, (:left, :right, :words)) in _roomBeside(
+        _this(sheet),
+        card,
+      ).indexed) {
+        if (i == 0 && _isAtTop(sheet) && (left - sheetMargin).abs() > 1) {
+          _new.add('a sheet starts at $left: "$words"');
+        } else if (math.min(left, right) < sheetMargin - 1) {
+          _new.add('at $left and $right in a sheet: "$words"');
+        }
+      }
+    }
+    for (final bar in find.byType(NavigationToolbar).evaluate()) {
+      final sides = tester.getRect(_this(bar));
+      for (final (:left, :right, :words) in _roomBeside(_this(bar), sides)) {
+        if (math.min(left, right) < 15) {
+          _new.add('at $left and $right in a top bar: "$words"');
+        }
+      }
+    }
+  }
+
+  /// Whether nothing in [element] is scrolled down.
+  bool _isAtTop(Element element) => find
+      .descendant(of: _this(element), matching: find.byType(Scrollable))
+      .evaluate()
+      .map((each) => ((each as StatefulElement).state as ScrollableState))
+      .every(
+        (each) =>
+            each.position.axis == Axis.horizontal || each.position.pixels == 0,
+      );
+
+  /// Looks for buttons without a frame, boxes to tick and circles to pick
+  /// right at the margin. They have room for a finger around them that isn't
+  /// seen, so their icon or words would be further in than everything else.
+  /// Not where a line has one at both ends, which is even too.
+  void _findFurtherIn() {
+    final starts = <double, String>{};
+    final ends = <double, String>{};
+    final buttons = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton ||
+          widget is TextButton ||
+          widget is Checkbox ||
+          widget is Radio,
+    );
+    for (final element in buttons.hitTestable().evaluate()) {
+      if (_isFramed(element) || _placeOf(element).isAside) continue;
+      final side = _sidesOf(element);
+      if (side == null) continue;
+      final box = tester.getRect(_this(element));
+      final tip = switch (element.widget) {
+        IconButton(:final tooltip) => tooltip,
+        Checkbox(:final semanticLabel) => semanticLabel,
+        Radio(:final value) => '$value',
+        _ => _roomBeside(_this(element), box).firstOrNull?.words,
+      };
+      final what = '${element.widget.runtimeType} "$tip"';
+      final line = box.center.dy;
+      if ((box.left - side.left).abs() < 1) starts[line] = what;
+      if ((box.right - side.right).abs() < 1) ends[line] = what;
+    }
+    for (final MapEntry(key: line, value: what) in {
+      ...starts,
+      ...ends,
+    }.entries) {
+      if (starts.containsKey(line) && ends.containsKey(line)) continue;
+      _new.add('further in: $what');
+    }
+  }
+
+  /// Looks for fields too near under each other: a field's name stands on its
+  /// upper edge, and would run into the field above.
+  void _findCrowded() {
+    final fields = [
+      for (final element
+          in find.byType(InputDecorator).hitTestable().evaluate())
+        (
+          name: (element.widget as InputDecorator).decoration.labelText,
+          place: tester.getRect(_this(element)),
+        ),
+    ];
+    for (final (:name, :place) in fields) {
+      if (name == null) continue;
+      for (final above in fields) {
+        final gap = place.top - above.place.bottom;
+        final isUnder =
+            place.left < above.place.right && above.place.left < place.right;
+        if (isUnder && gap >= 0 && gap < 15) {
+          _new.add('$gap under another field: "$name"');
+        }
+      }
+    }
+  }
+
+  /// Whether the button [element] has a color or a line around it.
+  bool _isFramed(Element element) {
+    if (element.widget is Checkbox || element.widget is Radio) return false;
+    final Material(:color, :shape) = tester.widget<Material>(
+      find
+          .descendant(of: _this(element), matching: find.byType(Material))
+          .first,
+    );
+    return (color?.a ?? 0) > 0 ||
+        shape is OutlinedBorder && shape.side != BorderSide.none;
+  }
+
+  /// Between which sides things stand on what [element] is on: a card, a
+  /// box, a sheet or the page. Not in what has a frame itself, such as a
+  /// field, in bars, menus and grids, and not the buttons under a question.
+  Rect? _sidesOf(Element element) {
+    Rect? sides;
+    element.visitAncestorElements((parent) {
+      final double margin;
+      switch (parent.widget) {
+        case AppBar() ||
+            OverflowBar() ||
+            PopupMenuItem() ||
+            InputDecorator() ||
+            SegmentedButton() ||
+            EvenWrap():
+          return false;
+        case Card():
+          margin = 16;
+        case Dialog() || BottomSheet():
+          margin = sheetMargin;
+        case Scaffold():
+          sides = columnMargins(parent).deflateRect(Offset.zero & size);
+          return false;
+        default:
+          return true;
+      }
+      final box = tester.getRect(
+        find
+            .descendant(of: _this(parent), matching: find.byType(Material))
+            .first,
+      );
+      sides = Rect.fromLTRB(
+        box.left + margin,
+        box.top,
+        box.right - margin,
+        box.bottom,
+      );
+      return false;
+    });
+    return sides;
+  }
+
+  Finder _this(Element element) =>
+      find.byElementPredicate((each) => each == element);
+
+  /// How far each of the words and icons in sight in [finder] is from the
+  /// sides of [box]. Not those in rows that scroll sideways.
+  List<({double left, double right, String words})> _roomBeside(
+    Finder finder,
+    Rect box,
+  ) {
+    final found = <({double left, double right, String words})>[];
+    for (final element
+        in find
+            .descendant(of: finder, matching: find.byType(RichText))
+            .evaluate()) {
+      final words = element.renderObject! as RenderBox;
+      if (!words.hasSize || !words.attached) continue;
+      final (:place, up: _, :isAside) = _placeOf(element);
+      if (place.isEmpty || isAside) continue;
+      found.add((
+        left: place.left - box.left,
+        right: box.right - place.right,
+        words: (element.widget as RichText).text.toPlainText(),
+      ));
+    }
+    return found;
   }
 
   /// Where the part of [element] in sight is, how far it can still be
@@ -703,10 +894,17 @@ class _Walk {
         ? find.byTooltip('Create')
         : find.text('Create');
     await see('home');
+    await tap(find.widgetWithText(ActionChip, 'Edit'));
+    await see('edit labels');
+    await back();
     await tap(find.byTooltip('Menu'));
     await see('menu');
     await toEnd();
     await see('menu, end');
+    await choose('Settings');
+    await see('settings');
+    await toEnd();
+    await see('settings, end');
     await back();
     await tap(find.byTooltip('Sort'));
     await see('sort');
@@ -723,14 +921,14 @@ class _Walk {
     await see('new planner');
     await toEnd();
     await see('new planner, end');
+    await tap(find.byType(ListField<DateTime>));
+    await see('new planner, list of months');
     await back();
-    for (final label in ['Labels', 'Home screen widgets']) {
-      await tap(find.byTooltip('Menu'));
-      await choose(label);
-      await see(label);
-      await back();
-    }
-    await tap(find.byTooltip('Menu'));
+    await back();
+    await go(Routes.settingsPath);
+    await choose('Home screen widgets');
+    await see('home screen widgets');
+    await back();
     await choose('App lock');
     await see('app lock, no screen lock');
     _phoneLock.answer = PhoneLockAnswer.unlocked;
@@ -747,6 +945,7 @@ class _Walk {
     _phoneLock.answer = PhoneLockAnswer.unlocked;
     await tap(find.text('Unlock'));
     await back();
+    await go(Routes.notebooks);
     for (final label in ['Move to', 'Labels', 'Change cover', 'Rename']) {
       await tap(find.byTooltip('More options').first);
       if (label == 'Move to') await see('notebook options');
@@ -881,9 +1080,15 @@ class _Walk {
     await tap(find.text('Not now'));
     _alarms.phone = const AlarmState(sound: 'Default (Argon)');
     await see('new entry, alarm');
+    await tap(find.byType(ListField<Duration?>));
+    await see('new entry, list of reminders');
+    await back();
     await tap(find.text('All day').last);
     await toEnd();
     await see('new entry, all day alarm');
+    await tap(find.byType(ListField<Duration?>));
+    await see('new entry, list of days');
+    await back();
     await tap(find.widgetWithText(ChoiceChip, 'No class'));
     await see('new day off');
     await toEnd();
@@ -916,19 +1121,16 @@ class _Walk {
     }
     await tap(find.text('Designs'));
     await tap(find.text('Mine'));
-    // Where there's no room for a row of buttons, a menu has them.
     final menu = find.byTooltip('More for designs');
-    final hasMenu = menu.evaluate().isNotEmpty;
-    if (hasMenu) {
-      await tap(menu);
-      await see('schedule designs, more');
-    }
+    await tap(menu);
+    await see('schedule designs, more');
     await tap(find.text('Rename or delete'));
     await see('own schedule design');
     await tap(find.text('Rename'));
     await see('rename a schedule design');
     await back();
-    if (hasMenu) await tap(menu);
+    // Where there's no room for a row of buttons, the menu has all of them.
+    if (find.text('See all').evaluate().isEmpty) await tap(menu);
     await tap(find.text('See all'));
     await see('all schedule designs');
     await toEnd();
@@ -1174,6 +1376,7 @@ class _Walk {
       'Toolbar',
       'Paper',
       'Page designs',
+      'Add a table',
       'Stickers',
       'All pages',
       'Find in notebook',
@@ -1508,7 +1711,7 @@ class _Walk {
     await go(Routes.studyPath(_notes));
     await see('study, needs a plan');
     await go(Routes.notebooks);
-    await tap(find.byTooltip('Menu'));
+    await go(Routes.settingsPath);
     await choose('Plans');
     await see('plans, to pick from');
     await toEnd();

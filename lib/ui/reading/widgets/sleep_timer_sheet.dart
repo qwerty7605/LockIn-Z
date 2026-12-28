@@ -2,17 +2,15 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/reading_view_model.dart';
 
 /// Picks after how long reading pauses by itself, or turns that off.
 Future<void> showSleepTimerSheet(
   BuildContext context,
   ReadingViewModel reading,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+) => showSheet<void>(
+  context,
   builder: (context) => ListView(
     shrinkWrap: true,
     padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
@@ -33,7 +31,6 @@ Future<void> showSleepTimerSheet(
       ),
       for (final after in [null, ...ReadingViewModel.sleepTimes])
         ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 24),
           title: Text(after == null ? 'Off' : '${after.inMinutes} minutes'),
           selected: after == reading.sleepsAfter,
           trailing: after == reading.sleepsAfter

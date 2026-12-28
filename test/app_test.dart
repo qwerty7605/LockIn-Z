@@ -219,12 +219,7 @@ void main() {
     await pumpApp(tester, db);
     ThemeData theme() => Theme.of(tester.element(find.byType(Scaffold).last));
 
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Colors and words'), 100);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Colors and words'));
-    await tester.pumpAndSettle();
+    await openSetting(tester, 'Colors and words');
     expect(theme().colorScheme.primary, const Color(0xFF6E4F80));
 
     await tester.tap(find.bySemanticsLabel('Blue'));

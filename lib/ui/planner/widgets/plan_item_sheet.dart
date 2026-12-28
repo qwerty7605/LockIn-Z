@@ -11,7 +11,9 @@ import '../../core/even.dart';
 import '../../core/form_buttons.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/list_field.dart';
 import '../../core/pick_field.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 import '../../subjects/widgets/subject_field.dart';
@@ -52,11 +54,8 @@ Future<PlanEdit?> showPlanItemSheet(
   Future<List<PlanKind>> Function()? editKinds,
   List<Subject> subjects = const [],
   DateTime Function()? clock,
-}) => showModalBottomSheet<PlanEdit>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<PlanEdit>(
+  context,
   builder: (context) => _PlanItemSheet(
     form: () => PlanItemForm(
       item: item,
@@ -353,8 +352,7 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
       ),
       const SizedBox(height: 4),
       if (!_form.allDay) ...[
-        EvenRow(
-          spacing: 12,
+        EvenRow.fields(
           children: [
             PickField(
               label: 'Starts',
@@ -388,13 +386,10 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
     ];
   }
 
-  Widget _notebook() => DropdownButtonFormField<String?>(
-    initialValue: _form.notebookId,
-    isExpanded: true,
-    decoration: const InputDecoration(
-      labelText: 'Notebook',
-      prefixIcon: Icon(LucideIcons.notebook),
-    ),
+  Widget _notebook() => ListField<String?>(
+    label: 'Notebook',
+    icon: LucideIcons.notebook,
+    picked: _form.notebookId,
     items: [
       const DropdownMenuItem(value: null, child: Text('None')),
       for (final notebook in widget.notebooks)
@@ -403,8 +398,7 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
           child: Text(notebook.title, overflow: TextOverflow.ellipsis),
         ),
     ],
-    onTap: closeKeyboard,
-    onChanged: _form.pickNotebook,
+    onPicked: _form.pickNotebook,
   );
 }
 
@@ -442,23 +436,18 @@ class _RepeatFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<RepeatEvery?>(
+        ListField<RepeatEvery?>(
           key: const ValueKey('repeat'),
-          initialValue: repeat?.every,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: 'Repeats',
-            prefixIcon: const Icon(LucideIcons.repeat),
-            helperText: repeat?.describe(form.date),
-            helperMaxLines: 3,
-          ),
+          label: 'Repeats',
+          icon: LucideIcons.repeat,
+          helper: repeat?.describe(form.date),
+          picked: repeat?.every,
           items: [
             const DropdownMenuItem(value: null, child: Text("Doesn't repeat")),
             for (final every in RepeatEvery.values)
               DropdownMenuItem(value: every, child: Text('Every ${every.one}')),
           ],
-          onTap: closeKeyboard,
-          onChanged: form.pickEvery,
+          onPicked: form.pickEvery,
         ),
         if (repeat != null) ...[
           const SizedBox(height: 8),

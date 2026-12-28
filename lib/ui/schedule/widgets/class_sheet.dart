@@ -12,6 +12,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/name_field.dart';
 import '../../core/pick_field.dart';
 import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 
@@ -27,11 +28,8 @@ class ClassEdit {
 /// Opens [each] to change its name, code, teacher, color and times. Null
 /// if the user closed it without saving.
 Future<ClassEdit?> showClassSheet(BuildContext context, ScheduleClass each) =>
-    showModalBottomSheet<ClassEdit>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
+    showSheet<ClassEdit>(
+      context,
       builder: (context) => _ClassSheet(each: each),
     );
 
@@ -157,8 +155,7 @@ class _ClassSheetState extends State<_ClassSheet> {
               onChanged: (_) => _tried ? setState(() {}) : null,
             ),
             const SizedBox(height: 16),
-            EvenRow(
-              spacing: 12,
+            EvenRow.fields(
               children: [
                 TextField(
                   controller: _code,
@@ -196,7 +193,7 @@ class _ClassSheetState extends State<_ClassSheet> {
             if (_meetings.length < ScheduleClass.maxMeetings)
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+                child: OutlinedButton.icon(
                   icon: const Icon(LucideIcons.plus),
                   label: Text(
                     _meetings.isEmpty ? 'Add a time' : 'Add another time',
@@ -277,8 +274,7 @@ class _MeetingEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meeting = draft.meeting;
-    final times = EvenRow(
-      spacing: 12,
+    final times = EvenRow.fields(
       children: [
         PickField(
           label: 'Starts',
@@ -346,7 +342,7 @@ class _MeetingEditor extends StatelessWidget {
               builder: (context, constraints) =>
                   constraints.maxWidth <
                       MediaQuery.textScalerOf(context).scale(440)
-                  ? Column(spacing: 12, children: [times, room])
+                  ? Column(spacing: 16, children: [times, room])
                   : Row(
                       spacing: 12,
                       crossAxisAlignment: CrossAxisAlignment.start,

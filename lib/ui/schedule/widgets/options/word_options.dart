@@ -138,7 +138,7 @@ class _WordsState extends State<_Words> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: 16),
     child: TextField(
       controller: _text,
       maxLength: ScheduleDesign.maxWordsLength,

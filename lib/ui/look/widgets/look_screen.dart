@@ -47,55 +47,65 @@ class LookScreen extends StatelessWidget {
       padding: const EdgeInsets.only(top: 24, bottom: 8),
       child: Text(text, style: texts.titleMedium),
     );
+    // What isn't a row, and has no room of its own at its sides.
+    Widget beside(List<Widget> children) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
     final quiet = texts.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     return Scaffold(
       appBar: AppBar(title: const ScreenTitle('Colors and words')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 32) + columnMargins(context),
+        padding: const EdgeInsets.only(bottom: 32) + rowMargins(context),
         children: [
-          heading('Main color'),
-          Text(
-            "Buttons and what's picked take this color. Words stay plain, "
-            'easy to read, and notebooks keep the covers you gave them.',
-            style: quiet,
-          ),
-          const SizedBox(height: 16),
-          EvenWrap(
-            spacing: 4,
-            runSpacing: 12,
-            children: [
-              _ColorOption(
-                label: 'Lilac',
-                colors: const [AppTheme.lilac, AppTheme.blush],
-                selected: look.color == null,
-                onTap: () => viewModel.setColor(null),
-              ),
-              for (final MapEntry(key: color, value: label)
-                  in lookColors.entries)
+          beside([
+            heading('Main color'),
+            Text(
+              "Buttons and what's picked take this color. Words stay plain, "
+              'easy to read, and notebooks keep the covers you gave them.',
+              style: quiet,
+            ),
+            const SizedBox(height: 16),
+            EvenWrap(
+              spacing: 4,
+              runSpacing: 12,
+              children: [
                 _ColorOption(
-                  label: label,
-                  colors: [Color(color)],
-                  selected: look.color == color,
-                  onTap: () => viewModel.setColor(color),
+                  label: 'Lilac',
+                  colors: const [AppTheme.lilac, AppTheme.blush],
+                  selected: look.color == null,
+                  onTap: () => viewModel.setColor(null),
                 ),
-              _ColorOption(
-                label: 'Your own',
-                colors: [if (own) Color(look.color!)],
-                selected: own,
-                onTap: () async {
-                  final color = await showColorChoice(
-                    context,
-                    initial: look.color ?? 0xFF6E4F80,
-                    title: 'Main color',
-                  );
-                  if (color != null) await viewModel.setColor(color);
-                },
-              ),
-            ],
-          ),
-          heading('Light or dark'),
+                for (final MapEntry(key: color, value: label)
+                    in lookColors.entries)
+                  _ColorOption(
+                    label: label,
+                    colors: [Color(color)],
+                    selected: look.color == color,
+                    onTap: () => viewModel.setColor(color),
+                  ),
+                _ColorOption(
+                  label: 'Your own',
+                  colors: [if (own) Color(look.color!)],
+                  selected: own,
+                  onTap: () async {
+                    final color = await showColorChoice(
+                      context,
+                      initial: look.color ?? 0xFF6E4F80,
+                      title: 'Main color',
+                    );
+                    if (color != null) await viewModel.setColor(color);
+                  },
+                ),
+              ],
+            ),
+            heading('Light or dark'),
+          ]),
           RadioGroup<DarkLook>(
             groupValue: look.dark,
             onChanged: (dark) {
@@ -104,20 +114,20 @@ class LookScreen extends StatelessWidget {
             child: Column(
               children: [
                 const RadioListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: rowFromChoice,
                   value: DarkLook.never,
                   title: Text('Light'),
                   secondary: Icon(LucideIcons.sun),
                 ),
                 const RadioListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: rowFromChoice,
                   value: DarkLook.always,
                   title: Text('Dark'),
                   subtitle: Text('Easier on the eyes at night'),
                   secondary: Icon(LucideIcons.moon),
                 ),
                 RadioListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: rowFromChoice,
                   value: DarkLook.withPhone,
                   title: Text('Like the ${deviceName(context)}'),
                   subtitle: Text('Dark while the ${deviceName(context)} is'),
@@ -126,47 +136,49 @@ class LookScreen extends StatelessWidget {
               ],
             ),
           ),
-          Text('Pages keep their own paper color.', style: quiet),
-          heading('Word size'),
-          Row(
-            children: [
-              const Icon(LucideIcons.aLargeSmall, size: 18),
-              Expanded(
-                child: Slider(
-                  value: AppLook.wordSizes.indexOf(look.wordSize).toDouble(),
-                  max: AppLook.wordSizes.length - 1.0,
-                  divisions: AppLook.wordSizes.length - 1,
-                  label: look.wordSize.wordSizeLabel(context),
-                  semanticFormatterCallback: (value) =>
-                      AppLook.wordSizes[value.round()].wordSizeLabel(context),
-                  onChanged: (value) =>
-                      viewModel.setWordSize(AppLook.wordSizes[value.round()]),
+          beside([
+            Text('Pages keep their own paper color.', style: quiet),
+            heading('Word size'),
+            Row(
+              children: [
+                const Icon(LucideIcons.aLargeSmall, size: 18),
+                Expanded(
+                  child: Slider(
+                    value: AppLook.wordSizes.indexOf(look.wordSize).toDouble(),
+                    max: AppLook.wordSizes.length - 1.0,
+                    divisions: AppLook.wordSizes.length - 1,
+                    label: look.wordSize.wordSizeLabel(context),
+                    semanticFormatterCallback: (value) =>
+                        AppLook.wordSizes[value.round()].wordSizeLabel(context),
+                    onChanged: (value) =>
+                        viewModel.setWordSize(AppLook.wordSizes[value.round()]),
+                  ),
+                ),
+                const Icon(LucideIcons.aLargeSmall, size: 30),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      look.wordSize.wordSizeLabel(context),
+                      style: texts.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "The app's words look like this. What's written on "
+                      'pages stays as it is.',
+                      style: texts.bodyLarge,
+                    ),
+                  ],
                 ),
               ),
-              const Icon(LucideIcons.aLargeSmall, size: 30),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    look.wordSize.wordSizeLabel(context),
-                    style: texts.titleSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    "The app's words look like this. What's written on "
-                    'pages stays as it is.',
-                    style: texts.bodyLarge,
-                  ),
-                ],
-              ),
             ),
-          ),
+          ]),
         ],
       ),
     );

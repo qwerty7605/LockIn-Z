@@ -6,17 +6,12 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/app_lock.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/app_lock_view_model.dart';
 
 /// Has the user lock the app, and pick when it locks.
 Future<void> showAppLockSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (context) => const _AppLockSheet(),
-    );
+    showSheet<void>(context, builder: (context) => const _AppLockSheet());
 
 class _AppLockSheet extends StatefulWidget {
   const _AppLockSheet();

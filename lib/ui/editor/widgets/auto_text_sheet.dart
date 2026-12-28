@@ -2,17 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_preferences.dart';
 import '../view_models/editor_view_model.dart';
+import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import 'text_choices.dart';
 
 /// Opens the settings for turning writing into text by itself.
 Future<void> showAutoTextSheet(
   BuildContext context,
   EditorViewModel viewModel,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+) => showSheet<void>(
+  context,
   // The sheet is outside the editor's provider, so it listens to the view
   // model directly.
   builder: (context) => ListenableBuilder(
@@ -101,8 +100,8 @@ class _AutoTextSheetState extends State<_AutoTextSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SheetTitle('Writing to text'),
             SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: const Text('Turn my writing into text'),
               subtitle: const Text(
                 'Write with the pen, pencil or brush, then pause. Your '
@@ -122,12 +121,7 @@ class _AutoTextSheetState extends State<_AutoTextSheet> {
                       if (_problem case final problem?)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            problem,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
+                          child: ProblemText(problem, isPage: true),
                         ),
                       _downloading
                           ? TextBusy('Downloading $language…')

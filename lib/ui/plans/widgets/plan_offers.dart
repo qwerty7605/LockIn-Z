@@ -230,7 +230,8 @@ class _NoOffers extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      // The button has 12 of its own beside its words.
+      padding: EdgeInsets.fromLTRB(16, 16, viewModel.isShopSilent ? 4 : 16, 16),
       child: Row(
         children: [
           Expanded(

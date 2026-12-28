@@ -10,6 +10,7 @@ import '../../../data/services/wallpapers.dart';
 import '../../../domain/models/class_schedule.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/sheet.dart';
 import '../../core/side_scroll.dart';
 import '../view_models/schedule_view_model.dart';
 import 'options/background_options.dart';
@@ -652,9 +653,8 @@ Future<void> chooseWallpaper(BuildContext context) async {
   final viewModel = context.read<ScheduleViewModel>();
   final messenger = ScaffoldMessenger.of(context);
   final device = deviceName(context);
-  final place = await showModalBottomSheet<WallpaperPlace>(
-    context: context,
-    isScrollControlled: true,
+  final place = await showSheet<WallpaperPlace>(
+    context,
     builder: (context) => const _WallpaperSheet(),
   );
   if (place == null) return;
@@ -737,7 +737,6 @@ class _WallpaperSheet extends StatelessWidget {
             (WallpaperPlace.both, deviceIcon(context), 'Both'),
           ])
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               leading: Icon(icon),
               title: Text(label),
               onTap: () => Navigator.pop(context, place),
