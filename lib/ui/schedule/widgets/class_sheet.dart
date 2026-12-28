@@ -1,10 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/class_schedule.dart';
-import '../../core/color_choice.dart';
+import '../../core/ask.dart';
+import '../../core/even.dart';
+import '../../core/form_buttons.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/name_field.dart';
+import '../../core/pick_field.dart';
+import '../../core/problem_text.dart';
+import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 
 /// What was done to a class in [showClassSheet]: saved as [saved], or
@@ -45,7 +53,16 @@ class _ClassSheetState extends State<_ClassSheet> {
     for (final meeting in widget.each.meetings) _MeetingDraft(meeting),
   ];
 
+  /// Whether to say what's still missing: not before the user is done, but at
+  /// once for a class that was left unfinished.
+  late bool _tried =
+      !_isNew && widget.each.meetings.any((meeting) => !meeting.isComplete);
+  final _nameField = GlobalKey();
+
   bool get _isNew => widget.each.id.isEmpty;
+
+  /// A code is a name too: a photo may have nothing else.
+  bool get _needsName => _name.text.trim().isEmpty && _code.text.trim().isEmpty;
 
   @override
   void dispose() {
@@ -58,7 +75,29 @@ class _ClassSheetState extends State<_ClassSheet> {
     super.dispose();
   }
 
+  /// Saves the class, or brings what's missing or wrong into view.
   void _save() {
+    final wrong = _needsName
+        ? _nameField
+        : _meetings
+              .where((draft) => !draft.meeting.isComplete)
+              .firstOrNull
+              ?.key;
+    if (wrong != null) {
+      closeKeyboard();
+      setState(() => _tried = true);
+      // Once it says so, as that takes room.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = wrong.currentContext;
+        if (context == null) return;
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 200),
+        );
+      });
+      return;
+    }
     Navigator.pop(
       context,
       ClassEdit(
@@ -74,27 +113,15 @@ class _ClassSheetState extends State<_ClassSheet> {
   }
 
   Future<void> _delete() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this class?'),
-        content: const Text(
-          'It goes from the schedule. If the schedule is in your calendar, '
-          'tap Update there afterwards.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final sure = await ask(
+      context,
+      title: 'Delete this class?',
+      text:
+          'It goes from this schedule. If your classes are in your calendar, '
+          'tap Update afterwards and it goes from there too.',
+      yes: 'Delete',
     );
-    if ((sure ?? false) && mounted) {
+    if (sure && mounted) {
       Navigator.pop(context, const ClassEdit(deleted: true));
     }
   }
@@ -105,80 +132,64 @@ class _ClassSheetState extends State<_ClassSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: coveredBottom(context)),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _isNew ? 'New class' : 'Class',
+              _isNew ? 'New class' : 'Edit class',
               style: theme.textTheme.titleLarge,
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _name,
-                    autofocus: _isNew,
-                    maxLength: ScheduleClass.maxNameLength,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'Such as Data Structures',
-                      counterText: '',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ColorDot(
-                  color: _color,
-                  onTap: () async {
-                    closeKeyboard();
-                    final color = await showColorChoice(
-                      context,
-                      initial: _color,
-                      title: 'Class color',
-                    );
-                    if (color != null) setState(() => _color = color);
-                  },
-                ),
-              ],
+            const SizedBox(height: 16),
+            NameField(
+              key: _nameField,
+              controller: _name,
+              color: _color,
+              onColor: (color) => setState(() => _color = color),
+              colorTitle: 'Class color',
+              autofocus: _isNew,
+              maxLength: ScheduleClass.maxNameLength,
+              capitalization: TextCapitalization.words,
+              hint: 'Such as Data Structures',
+              problem: _tried && _needsName
+                  ? 'Type the name of the class.'
+                  : null,
+              onChanged: (_) => _tried ? setState(() {}) : null,
             ),
-            const SizedBox(height: 8),
-            Row(
+            const SizedBox(height: 16),
+            EvenRow(
+              spacing: 12,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _code,
-                    maxLength: ScheduleClass.maxCodeLength,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Code (optional)',
-                      hintText: 'Such as IT 101',
-                      counterText: '',
-                    ),
+                TextField(
+                  controller: _code,
+                  maxLength: ScheduleClass.maxCodeLength,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Code',
+                    hintText: 'IT 101',
+                    counterText: '',
                   ),
+                  onChanged: (_) => _tried ? setState(() {}) : null,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _teacher,
-                    maxLength: ScheduleClass.maxTeacherLength,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Teacher (optional)',
-                      counterText: '',
-                    ),
+                TextField(
+                  controller: _teacher,
+                  maxLength: ScheduleClass.maxTeacherLength,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Teacher',
+                    counterText: '',
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             Text('When it meets', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
             for (var i = 0; i < _meetings.length; i++)
               _MeetingEditor(
-                key: ObjectKey(_meetings[i]),
+                key: _meetings[i].key,
                 draft: _meetings[i],
+                tried: _tried,
                 onChanged: () => setState(() {}),
                 onRemove: () => setState(() => _meetings.removeAt(i).dispose()),
               ),
@@ -204,24 +215,8 @@ class _ClassSheetState extends State<_ClassSheet> {
                   ),
                 ),
               ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                if (!_isNew)
-                  TextButton.icon(
-                    icon: const Icon(LucideIcons.trash2),
-                    label: const Text('Delete'),
-                    onPressed: _delete,
-                  ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(onPressed: _save, child: const Text('Save')),
-              ],
-            ),
+            const SizedBox(height: 16),
+            FormButtons(onSave: _save, onDelete: _isNew ? null : _delete),
           ],
         ),
       ),
@@ -235,6 +230,8 @@ class _MeetingDraft {
     : meeting = meeting,
       room = TextEditingController(text: meeting.room);
 
+  /// Of what shows it, to bring it into view.
+  final key = GlobalKey();
   ClassMeeting meeting;
   final TextEditingController room;
 
@@ -245,48 +242,82 @@ class _MeetingEditor extends StatelessWidget {
   const _MeetingEditor({
     super.key,
     required this.draft,
+    required this.tried,
     required this.onChanged,
     required this.onRemove,
   });
 
   final _MeetingDraft draft;
+
+  /// Whether the user has tried to save it, and missing days are told.
+  final bool tried;
   final VoidCallback onChanged;
   final VoidCallback onRemove;
 
+  Future<void> _pickStart(BuildContext context) async {
+    final at = await pickMinute(context, draft.meeting.start);
+    if (at == null) return;
+    // Keeps the class as long as it was.
+    final ClassMeeting(:start, :end) = draft.meeting;
+    draft.meeting = draft.meeting.copyWith(
+      start: at,
+      end: math.min(at + (end > start ? end - start : 90), minutesInDay),
+    );
+    onChanged();
+  }
+
+  Future<void> _pickEnd(BuildContext context) async {
+    final at = await pickMinute(context, draft.meeting.end);
+    if (at == null) return;
+    // Midnight is the end of the day, not its beginning.
+    draft.meeting = draft.meeting.copyWith(end: at == 0 ? minutesInDay : at);
+    onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final meeting = draft.meeting;
-    final localizations = MaterialLocalizations.of(context);
-    String time(int minutes) => localizations.formatTimeOfDay(
-      TimeOfDay(hour: minutes ~/ 60 % 24, minute: minutes % 60),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    final times = EvenRow(
+      spacing: 12,
+      children: [
+        PickField(
+          label: 'Starts',
+          text: minuteText(context, meeting.start),
+          onTap: () => _pickStart(context),
+        ),
+        PickField(
+          label: 'Ends',
+          text: minuteText(context, meeting.end),
+          problem: meeting.end > meeting.start
+              ? null
+              : "That's not after it starts. Check AM and PM.",
+          onTap: () => _pickEnd(context),
+        ),
+      ],
     );
-    Future<void> pick({required bool start}) async {
-      closeKeyboard();
-      final minutes = start ? meeting.start : meeting.end;
-      final picked = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay(hour: minutes ~/ 60 % 24, minute: minutes % 60),
-      );
-      if (picked == null) return;
-      final at = picked.hour * 60 + picked.minute;
-      if (start) {
-        // Keeps the class as long as it was.
-        final length = meeting.end > meeting.start
-            ? meeting.end - meeting.start
-            : 90;
-        draft.meeting = meeting.copyWith(
-          start: at,
-          end: (at + length).clamp(at + 5, minutesInDay),
-        );
-      } else {
-        draft.meeting = meeting.copyWith(end: at == 0 ? minutesInDay : at);
-      }
-      onChanged();
-    }
-
-    final wrongTime = meeting.end <= meeting.start;
+    final room = Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: draft.room,
+            maxLength: ClassMeeting.maxRoomLength,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              labelText: 'Room',
+              counterText: '',
+            ),
+            onChanged: (room) =>
+                draft.meeting = draft.meeting.copyWith(room: room),
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Remove this time',
+          icon: const Icon(LucideIcons.x),
+          onPressed: onRemove,
+        ),
+      ],
+    );
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
@@ -304,88 +335,27 @@ class _MeetingEditor extends StatelessWidget {
                 onChanged();
               },
             ),
-            if (meeting.weekdays.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Pick the days it meets.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
+            if (tried && meeting.weekdays.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: ProblemText('Pick the days it meets.'),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             LayoutBuilder(
-              builder: (context, constraints) {
-                final times = Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => pick(start: true),
-                        child: Text(time(meeting.start)),
-                      ),
+              // Beside the times there'd be no room to type it on a phone.
+              builder: (context, constraints) =>
+                  constraints.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(440)
+                  ? Column(spacing: 12, children: [times, room])
+                  : Row(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: times),
+                        Expanded(child: room),
+                      ],
                     ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8),
-                      child: Text('to'),
-                    ),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => pick(start: false),
-                        child: Text(time(meeting.end % minutesInDay)),
-                      ),
-                    ),
-                  ],
-                );
-                final remove = IconButton(
-                  tooltip: 'Remove this time',
-                  icon: const Icon(LucideIcons.x),
-                  onPressed: onRemove,
-                );
-                final room = TextField(
-                  controller: draft.room,
-                  maxLength: ClassMeeting.maxRoomLength,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'Room',
-                    counterText: '',
-                    isDense: true,
-                  ),
-                  onChanged: (room) =>
-                      draft.meeting = draft.meeting.copyWith(room: room),
-                );
-                // Beside the times there'd be no room to type it on a phone.
-                final narrow =
-                    constraints.maxWidth <
-                    MediaQuery.textScalerOf(context).scale(400);
-                final roomRow = Row(
-                  children: [
-                    Expanded(child: room),
-                    const SizedBox(width: 4),
-                    remove,
-                  ],
-                );
-                return narrow
-                    ? Column(spacing: 8, children: [times, roomRow])
-                    : Row(
-                        spacing: 12,
-                        children: [
-                          Expanded(child: times),
-                          Expanded(child: roomRow),
-                        ],
-                      );
-              },
             ),
-            if (wrongTime)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'It has to end after it starts.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
