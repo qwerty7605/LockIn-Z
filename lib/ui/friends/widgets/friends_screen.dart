@@ -538,17 +538,32 @@ class _StudyRow extends StatelessWidget {
           if (!isMe)
             PopupMenuButton<String>(
               tooltip: 'Options for ${study.who.name}',
-              onSelected: (_) =>
-                  _tryOrTell(context, () => viewModel.remove(study.who.id)),
+              onSelected: (_) => _remove(context, viewModel),
               itemBuilder: (context) => const [
                 PopupMenuItem(
                   value: 'remove',
                   child: MenuLabel(LucideIcons.userMinus, 'Remove friend'),
                 ),
               ],
-            ),
+            )
+          // The time stays in line with those of friends, who have a menu.
+          else if (viewModel.ranking.length > 1)
+            const SizedBox(width: kMinInteractiveDimension),
         ],
       ),
     );
+  }
+
+  Future<void> _remove(BuildContext context, FriendsViewModel viewModel) async {
+    final sure = await ask(
+      context,
+      title: 'Remove ${study.who.name}?',
+      text:
+          "You don't see each other's study time any more. To be friends "
+          'again, one of you sends a new request.',
+      yes: 'Remove',
+    );
+    if (!sure || !context.mounted) return;
+    await _tryOrTell(context, () => viewModel.remove(study.who.id));
   }
 }

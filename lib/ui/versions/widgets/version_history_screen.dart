@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/notebook_version.dart';
 import '../../../routing/routes.dart';
+import '../../core/ask.dart';
 import '../../core/screen_title.dart';
 import '../../core/time_text.dart';
 import '../view_models/version_history_view_model.dart';
@@ -186,6 +187,15 @@ class _VersionList extends StatelessWidget {
           SnackBar(content: Text('Restored the version from $when.')),
         );
       case _Action.delete:
+        final sure = await ask(
+          context,
+          title: 'Delete this version?',
+          text:
+              'You can\'t go back to $when any more. The notebook stays as it '
+              'is now.',
+          yes: 'Delete',
+        );
+        if (!sure) return;
         await _tryOrTell(
           messenger,
           () => viewModel.delete(version),

@@ -76,6 +76,12 @@ void main() {
     expect(find.text('Studying Biology now'), findsOneWidget);
     expect(find.text('2 h'), findsOneWidget); // Leo, this week
 
+    // All times end in one line, also the user's own, without a menu.
+    expect(
+      tester.getRect(find.text('0 min')).right,
+      tester.getRect(find.text('2 h')).right,
+    );
+
     // The user can keep what they study to themselves.
     await tester.tap(find.byTooltip('More options'));
     await settle();
@@ -205,6 +211,34 @@ void main() {
     await _settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(sorry, findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('asks before a friend is removed', (
+    tester,
+    db,
+  ) async {
+    final server = FakeFriendsServer()
+      ..overview = {
+        'friends': [
+          {'id': 'leo', 'name': 'Leo', 'tag': 'PH1'},
+        ],
+        'incoming': <Object?>[],
+        'outgoing': <Object?>[],
+      };
+    await _open(tester, db, server);
+    await tester.enterText(_field('Your name'), 'Mia');
+    await _start(tester);
+    for (final answer in ['Cancel', 'Remove']) {
+      expect(server.removed, isEmpty);
+      await tester.tap(find.byTooltip('Options for Leo'));
+      await _settle(tester);
+      await tester.tap(find.text('Remove friend'));
+      await _settle(tester);
+      expect(find.text('Remove Leo?'), findsOneWidget);
+      await tester.tap(find.text(answer));
+      await _settle(tester);
+    }
+    expect(server.removed, ['leo']);
   });
 
   testWidgetsWithDatabase('shows the codes of friends with the same name', (

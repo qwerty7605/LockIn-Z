@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard_reminder.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/problem_text.dart';
 import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 import '../view_models/flashcard_reminder_view_model.dart';
@@ -169,6 +170,13 @@ class FlashcardReminderFields extends StatelessWidget {
               onChanged: (day, on) => unawaited(viewModel.setWeekday(day, on)),
             ),
           ),
+          if (viewModel.needsDay)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: ProblemText(
+                'It needs at least one day. To stop it, turn it off above.',
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
