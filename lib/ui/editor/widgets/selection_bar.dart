@@ -16,6 +16,7 @@ import 'color_picker.dart';
 import 'convert_sheet.dart';
 import 'link_picker.dart';
 import 'table_editor.dart';
+import 'note_editor.dart';
 import 'text_editor_dialog.dart';
 
 /// Copies what's selected in [viewModel], or cuts it if [cut], and says so
@@ -121,6 +122,13 @@ class SelectionBar extends StatelessWidget {
     final text = viewModel.selectedText;
     if (text == null) return;
     if (text.table != null) return editSelectedTable(context, viewModel);
+    if (text.isNote) {
+      final said = await showNoteEditor(context, text: text.content);
+      if (said != null && viewModel.selectedText?.id == text.id) {
+        viewModel.editText(said, look: text.look);
+      }
+      return;
+    }
     final edited = await showPageTextEditor(context, viewModel, text: text);
     if (edited == null || viewModel.selectedText?.id != text.id) return;
     // Text with nothing left in it goes.

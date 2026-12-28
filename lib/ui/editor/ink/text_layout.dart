@@ -7,6 +7,7 @@ import '../../../domain/models/page_text.dart';
 import '../../../domain/models/placed_words.dart';
 import '../../../domain/models/text_font.dart';
 import '../../../domain/models/text_look.dart';
+import '../../core/readable_color.dart';
 import 'page_image_frame.dart';
 import 'table_layout.dart';
 
@@ -239,15 +240,19 @@ class LaidOutText {
   /// The boxes around the letters from [start] up to [end], from the top
   /// left of the text.
   List<Rect> boxesOf(int start, int end) => [
-    for (final block in _blocks)
-      if (start < block.end && end > block.start)
-        for (final box in block.painter.getBoxesForSelection(
-          TextSelection(
-            baseOffset: math.max(start, block.start) - block.start,
-            extentOffset: math.min(end, block.end) - block.start,
-          ),
-        ))
-          box.toRect().shift(Offset(block.left, block.top)),
+    // All of a sticky note is behind its sign.
+    if (text.isNote)
+      Offset.zero & text.frame.size
+    else
+      for (final block in _blocks)
+        if (start < block.end && end > block.start)
+          for (final box in block.painter.getBoxesForSelection(
+            TextSelection(
+              baseOffset: math.max(start, block.start) - block.start,
+              extentOffset: math.min(end, block.end) - block.start,
+            ),
+          ))
+            box.toRect().shift(Offset(block.left, block.top)),
   ];
 
   /// Where the first line that goes below [height] starts; null if all of it
@@ -525,6 +530,60 @@ class _Block {
       line.baseline + (line.descent - line.ascent) / 2;
 }
 
+/// How large a sticky note's sign is, as a share of the letters' size.
+const noteSize = 1.6;
+
+/// The parts of a sticky note's sign in [box]: its paper, with a corner
+/// folded over, that corner, and lines like writing.
+({List<Offset> paper, List<Offset> corner, List<(Offset, Offset)> lines})
+noteIn(Rect box) {
+  final fold = box.width * 0.3;
+  Offset at(double x, double y) =>
+      box.topLeft + Offset(box.width * x, box.height * y);
+  return (
+    paper: [
+      box.topLeft,
+      box.topRight,
+      box.bottomRight - Offset(0, fold),
+      box.bottomRight - Offset(fold, 0),
+      box.bottomLeft,
+    ],
+    corner: [
+      box.bottomRight - Offset(0, fold),
+      box.bottomRight - Offset(fold, fold),
+      box.bottomRight - Offset(fold, 0),
+    ],
+    lines: [
+      (at(0.2, 0.26), at(0.8, 0.26)),
+      (at(0.2, 0.48), at(0.8, 0.48)),
+      (at(0.2, 0.7), at(0.5, 0.7)),
+    ],
+  );
+}
+
+/// The dark color a sticky note's sign is drawn with on its own.
+Color noteInk(Color paper) => shadeOf(paper, paper.computeLuminance() * 0.3);
+
+/// Paints a sticky note's sign, on paper of [color].
+void paintNote(Canvas canvas, Rect box, Color color) {
+  final (:paper, :corner, :lines) = noteIn(box);
+  final ink = noteInk(color);
+  final line = Paint()
+    ..color = ink
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = box.width * 0.06;
+  final around = Path()..addPolygon(paper, true);
+  canvas
+    ..drawPath(around, Paint()..color = color)
+    ..drawPath(around, line)
+    ..drawPath(Path()..addPolygon(corner, true), Paint()..color = ink);
+  for (final (from, to) in lines) {
+    canvas.drawLine(from, to, line);
+  }
+}
+
 /// Paints a bullet or a checkbox.
 void paintSign(Canvas canvas, LineSign sign) {
   final (:look, :box, line: _, :color) = sign;
@@ -612,6 +671,10 @@ final _blankLines = RegExp(r'^\s*\n');
 /// [text] with its frame as high as its lines, or a table's rows, its first
 /// line staying where it is.
 PageText fitted(PageText text) {
+  if (text.isNote) {
+    final side = text.fontSize * noteSize;
+    return text.copyWith(width: side, height: side);
+  }
   final double height;
   if (text.table != null) {
     height = TableLayout(text).height;

@@ -73,6 +73,7 @@ import 'selection_bar.dart';
 import 'shown_page.dart';
 import 'side_by_side.dart';
 import 'table_editor.dart';
+import 'note_editor.dart';
 import 'text_editor_dialog.dart';
 import '../../../domain/models/page_link.dart';
 import '../../../domain/models/page_text.dart';
@@ -199,6 +200,9 @@ class _EditorScreenState extends State<EditorScreen> {
     _linksToFollow = viewModel.linksToFollow.listen(
       (link) => _followLink(viewModel, link),
     );
+    _notesToOpen = viewModel.notesToOpen.listen(
+      (note) => unawaited(_openNote(viewModel, note.page, note.text)),
+    );
     _planEntries = viewModel.entriesToAdd.listen(
       (add) => unawaited(_addPlanEntry(viewModel, add)),
     );
@@ -251,6 +255,9 @@ class _EditorScreenState extends State<EditorScreen> {
   /// Web addresses that PDF links tapped go to.
   late final StreamSubscription<Uri> _webLinks;
   late final StreamSubscription<PageLink> _linksToFollow;
+
+  /// Sticky notes the user tapped.
+  late final StreamSubscription<({PageInk page, PageText text})> _notesToOpen;
 
   /// Planner entries a planner page asked to add.
   late final StreamSubscription<PlanAdd> _planEntries;
@@ -338,6 +345,30 @@ class _EditorScreenState extends State<EditorScreen> {
       made.cells,
       made.table,
     );
+  }
+
+  /// Puts a sticky note on the page in view.
+  Future<void> _addNote(EditorViewModel viewModel) async {
+    final said = await showNoteEditor(context);
+    if (said == null || !mounted) return;
+    final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
+    if (point == null || point.index >= viewModel.pages.length) return;
+    final page = viewModel.pages[point.index];
+    viewModel.addNote(
+      page,
+      point.offset * (page.width / point.pageSize.width),
+      said,
+    );
+  }
+
+  Future<void> _openNote(
+    EditorViewModel viewModel,
+    PageInk page,
+    PageText note,
+  ) async {
+    if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+    final said = await showNoteEditor(context, text: note.content);
+    if (said != null) viewModel.editNote(page, note.id, said);
   }
 
   void _openCalculator(EditorViewModel viewModel) => showCalculator(
@@ -453,6 +484,7 @@ class _EditorScreenState extends State<EditorScreen> {
     unawaited(_plannerPages.cancel());
     unawaited(_webLinks.cancel());
     unawaited(_linksToFollow.cancel());
+    unawaited(_notesToOpen.cancel());
     unawaited(_planEntries.cancel());
     _finder?.dispose();
     unawaited(_zoomBoxMoves?.cancel());
@@ -615,6 +647,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.paste => _paste(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
     _MenuItem.table => unawaited(_addTable(viewModel)),
+    _MenuItem.note => unawaited(_addNote(viewModel)),
     _MenuItem.link => unawaited(_addLink(viewModel)),
     _MenuItem.recordings => _showRecordings(viewModel),
     _MenuItem.exportPdf => _exportPdf(viewModel),
@@ -2422,6 +2455,14 @@ class _EditorScreenState extends State<EditorScreen> {
               child: const MenuLabel(LucideIcons.table, 'Add a table'),
             ),
             PopupMenuItem(
+              value: _MenuItem.note,
+              enabled: canEdit,
+              child: const MenuLabel(
+                LucideIcons.stickyNote,
+                'Add a sticky note',
+              ),
+            ),
+            PopupMenuItem(
               value: _MenuItem.link,
               enabled: canEdit,
               child: const MenuLabel(LucideIcons.link, 'Add a link'),
@@ -2719,6 +2760,7 @@ enum _MenuItem {
   paste,
   stickers,
   table,
+  note,
   link,
   recordings,
   exportPdf,

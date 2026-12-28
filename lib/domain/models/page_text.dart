@@ -62,6 +62,9 @@ class PageText implements PageItem {
   /// it is plain.
   final TextLook? look;
 
+  /// Whether it's a sticky note, of which only a sign shows on the page.
+  bool get isNote => look?.isNote ?? false;
+
   /// When it was put on the page. Text added later lies on top.
   final DateTime addedAt;
 

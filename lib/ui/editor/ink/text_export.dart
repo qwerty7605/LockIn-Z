@@ -21,6 +21,7 @@ final _needsShaping = RegExp(
 /// shows on screen, the letters that look alike together. Null if the PDF
 /// couldn't show it as the screen does; use [drawText] then.
 List<TextExport>? textExports(PageText text, Uint8List font) {
+  if (text.isNote) return [_noteExport(text, font)];
   final look = text.look;
   final said = look == null
       ? text.content
@@ -91,6 +92,48 @@ List<TextExport>? textExports(PageText text, Uint8List font) {
         italic: look.italic,
       ),
   ];
+}
+
+/// A sticky note for a PDF: its sign, and what it says for the reader to
+/// open.
+TextExport _noteExport(PageText text, Uint8List font) {
+  final middle = text.frame.center;
+  Float64List path(List<Offset> points, {bool closed = true}) {
+    final path = PdfPathBuilder();
+    for (final (i, point) in points.indexed) {
+      final at = turnedAbout(middle, point, text.rotation);
+      i == 0 ? path.moveTo(at.dx, at.dy) : path.lineTo(at.dx, at.dy);
+    }
+    if (closed) path.closePath();
+    return path.build();
+  }
+
+  final (:paper, :corner, :lines) = noteIn(text.frame);
+  final ink = noteInk(Color(text.color)).toARGB32();
+  final thick = text.width * 0.06;
+  final around = path(paper);
+  return TextExport(
+    words: const [],
+    font: font,
+    fontSize: text.fontSize,
+    color: text.color,
+    note: text.content,
+    behind: [
+      PdfShape.fill(around, color: text.color),
+      PdfShape.lines(around, color: ink, lineWidth: thick),
+      PdfShape.fill(path(corner), color: ink),
+      for (final (from, to) in lines)
+        PdfShape.lines(
+          path([from, to], closed: false),
+          color: ink,
+          lineWidth: thick,
+          roundEnds: true,
+        ),
+    ],
+    middleX: middle.dx,
+    middleY: middle.dy,
+    noteSide: text.width,
+  );
 }
 
 /// Bullets and checkboxes, which are drawn.

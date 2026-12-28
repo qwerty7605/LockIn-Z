@@ -52,6 +52,8 @@ class TextExport {
     this.bold = false,
     this.italic = false,
     this.behind = const [],
+    this.note,
+    this.noteSide = 0,
     required this.middleX,
     required this.middleY,
     this.rotation = 0,
@@ -70,6 +72,11 @@ class TextExport {
 
   /// What's drawn under its words, on the page as it is.
   final List<PdfShape> behind;
+
+  /// What a sticky note says, which PDF readers open when its sign is
+  /// tapped; null for other text. The sign is [noteSide] wide and high.
+  final String? note;
+  final double noteSide;
 
   /// What it's turned about, clockwise, by [rotation] radians.
   final double middleX;

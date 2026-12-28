@@ -97,6 +97,7 @@ void _writePdf(_Job job) {
               _addShape(lib, arena, handle, shape, toPdf);
             }
             _addText(lib, arena, document, handle, text, font, toPdf);
+            _addNote(lib, arena, handle, text, toPdf);
           }
           for (final shape in page.ink) {
             _addShape(lib, arena, handle, shape, toPdf);
@@ -337,6 +338,55 @@ pdfium.FPDF_FONT _loadFont(
     malloc.free(data);
   }
 }
+
+/// Adds the sticky note of [text], if it is one, over its sign.
+void _addNote(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_PAGE page,
+  TextExport text,
+  _ToPdf toPdf,
+) {
+  final note = text.note;
+  if (note == null) return;
+  final half = text.noteSide / 2;
+  final (x1, y1) = toPdf(text.middleX - half, text.middleY - half);
+  final (x2, y2) = toPdf(text.middleX + half, text.middleY + half);
+  final rect = arena<pdfium.FS_RECTF>();
+  rect.ref
+    ..left = math.min(x1, x2)
+    ..right = math.max(x1, x2)
+    ..bottom = math.min(y1, y2)
+    ..top = math.max(y1, y2);
+  final made = lib.FPDFPage_CreateAnnot(page, pdfium.FPDF_ANNOT_TEXT);
+  if (made == nullptr) throw const PdfWriteException("Couldn't add a note");
+  try {
+    final done =
+        lib.FPDFAnnot_SetRect(made, rect) != 0 &&
+        lib.FPDFAnnot_SetStringValue(
+              made,
+              'Contents'.toNativeUtf8(allocator: arena).cast(),
+              note.toNativeUtf16(allocator: arena).cast(),
+            ) !=
+            0;
+    if (!done) throw const PdfWriteException("Couldn't write a note");
+    // Its color, and printed with the page.
+    lib.FPDFAnnot_SetColor(
+      made,
+      pdfium.FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_Color,
+      (text.color >> 16) & 0xFF,
+      (text.color >> 8) & 0xFF,
+      text.color & 0xFF,
+      255,
+    );
+    lib.FPDFAnnot_SetFlags(made, _printed);
+  } finally {
+    lib.FPDFPage_CloseAnnot(made);
+  }
+}
+
+/// A note's flag that says it's on paper too.
+const _printed = 4;
 
 /// How far the tops of letters that lean are to the right, as a share of
 /// their height, and how thick the outline of bold ones is, as a share of
