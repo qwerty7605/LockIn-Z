@@ -69,6 +69,8 @@ class DevicePhoneCalendarService implements PhoneCalendarService {
         account: calendar.accountName,
         color: (calendar.color?.toARGB32() ?? _gray) | 0xFF000000,
         hiddenOnPhone: calendar.hidden,
+        // "LOCAL" on Android, and "local" on iOS.
+        isLocal: calendar.accountType?.toLowerCase() == 'local',
       ),
   ];
 

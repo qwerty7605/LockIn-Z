@@ -389,27 +389,27 @@ const helpGroups = [
   ),
   HelpGroup(
     HelpKind.planning,
-    'Planner and classes',
+    'Calendar and classes',
     'Exams, alarms, your class schedule, holidays, widgets',
     [
       HelpTopic(
         'Plan exams, due dates and things to do',
         [
-          'Tap ☰ → *Planner*, then *Add*. Pick what it is, when, and a '
+          'Tap ☰ → *Calendar*, then *Add*. Pick what it is, when, and a '
               'reminder if you want one.',
         ],
         opens: HelpPlace.planner,
-        also: 'calendar deadline assignment event task schedule date',
+        also: 'planner agenda deadline assignment event task schedule date',
       ),
       HelpTopic(
         'Set an alarm or a reminder',
         [
-          'When you add something to the planner, pick a time under '
+          'When you add something to the calendar, pick a time under '
               '*Reminder*. With *Ring like an alarm* it rings until you stop '
               'it, even with the app closed and your {device} on silent.',
           'For your classes, open your class schedule and turn on *Alarm '
               'before each class*.',
-          'Tap a reminder to see its day in the planner.',
+          'Tap a reminder to see its day in the calendar.',
         ],
         opens: HelpPlace.planner,
         also: 'notification wake notify ring sound time',
@@ -419,7 +419,7 @@ const helpGroups = [
         [
           'Tap ☰ → *Class schedule*. Take a photo of your study load, or tap '
               '*Type it in*. Then check the classes it found.',
-          '*Put the classes in your planner* shows them on their days.',
+          '*Put the classes in your calendar* shows them on their days.',
           '*Picture* makes a picture of your schedule, also for your '
               'wallpaper.',
         ],
@@ -431,7 +431,7 @@ const helpGroups = [
       HelpTopic(
         'Mark a day without classes',
         [
-          'In the planner, tap the day, then *No class* beside its date. The '
+          'In the calendar, tap the day, then *No class* beside its date. The '
               "classes are crossed out, and their reminders don't come.",
           'For more days, such as a break, tap *Add*, then *No class*, and '
               'pick the last day.',
@@ -442,8 +442,8 @@ const helpGroups = [
       HelpTopic(
         'See Philippine holidays',
         [
-          'In the planner, open *Philippine holidays* and turn on *Show them '
-              'in the planner*. On a phone, that is under ⋮.',
+          'In the calendar, tap ⋮ → *Philippine holidays* and turn on *Show '
+              'them in the calendar*.',
           'Classes are off on them, unless you say you have class.',
         ],
         opens: HelpPlace.planner,
@@ -452,7 +452,7 @@ const helpGroups = [
       HelpTopic('Get a planner to write in', [
         'Tap + on the home screen, then *New planner*. It has pages for the '
             'year, each month, each week and any day you tap, and shows '
-            'what is in your planner.',
+            'what is in your calendar.',
       ], also: 'digital journal diary calendar agenda monthly weekly daily'),
       HelpTopic('Put LockIn Z on your home screen', [
         "Tap ☰ → *Home screen widgets*: today's plan, the study timer, or "
@@ -520,7 +520,7 @@ const helpGroups = [
       HelpTopic(
         'An alarm or reminder came late, or not at all',
         [
-          'Open the planner and tap *Alarms*. It says what is missing, with a '
+          'Open the calendar and tap *Alarms*. It says what is missing, with a '
               'button to set it right. *Ring a test* tries it.',
           'Xiaomi, Redmi and POCO phones stop apps you close. In the settings '
               'of LockIn Z on your phone, turn on "Background autostart" and '

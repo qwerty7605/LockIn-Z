@@ -177,7 +177,7 @@ void main() {
       // Into the planner, an hour's reminder before each.
       await tester.tap(find.text('Classes'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Put the classes in your planner'));
+      await tester.tap(find.text('Put the classes in your calendar'));
       await tester.pumpAndSettle();
       expect(find.text('1 hour before'), findsOneWidget);
       await tester.tap(find.text('Put in'));
@@ -190,7 +190,7 @@ void main() {
       );
       expect(items.first.remindBefore, const Duration(hours: 1));
       expect(reminders.askedToNotify, 1);
-      expect(find.textContaining('In your planner'), findsOneWidget);
+      expect(find.textContaining('In your calendar'), findsOneWidget);
 
       // It rings, unless the user says not to, with one switch.
       expect(items.every((item) => item.alarm), isTrue);

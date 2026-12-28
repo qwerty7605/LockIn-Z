@@ -296,7 +296,7 @@ class _KindDialogState extends State<_KindDialog> {
                 builder: (context) => AlertDialog(
                   title: Text('Delete "${kind.label}"?'),
                   content: const Text(
-                    'Its entries stay in the planner, as Events.',
+                    'Its entries stay in the calendar, as Events.',
                   ),
                   actions: [
                     TextButton(

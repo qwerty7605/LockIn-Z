@@ -37,7 +37,7 @@ class _HomeWidgetsSheet extends StatelessWidget {
     HomeScreenWidgetKind.exams: (
       LucideIcons.graduationCap,
       'Exam countdown',
-      'Days left to your next exams in the planner.',
+      'Days left to your next exams in the calendar.',
     ),
   };
 

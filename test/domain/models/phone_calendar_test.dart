@@ -154,4 +154,72 @@ void main() {
     expect(isIt('Philippine History'), isFalse);
     expect(isIt('Holidays'), isFalse);
   });
+
+  test('calendars are grouped by account, with the phone\'s own last', () {
+    PhoneCalendar calendar(
+      String id,
+      String name, {
+      String? account,
+      bool isLocal = false,
+    }) => PhoneCalendar(
+      id: id,
+      name: name,
+      account: account,
+      isLocal: isLocal,
+      color: 0,
+    );
+    final accounts = PhoneAccount.of([
+      // Xiaomi's phones have codes where names belong.
+      calendar(
+        '1',
+        'calendar_displayname_local',
+        account: 'account_name_local',
+        isLocal: true,
+      ),
+      calendar('2', 'me@example.com', account: 'me@example.com'),
+      calendar('3', 'School', account: 'work@example.com'),
+      calendar('4', 'Holidays in Philippines', account: 'me@example.com'),
+      calendar(
+        '5',
+        'calendar_displayname_birthday',
+        account: 'account_name_birthday',
+      ),
+      calendar('6', 'My calendar'),
+      calendar('7', 'Notes', account: '  '),
+    ]);
+    expect(
+      [
+        for (final account in accounts)
+          (
+            account.name,
+            [for (final each in account.calendars) account.labelOf(each)],
+          ),
+      ].toString(),
+      [
+        ('me@example.com', ['Main calendar', 'Holidays in Philippines']),
+        ('work@example.com', ['School']),
+        (null, ['Calendar', 'Birthdays', 'My calendar', 'Notes']),
+      ].toString(),
+    );
+    expect(PhoneAccount.of(const []), isEmpty);
+  });
+
+  test('only codes are put in other words', () {
+    String label(String name) =>
+        PhoneCalendar(id: '1', name: name, color: 0).label;
+    expect(label('calendar_displayname_local'), 'Calendar');
+    expect(label('calendar_displayname_birthday'), 'Birthdays');
+    expect(label('local_holidays'), 'Holidays');
+    for (final name in const [
+      'School',
+      'me@example.com',
+      'first_last@example.com',
+      'My_calendar',
+      'Section 2_A',
+      'class',
+      '',
+    ]) {
+      expect(label(name), name);
+    }
+  });
 }

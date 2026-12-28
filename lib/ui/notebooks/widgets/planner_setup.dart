@@ -144,8 +144,9 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 4),
             Text(
               'A notebook to write in, with pages for the year, each month '
-              'and each week, and a page for any day you tap. Your planner '
-              'entries and study time show on the right days by themselves.',
+              'and each week, and a page for any day you tap. What is in your '
+              'calendar shows on the right days by itself, with your study '
+              'time.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
@@ -195,7 +196,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               title: const Text('Undated'),
               subtitle: const Text(
                 'You write the dates in, so you can start any time. '
-                'Planner entries don\'t show on it.',
+                'What is in your calendar doesn\'t show on it.',
               ),
               value: _undated,
               onChanged: (value) => setState(() => _undated = value),

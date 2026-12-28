@@ -413,7 +413,7 @@ class _PlanItemFormState extends State<_PlanItemForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              isNew ? 'Add to planner' : 'Edit',
+              isNew ? 'Add to calendar' : 'Edit',
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 16),

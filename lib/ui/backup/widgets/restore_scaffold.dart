@@ -84,7 +84,7 @@ class RestoreScaffold<P extends Object> extends StatelessWidget {
       if (notebooks > 0 || settings == null && stickers == 0)
         notebooks == 1 ? '1 notebook' : '$notebooks notebooks',
       if (stickers > 0) stickers == 1 ? '1 sticker' : '$stickers stickers',
-      if (settings != null) 'your planner, folders and settings',
+      if (settings != null) 'your calendar, folders and settings',
     ];
     final last = parts.removeLast();
     return [
@@ -237,9 +237,9 @@ class _Choices extends StatelessWidget {
             onChanged: enabled
                 ? (picked) => viewModel.setWithSettings(picked ?? false)
                 : null,
-            title: const Text('Planner, folders and settings'),
+            title: const Text('Calendar, folders and settings'),
             subtitle: Text(
-              'Adds to the planner and folders here, and replaces the pen, '
+              'Adds to the calendar and folders here, and replaces the pen, '
               'color and look settings on this $device',
             ),
           ),

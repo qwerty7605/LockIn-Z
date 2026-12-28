@@ -8,10 +8,13 @@ class PhoneCalendar {
     this.account,
     required this.color,
     this.hiddenOnPhone = false,
+    this.isLocal = false,
   });
 
   /// The phone's ID for it.
   final String id;
+
+  /// What the phone calls it. [label] is for people.
   final String name;
 
   /// The account it belongs to, like an email address, if the phone says.
@@ -23,6 +26,23 @@ class PhoneCalendar {
   /// Whether the phone's own calendar app hides it.
   final bool hiddenOnPhone;
 
+  /// Whether it's the phone's own, rather than an account's.
+  final bool isLocal;
+
+  /// Its name to show. Xiaomi's phones have codes for names, such as
+  /// "calendar_displayname_birthday", which this puts in words.
+  String get label => !_code.hasMatch(name)
+      ? name
+      : name.contains('birthday')
+      ? 'Birthdays'
+      : name.contains('holiday')
+      ? 'Holidays'
+      : 'Calendar';
+
+  /// A code where there should be a name: small letters in parts with lines
+  /// between them.
+  static final _code = RegExp(r'^[a-z0-9]+(_[a-z0-9]+)+$');
+
   /// Whether it has the Philippines' holidays, like Google Calendar's
   /// "Holidays in Philippines", by its name.
   bool get isPhilippineHolidays =>
@@ -33,6 +53,40 @@ class PhoneCalendar {
     'philippine|pilipinas|pilipino',
     caseSensitive: false,
   );
+}
+
+/// The calendars of one of the accounts on a phone.
+class PhoneAccount {
+  const PhoneAccount({required this.name, required this.calendars});
+
+  /// The account, like an email address; null for the phone's own calendars.
+  final String? name;
+  final List<PhoneCalendar> calendars;
+
+  /// What to call [calendar], which is one of its own. The main one of an
+  /// account has the account's name, which is said already.
+  String labelOf(PhoneCalendar calendar) =>
+      calendar.name == name ? 'Main calendar' : calendar.label;
+
+  /// [calendars] by account, in the phone's order, with the phone's own at
+  /// the end.
+  static List<PhoneAccount> of(Iterable<PhoneCalendar> calendars) {
+    final byAccount = <String?, List<PhoneCalendar>>{};
+    for (final calendar in calendars) {
+      final account = calendar.account?.trim() ?? '';
+      final isOwn =
+          calendar.isLocal ||
+          account.isEmpty ||
+          PhoneCalendar._code.hasMatch(account);
+      (byAccount[isOwn ? null : account] ??= []).add(calendar);
+    }
+    return [
+      for (final MapEntry(key: name, value: calendars) in byAccount.entries)
+        if (name != null) PhoneAccount(name: name, calendars: calendars),
+      if (byAccount[null] case final own?)
+        PhoneAccount(name: null, calendars: own),
+    ];
+  }
 }
 
 /// An event in one of the phone's calendars, once: an event that repeats
@@ -120,7 +174,7 @@ List<PlanItem> phonePlanItems(
     if (calendar == null) continue;
     final kind = PlanKind(
       id: '${PlanKind.phonePrefix}${calendar.id}',
-      label: calendar.name,
+      label: calendar.label,
       color: calendar.color,
     );
     final title = event.title.trim().isEmpty

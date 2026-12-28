@@ -296,19 +296,16 @@ class PlannerViewModel extends ChangeNotifier {
   List<PlanItem> itemsOn(DateTime day) =>
       (_days ??= PlanDays([..._items, ..._phoneItems])).inOrder(day);
 
-  /// The colors of the kinds of entry on [day], for dots on the calendar.
-  /// Classes have none when there's no class.
-  List<int> colorsOn(DateTime day) => {
-    for (final item in itemsOn(day))
-      if (!isOff(item, day)) item.kind.color,
-  }.take(3).toList();
+  /// Whether [day] has something on it, for a dot on the calendar. Classes
+  /// don't count when there's no class.
+  bool hasPlansOn(DateTime day) =>
+      itemsOn(day).any((item) => !isOff(item, day));
 
   /// Whether [item], which is on [day], is off then, as there's no class.
   bool isOff(PlanItem item, DateTime day) => _daysOff.cancels(item, day);
 
-  /// The color to mark [day] with when there's no class all day; null when
-  /// there is.
-  int? dayOffColor(DateTime day) => _daysOff.wholeDay(day)?.kind.color;
+  /// Whether there's no class on [day], all day.
+  bool isDayOff(DateTime day) => _daysOff.wholeDay(day) != null;
 
   /// The kind [addDayOff] adds: the first one offered that means there's no
   /// class; null when they're all hidden.
@@ -388,11 +385,13 @@ class PlannerViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Shows the month [months] away from the one shown.
+  /// Shows the month [months] away from the one shown, and a day in it, or
+  /// the plans below the calendar would be of another month: today if it's
+  /// there, otherwise the 1st.
   void moveMonth(int months) {
-    _month = DateTime(_month.year, _month.month + months);
-    _readPhoneIfNeeded();
-    notifyListeners();
+    final month = DateTime(_month.year, _month.month + months);
+    final today = _today;
+    selectDay(DateTime(today.year, today.month) == month ? today : month);
   }
 
   /// Whether the planner can show the phone's calendar.
@@ -405,8 +404,9 @@ class PlannerViewModel extends ChangeNotifier {
   /// has asked the phone.
   CalendarAccess? get phoneAccess => _phoneAccess;
 
-  /// The phone's calendars, once [loadPhoneCalendars] has read them.
-  List<PhoneCalendar> get phoneCalendars => _phoneCalendars;
+  /// The phone's calendars by account, once [loadPhoneCalendars] has read
+  /// them.
+  List<PhoneAccount> get phoneAccounts => PhoneAccount.of(_phoneCalendars);
 
   /// Whether the planner shows the phone's [calendar].
   bool showsPhoneCalendar(PhoneCalendar calendar) =>
@@ -455,12 +455,18 @@ class PlannerViewModel extends ChangeNotifier {
     return on;
   }
 
-  /// Shows or hides the phone's [calendar] in the planner.
-  Future<void> setPhoneCalendarShown(PhoneCalendar calendar, bool shown) async {
+  /// Shows or hides [calendars] of the phone in the planner.
+  Future<void> setPhoneCalendarsShown(
+    Iterable<PhoneCalendar> calendars,
+    bool shown,
+  ) async {
     final repository = _phoneCalendar;
     if (repository == null) return;
     _phoneSettings = _phoneSettings.copyWith(
-      choices: {..._phoneSettings.choices, calendar.id: shown},
+      choices: {
+        ..._phoneSettings.choices,
+        for (final calendar in calendars) calendar.id: shown,
+      },
     );
     notifyListeners();
     await repository.saveSettings(_phoneSettings);

@@ -130,7 +130,7 @@ void main() {
     expect(find.text('Backup from today, 9:30 AM'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isTrue);
     expect(_ticked(tester, 'Chemistry'), isTrue);
-    expect(_ticked(tester, 'Planner, folders and settings'), isTrue);
+    expect(_ticked(tester, 'Calendar, folders and settings'), isTrue);
     // What was thrown away stays that way, and comes last.
     expect(_ticked(tester, 'Old drafts'), isFalse);
     expect(find.textContaining('Was in Recently deleted'), findsOneWidget);
@@ -144,7 +144,9 @@ void main() {
     expect(restored.ids, {'Biology', 'Chemistry'});
     expect(restored.withSettings, isTrue);
     expect(
-      find.text('Restored 2 notebooks and your planner, folders and settings.'),
+      find.text(
+        'Restored 2 notebooks and your calendar, folders and settings.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Notebook list'), findsOneWidget);

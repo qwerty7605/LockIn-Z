@@ -156,9 +156,9 @@ Future<void> _openNotebookFile(
   if (summary.hasSettings) {
     tell(
       summary.hasStickers
-          ? 'Restored $count, your stickers, and your planner, folders and '
+          ? 'Restored $count, your stickers, and your calendar, folders and '
                 'settings.'
-          : 'Restored $count and your planner, folders and settings.',
+          : 'Restored $count and your calendar, folders and settings.',
     );
   } else if (notebooks case [final notebook] when context.mounted) {
     context.go(Routes.notebook(notebook.id));

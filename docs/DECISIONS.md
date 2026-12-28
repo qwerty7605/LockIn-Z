@@ -458,3 +458,11 @@ They go to our server, not by email. Google Play's rule for AI apps wants them s
 - What a text says stays plain, and how it looks is kept beside it (`TextLook`): search, the Reviewer, reading aloud and older versions of the app read it as before. Bullets, numbers and checkboxes aren't letters of it, so they never end up in a search or a flashcard.
 - Our own code rather than a rich text editor's package: those bring a document format and a page of their own, while ours has to be drawn on a canvas, turned, exported and put in stickers.
 - It's typed in a box over the page rather than on the page itself; the owner left that one out.
+
+## A plain calendar (2026-12-29)
+The owner found the calendar overwhelming on their phone: dots in several colors, a gray band behind other months' days, and each entry's time, kind, dates and alarm in one line of words. Looked at how Google Calendar, Material's date picker and other calendar apps do it.
+- A dot says only that there's something on a day. What it is, is a tap away, and one color can't be mistaken for another.
+- Today has a ring and the day picked is filled, as in Material's date picker. The gray rounds of other months' days say "not here" without joining into a shape of their own.
+- The columns are as wide as the widest words in them, measured once for the whole list, rather than set widths: times are longer in some languages and with bigger words.
+- "Planner" was both this and a kind of notebook. Google Calendar, Samsung's and Apple's all call this a calendar. Only words users read changed; the code, the links that widgets open (`lockinz://planner`) and what's in backups keep the old name, so nothing made before breaks.
+- Calendar apps list calendars under the account they come from. Folding them keeps a phone with several accounts to a few lines.

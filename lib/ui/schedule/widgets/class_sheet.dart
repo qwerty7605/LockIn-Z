@@ -78,7 +78,7 @@ class _ClassSheetState extends State<_ClassSheet> {
       builder: (context) => AlertDialog(
         title: const Text('Delete this class?'),
         content: const Text(
-          'It goes from the schedule. If the schedule is in your planner, '
+          'It goes from the schedule. If the schedule is in your calendar, '
           'tap Update there afterwards.',
         ),
         actions: [

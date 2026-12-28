@@ -75,14 +75,17 @@ void main() {
     await tester.tap(find.text('Show them'));
     await settle(tester);
     expect(offer, findsNothing);
-    expect(find.textContaining('Holidays are in your planner'), findsOneWidget);
+    expect(
+      find.textContaining('Holidays are in your calendar'),
+      findsOneWidget,
+    );
     // On its day, and as what's next.
     expect(find.text('Araw ng Kagitingan'), findsNWidgets(2));
     expect(find.text('Regular holiday'), findsOneWidget);
     expect(find.text('Next holiday'), findsOneWidget);
     expect(find.text('In 4 days'), findsOneWidget);
     // The class is off, and says so.
-    expect(find.textContaining('No class · 8:00 AM'), findsOneWidget);
+    expect(inRow('Math', 'No class · Class'), findsOneWidget);
     expect(remindsOn(reminders, _kagitingan), isFalse);
     expect(remindsOn(reminders, DateTime(2027, 4, 16)), isTrue);
 
@@ -101,10 +104,9 @@ void main() {
     final kept = await PlannerRepository(db).holidays();
     expect((kept.on, kept.asked), (false, true));
 
-    await tester.tap(find.byTooltip('Philippine holidays'));
-    await settle(tester);
+    await openFromMenu(tester, 'Philippine holidays');
     expect(find.text('Which ones'), findsNothing);
-    await tester.tap(find.text('Show them in the planner'));
+    await tester.tap(find.text('Show them in the calendar'));
     await settle(tester);
     expect(find.text('Which ones'), findsOneWidget);
     await tester.tapAt(const Offset(20, 20));
@@ -112,9 +114,8 @@ void main() {
     expect(find.text('Araw ng Kagitingan'), findsNWidgets(2));
 
     // Off again, and not asked again.
-    await tester.tap(find.byTooltip('Philippine holidays'));
-    await settle(tester);
-    await tester.tap(find.text('Show them in the planner'));
+    await openFromMenu(tester, 'Philippine holidays');
+    await tester.tap(find.text('Show them in the calendar'));
     await settle(tester);
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
@@ -130,7 +131,8 @@ void main() {
     await _pump(tester, db, here: false);
     await settle(tester);
     expect(offer, findsNothing);
-    expect(find.byTooltip('Philippine holidays'), findsOneWidget);
+    await openFromMenu(tester, 'Philippine holidays');
+    expect(find.text('Show them in the calendar'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('one can be hidden, or have class on it', (
@@ -143,8 +145,8 @@ void main() {
     await settle(tester);
     expect(remindsOn(reminders, _kagitingan), isFalse);
 
-    // The one on the day: a tile, not the form of an entry.
-    await tester.tap(find.widgetWithText(Card, 'Araw ng Kagitingan'));
+    // The one on the day: what it is, not the form of an entry.
+    await tester.tap(find.text('Regular holiday'));
     await settle(tester);
     expect(
       find.text('Day of Valor\nFriday, April 9, 2027\nRegular holiday'),
@@ -204,7 +206,7 @@ void main() {
     await settle(tester);
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
-    expect(find.textContaining('No class · 10:00 AM'), findsOneWidget);
+    expect(inRow('Art', 'No class · Class'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('their color can be changed, and classes left on '
@@ -213,13 +215,12 @@ void main() {
     await PlannerRepository(db).saveHolidays(const HolidaySettings(on: true));
     await _pump(tester, db, day: _kagitingan);
     await settle(tester);
-    int? marked() => tester
+    bool isDayOff() => tester
         .widget<MonthCalendar>(find.byType(MonthCalendar))
-        .dayOffColor!(_kagitingan);
-    expect(marked(), HolidaySettings.firstColor);
+        .isDayOff!(_kagitingan);
+    expect(isDayOff(), isTrue);
 
-    await tester.tap(find.byTooltip('Philippine holidays'));
-    await settle(tester);
+    await openFromMenu(tester, 'Philippine holidays');
     await tester.tap(find.widgetWithText(ListTile, 'Color'));
     await settle(tester);
     await tester.tap(
@@ -234,8 +235,8 @@ void main() {
     await settle(tester);
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
-    // There's class, so the day isn't marked as free.
-    expect(marked(), isNull);
+    // There's class, so the day isn't free.
+    expect(isDayOff(), isFalse);
     expect(find.textContaining('No class ·'), findsNothing);
     expect(find.text('Araw ng Kagitingan'), findsNWidgets(2));
     expect((await PlannerRepository(db).holidays()).color, 0xFF00796B);
@@ -279,8 +280,7 @@ void main() {
     expect(find.text('Araw ng Kagitingan'), findsNWidgets(2));
 
     // The sheet says why.
-    await tester.tap(find.byTooltip("Your tablet's calendar"));
-    await settle(tester);
+    await openFromMenu(tester, "Your tablet's calendar");
     expect(find.text('LockIn Z already shows these.'), findsOneWidget);
     await tester.tap(find.text('Holidays in Philippines'));
     await settle(tester);
@@ -296,6 +296,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Philippine holidays'));
     await settle(tester);
-    expect(find.text('Show them in the planner'), findsOneWidget);
+    expect(find.text('Show them in the calendar'), findsOneWidget);
   });
 }

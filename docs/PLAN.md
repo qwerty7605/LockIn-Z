@@ -411,6 +411,15 @@ Branch `feature/google-play`. Built; it can be tried once the app is in the Play
 4. What goes to Google Play is signed with the owner's upload key: `LOCKIN_UPLOAD_KEY` names the file that says where it is. All other builds keep the debug key.
 5. Left: buying, changing, ending and a refill with Google's licence testers, who pay nothing.
 
+## 57. A plainer, tidier app, 2026-12-29
+The owner tried the app on their phone and sent 13 points: less color and clutter, equal margins, buttons that keep their size, checks before saving, and to look up what's common and standard before building any screen, from now on.
+1. The calendar: "Planner" is called "Calendar" everywhere in the app, so "planner" is only the notebook to write in. In the code it's still `planner`. Branch `feature/plain-calendar`. Done (2026-12-29)
+   - One small gray dot under a day that has something on it, instead of up to three in the kinds' colors, and no color on days without class: the day's list says that. Days of other months are each in a gray round of their own.
+   - Going to another month also shows a day in it, today or the 1st, as the list below stayed on a day of the month before. Swiping the month sideways works like its arrows.
+   - The day's plans and "Coming up" are rows in columns (`plan_rows.dart`): when, a thin bar in the kind's color, what, and an alarm clock or bell over when it reminds. How it repeats is left to its form. Very big words go under each other instead.
+   - Class schedule, Kinds and colors, holidays and the phone's calendar are under ⋮ on every screen size; Today and Alarms stay in the bar.
+   - The phone's calendars are folded under their accounts, with "3 of 12 shown" and a box for all of an account's at once, and boxes in each calendar's color, as in Google Calendar. An account's own calendar is called "Main calendar", and codes that Xiaomi's phones have for names are put in words.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
