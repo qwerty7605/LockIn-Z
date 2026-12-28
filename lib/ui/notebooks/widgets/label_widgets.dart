@@ -1,19 +1,13 @@
-import 'package:file_selector/file_selector.dart' show openFile;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../data/repositories/cover_repository.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/ask.dart';
-import '../../core/even.dart';
 import '../../core/name_field.dart';
-import '../../core/picture_files.dart';
 import '../../core/problem_text.dart';
 import '../../core/readable_color.dart';
-import '../../core/sheet.dart';
-import '../../core/themes/app_theme.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_dialogs.dart';
@@ -122,24 +116,27 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
                 title: Text(label.name),
               ),
             if (library.labels.isNotEmpty) const SizedBox(height: 8),
-            TextField(
-              controller: _name,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: 'New label',
-                hintText: 'Such as Midterms or Lab',
-                error: problemIn(_problem),
-                suffixIcon: IconButton(
-                  tooltip: 'Add label',
-                  icon: const Icon(LucideIcons.plus),
-                  onPressed: () => _create(viewModel),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextField(
+                controller: _name,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'New label',
+                  hintText: 'Such as Midterms or Lab',
+                  error: problemIn(_problem),
+                  suffixIcon: IconButton(
+                    tooltip: 'Add label',
+                    icon: const Icon(LucideIcons.plus),
+                    onPressed: () => _create(viewModel),
+                  ),
                 ),
+                onChanged: (_) {
+                  if (_problem == null) return;
+                  setState(() => _problem = _wrong(viewModel));
+                },
+                onSubmitted: (_) => _create(viewModel),
               ),
-              onChanged: (_) {
-                if (_problem == null) return;
-                setState(() => _problem = _wrong(viewModel));
-              },
-              onSubmitted: (_) => _create(viewModel),
             ),
           ],
         ),
@@ -278,119 +275,6 @@ class _LabelEditor extends StatelessWidget {
           child: const Text('Done'),
         ),
       ],
-    );
-  }
-}
-
-/// Lets the user pick how [notebook]'s cover looks: a color or a picture.
-Future<void> showCoverSheet(BuildContext context, Notebook notebook) {
-  final viewModel = context.read<NotebookListViewModel>();
-  return showSheet<void>(
-    context,
-    builder: (context) => ChangeNotifierProvider.value(
-      value: viewModel,
-      child: _CoverSheet(notebook: notebook),
-    ),
-  );
-}
-
-class _CoverSheet extends StatelessWidget {
-  const _CoverSheet({required this.notebook});
-
-  final Notebook notebook;
-
-  /// The cover colors: the default look, then folders' soft colors.
-  static const colors = [null, ...Folder.colors];
-
-  Future<void> _pickPicture(
-    BuildContext context,
-    NotebookListViewModel viewModel,
-  ) async {
-    final file = await openFile(acceptedTypeGroups: const [pictureFiles]);
-    if (file == null || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.pop(context);
-    try {
-      await viewModel.setCoverPicture(notebook.id, file.path);
-    } on NotAPictureException {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("That file isn't a picture.")),
-      );
-    } on Exception {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't change the cover.")),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final viewModel = context.watch<NotebookListViewModel>();
-    final look = viewModel.library.coverOf(notebook.id);
-    final scheme = Theme.of(context).colorScheme;
-    final (from, to) = CoverColors.of(context).pairs.first;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Change cover', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            EvenWrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final color in colors)
-                  Semantics(
-                    button: true,
-                    selected: look.pictureId == null && look.color == color,
-                    label: color == null ? 'Default cover' : 'Cover color',
-                    child: InkResponse(
-                      onTap: () => viewModel.setCoverColor(notebook.id, color),
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: color == null ? null : Color(color),
-                          gradient: color == null
-                              ? LinearGradient(colors: [from, to])
-                              : null,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: look.pictureId == null && look.color == color
-                                ? scheme.primary
-                                : scheme.outlineVariant,
-                            width: look.pictureId == null && look.color == color
-                                ? 3
-                                : 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(LucideIcons.image),
-              title: const Text('Choose a photo'),
-              onTap: () => _pickPicture(context, viewModel),
-            ),
-            if (look.pictureId != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(LucideIcons.imageOff),
-                title: const Text('Remove the photo'),
-                onTap: () {
-                  Navigator.pop(context);
-                  viewModel.removeCoverPicture(notebook.id);
-                },
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

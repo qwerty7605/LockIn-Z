@@ -24,6 +24,7 @@ import '../../backup/widgets/drive_backup_problem.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
+import 'cover_sheet.dart';
 import 'drag_to_folder.dart';
 import 'folder_widgets.dart';
 import 'import_files.dart';

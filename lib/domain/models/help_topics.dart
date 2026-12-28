@@ -53,6 +53,9 @@ const helpGroups = [
       HelpTopic('Give a notebook a label, a cover or a pin', [
         'Tap ⋮ on its card, then *Labels*, *Change cover* or *Pin to '
             'top*.',
+        'A cover can have a photo. Drag it to pick the part that shows and '
+            'pinch to bring it closer, or have the whole photo show. To '
+            'change that later: *Change cover* → *Move and zoom the photo*.',
       ], also: 'color tag photo picture rename favorite top order'),
       HelpTopic('Send notes to someone', [
         'As a PDF: open the notebook, then ⋮ → *Export PDF*. One page as a '

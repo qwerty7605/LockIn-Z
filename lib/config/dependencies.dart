@@ -271,7 +271,11 @@ List<SingleChildWidget> appProviders(
       dispose: (_, widget) => widget.dispose(),
     ),
     Provider<CoverRepository>(
-      create: (_) => CoverRepository(coverStore ?? ImageStore.covers()),
+      create: (_) => CoverRepository(
+        coverStore ?? ImageStore.covers(),
+        picker: photoPicker,
+        decoder: pictureDecoder,
+      ),
     ),
     Provider<SchedulePhotoRepository>(
       create: (_) => SchedulePhotoRepository(

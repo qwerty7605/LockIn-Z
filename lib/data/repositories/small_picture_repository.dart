@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:image/image.dart' as img;
 import 'package:uuid/uuid.dart';
@@ -8,7 +9,9 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
 import '../services/image_store.dart';
+import '../services/photo_picker.dart';
 import '../services/picture_bytes.dart';
+import '../services/picture_decoder.dart';
 
 /// A file that isn't a picture the app can read.
 class NotAPictureException implements Exception {
@@ -22,12 +25,34 @@ abstract class SmallPictureRepository {
   SmallPictureRepository(
     this._store, {
     required this.maxSide,
+    this._picker,
+    this._decoder = const PictureDecoder(),
     this._uuid = const Uuid(),
   });
 
   final ImageStore _store;
+  PhotoPicker? _picker;
+  final PictureDecoder _decoder;
   final Uuid _uuid;
   final int maxSide;
+
+  /// Has the user pick one of the phone's pictures, and returns where the
+  /// copy of it for [keepChosen] is; null if they pick none.
+  Future<String?> choosePicture() => (_picker ??= PhotoPicker()).choosePhoto();
+
+  /// Keeps a small copy of the picture at [path] from [choosePicture], and
+  /// returns its ID. Throws [NotAPictureException] if it isn't a picture.
+  Future<String> keepChosen(String path) async {
+    try {
+      return await keepPicture(path);
+    } finally {
+      try {
+        await _picker?.forget(path);
+      } catch (_) {
+        // The phone empties the app's temporary files sooner or later.
+      }
+    }
+  }
 
   /// Keeps a small copy of the picture at [path] and returns its ID.
   /// Throws [NotAPictureException] if it isn't a picture.
@@ -43,6 +68,10 @@ abstract class SmallPictureRepository {
 
   /// Where picture [id] is kept.
   Future<String> pathOf(String id) => _store.pathOf(id, ImageFormat.jpeg);
+
+  /// Picture [id], to draw.
+  Future<ui.Image> open(String id) async =>
+      _decoder.decode(await pathOf(id), maxPixels: maxSide * maxSide);
 
   /// The kept JPEG of picture [id]; null if it's gone.
   Future<Uint8List?> read(String id) async {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/menu_label.dart';
+import '../../core/placed_picture.dart';
 import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
 import 'label_widgets.dart';
@@ -272,6 +273,10 @@ class NotebookCover extends StatelessWidget {
   /// Where [look]'s picture is kept, once known.
   final String? picturePath;
 
+  /// About how wide and high covers are. How many cards fit side by side,
+  /// and how big the words under them are, make a small difference.
+  static const shape = Size(15, 16);
+
   @override
   Widget build(BuildContext context) {
     final covers = CoverColors.of(context);
@@ -301,13 +306,7 @@ class NotebookCover extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (picture != null)
-            Image.file(
-              File(picture),
-              fit: BoxFit.cover,
-              // A picture that's gone leaves the color showing.
-              errorBuilder: (context, error, stackTrace) =>
-                  const SizedBox.shrink(),
-            ),
+            PlacedPicture(image: FileImage(File(picture)), place: look.place),
           // The spine.
           Positioned(
             left: 0,

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/library.dart';
+import 'package:lockin_z/domain/models/picture_place.dart';
 
 Folder _folder(String id, {String? parentId}) =>
     Folder(id: id, name: id, createdAt: DateTime.utc(2026), parentId: parentId);
@@ -86,12 +87,20 @@ void main() {
         .withNotebookLabel('n1', 'm', true)
         .withNotebookLabel('n1', 'l', true)
         .withNotebookLabel('n2', 'm', true)
-        .withCover('n1', const CoverLook(color: 5, pictureId: _picture));
+        .withCover(
+          'n1',
+          const CoverLook(
+            color: 5,
+            pictureId: _picture,
+            place: PicturePlace(x: -1, zoom: 2),
+          ),
+        );
 
     final read = Library.fromJson(library.toJson());
     expect([for (final l in read.labelsOf('n1')) l.name], ['Lab', 'Midterms']);
     expect(read.coverOf('n1').pictureId, _picture);
     expect(read.coverOf('n1').color, 5);
+    expect(read.coverOf('n1').place, const PicturePlace(x: -1, zoom: 2));
     expect(read.coverOf('n2').isDefault, isTrue);
 
     final noMidterms = read.withoutLabel('m');

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -30,6 +31,7 @@ import '../../../domain/models/opened_file.dart';
 import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
 import '../../../domain/models/phone_backup.dart';
+import '../../../domain/models/picture_place.dart';
 import '../../core/scan_reading.dart';
 
 /// The folder each of some notebooks and folders is in, by their IDs; null
@@ -143,6 +145,9 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Where each cover picture is kept, by picture ID, once known.
   final Map<String, String> _coverPaths = {};
+
+  /// The photo the user is placing on a cover, which isn't on it yet.
+  String? _newCover;
 
   /// The label whose notebooks are shown, from every folder; null for none.
   String? _labelId;
@@ -653,27 +658,66 @@ class NotebookListViewModel extends ChangeNotifier {
   }
 
   /// Gives notebook [notebookId]'s cover [color], or the default for null.
-  Future<void> setCoverColor(String notebookId, int? color) => _changeLibrary(
-    (library) => library.withCover(notebookId, CoverLook(color: color)),
-  );
+  /// It's instead of a photo there, or beside one that shows whole.
+  Future<void> setCoverColor(String notebookId, int? color) =>
+      _changeLibrary((library) {
+        final CoverLook(:pictureId, :place) = library.coverOf(notebookId);
+        return library.withCover(
+          notebookId,
+          pictureId != null && place.whole
+              ? CoverLook(color: color, pictureId: pictureId, place: place)
+              : CoverLook(color: color),
+        );
+      });
 
-  /// Puts the picture at [path] on notebook [notebookId]'s cover. Throws
+  /// Whether covers can have a photo.
+  bool get canHaveCoverPhotos => _coverRepository != null;
+
+  /// Has the user pick a photo for a cover, and returns where it is; null if
+  /// they didn't.
+  Future<String?> chooseCoverPhoto() => _coverRepository!.choosePicture();
+
+  /// Keeps a small copy of the photo at [path] for a cover, and returns its
+  /// ID. Either [setCoverPhoto] or [forgetCoverPhoto] comes after it. Throws
   /// [NotAPictureException] if it isn't a picture.
-  Future<void> setCoverPicture(String notebookId, String path) async {
-    final covers = _coverRepository;
-    if (covers == null) return;
-    final id = await covers.keepPicture(path);
+  Future<String> keepCoverPhoto(String path) async =>
+      _newCover = await _coverRepository!.keepChosen(path);
+
+  /// Where cover photo [id] is kept.
+  Future<String> findCover(String id) async =>
+      _coverPaths[id] ??= await _coverRepository!.pathOf(id);
+
+  /// Cover photo [id], to draw.
+  Future<ui.Image> openCover(String id) => _coverRepository!.open(id);
+
+  /// Puts photo [id], from [keepCoverPhoto], on notebook [notebookId]'s
+  /// cover, with the part of it showing that [place] says.
+  Future<void> setCoverPhoto(
+    String notebookId,
+    String id,
+    PicturePlace place,
+  ) async {
     await _changeLibrary(
       (library) => library.withCover(
         notebookId,
-        CoverLook(color: library.coverOf(notebookId).color, pictureId: id),
+        CoverLook(
+          color: library.coverOf(notebookId).color,
+          pictureId: id,
+          place: place,
+        ),
       ),
     );
-    unawaited(_deleteUnusedCovers());
+    await forgetCoverPhoto();
   }
 
-  /// Takes the picture off notebook [notebookId]'s cover.
-  Future<void> removeCoverPicture(String notebookId) async {
+  /// Deletes photos from [keepCoverPhoto] that are on no cover.
+  Future<void> forgetCoverPhoto() {
+    _newCover = null;
+    return _deleteUnusedCovers();
+  }
+
+  /// Takes the photo off notebook [notebookId]'s cover.
+  Future<void> removeCoverPhoto(String notebookId) async {
     await _changeLibrary(
       (library) => library.withCover(
         notebookId,
@@ -688,6 +732,7 @@ class NotebookListViewModel extends ChangeNotifier {
       final library = await _settingsRepository.library();
       await _coverRepository?.deleteUnused({
         for (final look in library.covers.values) ?look.pictureId,
+        ?_newCover,
       });
     } catch (error, stackTrace) {
       _report(error, stackTrace);
