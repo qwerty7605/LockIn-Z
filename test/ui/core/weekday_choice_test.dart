@@ -6,11 +6,17 @@ void main() {
   Future<Set<int>> show(
     WidgetTester tester, {
     double width = 280,
+    double words = 1,
     Set<int> start = const {1, 3},
   }) async {
     final picked = {...start};
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(words)),
+          child: child!,
+        ),
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -51,6 +57,26 @@ void main() {
       days.first.left - row.left,
       moreOrLessEquals(row.right - days.last.right, epsilon: 0.01),
     );
+  });
+
+  testWidgets('big words get smaller by as much in every round', (
+    tester,
+  ) async {
+    await show(tester, words: 2);
+    final names = [
+      for (final name in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+        tester.getRect(find.text(name)),
+    ];
+    expect(
+      {for (final name in names) name.height.toStringAsFixed(2)},
+      [names.first.height.toStringAsFixed(2)],
+    );
+    // Each in the middle of its round.
+    final days = rounds(tester);
+    for (final (i, name) in names.indexed) {
+      expect((name.center - days[i].center).distance, lessThan(0.01));
+      expect(name.width, lessThan(days[i].width));
+    }
   });
 
   testWidgets('a tap picks a day or leaves it out, and no size changes', (

@@ -653,7 +653,6 @@ class _PasteDialogState extends State<_PasteDialog> {
           hintText:
               'Copy it from your school\'s website, a class a line, such '
               'as:\nIT 101  Intro to Computing  MTh 7:30-9 am  CON101A',
-          border: OutlineInputBorder(),
         ),
       ),
     ),

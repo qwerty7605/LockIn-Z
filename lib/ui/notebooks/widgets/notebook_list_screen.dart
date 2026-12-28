@@ -251,8 +251,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                           textInputAction: TextInputAction.search,
                           decoration: const InputDecoration(
                             hintText: 'Search notebooks and notes',
+                            filled: false,
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
                           ),
                           onChanged: viewModel.setSearch,
                         ),

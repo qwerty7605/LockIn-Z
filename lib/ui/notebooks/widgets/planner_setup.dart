@@ -157,7 +157,6 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               decoration: InputDecoration(
                 labelText: 'Name',
                 hintText: _defaultTitle(),
-                border: const OutlineInputBorder(),
               ),
               textCapitalization: TextCapitalization.sentences,
               maxLength: 80,

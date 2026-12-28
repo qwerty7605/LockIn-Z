@@ -90,8 +90,10 @@ class _FindBarState extends State<FindBar> {
                     textInputAction: TextInputAction.search,
                     decoration: const InputDecoration(
                       hintText: 'Find in this notebook',
+                      filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
                     ),
                     onChanged: viewModel.setQuery,
                     onSubmitted: (_) => viewModel.next(),

@@ -234,7 +234,6 @@ class _TableEditorState extends State<_TableEditor> {
                                   : TextInputAction.next,
                               textCapitalization: TextCapitalization.sentences,
                               decoration: InputDecoration(
-                                border: const OutlineInputBorder(),
                                 isDense: true,
                                 filled: _table.hasHeader && r == 0,
                                 hintText: _table.hasHeader && r == 0

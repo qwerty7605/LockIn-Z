@@ -434,6 +434,7 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
    - A new kind now keeps "No class" and "Stops on days off", which were lost until it was edited once more.
 5. A shorter ☰ menu: 11 lines instead of 18, so all of it fits a phone. What's set once is on a new Settings page (`ui/settings`), under How it looks, Reminders, Your notebooks and Study tools, each line saying how it is now. Branch `feature/settings-page`. Done (2026-12-29)
    - Labels are edited with "Edit" at the end of the home screen's labels, or from a notebook's Labels. "Send feedback" is on the Help page.
+   - Text boxes all have the same rounded edge while typing too, and names of the days get smaller alike with big words.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

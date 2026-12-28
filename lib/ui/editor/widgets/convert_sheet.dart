@@ -173,7 +173,6 @@ class _ConvertSheetState extends State<_ConvertSheet> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Fix any mistakes here',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),

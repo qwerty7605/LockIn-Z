@@ -108,6 +108,7 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
           children: [
             for (final label in library.sortedLabels)
               CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
                 value: has.contains(label.id),
                 onChanged: (value) => viewModel.setNotebookLabel(
                   widget.notebook.id,

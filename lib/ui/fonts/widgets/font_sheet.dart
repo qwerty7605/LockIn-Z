@@ -114,7 +114,6 @@ class _FontSheet extends StatelessWidget {
                 decoration: const InputDecoration(
                   hintText: 'Search fonts',
                   prefixIcon: Icon(LucideIcons.search),
-                  border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 textInputAction: TextInputAction.search,

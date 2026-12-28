@@ -1180,6 +1180,7 @@ class _Walk {
       'Toolbar',
       'Paper',
       'Page designs',
+      'Add a table',
       'Stickers',
       'All pages',
       'Find in notebook',

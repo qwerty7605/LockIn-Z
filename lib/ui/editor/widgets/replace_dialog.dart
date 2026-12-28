@@ -59,11 +59,7 @@ class _ReplaceDialogState extends State<_ReplaceDialog> {
           autofocus: widget.find.trim().isEmpty,
           maxLength: _most,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Find',
-            border: OutlineInputBorder(),
-            counterText: '',
-          ),
+          decoration: const InputDecoration(labelText: 'Find', counterText: ''),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
@@ -73,7 +69,6 @@ class _ReplaceDialogState extends State<_ReplaceDialog> {
           maxLength: _most,
           decoration: const InputDecoration(
             labelText: 'Replace with',
-            border: OutlineInputBorder(),
             counterText: '',
           ),
           onSubmitted: (_) => _done(),

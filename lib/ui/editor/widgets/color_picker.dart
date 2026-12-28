@@ -265,7 +265,6 @@ class _ColorPickerState extends State<ColorPicker> {
             decoration: const InputDecoration(
               labelText: 'Hex',
               prefixText: '#',
-              border: OutlineInputBorder(),
             ),
             maxLength: 6,
             buildCounter: (
