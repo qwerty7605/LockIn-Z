@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/alarms.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/time_text.dart';
 import '../view_models/alarms_view_model.dart';
 import 'late_words.dart';
 
@@ -253,9 +254,6 @@ class _Problem extends StatelessWidget {
 }
 
 /// The day and time of an alarm at [at], such as "Mon, Jan 5, 6:30 AM".
-String alarmTime(BuildContext context, DateTime at) {
-  final localizations = MaterialLocalizations.of(context);
-  final local = at.toLocal();
-  return '${localizations.formatMediumDate(local)}, '
-      '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
-}
+String alarmTime(BuildContext context, DateTime at) =>
+    '${MaterialLocalizations.of(context).formatMediumDate(at.toLocal())}, '
+    '${timeText(context, at)}';

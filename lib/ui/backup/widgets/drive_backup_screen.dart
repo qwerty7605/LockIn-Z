@@ -7,6 +7,7 @@ import '../../../domain/models/drive_backup.dart';
 import '../../../routing/routes.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/time_text.dart';
 import '../view_models/drive_backup_view_model.dart';
 import 'drive_backup_problem.dart';
 import 'drive_question.dart';
@@ -328,13 +329,9 @@ class _LastBackup extends StatelessWidget {
     if (lastBackup == null) {
       text = 'Not backed up yet';
     } else {
-      final localizations = MaterialLocalizations.of(context);
-      final time = localizations.formatTimeOfDay(
-        TimeOfDay.fromDateTime(lastBackup),
-        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-      );
-      text =
-          'Last backup: ${localizations.formatMediumDate(lastBackup)}, $time';
+      final day = MaterialLocalizations.of(context)
+          .formatMediumDate(lastBackup);
+      text = 'Last backup: $day, ${timeText(context, lastBackup)}';
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
