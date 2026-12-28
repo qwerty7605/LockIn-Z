@@ -55,9 +55,13 @@ class PlanRow {
 /// line up. With too little room, as with very big words, a row has its
 /// parts under each other instead.
 class PlanRows extends StatelessWidget {
-  const PlanRows(this.rows, {super.key});
+  const PlanRows(this.rows, {super.key, this.alongside = const []});
 
   final List<PlanRow> rows;
+
+  /// The rows of another list on the page. Where there's room, the first
+  /// column is as wide as that one's, so the two lists line up.
+  final List<PlanRow> alongside;
 
   static const _side = 16.0;
   static const _gap = 12.0;
@@ -75,10 +79,12 @@ class PlanRows extends StatelessWidget {
   Widget build(BuildContext context) {
     if (rows.isEmpty) return const SizedBox.shrink();
     final styles = _Styles(Theme.of(context));
-    final whenWidth = math.max(
+    double widthOfWhen(List<PlanRow> rows) => math.max(
       _widest(context, rows.map((row) => row.when), styles.when),
       _widest(context, rows.map((row) => row.then ?? ''), styles.small),
     );
+    final own = widthOfWhen(rows);
+    final shared = math.max(own, widthOfWhen(alongside));
     final reminders = [for (final row in rows) ?row.reminder];
     final reminderWidth = reminders.isEmpty
         ? 0.0
@@ -98,11 +104,15 @@ class PlanRows extends StatelessWidget {
         builder: (context, constraints) {
           final forWords =
               constraints.maxWidth -
-              (_side + whenWidth + _gap + _bar + _gap) -
+              (_side + _gap + _bar + _gap) -
               (reminders.isEmpty ? 0 : _gap + reminderWidth) -
               (hasEnd ? _end : _side);
-          final isNarrow =
-              forWords < MediaQuery.textScalerOf(context).scale(_leastForWords);
+          final least = MediaQuery.textScalerOf(context).scale(_leastForWords);
+          // None of them when there's no room for columns.
+          final whenWidth = [
+            shared,
+            own,
+          ].where((width) => forWords - width >= least).firstOrNull;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -112,7 +122,7 @@ class PlanRows extends StatelessWidget {
                 _Row(
                   row: row,
                   styles: styles,
-                  whenWidth: isNarrow ? null : whenWidth,
+                  whenWidth: whenWidth,
                   reminderWidth: reminders.isEmpty ? null : reminderWidth,
                   hasEnd: hasEnd,
                 ),

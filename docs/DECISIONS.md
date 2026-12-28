@@ -463,7 +463,7 @@ They go to our server, not by email. Google Play's rule for AI apps wants them s
 The owner found the calendar overwhelming on their phone: dots in several colors, a gray band behind other months' days, and each entry's time, kind, dates and alarm in one line of words. Looked at how Google Calendar, Material's date picker and other calendar apps do it.
 - A dot says only that there's something on a day. What it is, is a tap away, and one color can't be mistaken for another.
 - Today has a ring and the day picked is filled, as in Material's date picker. The gray rounds of other months' days say "not here" without joining into a shape of their own.
-- The columns are as wide as the widest words in them, measured once for the whole list, rather than set widths: times are longer in some languages and with bigger words.
+- The columns are as wide as the widest words in them, measured once for the whole list, rather than set widths: times are longer in some languages and with bigger words. The day's plans and "Coming up" share the first column's width, so the two lists line up.
 - "Planner" was both this and a kind of notebook. Google Calendar, Samsung's and Apple's all call this a calendar. Only words users read changed; the code, the links that widgets open (`lockinz://planner`) and what's in backups keep the old name, so nothing made before breaks.
 - Calendar apps list calendars under the account they come from. Folding them keeps a phone with several accounts to a few lines.
 
