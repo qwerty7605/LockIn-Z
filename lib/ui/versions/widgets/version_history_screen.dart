@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/notebook_version.dart';
 import '../../../routing/routes.dart';
 import '../../core/ask.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../view_models/version_history_view_model.dart';
 
@@ -42,7 +44,6 @@ class VersionHistoryScreen extends StatelessWidget {
               onPressed: viewModel.isBusy ? null : () => _saveNow(context),
               icon: const Icon(LucideIcons.save),
             ),
-            const SizedBox(width: 8),
           ],
           bottom: viewModel.isBusy
               ? const PreferredSize(
@@ -104,8 +105,7 @@ class _VersionList extends StatelessWidget {
       );
     }
     return ListView(
-      padding:
-          const EdgeInsets.only(bottom: 24) + MediaQuery.paddingOf(context),
+      padding: const EdgeInsets.only(bottom: 24) + rowMargins(context),
       children: rows,
     );
   }
@@ -114,22 +114,15 @@ class _VersionList extends StatelessWidget {
     final when =
         '${_dayOf(context, version.savedAt)}, '
         '${timeText(context, version.savedAt)}';
-    final action = await showModalBottomSheet<_Action>(
-      context: context,
-      showDragHandle: true,
+    final action = await showSheet<_Action>(
+      context,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(
-                  'Saved $when',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              SheetTitle('Saved $when'),
               const ListTile(
                 leading: Icon(LucideIcons.copyPlus),
                 title: Text('Open as a copy'),

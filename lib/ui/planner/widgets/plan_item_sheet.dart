@@ -12,6 +12,7 @@ import '../../core/form_buttons.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/pick_field.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 import '../../subjects/widgets/subject_field.dart';
@@ -52,11 +53,8 @@ Future<PlanEdit?> showPlanItemSheet(
   Future<List<PlanKind>> Function()? editKinds,
   List<Subject> subjects = const [],
   DateTime Function()? clock,
-}) => showModalBottomSheet<PlanEdit>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<PlanEdit>(
+  context,
   builder: (context) => _PlanItemSheet(
     form: () => PlanItemForm(
       item: item,

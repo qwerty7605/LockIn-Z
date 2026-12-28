@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_link.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
 import '../../notebooks/widgets/notebook_picker.dart';
 import '../view_models/editor_view_model.dart';
@@ -20,22 +21,13 @@ Future<PickedLink?> pickLink(
   BuildContext context,
   EditorViewModel viewModel,
 ) async {
-  final where = await showModalBottomSheet<_Where>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final where = await showSheet<_Where>(
+    context,
     builder: (context) => ListView(
       shrinkWrap: true,
       padding: EdgeInsets.only(bottom: 8 + coveredBottom(context)),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            'Link to…',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-        ),
+        const SheetTitle('Link to…'),
         ListTile(
           leading: const Icon(LucideIcons.file),
           title: const Text('A page of this notebook'),
@@ -104,22 +96,13 @@ Future<PickedLink?> _pickInAnother(
     failed,
   );
   if (pages == null || !context.mounted) return null;
-  return showModalBottomSheet<PickedLink>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showSheet<PickedLink>(
+    context,
     builder: (context) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            'Link to which page?',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-        ),
+        const SheetTitle('Link to which page?'),
         Flexible(
           child: ListView.builder(
             shrinkWrap: true,

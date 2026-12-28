@@ -139,9 +139,12 @@ class AlarmChoice extends StatelessWidget {
 
 /// The calm sound that plays while focus runs, and how loud.
 class CalmSoundChoice extends StatefulWidget {
-  const CalmSoundChoice({super.key, required this.viewModel});
+  const CalmSoundChoice({super.key, required this.viewModel, this.titleStyle});
 
   final StudyTimerViewModel viewModel;
+
+  /// How its title looks when it's not one among others.
+  final TextStyle? titleStyle;
 
   @override
   State<CalmSoundChoice> createState() => _CalmSoundChoiceState();
@@ -169,7 +172,10 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Calm sound while you focus', style: theme.textTheme.titleSmall),
+        Text(
+          'Calm sound while you focus',
+          style: widget.titleStyle ?? theme.textTheme.titleSmall,
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,

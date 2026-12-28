@@ -7,6 +7,7 @@ import '../../../domain/models/holiday_settings.dart';
 import '../../../domain/models/holidays.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/planner_view_model.dart';
 
 /// Opens the choice to show the Philippines' holidays in the planner, which
@@ -14,11 +15,8 @@ import '../view_models/planner_view_model.dart';
 Future<void> showHolidaysSheet(
   BuildContext context,
   PlannerViewModel viewModel,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+) => showSheet<void>(
+  context,
   builder: (context) => ListenableBuilder(
     listenable: viewModel,
     builder: (context, _) => _Holidays(viewModel: viewModel),
@@ -33,11 +31,8 @@ Future<void> showHolidaySheet(
   Holiday holiday, {
   bool all = false,
 }) async {
-  final toAll = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
+  final toAll = await showSheet<bool>(
+    context,
     builder: (context) => ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) =>
@@ -66,12 +61,9 @@ class _Holidays extends StatelessWidget {
         unawaited(viewModel.setHolidays(settings));
     return ListView(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + coveredBottom(context)),
+      padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text('Philippine holidays', style: theme.textTheme.titleLarge),
-        ),
+        const SheetTitle('Philippine holidays'),
         SwitchListTile(
           value: settings.on,
           onChanged: (on) => set(settings.copyWith(on: on)),
@@ -101,11 +93,11 @@ class _Holidays extends StatelessWidget {
             onTap: () => _pickColor(context),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
             child: Text('Which ones', style: theme.textTheme.titleMedium),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
             child: Text(
               'Each with its next date. Tap one to say if you have class '
               'then.',
@@ -114,6 +106,9 @@ class _Holidays extends StatelessWidget {
           ),
           for (final holiday in viewModel.comingHolidays)
             ListTile(
+              // The box to tick has room of its own too: it stands under the
+              // switches.
+              contentPadding: sheetRowWithButton,
               title: Text(holiday.name),
               subtitle: Text(
                 [
@@ -134,7 +129,7 @@ class _Holidays extends StatelessWidget {
               onTap: () => showHolidaySheet(context, viewModel, holiday),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
             child: Text(
               'Dates up to ${PhilippineHolidays.declaredTo} are as the '
               "President declared them. Eid'l Fitr and Eid'l Adha follow the "
@@ -144,7 +139,7 @@ class _Holidays extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
             child: Text(
               "For your town's or school's own days off, add No class to "
               'that day.',
@@ -188,14 +183,14 @@ class _OneHoliday extends StatelessWidget {
     final isOff = settings.isDayOff(holiday);
     return ListView(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + coveredBottom(context)),
+      padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
           child: Text(holiday.name, style: theme.textTheme.titleLarge),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
           child: Text(
             [
               if (holiday.alsoCalled.isNotEmpty) holiday.alsoCalled,

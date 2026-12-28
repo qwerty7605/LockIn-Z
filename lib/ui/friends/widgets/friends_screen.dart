@@ -281,11 +281,12 @@ class _Friends extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: viewModel.refresh,
       child: ListView(
-        padding:
-            const EdgeInsets.symmetric(vertical: 16) + columnMargins(context),
+        padding: const EdgeInsets.symmetric(vertical: 16) + rowMargins(context),
         children: [
           Card(
+            margin: _sides,
             child: ListTile(
+              contentPadding: rowWithButton,
               leading: const Icon(LucideIcons.badgeCheck),
               title: Text(me.name),
               subtitle: Text('Friends add you with ${me.handle}'),
@@ -303,39 +304,44 @@ class _Friends extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          EvenRow(
-            children: [
-              FilledButton.icon(
-                onPressed: viewModel.isBusy ? null : () => _addFriend(context),
-                icon: const Icon(LucideIcons.userPlus),
-                label: const Text('Add a friend'),
-              ),
-              // Later on, it's in the menu.
-              if (me.hasGivenTag)
-                OutlinedButton.icon(
+          Padding(
+            padding: _sides,
+            child: EvenRow(
+              children: [
+                FilledButton.icon(
                   onPressed: viewModel.isBusy
                       ? null
-                      : () => _rename(
-                          context,
-                          viewModel,
-                          me,
-                          startIn: StartIn.code,
-                        ),
-                  icon: const Icon(LucideIcons.pencil),
-                  label: const Text('Pick my own code'),
+                      : () => _addFriend(context),
+                  icon: const Icon(LucideIcons.userPlus),
+                  label: const Text('Add a friend'),
                 ),
-            ],
+                // Later on, it's in the menu.
+                if (me.hasGivenTag)
+                  OutlinedButton.icon(
+                    onPressed: viewModel.isBusy
+                        ? null
+                        : () => _rename(
+                            context,
+                            viewModel,
+                            me,
+                            startIn: StartIn.code,
+                          ),
+                    icon: const Icon(LucideIcons.pencil),
+                    label: const Text('Pick my own code'),
+                  ),
+              ],
+            ),
           ),
-          if (problem != null) ...[
-            const SizedBox(height: 12),
-            ProblemText(friendsProblemText(problem), isPage: true),
-          ],
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: ProblemText(friendsProblemText(problem), isPage: true),
+            ),
           if (overview != null && overview.incoming.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text('Friend requests', style: theme.textTheme.titleMedium),
+            const _Heading('Friend requests'),
             for (final person in overview.incoming)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 4) + _sides,
                 // The answers go under a name too long to have beside them.
                 child: Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -389,14 +395,10 @@ class _Friends extends StatelessWidget {
               ),
           ],
           if (overview != null && overview.outgoing.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Waiting for them to accept',
-              style: theme.textTheme.titleMedium,
-            ),
+            const _Heading('Waiting for them to accept'),
             for (final person in overview.outgoing)
               ListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: rowWithButton,
                 leading: const Icon(LucideIcons.hourglass),
                 title: Text(person.name),
                 subtitle: Text('#${person.tag}'),
@@ -408,12 +410,15 @@ class _Friends extends StatelessWidget {
               ),
           ],
           const SizedBox(height: 24),
-          ChoiceBar(
-            choices: {
-              for (final period in FriendsPeriod.values) period: period.label,
-            },
-            picked: viewModel.period,
-            onPicked: viewModel.setPeriod,
+          Padding(
+            padding: _sides,
+            child: ChoiceBar(
+              choices: {
+                for (final period in FriendsPeriod.values) period: period.label,
+              },
+              picked: viewModel.period,
+              onPicked: viewModel.setPeriod,
+            ),
           ),
           const SizedBox(height: 8),
           if (overview == null && problem == null)
@@ -467,6 +472,21 @@ class _Friends extends StatelessWidget {
   }
 }
 
+/// The sides of what isn't a row, which has them of its own.
+const _sides = EdgeInsets.symmetric(horizontal: 16);
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16) + _sides,
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  );
+}
+
 /// How a code beside or under a name looks.
 TextStyle? _codeStyle(ThemeData theme) => theme.textTheme.bodyMedium?.copyWith(
   color: theme.colorScheme.onSurfaceVariant,
@@ -486,7 +506,7 @@ class _StudyRow extends StatelessWidget {
     final isMe = viewModel.isMe(study);
     final studying = viewModel.isStudying(study);
     return ListTile(
-      contentPadding: EdgeInsets.zero,
+      contentPadding: rowWithButton,
       leading: CircleAvatar(
         backgroundColor: isMe
             ? theme.colorScheme.primary

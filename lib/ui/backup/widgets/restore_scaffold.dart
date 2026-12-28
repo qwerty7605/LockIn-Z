@@ -214,6 +214,7 @@ class _Choices extends StatelessWidget {
         ),
         for (final notebook in viewModel.notebooks)
           CheckboxListTile(
+            contentPadding: rowWithButton,
             value: viewModel.isSelected(notebook.id),
             onChanged: enabled ? (_) => viewModel.toggle(notebook.id) : null,
             title: Text(
@@ -233,6 +234,7 @@ class _Choices extends StatelessWidget {
         if (viewModel.hasSettings) ...[
           const Divider(),
           CheckboxListTile(
+            contentPadding: rowWithButton,
             value: viewModel.withSettings,
             onChanged: enabled
                 ? (picked) => viewModel.setWithSettings(picked ?? false)

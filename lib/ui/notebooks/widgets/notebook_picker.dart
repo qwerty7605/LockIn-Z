@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 
 /// Lets the user pick one of [notebooks], in the order they're in, each with
 /// the folder [library] keeps it in. Returns null if they close it.
@@ -41,11 +42,8 @@ Future<({Notebook? notebook})?> _show(
   required List<Notebook> notebooks,
   required Library library,
   String? newOne,
-}) => showModalBottomSheet<({Notebook? notebook})>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+}) => showSheet<({Notebook? notebook})>(
+  context,
   builder: (context) => _NotebookPicker(
     title: title,
     newOne: newOne,
@@ -91,16 +89,10 @@ class _NotebookPickerState extends State<_NotebookPicker> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            widget.title,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-        ),
+        SheetTitle(widget.title),
         if (widget.notebooks.length > _fewNotebooks)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: TextField(
               textInputAction: TextInputAction.search,
               decoration: const InputDecoration(

@@ -32,6 +32,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
+import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
 import '../../reading/view_models/pages_reading.dart';
@@ -1394,9 +1395,8 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _showRecordings(EditorViewModel viewModel) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
+    showSheet<void>(
+      context,
       builder: (sheetContext) => RecordingsSheet(
         viewModel: viewModel,
         onPlay: (recording) {

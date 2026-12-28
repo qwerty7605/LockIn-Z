@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/binned_notebook.dart';
 import '../../core/ask.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/bin_view_model.dart';
 
@@ -27,9 +28,7 @@ class BinScreen extends StatelessWidget {
       );
     } else {
       body = ListView(
-        padding:
-            const EdgeInsets.symmetric(vertical: 8) +
-            MediaQuery.paddingOf(context).copyWith(top: 0),
+        padding: const EdgeInsets.symmetric(vertical: 8) + rowMargins(context),
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -49,7 +48,6 @@ class BinScreen extends StatelessWidget {
               onPressed: () => _emptyBin(context),
               child: const Text('Empty'),
             ),
-          const SizedBox(width: 8),
         ],
       ),
       body: body,
@@ -85,6 +83,7 @@ class _BinnedTile extends StatelessWidget {
     final days = viewModel.daysLeft(notebook);
     final title = notebook.notebook.title;
     return ListTile(
+      contentPadding: rowWithButton,
       leading: const Icon(LucideIcons.notebook),
       title: Text(title),
       subtitle: Text(

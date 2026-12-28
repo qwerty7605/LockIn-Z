@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/color_palettes.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../core/even.dart';
+import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 import 'paper_painter.dart';
@@ -12,11 +13,8 @@ import 'paper_ruling.dart';
 /// Lets the user change the paper of the page being viewed, or of every
 /// page: its lines, how far apart they are, and its colors.
 Future<void> showPaperSheet(BuildContext context, EditorViewModel viewModel) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showSheet<void>(
+      context,
       builder: (context) => _PaperSheet(viewModel: viewModel),
     );
 
@@ -123,7 +121,7 @@ class _PaperSheetState extends State<_PaperSheet> {
     // the others white.
     final forAll = viewModel.pages.length > 1 && page.pdf == null;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

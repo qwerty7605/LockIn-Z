@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../view_models/editor_view_model.dart';
+import '../../core/sheet.dart';
 
 /// Opens the notebook's bookmarks: a button that bookmarks the page being
 /// viewed, or takes its bookmark away, and the bookmarked pages, to go to
@@ -11,10 +12,8 @@ Future<void> showBookmarksSheet(
   EditorViewModel viewModel, {
   required ValueChanged<int> goTo,
   required VoidCallback onMakeContents,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
+}) => showSheet<void>(
+  context,
   // The sheet is outside the editor's provider, so it listens to the view
   // model directly.
   builder: (context) => ListenableBuilder(
@@ -68,10 +67,7 @@ class _Bookmarks extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text('Bookmarks', style: theme.textTheme.titleLarge),
-            ),
+            const SheetTitle('Bookmarks'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Align(
@@ -94,7 +90,7 @@ class _Bookmarks extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
+                  child: OutlinedButton.icon(
                     icon: const Icon(LucideIcons.tableOfContents),
                     label: const Text('List them on a contents page'),
                     onPressed: () {
@@ -124,10 +120,7 @@ class _Bookmarks extends StatelessWidget {
                   children: [
                     for (final (:index, :name) in bookmarks)
                       ListTile(
-                        contentPadding: const EdgeInsets.only(
-                          left: 24,
-                          right: 8,
-                        ),
+                        contentPadding: sheetRowWithButton,
                         leading: Icon(
                           LucideIcons.bookmark,
                           color: theme.colorScheme.primary,

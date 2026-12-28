@@ -8,17 +8,15 @@ import '../../core/ask.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/name_field.dart';
+import '../../core/sheet.dart';
 import '../view_models/subjects_view_model.dart';
 
 /// Opens the list of subjects, to add, rename, recolor, reorder or delete
 /// them.
 Future<void> showSubjectsSheet(BuildContext context) {
   final repository = context.read<SubjectRepository>();
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
+  return showSheet<void>(
+    context,
     builder: (context) => ChangeNotifierProvider(
       create: (_) => SubjectsViewModel(repository),
       child: const _SubjectsList(),
@@ -72,7 +70,7 @@ class _SubjectsList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 16, 4),
+            padding: const EdgeInsets.fromLTRB(24, 0, 12, 4),
             child: Row(
               children: [
                 Expanded(
@@ -112,18 +110,14 @@ class _SubjectsList extends StatelessWidget {
             child: ReorderableListView.builder(
               scrollController: scroll,
               buildDefaultDragHandles: false,
-              padding: EdgeInsets.fromLTRB(
-                8,
-                0,
-                8,
-                24 + coveredBottom(context),
-              ),
+              padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
               itemCount: subjects.length,
               onReorderItem: viewModel.move,
               itemBuilder: (context, index) {
                 final subject = subjects[index];
                 return ListTile(
                   key: ValueKey(subject.id),
+                  contentPadding: sheetRowWithButton,
                   leading: ColorDot(
                     color: subject.color,
                     size: 28,
@@ -145,7 +139,7 @@ class _SubjectsList extends StatelessWidget {
                   trailing: ReorderableDragStartListener(
                     index: index,
                     child: const Padding(
-                      padding: EdgeInsets.all(8),
+                      padding: EdgeInsets.all(12),
                       child: Icon(LucideIcons.gripVertical),
                     ),
                   ),

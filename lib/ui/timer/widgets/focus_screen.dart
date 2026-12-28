@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../data/services/screen_awake.dart';
 import '../../../domain/models/study_timer.dart';
 import '../../core/even.dart';
+import '../../core/sheet.dart';
 import '../view_models/study_timer_view_model.dart';
 import 'study_timer.dart';
 import 'timer_choices.dart';
@@ -167,17 +168,18 @@ class _FocusScreenState extends State<FocusScreen> {
   void _chooseSound(BuildContext context) {
     final viewModel = context.read<StudyTimerViewModel>();
     unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
+      showSheet<void>(
+        context,
         builder: (context) => ChangeNotifierProvider.value(
           value: viewModel,
           child: Consumer<StudyTimerViewModel>(
             builder: (context, viewModel, _) => SafeArea(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                child: CalmSoundChoice(viewModel: viewModel),
+                child: CalmSoundChoice(
+                  viewModel: viewModel,
+                  titleStyle: Theme.of(context).textTheme.titleLarge,
+                ),
               ),
             ),
           ),

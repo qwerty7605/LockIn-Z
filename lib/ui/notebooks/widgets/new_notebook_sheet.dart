@@ -6,6 +6,7 @@ import '../../../domain/models/page_design.dart';
 import '../../editor/widgets/design_picture.dart';
 import '../../editor/widgets/paper_painter.dart';
 import '../../editor/widgets/paper_sheet.dart';
+import '../../core/sheet.dart';
 
 /// What the New notebook sheet gives back: the notebook's name, and how its
 /// pages start.
@@ -19,11 +20,8 @@ Future<NewNotebook?> showNewNotebookSheet(
   required NotebookStart start,
   List<PageDesign> designs = const [],
   Future<PageDesignContent> Function(String id)? loadDesign,
-}) => showModalBottomSheet<NewNotebook>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+}) => showSheet<NewNotebook>(
+  context,
   builder: (context) => _NewNotebookSheet(
     start: start,
     designs: loadDesign == null ? const [] : designs,
@@ -96,8 +94,8 @@ class _NewNotebookSheetState extends State<_NewNotebookSheet> {
     return Padding(
       // Above the keyboard while the name is typed.
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
+        left: sheetMargin,
+        right: sheetMargin,
         bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: Column(

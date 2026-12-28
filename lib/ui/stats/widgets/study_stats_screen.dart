@@ -27,7 +27,6 @@ class StudyStatsScreen extends StatelessWidget {
             icon: const Icon(LucideIcons.users),
             label: const Text('Friends'),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: viewModel.isLoading

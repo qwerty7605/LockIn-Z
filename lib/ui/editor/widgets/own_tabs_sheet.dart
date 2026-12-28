@@ -5,6 +5,7 @@ import '../../../domain/models/page_paper.dart';
 import '../../core/ask.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
 
 /// Lists a binder planner's tabs of the user's own, to add, rename,
@@ -12,11 +13,8 @@ import '../view_models/editor_view_model.dart';
 Future<void> showOwnTabsSheet(
   BuildContext context,
   EditorViewModel viewModel,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+) => showSheet<void>(
+  context,
   builder: (context) => ListenableBuilder(
     listenable: viewModel,
     builder: (context, _) => _OwnTabs(viewModel: viewModel),
@@ -69,24 +67,28 @@ class _OwnTabs extends StatelessWidget {
     final theme = Theme.of(context);
     final tabs = viewModel.plannerOwnTabs;
     return Padding(
-      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
+      padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Your tabs', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'Tabs of your own, such as Thesis or Org, go after Year, To-do, '
-              'Stickers and Notes. Each has pages of its own: tap it, then a '
-              'paper. Up to ${PlannerTab.most}.',
-              style: theme.textTheme.bodyMedium,
+            const SheetTitle('Your tabs'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: Text(
+                'Tabs of your own, such as Thesis or Org, go after Year, '
+                'To-do, Stickers and Notes. Each has pages of its own: tap '
+                'it, then a paper. Up to ${PlannerTab.most}.',
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
-            const SizedBox(height: 12),
             if (tabs.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
                 child: Text(
                   'No tabs of your own yet.',
                   style: theme.textTheme.bodyMedium,
@@ -94,7 +96,7 @@ class _OwnTabs extends StatelessWidget {
               ),
             for (final tab in tabs)
               ListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: sheetRowWithButton,
                 leading: Container(
                   width: 24,
                   height: 24,
@@ -126,14 +128,17 @@ class _OwnTabs extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed: tabs.length < PlannerTab.most
-                    ? () => _add(context)
-                    : null,
-                icon: const Icon(LucideIcons.plus),
-                label: const Text('Add a tab'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  onPressed: tabs.length < PlannerTab.most
+                      ? () => _add(context)
+                      : null,
+                  icon: const Icon(LucideIcons.plus),
+                  label: const Text('Add a tab'),
+                ),
               ),
             ),
           ],

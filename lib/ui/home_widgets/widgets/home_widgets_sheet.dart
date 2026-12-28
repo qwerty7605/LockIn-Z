@@ -5,19 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/home_widgets_view_model.dart';
 
 /// Lists the app's home screen widgets, each with a way to add it.
-Future<void> showHomeWidgetsSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => ChangeNotifierProvider(
-        create: (context) => HomeWidgetsViewModel(repository: context.read()),
-        child: const _HomeWidgetsSheet(),
-      ),
-    );
+Future<void> showHomeWidgetsSheet(BuildContext context) => showSheet<void>(
+  context,
+  builder: (context) => ChangeNotifierProvider(
+    create: (context) => HomeWidgetsViewModel(repository: context.read()),
+    child: const _HomeWidgetsSheet(),
+  ),
+);
 
 class _HomeWidgetsSheet extends StatelessWidget {
   const _HomeWidgetsSheet();

@@ -7,6 +7,7 @@ import '../../../data/services/phone_calendar_service.dart';
 import '../../../domain/models/phone_calendar.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
+import '../../core/sheet.dart';
 import '../view_models/planner_view_model.dart';
 
 /// Opens the choice to show the phone's calendar in the planner, and which
@@ -16,11 +17,8 @@ Future<void> showPhoneCalendarSheet(
   PlannerViewModel viewModel,
 ) {
   unawaited(viewModel.loadPhoneCalendars());
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
+  return showSheet<void>(
+    context,
     builder: (context) => ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) => _PhoneCalendar(viewModel: viewModel),
@@ -60,15 +58,9 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
     );
     return ListView(
       shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + coveredBottom(context)),
+      padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            "Your $device's calendar",
-            style: theme.textTheme.titleLarge,
-          ),
-        ),
+        SheetTitle("Your $device's calendar"),
         SwitchListTile(
           value: settings.on,
           onChanged: _turn,
@@ -81,6 +73,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
         ),
         if (access == CalendarAccess.denied)
           ListTile(
+            contentPadding: sheetRowWithButton,
             leading: const Icon(LucideIcons.lock),
             title: const Text("LockIn Z isn't allowed to read your calendar."),
             subtitle: Text(
@@ -100,12 +93,12 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
           ),
         if (settings.on && access == CalendarAccess.allowed) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
             child: Text('Calendars', style: theme.textTheme.titleMedium),
           ),
           if (accounts.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
               child: Text('This $device has no calendars yet.', style: muted),
             ),
           for (final account in accounts)
@@ -117,6 +110,7 @@ class _PhoneCalendarState extends State<_PhoneCalendar> {
         ],
         if (!settings.on && access == CalendarAccess.allowed)
           ListTile(
+            contentPadding: sheetRowWithButton,
             leading: const Icon(LucideIcons.shieldCheck),
             title: const Text('LockIn Z may still read your calendar.'),
             subtitle: Text(
@@ -171,7 +165,7 @@ class _Account extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
             child: Text(name, style: theme.textTheme.bodyMedium),
           ),
           ...children,
@@ -185,6 +179,7 @@ class _Account extends StatelessWidget {
       textColor: theme.colorScheme.onSurface,
       iconColor: theme.colorScheme.onSurfaceVariant,
       controlAffinity: ListTileControlAffinity.trailing,
+      tilePadding: sheetRowFromChoice,
       childrenPadding: const EdgeInsets.only(left: 32),
       leading: Checkbox(
         // As small as those of the calendars, so they line up.
@@ -227,6 +222,7 @@ class _Account extends StatelessWidget {
         ? 'LockIn Z already shows these.'
         : subtitle;
     return CheckboxListTile(
+      contentPadding: sheetRowFromChoice,
       controlAffinity: ListTileControlAffinity.leading,
       activeColor: color,
       checkColor: textOn(color),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import 'paper_painter.dart';
 
 /// What the user picked for a planner's day pages.
@@ -17,11 +18,8 @@ Future<DayPagesChoice?> showDayPagesSheet(
   BuildContext context, {
   required PlannerTemplate sample,
   Size pageSize = const Size(595.28, 841.89),
-}) => showModalBottomSheet<DayPagesChoice>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<DayPagesChoice>(
+  context,
   builder: (context) => _DayPagesForm(sample: sample, pageSize: pageSize),
 );
 

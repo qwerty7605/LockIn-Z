@@ -5,6 +5,7 @@ import '../../../domain/models/notebook_page.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
 /// What the user picked for a new planner.
@@ -33,11 +34,8 @@ Future<PlannerSetup?> showPlannerSetup(
   BuildContext context, {
   required DateTime today,
   bool spreads = false,
-}) => showModalBottomSheet<PlannerSetup>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<PlannerSetup>(
+  context,
   builder: (context) => _PlannerSetupForm(today: today, spreads: spreads),
 );
 

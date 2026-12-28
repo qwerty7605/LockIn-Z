@@ -10,6 +10,7 @@ import '../../../../domain/models/schedule_designs.dart';
 import '../../../core/ask.dart';
 import '../../../core/menu_label.dart';
 import '../../../core/screen_title.dart';
+import '../../../core/sheet.dart';
 import '../../../core/side_scroll.dart';
 import '../../drawing/schedule_pen.dart';
 import '../../view_models/schedule_view_model.dart';
@@ -67,6 +68,9 @@ class DesignOptions extends StatelessWidget {
   static const DesignFilter all = (group: null, isMine: false);
   static const DesignFilter mine = (group: null, isMine: true);
 
+  /// How many of the buttons aren't in the menu.
+  static const _inSight = 2;
+
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<ScheduleViewModel>();
@@ -119,8 +123,20 @@ class DesignOptions extends StatelessWidget {
         final height = constraints.maxHeight - 56 - 8;
         const buttons = 48.0;
         final lowest = _Strip.lowestFor(context, look.size);
-        // Where there's no room for a row of buttons, a menu has them.
+        // The buttons used most stand in a row, the others in a menu at its
+        // end. Where there's no room for a row, the menu has all of them.
         final isLow = height - buttons < lowest;
+        final menu = PopupMenuButton<VoidCallback>(
+          tooltip: 'More for designs',
+          icon: const Icon(LucideIcons.ellipsisVertical),
+          onSelected: (onPressed) => onPressed(),
+          itemBuilder: (context) => [
+            for (final (:icon, :label, :onPressed) in actions.skip(
+              isLow ? 0 : _inSight,
+            ))
+              PopupMenuItem(value: onPressed, child: MenuLabel(icon, label)),
+          ],
+        );
         final kinds = SideScroll(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           children: [
@@ -149,18 +165,7 @@ class DesignOptions extends StatelessWidget {
                   Expanded(child: kinds),
                   Padding(
                     padding: const EdgeInsets.only(top: 8, right: 4),
-                    child: PopupMenuButton<VoidCallback>(
-                      tooltip: 'More for designs',
-                      icon: const Icon(LucideIcons.ellipsisVertical),
-                      onSelected: (onPressed) => onPressed(),
-                      itemBuilder: (context) => [
-                        for (final (:icon, :label, :onPressed) in actions)
-                          PopupMenuItem(
-                            value: onPressed,
-                            child: MenuLabel(icon, label),
-                          ),
-                      ],
-                    ),
+                    child: menu,
                   ),
                 ],
               )
@@ -176,16 +181,27 @@ class DesignOptions extends StatelessWidget {
               height: math.max(lowest, isLow ? height : height - buttons),
             ),
             if (!isLow)
-              SideScroll(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  for (final (:icon, :label, :onPressed) in actions)
-                    TextButton.icon(
-                      icon: Icon(icon),
-                      label: Text(label),
-                      onPressed: onPressed,
+              Padding(
+                // The buttons have 12 of their own around them.
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SideScroll(
+                        children: [
+                          for (final (:icon, :label, :onPressed)
+                              in actions.take(_inSight))
+                            TextButton.icon(
+                              icon: Icon(icon),
+                              label: Text(label),
+                              onPressed: onPressed,
+                            ),
+                        ],
+                      ),
                     ),
-                ],
+                    menu,
+                  ],
+                ),
               ),
           ],
         );
@@ -455,23 +471,15 @@ class _DesignTile extends StatelessWidget {
 /// Lets the user rename or delete a design of theirs.
 Future<void> _changeOwn(BuildContext context, OwnScheduleDesign own) async {
   final viewModel = context.read<ScheduleViewModel>();
-  final delete = await showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    // Half a phone on its side is too low for it.
-    isScrollControlled: true,
+  final delete = await showSheet<bool>(
+    context,
     builder: (context) => SafeArea(
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              title: Text(
-                own.name,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
+            SheetTitle(own.name),
             ListTile(
               leading: const Icon(LucideIcons.pencil),
               title: const Text('Rename'),

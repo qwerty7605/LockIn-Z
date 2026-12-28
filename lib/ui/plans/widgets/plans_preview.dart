@@ -7,6 +7,7 @@ import '../../../data/services/pretend_plans.dart';
 import '../../../data/services/shop.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/plan_text.dart';
+import '../../core/sheet.dart';
 
 /// Opens the pages of a preview's pretend shop over [child], as a real shop
 /// opens its own.
@@ -40,10 +41,8 @@ class _PretendShopPagesState extends State<PretendShopPages> {
     final page = shop.asks;
     if (page == null || _isShowing) return;
     _isShowing = true;
-    final answer = await showModalBottomSheet<Object>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final answer = await showSheet<Object>(
+      context,
       builder: (context) => _ShopPage(shop: shop, page: page),
     );
     _isShowing = false;

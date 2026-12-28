@@ -18,6 +18,7 @@ import '../../core/themes/app_theme.dart';
 import '../../core/try_or_tell.dart';
 import '../../core/while_on_screen.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../../timer/widgets/study_timer.dart';
@@ -315,7 +316,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         ),
                     ],
                   ),
-                  const SizedBox(width: 8),
                 ],
                 bottom: busy
                     ? const PreferredSize(
@@ -442,7 +442,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                 label: Text(label),
               ),
             ),
-        const SizedBox(width: 8),
       ],
     );
   }
@@ -1042,12 +1041,8 @@ enum _CreateAction { notebook, planner, folder, pdf, scan, notebookFile }
 /// What the + button makes: a notebook, a folder, or a notebook from a PDF,
 /// photos or a notebook file, in the folder being shown.
 Future<void> _showCreateMenu(BuildContext context) async {
-  final action = await showModalBottomSheet<_CreateAction>(
-    context: context,
-    showDragHandle: true,
-    // As high as the choices need: they'd be cut off at half the screen.
-    isScrollControlled: true,
-    useSafeArea: true,
+  final action = await showSheet<_CreateAction>(
+    context,
     builder: (context) => SafeArea(
       // Phones on their side may not fit every choice.
       child: SingleChildScrollView(

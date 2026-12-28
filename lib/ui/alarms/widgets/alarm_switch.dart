@@ -58,15 +58,17 @@ class AlarmSwitch extends StatelessWidget {
                   },
           ),
           if (value)
-            TextButton.icon(
-              onPressed: () async {
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(LucideIcons.music),
+              title: const Text('Alarm sound and test'),
+              trailing: const Icon(LucideIcons.chevronRight),
+              onTap: () async {
                 closeKeyboard();
                 await showAlarmsSheet(context);
                 // Whether they ring during classes may be another now.
                 await alarms.load();
               },
-              icon: const Icon(LucideIcons.music, size: 18),
-              label: const Text('Alarm sound and test'),
             ),
         ],
       );

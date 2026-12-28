@@ -175,7 +175,6 @@ class StraightenScreen extends StatelessWidget {
                   : () => _finish(context),
               child: const Text('Done'),
             ),
-          const SizedBox(width: 8),
         ],
       ),
       body: photo == null
@@ -197,8 +196,7 @@ class StraightenScreen extends StatelessWidget {
                       child: Text(
                         viewModel.looking
                             ? 'Looking for the page…'
-                            : 'Drag the circles to the corners of the page or '
-                                  'board.',
+                            : 'Drag the circles to the corners.',
                         textAlign: TextAlign.center,
                       ),
                     ),

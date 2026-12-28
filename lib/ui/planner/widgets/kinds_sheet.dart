@@ -6,16 +6,14 @@ import '../../core/ask.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/name_field.dart';
+import '../../core/sheet.dart';
 import '../view_models/planner_view_model.dart';
 
 /// Opens the list of kinds of entry, to rename, recolor, hide, reorder,
 /// add or delete them.
 Future<void> showKindsSheet(BuildContext context, PlannerViewModel viewModel) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
+    showSheet<void>(
+      context,
       builder: (context) => ListenableBuilder(
         listenable: viewModel,
         builder: (context, _) => _KindsList(viewModel: viewModel),
@@ -61,7 +59,7 @@ class _KindsList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 16, 4),
+            padding: const EdgeInsets.fromLTRB(24, 0, 12, 4),
             child: Row(
               children: [
                 Expanded(
@@ -94,12 +92,7 @@ class _KindsList extends StatelessWidget {
             child: ReorderableListView.builder(
               scrollController: scroll,
               buildDefaultDragHandles: false,
-              padding: EdgeInsets.fromLTRB(
-                8,
-                0,
-                8,
-                24 + coveredBottom(context),
-              ),
+              padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
               itemCount: kinds.length,
               onReorderItem: viewModel.moveKind,
               itemBuilder: (context, index) {
@@ -113,6 +106,7 @@ class _KindsList extends StatelessWidget {
                 ];
                 return ListTile(
                   key: ValueKey(kind.id),
+                  contentPadding: sheetRowWithButton,
                   leading: ColorDot(
                     color: kind.color,
                     size: 28,
@@ -152,7 +146,7 @@ class _KindsList extends StatelessWidget {
                       ReorderableDragStartListener(
                         index: index,
                         child: const Padding(
-                          padding: EdgeInsets.all(8),
+                          padding: EdgeInsets.all(12),
                           child: Icon(LucideIcons.gripVertical),
                         ),
                       ),

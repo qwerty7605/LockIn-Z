@@ -7,6 +7,7 @@ import '../../../domain/models/quiz.dart';
 import '../../../domain/models/summary.dart';
 import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
 
@@ -81,9 +82,8 @@ Future<void> askThenMake(
   StudyViewModel viewModel,
   StudyMaking making,
 ) async {
-  final asked = await showModalBottomSheet<_Asked>(
-    context: context,
-    isScrollControlled: true,
+  final asked = await showSheet<_Asked>(
+    context,
     builder: (context) => _FocusSheet(
       making: making,
       last: viewModel.lastFocus[making.name] ?? '',

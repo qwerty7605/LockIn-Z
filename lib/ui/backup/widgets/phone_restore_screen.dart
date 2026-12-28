@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../data/services/backup_place.dart';
 import '../../../domain/models/phone_backup.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
 import '../../core/size_text.dart';
 import '../view_models/phone_restore_view_model.dart';
 import 'backup_time.dart';
@@ -53,6 +54,7 @@ class PhoneRestoreScreen extends StatelessWidget {
       header: [
         if (backup != null)
           ListTile(
+            contentPadding: rowWithButton,
             leading: const Icon(LucideIcons.calendarClock),
             title: Text(
               'Backup from ${backupTimeText(context, backup.savedAt)}',
@@ -103,12 +105,9 @@ class PhoneRestoreScreen extends StatelessWidget {
     BuildContext context,
     PhoneRestoreViewModel viewModel,
   ) async {
-    final picked = await showModalBottomSheet<Object>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      constraints: const BoxConstraints(maxWidth: 600),
+    final picked = await showSheet<Object>(
+      context,
+      constraints: const BoxConstraints(maxWidth: 700),
       builder: (context) => _Backups(viewModel: viewModel),
     );
     if (picked is BackupFile) {
@@ -132,6 +131,7 @@ class _Backups extends StatelessWidget {
       shrinkWrap: true,
       padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
       children: [
+        const SheetTitle('Backups'),
         for (final backup in viewModel.backups)
           ListTile(
             leading: Icon(
@@ -179,7 +179,7 @@ class _WithoutFiles extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+      padding: const EdgeInsets.fromLTRB(16, 16, 4, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

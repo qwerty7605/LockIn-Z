@@ -8,6 +8,7 @@ import '../../../domain/models/sticker.dart';
 import '../../core/ask.dart';
 import '../../core/picture_files.dart';
 import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import '../sticker_packs.dart';
 import '../view_models/stickers_view_model.dart';
 import 'sticker_painter.dart';
@@ -16,11 +17,8 @@ import 'sticker_painter.dart';
 /// put on the page, if any.
 Future<Sticker?> showStickerSheet(BuildContext context) {
   final height = MediaQuery.sizeOf(context).height;
-  return showModalBottomSheet<Sticker>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+  return showSheet<Sticker>(
+    context,
     constraints: BoxConstraints(
       maxWidth: 640,
       // The page stays in sight, except on a phone on its side, which is
@@ -155,7 +153,7 @@ class _StickerSheetState extends State<StickerSheet> {
       ),
     );
     Widget grid(int count, NullableIndexedWidgetBuilder tile) => SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
       sliver: SliverGrid.builder(
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 112,

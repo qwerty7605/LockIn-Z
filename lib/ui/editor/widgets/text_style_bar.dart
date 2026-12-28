@@ -95,10 +95,7 @@ class _TextStyleBarState extends State<TextStyleBar> {
           if (widget.isOneRow)
             SideScroll(children: buttons)
           else
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: buttons,
-            ),
+            EvenWrap(spacing: 0, runSpacing: 0, children: buttons),
           if (_showsSymbols)
             SideScroll(
               children: [

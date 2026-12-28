@@ -180,7 +180,6 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 ),
             ],
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(top: false, bottom: false, child: body),
@@ -614,6 +613,7 @@ class _LateReminders extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.symmetric(vertical: 8),
     child: ListTile(
+      contentPadding: rowWithButton,
       leading: const Icon(LucideIcons.bellRing),
       title: Text(lateTitle(rings: viewModel.nextAlarm != null)),
       subtitle: Text(lateText(context, rings: viewModel.nextAlarm != null)),

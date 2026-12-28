@@ -173,6 +173,9 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 2,
         centerTitle: false,
+        // The last button's icon is as far from its side as the first one's,
+        // 16. It would be 12 otherwise.
+        actionsPadding: const EdgeInsetsDirectional.only(end: 4),
         titleTextStyle: titleFont.copyWith(
           color: colors.onSurface,
           fontSize: 22,
@@ -202,6 +205,9 @@ abstract final class AppTheme {
         ),
       ),
       dialogTheme: const DialogThemeData(
+        // As Material has them: a line of words would run across a tablet's
+        // whole screen otherwise.
+        constraints: BoxConstraints(minWidth: 280, maxWidth: 560),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(28)),
         ),
@@ -247,7 +253,15 @@ abstract final class AppTheme {
         style: ButtonStyle(shape: WidgetStatePropertyAll(StadiumBorder())),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(style: wordButton),
-      textButtonTheme: TextButtonThemeData(style: wordButton),
+      textButtonTheme: TextButtonThemeData(
+        style: wordButton.copyWith(
+          // Without this there's more at the end of one with an icon, and less
+          // with big words, so rows that end in one wouldn't be even.
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.5),

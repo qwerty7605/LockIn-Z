@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/flashcard_reminder.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import '../../core/time_text.dart';
 import '../../core/weekday_choice.dart';
 import '../view_models/flashcard_reminder_view_model.dart';
@@ -51,23 +52,14 @@ class _FlashcardReminderProviderState extends State<FlashcardReminderProvider> {
 
 /// Opens whether and when to be reminded of due flashcards.
 Future<void> showFlashcardReminderSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
+    showSheet<void>(
+      context,
       builder: (context) => FlashcardReminderProvider(
         child: ListView(
           shrinkWrap: true,
-          padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + coveredBottom(context)),
+          padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'Flashcard reminder',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
+            const SheetTitle('Flashcard reminder'),
             const FlashcardReminderFields(),
           ],
         ),
@@ -121,6 +113,13 @@ class FlashcardReminderFields extends StatelessWidget {
     final theme = Theme.of(context);
     final reminder = viewModel.reminder;
     final canRemind = viewModel.spacedReview;
+    // As far from the sides as the rows, on a page and in a sheet.
+    final sides = ListTileTheme.of(context).contentPadding ?? EdgeInsets.zero;
+    final around = const EdgeInsets.only(bottom: 8).add(sides);
+    // A button at the end has 12 of its own around its words.
+    final beforeButton = sides.subtract(
+      const EdgeInsetsDirectional.only(end: 12),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -139,6 +138,7 @@ class FlashcardReminderFields extends StatelessWidget {
         ),
         if (viewModel.isBlocked)
           ListTile(
+            contentPadding: beforeButton,
             leading: Icon(LucideIcons.bellOff, color: theme.colorScheme.error),
             title: const Text("It can't come yet"),
             subtitle: const Text(
@@ -164,21 +164,21 @@ class FlashcardReminderFields extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: around,
             child: WeekdayChoice(
               picked: reminder.weekdays,
               onChanged: (day, on) => unawaited(viewModel.setWeekday(day, on)),
             ),
           ),
           if (viewModel.needsDay)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: ProblemText(
+            Padding(
+              padding: around,
+              child: const ProblemText(
                 'It needs at least one day. To stop it, turn it off above.',
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: around,
             child: Text(
               switch (viewModel.next) {
                 null => 'No cards are due yet.',
@@ -191,6 +191,7 @@ class FlashcardReminderFields extends StatelessWidget {
           ),
           if (viewModel.mayBeLate && !viewModel.isBlocked)
             ListTile(
+              contentPadding: beforeButton,
               leading: const Icon(LucideIcons.clockAlert),
               title: const Text('It may come up to an hour late'),
               subtitle: const Text(
