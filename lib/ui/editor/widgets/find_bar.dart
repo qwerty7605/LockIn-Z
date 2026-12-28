@@ -9,7 +9,10 @@ import '../view_models/find_view_model.dart';
 /// A bar to find words on a notebook's pages and go from one place that has
 /// them to the next.
 class FindBar extends StatefulWidget {
-  const FindBar({super.key, required this.onClose});
+  const FindBar({super.key, required this.onReplace, required this.onClose});
+
+  /// Asks what to put in place of the words looked for.
+  final ValueChanged<String> onReplace;
 
   final VoidCallback onClose;
 
@@ -112,42 +115,56 @@ class _FindBarState extends State<FindBar> {
                 ),
               ],
             ),
-            if (current != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'Page ${current.pageIndex + 1}: ',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      TextSpan(text: current.before),
-                      TextSpan(
-                        text: current.match,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          backgroundColor: theme.colorScheme.primaryContainer,
-                        ),
-                      ),
-                      TextSpan(text: current.after),
-                    ],
+            if (viewModel.query.trim().isNotEmpty)
+              Row(
+                children: [
+                  Expanded(
+                    child: current != null
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Page ${current.pageIndex + 1}: ',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  TextSpan(text: current.before),
+                                  TextSpan(
+                                    text: current.match,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      backgroundColor:
+                                          theme.colorScheme.primaryContainer,
+                                    ),
+                                  ),
+                                  TextSpan(text: current.after),
+                                ],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          )
+                        : viewModel.handwritingUnread && !viewModel.isReading
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
+                            child: Text(
+                              "Some handwriting isn't searched: download its language "
+                              'under More options → Writing to text.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-              )
-            else if (viewModel.handwritingUnread &&
-                viewModel.query.trim().isNotEmpty &&
-                !viewModel.isReading)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
-                child: Text(
-                  "Some handwriting isn't searched: download its language "
-                  'under More options → Writing to text.',
-                  style: theme.textTheme.bodySmall,
-                ),
+                  TextButton(
+                    onPressed: () => widget.onReplace(_words.text),
+                    child: const Text('Replace'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
               ),
             if (scans != null &&
                 scans.total > 0 &&

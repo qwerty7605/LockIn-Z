@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
-import 'dart:ui' show Rect, Size;
+import 'dart:ui' show Color, Rect, Size;
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:uuid/uuid.dart';
@@ -45,7 +46,9 @@ import '../../../domain/models/page_clip.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_link.dart';
+import '../../../domain/models/contents_page.dart';
 import '../../../domain/models/page_table.dart';
+import '../../../domain/models/text_replacing.dart';
 import '../../../domain/models/text_look.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
@@ -75,6 +78,7 @@ import '../ink/stroke_outline.dart';
 import '../ink/text_export.dart';
 import '../ink/text_highlight.dart';
 import '../ink/table_layout.dart';
+import '../../core/readable_color.dart';
 import '../ink/text_layout.dart';
 import '../widgets/paper_ruling.dart';
 import 'page_ink.dart';
@@ -1204,6 +1208,208 @@ class EditorViewModel extends ChangeNotifier {
       (text) =>
           text.copyWith(content: PageTable.contentOf(cells), table: table),
     );
+  }
+
+  /// The text of every page as it is now, by page ID.
+  Future<Map<String, List<PageText>>> _everyText() async {
+    await _saving;
+    final texts = await _pageRepository.getTextsByPage(notebookId);
+    return {
+      for (final page in _pages)
+        page.pageId: page.isLoaded
+            ? page.texts.value
+            : texts[page.pageId] ?? const [],
+    };
+  }
+
+  /// Puts [to] in place of [find] in everything typed in the notebook, in
+  /// one undo step. Returns how many places that were, on how many pages.
+  /// Handwriting, pictures and the PDF's own words stay as they are.
+  Future<({int places, int pages})> replaceTyped(
+    String find,
+    String to, {
+    bool matchCase = false,
+    bool wholeWords = false,
+  }) async {
+    final texts = await _everyText();
+    if (_disposed) return (places: 0, pages: 0);
+    final before = <PageText>[];
+    final after = <PageText>[];
+    var places = 0;
+    for (final page in _pages) {
+      for (final text in texts[page.pageId] ?? const <PageText>[]) {
+        final (:content, :look, :count) = replaceWords(
+          text.content,
+          text.look,
+          find: find,
+          to: to,
+          matchCase: matchCase,
+          wholeWords: wholeWords,
+        );
+        if (count == 0) continue;
+        places += count;
+        before.add(text);
+        if (content.trim().isEmpty && text.table == null) continue;
+        final changed = text.copyWith(content: content, look: () => look);
+        // Lines that weren't wrapped still aren't, if the page has room.
+        final wasWhole =
+            text.table == null &&
+            !text.isNote &&
+            unwrappedWidth(text) <= text.width;
+        after.add(
+          wasWhole
+              ? _widened(changed, page, text.x + text.width)
+              : fitted(changed),
+        );
+      }
+    }
+    if (before.isNotEmpty) {
+      _cancelGesture();
+      _deselect();
+      final change = PageChange(addedTexts: after, removedTexts: before);
+      _show(change);
+      _commit(change);
+      notifyListeners();
+    }
+    return (
+      places: places,
+      pages: {for (final text in before) text.pageId}.length,
+    );
+  }
+
+  /// Lists the notebook's bookmarks, titles and headings on a page at its
+  /// start, each leading to its page, or lists them anew where it was made
+  /// before, also when some are gone. Returns the page's index, or null if
+  /// there's nothing to list.
+  Future<int?> makeContents() async {
+    final texts = await _everyText();
+    if (_disposed || _pages.isEmpty) return null;
+    List<PageText> on(PageInk page) => texts[page.pageId] ?? const [];
+    final isContents = {
+      for (final page in _pages)
+        if (isContentsPage(on(page), notebookId)) page,
+    };
+    List<ContentsEntry> list() => contentsOf([
+      for (final (index, page) in _pages.indexed)
+        if (!isContents.contains(page))
+          (index: index, bookmark: page.bookmark.value, texts: on(page)),
+    ], bookmarkName: bookmarkName);
+    final count = list().length;
+    if (count == 0) return null;
+
+    final like = isContents.firstOrNull ?? _pages.first;
+    final rows = math.max(
+      1,
+      ((like.height * 0.9 - _contentsTop) / _contentsRow).floor(),
+    );
+    // As many as were there, and more after them if those are too few.
+    final sheets = [...isContents];
+    while (sheets.length * rows < count) {
+      final at = sheets.isEmpty ? 0 : _pages.indexOf(sheets.last) + 1;
+      _insertPage(
+        at,
+        like.paper.template == null ? like.paper : paper.withoutTemplate,
+        width: like.width,
+        height: like.height,
+      );
+      sheets.add(_pages[at]);
+      isContents.add(_pages[at]);
+    }
+
+    // With the pages' numbers as they are now.
+    final entries = list();
+    _cancelGesture();
+    _deselect();
+    final added = <PageText>[];
+    for (final (i, sheet) in sheets.indexed) {
+      if (i * rows >= entries.length) break;
+      added.addAll(
+        _contentsOn(sheet, entries.skip(i * rows).take(rows).toList()),
+      );
+    }
+    final change = PageChange(
+      addedTexts: added,
+      removedTexts: [
+        for (final sheet in sheets) ...madeForContents(on(sheet), notebookId),
+      ],
+    );
+    _show(change);
+    _commit(change);
+    final index = _pages.indexOf(sheets.first);
+    _currentPage = index;
+    notifyListeners();
+    return index;
+  }
+
+  static const _contentsLetters = 14.0;
+  static const _contentsRow = _contentsLetters * textLineHeight * 1.35;
+  static const _contentsTop = 96.0;
+
+  /// The title and [entries] of a contents page on [sheet]: what each is
+  /// called, and its page's number at the right.
+  List<PageText> _contentsOn(PageInk sheet, List<ContentsEntry> entries) {
+    final color = textOn(Color(sheet.paper.color)).toARGB32();
+    final edge = sheet.width * 0.1;
+    // Each a little after the one before, which keeps them in order.
+    var added = _clock();
+    PageText text(
+      String content, {
+      required double x,
+      required double y,
+      double size = _contentsLetters,
+      TextLook? look,
+      PageLink? link,
+    }) {
+      final text = PageText(
+        id: _uuid.v7(),
+        pageId: sheet.pageId,
+        content: content,
+        font: _text.font,
+        fontSize: size,
+        color: color,
+        x: x,
+        y: y,
+        width: 1,
+        height: size * textLineHeight,
+        look: look,
+        link: link,
+        addedAt: added = added.add(const Duration(microseconds: 1)),
+      );
+      return fitted(text.copyWith(width: unwrappedWidth(text) + 1));
+    }
+
+    final right = sheet.width - edge;
+    return [
+      text(
+        contentsTitle,
+        x: edge,
+        y: 48,
+        look: const TextLook(lines: [LineLook(size: LineSize.title)]),
+      ),
+      for (final (i, (:index, :name, :level)) in entries.indexed)
+        ...() {
+          final y = _contentsTop + i * _contentsRow;
+          final x = edge + level * _contentsLetters * 1.5;
+          final link = PageLink(
+            notebookId: notebookId,
+            pageId: _pages[index].pageId,
+          );
+          PageText number() => text('${index + 1}', x: 0, y: y, link: link);
+          final room = right - number().width - _contentsLetters - x;
+          var entry = text(name, x: x, y: y, link: link);
+          // One line for each, however long it is.
+          for (
+            var letters = name.characters;
+            entry.width > room && letters.length > 1;
+          ) {
+            final fits = (letters.length * room / entry.width).floor();
+            letters = letters.take(fits.clamp(1, letters.length - 1));
+            entry = text('$letters…', x: x, y: y, link: link);
+          }
+          final last = number();
+          return [entry, last.copyWith(x: right - last.width)];
+        }(),
+    ];
   }
 
   /// Puts a sticky note saying [content] on [page], centered on [center], in

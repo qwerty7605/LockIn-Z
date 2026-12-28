@@ -171,6 +171,19 @@ const helpGroups = [
             'it to move it, resize it or give it another color.',
         'In an exported PDF, a tap on it opens the note in most PDF apps.',
       ], also: 'comment annotation annotate pdf remark post-it memo'),
+      HelpTopic('Make a contents page', [
+        'Tap ⋮ → *Contents page*. It lists your bookmarks, and the titles and '
+            'headings you typed, on a page at the start. A tap on one goes '
+            'to its page.',
+        'Tap it again after you add or move pages, and the list is made '
+            'anew. What you wrote on that page yourself stays.',
+      ], also: 'table of contents index headings chapters list toc outline'),
+      HelpTopic('Change a word everywhere', [
+        'Tap ⋮ → *Find in notebook*, type the word, then *Replace*. '
+            '*Whole words only* leaves "cat" in "category" alone.',
+        'It changes what you typed, on every page, and *Undo* brings it '
+            'back. Handwriting and the words of PDFs stay as they are.',
+      ], also: 'find and replace rename correct spelling'),
       HelpTopic('Make a table', [
         'Tap ⋮ → *Add a table*, type in it, or leave it empty to write in by '
             'hand, and tap *Add*. *Row* and *Column* add more. The arrow above '
