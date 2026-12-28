@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../data/repositories/problem_repository.dart';
 import '../../../data/services/picture_files.dart';
 import '../../../domain/models/problem_report.dart';
+import '../../core/choice_bar.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
@@ -195,17 +196,12 @@ class _ReportScreenState extends State<ReportScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final kind in FeedbackKind.values)
-                        ChoiceChip(
-                          label: Text(kind.label),
-                          selected: kind == viewModel.kind,
-                          onSelected: (_) => viewModel.setKind(kind),
-                        ),
-                    ],
+                  child: ChoiceBar(
+                    choices: {
+                      for (final kind in FeedbackKind.values) kind: kind.label,
+                    },
+                    picked: viewModel.kind,
+                    onPicked: viewModel.setKind,
                   ),
                 ),
                 Padding(

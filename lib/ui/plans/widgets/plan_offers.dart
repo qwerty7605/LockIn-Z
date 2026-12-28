@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/plan_repository.dart';
 import '../../../domain/models/study_plan.dart';
+import '../../core/choice_bar.dart';
 import '../../core/plan_text.dart';
 import '../../core/try_or_tell.dart';
 import '../view_models/plans_view_model.dart';
@@ -61,14 +62,13 @@ class _PlanOffersState extends State<PlanOffers> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<PlanPeriod>(
-          segments: const [
-            ButtonSegment(value: PlanPeriod.month, label: Text('Monthly')),
-            ButtonSegment(value: PlanPeriod.year, label: Text('Yearly')),
-          ],
-          selected: {viewModel.period},
-          showSelectedIcon: false,
-          onSelectionChanged: (picked) => viewModel.period = picked.single,
+        ChoiceBar(
+          choices: const {
+            PlanPeriod.month: 'Monthly',
+            PlanPeriod.year: 'Yearly',
+          },
+          picked: viewModel.period,
+          onPicked: (period) => viewModel.period = period,
         ),
         if (free > 0)
           Padding(

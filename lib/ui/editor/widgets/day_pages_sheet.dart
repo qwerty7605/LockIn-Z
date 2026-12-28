@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_paper.dart';
+import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
 import 'paper_painter.dart';
 
@@ -154,14 +155,10 @@ class _DayPagesFormState extends State<_DayPagesForm> {
             const SizedBox(height: 20),
             Text('Clock', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('12-hour, 3\u00A0PM')),
-                ButtonSegment(value: true, label: Text('24-hour, 15:00')),
-              ],
-              selected: {_clock24},
-              onSelectionChanged: (picked) =>
-                  setState(() => _clock24 = picked.single),
+            ChoiceBar(
+              choices: const {false: '12-hour, 3 PM', true: '24-hour, 15:00'},
+              picked: _clock24,
+              onPicked: (picked) => setState(() => _clock24 = picked),
             ),
             const SizedBox(height: 20),
             Row(

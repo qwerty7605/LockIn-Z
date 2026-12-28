@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/study_stats_view_model.dart';
@@ -45,16 +46,13 @@ class StudyStatsScreen extends StatelessWidget {
                       : '${viewModel.streak} days',
                 }),
                 const SizedBox(height: 24),
-                Center(
-                  child: SegmentedButton<StatsPeriod>(
-                    segments: [
-                      for (final period in StatsPeriod.values)
-                        ButtonSegment(value: period, label: Text(period.label)),
-                    ],
-                    selected: {viewModel.period},
-                    onSelectionChanged: (picked) =>
-                        viewModel.setPeriod(picked.single),
-                  ),
+                ChoiceBar(
+                  choices: {
+                    for (final period in StatsPeriod.values)
+                      period: period.label,
+                  },
+                  picked: viewModel.period,
+                  onPicked: viewModel.setPeriod,
                 ),
                 const SizedBox(height: 16),
                 Row(

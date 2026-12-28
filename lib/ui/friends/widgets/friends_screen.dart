@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/friends_api.dart';
 import '../../../domain/models/friend.dart';
+import '../../core/choice_bar.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
@@ -420,16 +421,12 @@ class _Friends extends StatelessWidget {
               ),
           ],
           const SizedBox(height: 24),
-          Center(
-            child: SegmentedButton<FriendsPeriod>(
-              segments: [
-                for (final period in FriendsPeriod.values)
-                  ButtonSegment(value: period, label: Text(period.label)),
-              ],
-              selected: {viewModel.period},
-              onSelectionChanged: (picked) =>
-                  viewModel.setPeriod(picked.single),
-            ),
+          ChoiceBar(
+            choices: {
+              for (final period in FriendsPeriod.values) period: period.label,
+            },
+            picked: viewModel.period,
+            onPicked: viewModel.setPeriod,
           ),
           const SizedBox(height: 8),
           if (overview == null && problem == null)

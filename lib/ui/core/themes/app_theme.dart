@@ -228,12 +228,20 @@ abstract final class AppTheme {
         unselectedLabelColor: colors.onSurfaceVariant,
         indicatorColor: colors.primary,
       ),
+      // The picked ones have a fill and a darker edge. A check mark would make
+      // them wider, and move the ones after them.
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
+        showCheckmark: false,
         selectedColor: colors.secondaryContainer,
-        checkmarkColor: colors.onSecondaryContainer,
         iconTheme: IconThemeData(color: colors.onSurface, size: 18),
-        side: BorderSide(color: colors.outlineVariant),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? colors.primary
+                : colors.outlineVariant,
+          ),
+        ),
       ),
       filledButtonTheme: const FilledButtonThemeData(
         style: ButtonStyle(shape: WidgetStatePropertyAll(StadiumBorder())),

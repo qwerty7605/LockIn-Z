@@ -1096,7 +1096,6 @@ class InkKinds extends StatelessWidget {
           ChoiceChip(
             label: Text(kind.label),
             selected: kind == picked,
-            showCheckmark: false,
             onSelected: (_) => viewModel.setKind(tool, kind),
           ),
       ],

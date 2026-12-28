@@ -9,6 +9,7 @@ import 'package:lockin_z/data/repositories/photo_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
+import 'package:lockin_z/ui/core/page_look_choice.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -152,10 +153,10 @@ void main() {
 
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    final chip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'White paper'),
+    expect(
+      tester.widget<PageLookChoice>(find.byType(PageLookChoice)).look,
+      PageLook.whitePaper,
     );
-    expect(chip.selected, isTrue);
   });
 
   testWidgets('has the looks in a menu on a phone on its side', (tester) async {
@@ -164,7 +165,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await open(tester);
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byType(PageLookChoice), findsNothing);
 
     await tester.tap(find.byTooltip('How the page looks'));
     await tester.pumpAndSettle();

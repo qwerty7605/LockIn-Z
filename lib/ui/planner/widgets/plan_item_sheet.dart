@@ -9,6 +9,7 @@ import '../../../domain/models/subject.dart';
 import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/weekday_choice.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -736,19 +737,9 @@ class _RepeatChoice extends StatelessWidget {
           if (repeat.every == RepeatEvery.week)
             Padding(
               padding: const EdgeInsets.only(left: 40),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (var day = DateTime.monday; day <= DateTime.sunday; day++)
-                    FilterChip(
-                      label: Text(Repeat.weekdayNames[day - 1].substring(0, 3)),
-                      tooltip: Repeat.weekdayNames[day - 1],
-                      showCheckmark: false,
-                      selected: repeat.daysOfWeek(date).contains(day),
-                      onSelected: (_) => onWeekday(day),
-                    ),
-                ],
+              child: WeekdayChoice(
+                picked: repeat.daysOfWeek(date),
+                onChanged: (day, _) => onWeekday(day),
               ),
             ),
           Padding(
