@@ -55,8 +55,7 @@ class ShopPurchase {
 /// a purchase counts is for the server to find out (see
 /// `server/ai/src/shops.js`).
 ///
-/// There's none yet: [NoShop] is used until Google Play is connected, which
-/// takes a class like this one, and nothing else in the app.
+/// On Android that's `GooglePlay`, and elsewhere [NoShop] for now.
 abstract interface class Shop {
   /// What the server calls it.
   String get id;
@@ -69,10 +68,11 @@ abstract interface class Shop {
   Future<List<ShopOffer>> offers();
 
   /// Opens the shop's own page to pay for [offer]. A plan takes the place of
-  /// the one bought here before, if any: at once if [startsAtOnce], otherwise
+  /// the one bought here before, if any, which is [from] as far as the server
+  /// knows: at once if [startsAtOnce], otherwise
   /// when that ends. What comes of it is told by [purchases]. Throws if the
   /// page can't be opened.
-  Future<void> buy(ShopOffer offer);
+  Future<void> buy(ShopOffer offer, {PaidPlan? from});
 
   /// What becomes of what's bought, also when it's paid for much later.
   Stream<ShopPurchase> get purchases;
@@ -104,7 +104,8 @@ class NoShop implements Shop {
   Future<List<ShopOffer>> offers() async => const [];
 
   @override
-  Future<void> buy(ShopOffer offer) => throw UnsupportedError('No shop');
+  Future<void> buy(ShopOffer offer, {PaidPlan? from}) =>
+      throw UnsupportedError('No shop');
 
   @override
   Stream<ShopPurchase> get purchases => const Stream.empty();

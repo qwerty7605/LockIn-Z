@@ -327,6 +327,16 @@ const helpGroups = [
             'photos of printed pages. It needs internet.',
         'It can make mistakes, so check what matters in your notes.',
       ], also: 'ai chatgpt exam test study questions make generate'),
+      HelpTopic('Get, change or end a plan', [
+        'Making summaries, flashcards and quizzes with AI needs a plan. '
+            'Everything else in the app is free.',
+        'Tap ☰ → *Plans* to pick one. You pay in Google Play, by the month '
+            'or by the year.',
+        'To change it, pick another one there. To end it, open Google Play, '
+            'tap your picture, then Payments & subscriptions. Deleting the '
+            "app doesn't end it.",
+        'What you made stays yours after a plan ends.',
+      ], also: 'subscription subscribe pay price cost cancel refund refill'),
       HelpTopic(
         'Learn with flashcards',
         [

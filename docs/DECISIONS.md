@@ -405,6 +405,8 @@ The study tools are the only part of the app that costs money each time it's use
 - **The server decides, not the app.** The app only shows what the server says is left, so a changed app gets nothing more.
 - **A phone would be told by a fingerprint.** It's only used if there's a free try again. Without accounts, one could be had again by installing the app again. Android gives every app a number of its own for each phone that stays the same. The server gets a fingerprint of it, which says nothing else about the phone and can't be compared with other apps'.
 - **A shop is one file on each side** (`src/shops.js` on the server, `shop.dart` in the app). Google Play goes there, and Apple's shop later, without touching the rest. Prices are only in the shop, and the app shows them as the shop says them, in the user's own money.
+- **`in_app_purchase_android` for Google Play** (2026-12-28): Flutter's own package, BSD, on Google's Billing Library. Only its Android half is in for now; iOS has another by the same makers (`in_app_purchase_storekit`), which goes in with an iOS version.
+- **The server signs in to Google with its own few lines** rather than Google's library, which is far bigger than all of the server. The key belongs to an account that may only see and answer this app's purchases.
 - **The preview is an app of its own.** Its shop gives everything away, so it has another ID and name than the real app: it can't be mistaken for it, installed over it, or published as it. Its folder in Documents and its album are its own too, as Android lets no app write over another one's file, and the real app's backups would stop there.
 
 ## The study tools stay open to everyone, for now (2026-12-22)

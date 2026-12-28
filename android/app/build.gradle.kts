@@ -1,4 +1,5 @@
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -14,6 +15,14 @@ val isPlansPreview = (project.findProperty("dart-defines") as String?).orEmpty()
     .split(",")
     .map { String(Base64.getDecoder().decode(it)) }
     .contains("PLANS_PREVIEW=true")
+
+// What goes to Google Play is signed with the owner's upload key, which only
+// exists on their computer. LOCKIN_UPLOAD_KEY names the file that says where it
+// is (storeFile, storePassword, keyAlias, keyPassword). Every other build gets
+// the debug key, so it installs over the ones before it.
+val uploadKey = System.getenv("LOCKIN_UPLOAD_KEY")?.takeIf { it.isNotBlank() }?.let { path ->
+    Properties().apply { file(path).inputStream().use { load(it) } }
+}
 
 android {
     namespace = "io.github.qwerty7605.lockin_z"
@@ -50,11 +59,18 @@ android {
         }
     }
 
+    if (uploadKey != null) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadKey.getProperty("storeFile"))
+            storePassword = uploadKey.getProperty("storePassword")
+            keyAlias = uploadKey.getProperty("keyAlias")
+            keyPassword = uploadKey.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // Signed with the debug key until the first release, which needs
-            // its own key (docs/PLAN.md, Next).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (uploadKey == null) "debug" else "upload")
             // Flutter shrinks and rewrites Android code in release builds by
             // default. That breaks ML Kit, which reads handwriting: the app
             // crashed as it opened, and again as a language downloaded.

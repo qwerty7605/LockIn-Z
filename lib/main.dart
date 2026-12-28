@@ -14,8 +14,10 @@ import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_lock.dart';
 import 'domain/models/app_look.dart';
 import 'data/services/android_file_picker.dart';
+import 'data/services/google_play.dart';
 import 'data/services/home_screen_widget.dart';
 import 'data/services/pretend_plans.dart';
+import 'data/services/shop.dart';
 import 'home_widget_button.dart';
 import 'ui/notes_not_opened/widgets/notes_not_opened.dart';
 
@@ -95,6 +97,9 @@ Future<void> _start() async {
       providers: appProviders(
         database,
         problems: problems,
+        shop: defaultTargetPlatform == TargetPlatform.android
+            ? GooglePlay()
+            : const NoShop(),
         plansPreview: preview,
       ),
       child: LockInZApp(look: look, lock: lock),

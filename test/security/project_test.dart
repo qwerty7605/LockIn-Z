@@ -138,6 +138,7 @@ void main() {
         'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.SET_WALLPAPER',
         'android.permission.USE_BIOMETRIC',
+        'com.android.vending.BILLING',
       });
       for (final kind in ['debug', 'profile']) {
         final other = File('android/app/src/$kind/AndroidManifest.xml');

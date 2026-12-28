@@ -83,7 +83,7 @@ class PretendShop extends ChangeNotifier implements Shop {
   }
 
   @override
-  Future<void> buy(ShopOffer offer) async {
+  Future<void> buy(ShopOffer offer, {PaidPlan? from}) async {
     _throwIfSilent();
     _asks = PretendPage(offer);
     notifyListeners();

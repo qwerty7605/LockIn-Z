@@ -136,7 +136,7 @@ class _SlowShop extends _PricedShop {
   int bought = 0;
 
   @override
-  Future<void> buy(ShopOffer offer) async {
+  Future<void> buy(ShopOffer offer, {PaidPlan? from}) async {
     bought++;
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
