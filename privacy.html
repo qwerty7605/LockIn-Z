@@ -11,7 +11,7 @@
   <header>
     <img src="icon.png" alt="LockIn Z app icon">
     <h1>Privacy policy</h1>
-    <p>LockIn Z · Last updated December 26, 2026</p>
+    <p>LockIn Z · Last updated December 28, 2026</p>
   </header>
   <main>
     <p>This policy explains what the LockIn Z app does with your information. In short: your notes stay on your device and in your own Google Drive. You don't need an account, and the app has no ads and no tracking.</p>
@@ -45,22 +45,33 @@
     <p>LockIn Z's use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We don't sell this information, use it for ads, or share it with anyone. We don't use it to train AI models.</p>
     <p>You can disconnect at any time in the app, or remove LockIn Z's access in your <a href="https://myaccount.google.com/connections">Google account settings</a>. Your backups stay in your Drive until you delete them.</p>
 
-    <h2>Study tools (summaries, flashcards and quizzes)</h2>
+    <h2>Reviewer: the study tools (summaries, flashcards and quizzes)</h2>
     <p>When you ask for a summary, flashcards or a quiz, the app sends that notebook's text to LockIn Z's server. The server passes it to OpenAI, which writes the answer. This includes typed text, text from PDFs, handwriting the app could read, and the words in the notebook's pictures, such as photos of handouts. Your device reads those words itself. The pictures themselves are never sent, and neither are drawings and recordings.</p>
     <ul>
       <li>This only happens when you tap to make one.</li>
       <li>Our server runs on Cloudflare. It doesn't save the text or the answer, and it doesn't know who you are.</li>
+      <li>So that nobody can use the tools without end, the server counts what they cost for each network address in a day. It keeps the address only in scrambled (hashed) form, and past days' counts are cleared out.</li>
       <li>OpenAI handles the text under its <a href="https://openai.com/policies/api-data-usage-policies">API data policy</a>: it doesn't train its models on it, and it may keep it for up to 30 days to prevent abuse.</li>
     </ul>
     <p>Summaries, flashcards and quizzes are saved with your notebook on your device.</p>
+    <p>If something the AI wrote is wrong or harmful, you can report it in the app. Only when you tap <strong>Send</strong>, our server gets that summary, question or flashcard, the reason you picked and what you added. It can contain things from your notes, and the app shows it to you first. The server keeps it for up to 90 days with the day it came, but not who sent it. To stop misuse, it counts the reports from each network address each day, with the address only in scrambled (hashed) form.</p>
+
+    <h2>Plans for the study tools</h2>
+    <p>The study tools need a plan. There's still no account: LockIn Z never asks for your name or email.</p>
+    <ul>
+      <li>If you buy a plan, you pay in Google Play. We never see your card or your Google account. Google Play gives the app a code for the purchase, the app sends it to our server, and the server asks Google whether it's paid, and until when.</li>
+      <li>The server keeps that code, which plan you have, until when it's paid and how much of it you've used. It deletes them half a year after the plan ended.</li>
+      <li>To stop made-up purchases, the server counts how many come from each network address in a day. It keeps the address only in scrambled (hashed) form, and past days' counts are cleared out.</li>
+    </ul>
 
     <h2>Study with friends (optional)</h2>
-    <p>If you join Study with friends, the app sends LockIn Z's server the name you pick, and the server adds a number to it, like Mia#4821. While you're in, the app also sends how long you've focused with the study timer (today, this week, this month and in all) and, while a focus is running, when it ends and the name of the subject you picked for it, if you picked one. You can stop sending the subject by turning off <strong>Show what I study</strong> in the app's Study with friends screen. Your notes are never sent.</p>
+    <p>If you join Study with friends, the app sends LockIn Z's server the name and the code you pick, like Mia#PH1. If you leave the code empty, the server gives you a number instead. While you're in, the app also sends how long you've focused with the study timer (today, this week, this month and in all) and, while a focus is running, when it ends and the name of the subject you picked for it, if you picked one. You can stop sending the subject by turning off <strong>Show what I study</strong> in the app's Study with friends screen. Your notes are never sent.</p>
     <ul>
-      <li>Friends add you by your name and number. Only people whose request you accept see your study time, whether you're studying now and, while you are, the subject.</li>
-      <li>The server keeps your name, number, study time, friends and friend requests until you stop sharing. It keeps the subject only while a focus is running. <strong>Stop sharing</strong>, in the app's Study with friends screen, deletes them from the server.</li>
+      <li>Friends add you by your name and code. Only people whose request you accept see your study time, whether you're studying now and, while you are, the subject.</li>
+      <li>The server keeps your name, code, study time, friends and friend requests until you stop sharing. When you change your name or code, it keeps the old one for about 30 days, so nobody else can use it to pass for you. It keeps the subject only while a focus is running. <strong>Stop sharing</strong>, in the app's Study with friends screen, deletes all of this from the server.</li>
       <li>Joining gives the app a random key that shows it's you. The server keeps only a scrambled (hashed) copy of it. There are no passwords or emails.</li>
-      <li>To stop one person from making lots of names, the server counts how many names are made from each network address each day. It keeps the address only in scrambled (hashed) form, and past days' counts are cleared out.</li>
+      <li>To stop one person from making lots of names, the server counts how many names are made from each network address each day. It keeps the address only in scrambled (hashed) form, and past days' counts are cleared out. In the same way it counts how often you look for someone or change your name in a day.</li>
+      <li>If you turn someone down, the server remembers that for 30 days, so they can't ask you again and again.</li>
     </ul>
 
     <h2>Web search</h2>
@@ -68,6 +79,9 @@
 
     <h2>Sharing and backup files</h2>
     <p>If you share a notebook, a page or a backup file, it goes only where you choose to send it.</p>
+
+    <h2>Feedback and reports of problems (optional)</h2>
+    <p>The app remembers on your device what kind of errors happened, and where in its code, for 30 days. It never keeps what your notes say. If you choose <strong>Send feedback</strong>, it shows you everything in the report: what you wrote and pictures you added, and, unless you turn that off, the app's version, what device you have and its free space, how many notebooks and pages there are, and those errors. Nothing is sent by itself. <strong>Send by email</strong> opens your own email app with the report in it, and you send it from there. We then see your email address, as with any email. We use the report and the address only to fix the problem and to answer you, and you can ask us to delete them. <strong>Send another way</strong> hands the report to an app you pick.</p>
 
     <h2>Children</h2>
     <p>LockIn Z isn't directed at children under 13, and it doesn't knowingly collect information from them.</p>
