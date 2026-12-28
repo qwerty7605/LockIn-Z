@@ -287,6 +287,29 @@ class PageRepository {
     return [for (final row in await query.get()) _toText(row)];
   }
 
+  /// The text of all the notebook's pages, by page ID, bottom first.
+  Future<Map<String, List<PageText>>> getTextsByPage(String notebookId) async {
+    final query =
+        _db.select(_db.pageTexts).join([
+            innerJoin(
+              _db.pages,
+              _db.pages.id.equalsExp(_db.pageTexts.pageId),
+              useColumns: false,
+            ),
+          ])
+          ..where(_db.pages.notebookId.equals(notebookId))
+          ..orderBy([
+            OrderingTerm.asc(_db.pageTexts.addedAt),
+            OrderingTerm.asc(_db.pageTexts.id),
+          ]);
+    final texts = <String, List<PageText>>{};
+    for (final row in await query.get()) {
+      final text = _toText(row.readTable(_db.pageTexts));
+      (texts[text.pageId] ??= []).add(text);
+    }
+    return texts;
+  }
+
   /// All that's on the page.
   Future<PageContent> getContent(String pageId) async => (
     strokes: await getStrokes(pageId),

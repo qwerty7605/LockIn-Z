@@ -74,6 +74,7 @@ import 'shown_page.dart';
 import 'side_by_side.dart';
 import 'table_editor.dart';
 import 'note_editor.dart';
+import 'replace_dialog.dart';
 import 'text_editor_dialog.dart';
 import '../../../domain/models/page_link.dart';
 import '../../../domain/models/page_text.dart';
@@ -347,6 +348,57 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// Replaces typed words in all of the notebook, starting from [find].
+  Future<void> _replace(EditorViewModel viewModel, String find) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final wanted = await askReplacing(context, find: find);
+    if (wanted == null || !mounted) return;
+    final (:places, :pages) = await viewModel.replaceTyped(
+      wanted.find,
+      wanted.to,
+      matchCase: wanted.matchCase,
+      wholeWords: wanted.wholeWords,
+    );
+    if (!mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          persist: false,
+          content: Text(
+            places == 0
+                ? 'Nothing typed in this notebook says that.'
+                : 'Replaced in $places ${places == 1 ? 'place' : 'places'} '
+                      'on $pages ${pages == 1 ? 'page' : 'pages'}.',
+          ),
+          action: places == 0
+              ? null
+              : SnackBarAction(label: 'Undo', onPressed: viewModel.undo),
+        ),
+      );
+  }
+
+  /// Makes the contents page, or makes it anew, and shows it.
+  Future<void> _makeContents(EditorViewModel viewModel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final index = await viewModel.makeContents();
+    if (!mounted) return;
+    if (index != null) {
+      _scroller.currentState?.showPage(index);
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nothing to list yet. Bookmark some pages, or type titles and '
+            'headings on them.',
+          ),
+        ),
+      );
+  }
+
   /// Puts a sticky note on the page in view.
   Future<void> _addNote(EditorViewModel viewModel) async {
     final said = await showNoteEditor(context);
@@ -594,6 +646,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void _showBookmarks(EditorViewModel viewModel) => showBookmarksSheet(
     context,
     viewModel,
+    onMakeContents: () => unawaited(_makeContents(viewModel)),
     goTo: (index) => _scroller.currentState?.showPage(index),
   );
 
@@ -647,6 +700,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.paste => _paste(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
     _MenuItem.table => unawaited(_addTable(viewModel)),
+    _MenuItem.contents => unawaited(_makeContents(viewModel)),
     _MenuItem.note => unawaited(_addNote(viewModel)),
     _MenuItem.link => unawaited(_addLink(viewModel)),
     _MenuItem.recordings => _showRecordings(viewModel),
@@ -1821,7 +1875,10 @@ class _EditorScreenState extends State<EditorScreen> {
                 onSize: (size) => setState(() => _findBarHeight = size.height),
                 child: ChangeNotifierProvider.value(
                   value: finder,
-                  child: FindBar(onClose: _closeFind),
+                  child: FindBar(
+                    onReplace: (find) => unawaited(_replace(viewModel, find)),
+                    onClose: _closeFind,
+                  ),
                 ),
               ),
             ),
@@ -2463,6 +2520,14 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
             PopupMenuItem(
+              value: _MenuItem.contents,
+              enabled: canEdit,
+              child: const MenuLabel(
+                LucideIcons.tableOfContents,
+                'Contents page',
+              ),
+            ),
+            PopupMenuItem(
               value: _MenuItem.link,
               enabled: canEdit,
               child: const MenuLabel(LucideIcons.link, 'Add a link'),
@@ -2761,6 +2826,7 @@ enum _MenuItem {
   stickers,
   table,
   note,
+  contents,
   link,
   recordings,
   exportPdf,

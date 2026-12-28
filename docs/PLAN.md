@@ -398,6 +398,11 @@ Branch `feature/text-styles`. Done (2026-12-28). The owner asked for what Google
 ## 54. Sticky notes, 2026-12-28
 Branch `feature/sticky-notes`. Done (2026-12-28). ⋮ → "Add a sticky note" puts a small sign on the page, for long comments on PDFs and in notebooks. A tap opens it with any tool but the lasso, which moves, resizes and colors it. It's typed text with a look (`TextLook.isNote`), so search, the Reviewer, undo, files and backups have it already. Exported PDFs have the sign, and a real PDF note over it that PDF readers open.
 
+## 55. Contents page, and find and replace, 2026-12-28
+Branch `feature/contents-and-replacing`. Done (2026-12-28).
+1. ⋮ → "Contents page", also in Bookmarks, lists bookmarks and typed titles and headings on a page at the start, each a link with its page's number. Tapping it again makes the list anew in its place and leaves what the user added there. Longer lists go on over more pages.
+2. "Replace" in the find bar changes typed words on every page in one undo step, also in tables and sticky notes, and keeps their styles.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

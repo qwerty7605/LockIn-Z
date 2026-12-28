@@ -1178,6 +1178,9 @@ class _Walk {
         await settle();
         await readFiles(tester);
         await see('$label, found');
+        await tap(find.text('Replace'));
+        await see('find and replace');
+        await back();
       }
       await toEnd();
       await see('$label, end');

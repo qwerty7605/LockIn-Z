@@ -10,6 +10,7 @@ Future<void> showBookmarksSheet(
   BuildContext context,
   EditorViewModel viewModel, {
   required ValueChanged<int> goTo,
+  required VoidCallback onMakeContents,
 }) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
@@ -18,7 +19,11 @@ Future<void> showBookmarksSheet(
   // model directly.
   builder: (context) => ListenableBuilder(
     listenable: viewModel,
-    builder: (context, _) => _Bookmarks(viewModel: viewModel, goTo: goTo),
+    builder: (context, _) => _Bookmarks(
+      viewModel: viewModel,
+      goTo: goTo,
+      onMakeContents: onMakeContents,
+    ),
   ),
 );
 
@@ -30,10 +35,15 @@ Future<String?> askBookmarkName(BuildContext context, String name) =>
     );
 
 class _Bookmarks extends StatelessWidget {
-  const _Bookmarks({required this.viewModel, required this.goTo});
+  const _Bookmarks({
+    required this.viewModel,
+    required this.goTo,
+    required this.onMakeContents,
+  });
 
   final EditorViewModel viewModel;
   final ValueChanged<int> goTo;
+  final VoidCallback onMakeContents;
 
   Future<void> _rename(BuildContext context, int index) async {
     final name = await askBookmarkName(
@@ -79,6 +89,21 @@ class _Bookmarks extends StatelessWidget {
                       ),
               ),
             ),
+            if (bookmarks.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(LucideIcons.tableOfContents),
+                    label: const Text('List them on a contents page'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      onMakeContents();
+                    },
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             if (bookmarks.isEmpty)
               Padding(
