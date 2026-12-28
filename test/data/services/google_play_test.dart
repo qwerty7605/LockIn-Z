@@ -61,6 +61,26 @@ void main() {
     await expectLater(shop.past(), throwsException);
   });
 
+  test("doesn't wait forever for an answer", () async {
+    shop = GooglePlay(
+      play: play,
+      more: _More(play),
+      longest: const Duration(milliseconds: 10),
+    );
+    play.neverAnswers = true;
+    await expectLater(shop.offers(), throwsException);
+    await expectLater(shop.past(), throwsException);
+  });
+
+  test("starts Google Play's package itself", () async {
+    // As in the app, where nothing else does. Here it finds no Google Play.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final real = GooglePlay(longest: const Duration(milliseconds: 50));
+    expect(real.purchases, isA<Stream<ShopPurchase>>());
+    await expectLater(real.offers(), throwsA(anything));
+    await expectLater(real.past(), throwsA(anything));
+  });
+
   test('a first plan takes the place of none', () async {
     await shop.buy(await offerOf(_plusYear));
 
@@ -265,6 +285,7 @@ ProductDetailsWrapper _subscription(
 class _Play extends InAppPurchasePlatform {
   bool isThere = true;
   bool isSilent = false;
+  bool neverAnswers = false;
   final stream = StreamController<List<PurchaseDetails>>.broadcast();
   List<GooglePlayPurchaseDetails> past = [];
   GooglePlayPurchaseParam? bought;
@@ -275,7 +296,8 @@ class _Play extends InAppPurchasePlatform {
   Stream<List<PurchaseDetails>> get purchaseStream => stream.stream;
 
   @override
-  Future<bool> isAvailable() async => isThere;
+  Future<bool> isAvailable() =>
+      neverAnswers ? Completer<bool>().future : Future.value(isThere);
 
   @override
   Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async {
@@ -332,10 +354,15 @@ class _More implements InAppPurchaseAndroidPlatformAddition {
   @override
   Future<QueryPurchaseDetailsResponse> queryPastPurchases({
     String? applicationUserName,
-  }) async => QueryPurchaseDetailsResponse(
-    pastPurchases: _play.isSilent ? const [] : _play.past,
-    error: _play.isSilent ? IAPError(source: '', code: '', message: '') : null,
-  );
+  }) async {
+    if (_play.neverAnswers) await Completer<void>().future;
+    return QueryPurchaseDetailsResponse(
+      pastPurchases: _play.isSilent ? const [] : _play.past,
+      error: _play.isSilent
+          ? IAPError(source: '', code: '', message: '')
+          : null,
+    );
+  }
 
   @override
   Future<BillingResultWrapper> consumePurchase(PurchaseDetails purchase) async {

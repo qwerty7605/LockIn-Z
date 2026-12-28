@@ -19,6 +19,7 @@ class GooglePlay implements Shop {
     InAppPurchasePlatform? play,
     InAppPurchaseAndroidPlatformAddition? more,
     this._open = _openPage,
+    this._longest = const Duration(seconds: 6),
   }) : _givenPlay = play,
        _givenMore = more;
 
@@ -30,13 +31,28 @@ class GooglePlay implements Shop {
   final InAppPurchaseAndroidPlatformAddition? _givenMore;
   final Future<bool> Function(Uri) _open;
 
-  InAppPurchasePlatform get _play =>
-      _givenPlay ?? InAppPurchasePlatform.instance;
+  /// How long Google Play may take to answer. Where it isn't signed in or
+  /// isn't there, it would never.
+  final Duration _longest;
 
-  InAppPurchaseAndroidPlatformAddition get _more =>
-      _givenMore ??
-      InAppPurchasePlatformAddition.instance!
-          as InAppPurchaseAndroidPlatformAddition;
+  Future<T> _soon<T>(Future<T> answer) =>
+      answer.timeout(_longest, onTimeout: () => throw const _Silent());
+
+  /// Google Play's package has to be started, and talks to Google Play from
+  /// then on, so that's only done once plans are asked about.
+  static final InAppPurchasePlatform _started = () {
+    InAppPurchaseAndroidPlatform.registerPlatform();
+    return InAppPurchasePlatform.instance;
+  }();
+
+  InAppPurchasePlatform get _play => _givenPlay ?? _started;
+
+  InAppPurchaseAndroidPlatformAddition get _more {
+    if (_givenMore case final more?) return more;
+    _play;
+    return InAppPurchasePlatformAddition.instance!
+        as InAppPurchaseAndroidPlatformAddition;
+  }
 
   /// What Google Play sells, by [ShopOffer.id].
   Map<String, GooglePlayProductDetails> _products = const {};
@@ -52,11 +68,10 @@ class GooglePlay implements Shop {
 
   @override
   Future<List<ShopOffer>> offers() async {
-    if (!await _play.isAvailable()) throw const _Silent();
-    final answer = await _play.queryProductDetails({
-      for (final plan in _sold) plan.name,
-      _refill,
-    });
+    if (!await _soon(_play.isAvailable())) throw const _Silent();
+    final answer = await _soon(
+      _play.queryProductDetails({for (final plan in _sold) plan.name, _refill}),
+    );
     if (answer.error != null) throw const _Silent();
     final products = <String, GooglePlayProductDetails>{};
     final offers = <ShopOffer>[];
@@ -152,7 +167,7 @@ class GooglePlay implements Shop {
   }
 
   Future<List<GooglePlayPurchaseDetails>> _bought() async {
-    final answer = await _more.queryPastPurchases();
+    final answer = await _soon(_more.queryPastPurchases());
     if (answer.error != null) throw const _Silent();
     return answer.pastPurchases;
   }
@@ -220,9 +235,9 @@ class GooglePlay implements Shop {
     for (final bought in await _bought()) {
       if (_proofOf(bought) != purchase.proof) continue;
       if (purchase.isRefill) {
-        await _more.consumePurchase(bought);
+        await _soon(_more.consumePurchase(bought));
       } else if (bought.pendingCompletePurchase) {
-        await _play.completePurchase(bought);
+        await _soon(_play.completePurchase(bought));
       }
     }
   }
