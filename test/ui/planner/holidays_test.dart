@@ -75,7 +75,10 @@ void main() {
     await tester.tap(find.text('Show them'));
     await settle(tester);
     expect(offer, findsNothing);
-    expect(find.textContaining('Holidays are in your planner'), findsOneWidget);
+    expect(
+      find.textContaining('Holidays are in your calendar'),
+      findsOneWidget,
+    );
     // On its day, and as what's next.
     expect(find.text('Araw ng Kagitingan'), findsNWidgets(2));
     expect(find.text('Regular holiday'), findsOneWidget);
@@ -104,7 +107,7 @@ void main() {
     await tester.tap(find.byTooltip('Philippine holidays'));
     await settle(tester);
     expect(find.text('Which ones'), findsNothing);
-    await tester.tap(find.text('Show them in the planner'));
+    await tester.tap(find.text('Show them in the calendar'));
     await settle(tester);
     expect(find.text('Which ones'), findsOneWidget);
     await tester.tapAt(const Offset(20, 20));
@@ -114,7 +117,7 @@ void main() {
     // Off again, and not asked again.
     await tester.tap(find.byTooltip('Philippine holidays'));
     await settle(tester);
-    await tester.tap(find.text('Show them in the planner'));
+    await tester.tap(find.text('Show them in the calendar'));
     await settle(tester);
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
@@ -296,6 +299,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Philippine holidays'));
     await settle(tester);
-    expect(find.text('Show them in the planner'), findsOneWidget);
+    expect(find.text('Show them in the calendar'), findsOneWidget);
   });
 }

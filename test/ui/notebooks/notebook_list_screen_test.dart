@@ -368,7 +368,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final item in [
       'Notebooks',
-      'Planner',
+      'Calendar',
       'Study timer',
       'Calculator',
       'Study time',
@@ -405,7 +405,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, db, size: _tablet);
 
-    expect(find.widgetWithText(TextButton, 'Planner'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Study time'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Friends'), findsOneWidget);
     expect(find.byTooltip('Menu'), findsOneWidget);
@@ -1019,7 +1019,9 @@ void main() {
     await _create(tester, 'Open notebook file');
 
     expect(
-      find.text('Restored 2 notebooks and your planner, folders and settings.'),
+      find.text(
+        'Restored 2 notebooks and your calendar, folders and settings.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Biology'), findsOneWidget);

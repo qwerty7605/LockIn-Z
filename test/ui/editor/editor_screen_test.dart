@@ -247,7 +247,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Added to your planner.'), findsOneWidget);
+    expect(find.text('Added to your calendar.'), findsOneWidget);
     final saved = (await entries.items()).single;
     expect(
       (saved.title, saved.kind.id, saved.startsAt, saved.remindBefore),

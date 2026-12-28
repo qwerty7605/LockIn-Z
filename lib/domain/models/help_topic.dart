@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 /// The parts of the app that help can open.
 enum HelpPlace {
-  planner('Planner'),
+  planner('Calendar'),
   schedule('Class schedule'),
   flashcards('Flashcards'),
   studyTime('Study time'),

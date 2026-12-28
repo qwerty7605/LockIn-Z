@@ -163,7 +163,7 @@ class _ScheduleMenu extends StatelessWidget {
         title: const Text('Delete this schedule?'),
         content: Text(
           inPlanner
-              ? 'Its classes are taken out of the planner too.'
+              ? 'Its classes are taken out of the calendar too.'
               : "Its classes and its picture's design are deleted.",
         ),
         actions: [
@@ -430,7 +430,7 @@ class _PlannerCard extends StatelessWidget {
       return Card(
         child: ListTile(
           leading: const Icon(LucideIcons.calendarPlus),
-          title: const Text('Put the classes in your planner'),
+          title: const Text('Put the classes in your calendar'),
           subtitle: const Text('Every week, with a reminder if you like'),
           trailing: const Icon(LucideIcons.chevronRight),
           onTap: schedule.meetings.isEmpty
@@ -454,10 +454,10 @@ class _PlannerCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     first != null && last != null
-                        ? 'In your planner, '
+                        ? 'In your calendar, '
                               '${localizations.formatMediumDate(first)} to '
                               '${localizations.formatMediumDate(last)}'
-                        : 'In your planner',
+                        : 'In your calendar',
                   ),
                 ),
               ],
@@ -496,9 +496,9 @@ class _PlannerCard extends StatelessWidget {
                 TextButton(
                   onPressed: () => _tryOrTell(context, () async {
                     final count = await viewModel.updatePlanner();
-                    return 'Updated the planner: $count '
+                    return 'Updated the calendar: $count '
                         '${count == 1 ? 'class time' : 'class times'}.';
-                  }, "Couldn't update the planner."),
+                  }, "Couldn't update the calendar."),
                   child: const Text('Update'),
                 ),
               ],
@@ -720,8 +720,8 @@ Future<void> _addToPlanner(
       makeSubjects: choice.makeSubjects,
     );
     return 'Put $count ${count == 1 ? 'class time' : 'class times'} in '
-        'your planner, every week.';
-  }, "Couldn't put the classes in the planner.");
+        'your calendar, every week.';
+  }, "Couldn't put the classes in the calendar.");
   if (choice.alarm && context.mounted) await askToRing(context);
 }
 
@@ -732,9 +732,9 @@ Future<void> _removeFromPlanner(
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Take the classes out of the planner?'),
+      title: const Text('Take the classes out of the calendar?'),
       content: const Text(
-        'The entries this schedule put in your planner are deleted, with '
+        'The entries this schedule put in your calendar are deleted, with '
         'their reminders, even if you changed them. The schedule stays.',
       ),
       actions: [
@@ -752,7 +752,7 @@ Future<void> _removeFromPlanner(
   if (!(sure ?? false) || !context.mounted) return;
   await _tryOrTell(context, () async {
     await viewModel.removeFromPlanner();
-    return 'Took the classes out of the planner.';
+    return 'Took the classes out of the calendar.';
   }, "Couldn't take the classes out.");
 }
 
@@ -798,7 +798,7 @@ class _PlannerDialogState extends State<_PlannerDialog> {
       lastDate: DateTime(initial.year + 2),
     );
     return AlertDialog(
-      title: const Text('Put the classes in your planner'),
+      title: const Text('Put the classes in your calendar'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

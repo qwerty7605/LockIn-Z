@@ -322,11 +322,11 @@ class _EditorScreenState extends State<EditorScreen> {
     try {
       await viewModel.addPlanEntry(edit.item);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Added to your planner.')),
+        const SnackBar(content: Text('Added to your calendar.')),
       );
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't add it to the planner.")),
+        const SnackBar(content: Text("Couldn't add it to your calendar.")),
       );
       return;
     }

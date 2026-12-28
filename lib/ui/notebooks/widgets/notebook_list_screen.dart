@@ -267,7 +267,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   if (!_searching && !isPhone) ...[
                     _PlaceButton(
                       icon: LucideIcons.calendarDays,
-                      label: 'Planner',
+                      label: 'Calendar',
                       onPressed: () => context.go(Routes.plannerPath),
                     ),
                     _PlaceButton(
@@ -282,7 +282,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                     ),
                   ] else if (!_searching)
                     IconButton(
-                      tooltip: 'Planner',
+                      tooltip: 'Calendar',
                       icon: const Icon(LucideIcons.calendarDays),
                       onPressed: () => context.go(Routes.plannerPath),
                     ),

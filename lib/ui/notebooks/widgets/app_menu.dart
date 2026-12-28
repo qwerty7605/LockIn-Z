@@ -64,7 +64,7 @@ class AppMenu extends StatelessWidget {
             item(LucideIcons.notebook, 'Notebooks', (_) {}, here: true),
             item(
               LucideIcons.calendarDays,
-              'Planner',
+              'Calendar',
               (context) => context.go(Routes.plannerPath),
             ),
             item(

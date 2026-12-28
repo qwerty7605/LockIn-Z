@@ -19,8 +19,9 @@ import 'month_calendar.dart';
 import 'phone_calendar_sheet.dart';
 import 'plan_item_sheet.dart';
 
-/// Classes, exams, due dates, study sessions and to-dos on a calendar,
-/// with what's coming up.
+/// The calendar: classes, exams, due dates, study sessions and to-dos, with
+/// what's coming up. Users know it as "Calendar" and as "planner" only the
+/// notebooks to write in, but in the code it has the name it started with.
 class PlannerScreen extends StatefulWidget {
   const PlannerScreen({super.key});
 
@@ -59,7 +60,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     if (viewModel.isLoading) {
       body = const Center(child: CircularProgressIndicator());
     } else if (viewModel.hasError) {
-      body = const Center(child: Text("Couldn't load the planner."));
+      body = const Center(child: Text("Couldn't load your calendar."));
     } else {
       final calendar = MonthCalendar(
         month: viewModel.month,
@@ -137,7 +138,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const ScreenTitle('Planner'),
+        title: const ScreenTitle('Calendar'),
         actions: [
           TextButton(
             onPressed: viewModel.goToToday,
@@ -664,7 +665,7 @@ class _HolidaysOffer extends StatelessWidget {
       SnackBar(
         content: Text(
           on
-              ? 'Holidays are in your planner. Change them under Philippine '
+              ? 'Holidays are in your calendar. Change them under Philippine '
                     'holidays.'
               : 'You can still turn them on under Philippine holidays.',
         ),

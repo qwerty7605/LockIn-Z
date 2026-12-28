@@ -55,7 +55,7 @@ abstract interface class Reminders {
 class ReminderChannel {
   const ReminderChannel(this.id, this.name, {this.sound, this.silent = false});
 
-  static const planner = ReminderChannel('planner', 'Planner reminders');
+  static const planner = ReminderChannel('planner', 'Calendar reminders');
   static const studyTimer = ReminderChannel('study_timer', 'Study timer');
   static const flashcards = ReminderChannel(
     'flashcards',

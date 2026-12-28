@@ -98,7 +98,7 @@ class BackupScreen extends StatelessWidget {
         onChanged: viewModel.setOn,
         title: const Text('Back up by itself'),
         subtitle: Text(
-          'Saves your notebooks, planner, stickers and settings in '
+          'Saves your notebooks, calendar, stickers and settings in '
           "Documents/LockIn Z on this $device, and keeps the last few days. "
           'They stay there if the app is deleted. Anyone who can look '
           "through this $device's files can open them.",

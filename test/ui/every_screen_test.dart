@@ -850,7 +850,7 @@ class _Walk {
     await see('planner, a holiday');
     // Off again: today may be one, and there'd be no class.
     await open('Philippine holidays');
-    await tap(find.text('Show them in the planner'));
+    await tap(find.text('Show them in the calendar'));
     await see('holidays, off');
     await back();
     await go(Routes.notebooks);
@@ -947,7 +947,7 @@ class _Walk {
     // Back to its start.
     await go(Routes.notebooks);
     await go(Routes.schedulePath);
-    await tap(find.text('Put the classes in your planner'));
+    await tap(find.text('Put the classes in your calendar'));
     await see('classes in the planner');
     await toEnd();
     await see('classes in the planner, end');

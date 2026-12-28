@@ -75,7 +75,7 @@ class _Holidays extends StatelessWidget {
         SwitchListTile(
           value: settings.on,
           onChanged: (on) => set(settings.copyWith(on: on)),
-          title: const Text('Show them in the planner'),
+          title: const Text('Show them in the calendar'),
           subtitle: const Text(
             'Also on planner pages and the Today widget. They work without '
             'internet.',
@@ -232,7 +232,7 @@ class _OneHoliday extends StatelessWidget {
           value: settings.shows(holiday),
           onChanged: (shown) =>
               viewModel.setHolidays(settings.withShown(holiday, shown)),
-          title: const Text('Show it in the planner'),
+          title: const Text('Show it in the calendar'),
           subtitle: const Text('Every year'),
         ),
         if (all)
