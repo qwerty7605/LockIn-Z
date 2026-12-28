@@ -303,6 +303,12 @@ const helpGroups = [
             'other apps or turn the screen off. Tap the red button to stop.',
         'Listen to it with ⋮ → *Recordings*.',
       ], also: 'voice audio lecture sound listen play microphone recorder'),
+      HelpTopic('Work something out', [
+        'Tap ⋮ in a notebook, or ☰, then *Calculator*. *More* has roots, '
+            'angles and logarithms.',
+        'In a notebook, the button with a page puts the sum and its result '
+            'on the page.',
+      ], also: 'calculator math sum percent sin cos tan square root'),
       HelpTopic('Focus with the study timer', [
         'Tap ☰ → *Study timer*. It starts with 25 minutes of focus and a '
             'short break, and you can change both.',

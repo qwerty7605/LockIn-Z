@@ -24,6 +24,7 @@ import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
 import '../../alarms/widgets/alarm_switch.dart';
+import '../../calculator/widgets/calculator_sheet.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
 import '../../core/layout/window_size.dart';
@@ -339,6 +340,13 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _openCalculator(EditorViewModel viewModel) => showCalculator(
+    context,
+    onInsert: (text) {
+      if (mounted) _addText(text, cut: false);
+    },
+  );
+
   /// Puts a link the user picks on the page in view, as text.
   Future<void> _addLink(EditorViewModel viewModel) async {
     final picked = await pickLink(context, viewModel);
@@ -575,6 +583,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.find => _openFind(),
     _MenuItem.zoomBox => _toggleZoomBox(viewModel),
     _MenuItem.readAloud => _toggleReading(viewModel),
+    _MenuItem.calculator => _openCalculator(viewModel),
     _MenuItem.ruler => _toggleRuler(),
     _MenuItem.laser => viewModel.switchTool(EditorTool.laser),
     _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
@@ -628,6 +637,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
         ToolBarShortcut.readAloud => _toggleReading(viewModel),
+        ToolBarShortcut.calculator => _openCalculator(viewModel),
         ToolBarShortcut.ruler => _toggleRuler(),
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
@@ -2396,6 +2406,10 @@ class _EditorScreenState extends State<EditorScreen> {
               enabled: canEdit,
               child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
             ),
+            const PopupMenuItem(
+              value: _MenuItem.calculator,
+              child: MenuLabel(LucideIcons.calculator, 'Calculator'),
+            ),
             PopupMenuItem(
               value: _MenuItem.table,
               enabled: canEdit,
@@ -2682,6 +2696,7 @@ enum _MenuItem {
   autoText,
   zoomBox,
   readAloud,
+  calculator,
   ruler,
   laser,
   drawingSettings,

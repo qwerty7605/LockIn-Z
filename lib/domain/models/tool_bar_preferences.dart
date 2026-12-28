@@ -36,6 +36,9 @@ enum ToolBarShortcut {
 
   /// Reads the pages aloud.
   readAloud,
+
+  /// Opens the calculator.
+  calculator,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.

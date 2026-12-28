@@ -65,6 +65,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.openAnother => 'Open another notebook',
     ToolBarShortcut.ruler => 'Ruler',
     ToolBarShortcut.readAloud => 'Read aloud',
+    ToolBarShortcut.calculator => 'Calculator',
   };
 
   IconData get icon => switch (this) {
@@ -87,6 +88,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.openAnother => LucideIcons.columns2,
     ToolBarShortcut.ruler => LucideIcons.ruler,
     ToolBarShortcut.readAloud => LucideIcons.volume2,
+    ToolBarShortcut.calculator => LucideIcons.calculator,
   };
 }
 

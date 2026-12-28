@@ -7,6 +7,7 @@ import '../../../data/repositories/plan_repository.dart';
 import '../../../routing/routes.dart';
 import '../../app_lock/view_models/app_lock_view_model.dart';
 import '../../app_lock/widgets/app_lock_sheet.dart';
+import '../../calculator/widgets/calculator_sheet.dart';
 import '../../home_widgets/widgets/home_widgets_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import 'label_widgets.dart';
@@ -77,6 +78,7 @@ class AppMenu extends StatelessWidget {
               (context) => context.go(Routes.flashcardsPath),
             ),
             item(LucideIcons.timer, 'Study timer', showStudyTimer),
+            item(LucideIcons.calculator, 'Calculator', showCalculator),
             item(
               LucideIcons.chartColumn,
               'Study time',

@@ -1260,6 +1260,10 @@ class _Walk {
     await see('paste');
     await tap(find.byTooltip("Don't paste"));
     await tap(find.byTooltip('Pen'));
+    await more('Calculator');
+    await tap(find.text('More'));
+    await see('calculator');
+    await back();
     // The most there is in the top bar and over the pages.
     await more('Study timer');
     await tap(find.text('Start focus'));
