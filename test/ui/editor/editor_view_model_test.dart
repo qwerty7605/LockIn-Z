@@ -7,6 +7,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
@@ -1683,6 +1684,50 @@ void main() {
 
       expect(wanted, isEmpty);
       expect(page.texts.value, isEmpty);
+    });
+
+    test('a tap ticks a checkbox, which can be undone', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+      viewModel
+        ..setTool(EditorTool.text)
+        ..setToolSize(20)
+        ..addTypedText(
+          page,
+          const Offset(100, 200),
+          'Read\nWrite',
+          look: TextLook(
+            lines: List.filled(2, const LineLook(marker: LineMarker.checkbox)),
+          ),
+        )
+        ..clearSelection()
+        ..setTool(EditorTool.pen);
+      final text = page.texts.value.single;
+      final laidOut = LaidOutText(text);
+      final box = laidOut.signs.last.box.center + text.frame.topLeft;
+      laidOut.dispose();
+      List<bool> ticked() => [
+        for (final line in page.texts.value.single.look!.lines) line.isDone,
+      ];
+
+      viewModel
+        ..pointerDown(page, _pen(box.dx, box.dy))
+        ..pointerUp(_pen(box.dx, box.dy, ms: 50));
+      await viewModel.saved;
+
+      expect(ticked(), [false, true]);
+      expect(page.strokes.value, isEmpty);
+      final saved = (await pages.getTexts(page.pageId)).single;
+      expect(saved.look!.lines.last.isDone, isTrue);
+
+      viewModel.undo();
+      expect(ticked(), [false, false]);
+
+      // What it says isn't its checkbox.
+      viewModel
+        ..pointerDown(page, _pen(box.dx + 30, box.dy))
+        ..pointerUp(_pen(box.dx + 30, box.dy, ms: 50));
+      expect(ticked(), [false, false]);
     });
 
     test('text near the right edge moves left to fit', () async {

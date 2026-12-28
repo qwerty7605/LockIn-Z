@@ -46,10 +46,10 @@ class NotebookPdf {
       };
       for (final text in [...printed, ...content.texts]) {
         final font = fonts[text.font] ??= await _fonts.bytesOf(text.font);
-        textLines.addAll(textShapes(text));
+        textLines.addAll(tableShapes(text));
         for (final plain in plainTextsOf(text)) {
-          if (textExport(plain, font) case final export?) {
-            texts.add(export);
+          if (textExports(plain, font) case final exports?) {
+            texts.addAll(exports);
           } else {
             drawnTexts.add(await drawText(plain));
           }

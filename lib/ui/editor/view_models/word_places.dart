@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
-import 'package:flutter/painting.dart' show TextSelection;
-
 import '../../../data/repositories/notebook_text_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/search_repository.dart';
@@ -189,7 +187,7 @@ class _TypedPiece extends _Piece {
   }
 
   List<WordPlace?> _placesOf(List<({int start, int end})> ranges) {
-    final painter = layOutText(_text);
+    final laidOut = LaidOutText(_text);
     try {
       return [
         for (final (:start, :end) in ranges)
@@ -198,17 +196,11 @@ class _TypedPiece extends _Piece {
             for (final word in _word.allMatches(
               _text.content.substring(start, end),
             ))
-              for (final box in painter.getBoxesForSelection(
-                TextSelection(
-                  baseOffset: start + word.start,
-                  extentOffset: start + word.end,
-                ),
-              ))
-                box.toRect(),
+              ...laidOut.boxesOf(start + word.start, start + word.end),
           ]),
       ];
     } finally {
-      painter.dispose();
+      laidOut.dispose();
     }
   }
 

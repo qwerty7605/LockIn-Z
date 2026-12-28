@@ -3692,6 +3692,15 @@ class $PageTextsTable extends PageTexts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lookMeta = const VerificationMeta('look');
+  @override
+  late final GeneratedColumn<String> look = GeneratedColumn<String>(
+    'look',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _addedAtMeta = const VerificationMeta(
     'addedAt',
   );
@@ -3740,6 +3749,7 @@ class $PageTextsTable extends PageTexts
     rotation,
     link,
     tableLook,
+    look,
     addedAt,
     createdAt,
     updatedAt,
@@ -3843,6 +3853,12 @@ class $PageTextsTable extends PageTexts
         tableLook.isAcceptableOrUnknown(data['table_look']!, _tableLookMeta),
       );
     }
+    if (data.containsKey('look')) {
+      context.handle(
+        _lookMeta,
+        look.isAcceptableOrUnknown(data['look']!, _lookMeta),
+      );
+    }
     if (data.containsKey('added_at')) {
       context.handle(
         _addedAtMeta,
@@ -3928,6 +3944,10 @@ class $PageTextsTable extends PageTexts
         DriftSqlType.string,
         data['${effectivePrefix}table_look'],
       ),
+      look: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}look'],
+      ),
       addedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}added_at'],
@@ -3979,6 +3999,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
   /// How it looks as a table, as `PageTable` writes it; null if it's none.
   final String? tableLook;
 
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  final String? look;
+
   /// When it was put on the page. Orders the text on a page: later ones
   /// lie on top.
   final DateTime addedAt;
@@ -3998,6 +4021,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     required this.rotation,
     this.link,
     this.tableLook,
+    this.look,
     required this.addedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -4024,6 +4048,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     if (!nullToAbsent || tableLook != null) {
       map['table_look'] = Variable<String>(tableLook);
     }
+    if (!nullToAbsent || look != null) {
+      map['look'] = Variable<String>(look);
+    }
     map['added_at'] = Variable<DateTime>(addedAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -4047,6 +4074,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       tableLook: tableLook == null && nullToAbsent
           ? const Value.absent()
           : Value(tableLook),
+      look: look == null && nullToAbsent ? const Value.absent() : Value(look),
       addedAt: Value(addedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -4072,6 +4100,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       rotation: serializer.fromJson<double>(json['rotation']),
       link: serializer.fromJson<String?>(json['link']),
       tableLook: serializer.fromJson<String?>(json['tableLook']),
+      look: serializer.fromJson<String?>(json['look']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -4094,6 +4123,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       'rotation': serializer.toJson<double>(rotation),
       'link': serializer.toJson<String?>(link),
       'tableLook': serializer.toJson<String?>(tableLook),
+      'look': serializer.toJson<String?>(look),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -4114,6 +4144,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     double? rotation,
     Value<String?> link = const Value.absent(),
     Value<String?> tableLook = const Value.absent(),
+    Value<String?> look = const Value.absent(),
     DateTime? addedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -4131,6 +4162,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     rotation: rotation ?? this.rotation,
     link: link.present ? link.value : this.link,
     tableLook: tableLook.present ? tableLook.value : this.tableLook,
+    look: look.present ? look.value : this.look,
     addedAt: addedAt ?? this.addedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -4150,6 +4182,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       rotation: data.rotation.present ? data.rotation.value : this.rotation,
       link: data.link.present ? data.link.value : this.link,
       tableLook: data.tableLook.present ? data.tableLook.value : this.tableLook,
+      look: data.look.present ? data.look.value : this.look,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -4172,6 +4205,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
           ..write('rotation: $rotation, ')
           ..write('link: $link, ')
           ..write('tableLook: $tableLook, ')
+          ..write('look: $look, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -4194,6 +4228,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     rotation,
     link,
     tableLook,
+    look,
     addedAt,
     createdAt,
     updatedAt,
@@ -4215,6 +4250,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
           other.rotation == this.rotation &&
           other.link == this.link &&
           other.tableLook == this.tableLook &&
+          other.look == this.look &&
           other.addedAt == this.addedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -4234,6 +4270,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
   final Value<double> rotation;
   final Value<String?> link;
   final Value<String?> tableLook;
+  final Value<String?> look;
   final Value<DateTime> addedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -4252,6 +4289,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     this.rotation = const Value.absent(),
     this.link = const Value.absent(),
     this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -4271,6 +4309,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     this.rotation = const Value.absent(),
     this.link = const Value.absent(),
     this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     required DateTime addedAt,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -4301,6 +4340,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     Expression<double>? rotation,
     Expression<String>? link,
     Expression<String>? tableLook,
+    Expression<String>? look,
     Expression<DateTime>? addedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -4320,6 +4360,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
       if (rotation != null) 'rotation': rotation,
       if (link != null) 'link': link,
       if (tableLook != null) 'table_look': tableLook,
+      if (look != null) 'look': look,
       if (addedAt != null) 'added_at': addedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -4341,6 +4382,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     Value<double>? rotation,
     Value<String?>? link,
     Value<String?>? tableLook,
+    Value<String?>? look,
     Value<DateTime>? addedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -4360,6 +4402,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
       rotation: rotation ?? this.rotation,
       link: link ?? this.link,
       tableLook: tableLook ?? this.tableLook,
+      look: look ?? this.look,
       addedAt: addedAt ?? this.addedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -4409,6 +4452,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     if (tableLook.present) {
       map['table_look'] = Variable<String>(tableLook.value);
     }
+    if (look.present) {
+      map['look'] = Variable<String>(look.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<DateTime>(addedAt.value);
     }
@@ -4440,6 +4486,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
           ..write('rotation: $rotation, ')
           ..write('link: $link, ')
           ..write('tableLook: $tableLook, ')
+          ..write('look: $look, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -6953,6 +7000,15 @@ class $StickerTextsTable extends StickerTexts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lookMeta = const VerificationMeta('look');
+  @override
+  late final GeneratedColumn<String> look = GeneratedColumn<String>(
+    'look',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -6969,6 +7025,7 @@ class $StickerTextsTable extends StickerTexts
     rotation,
     link,
     tableLook,
+    look,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7077,6 +7134,12 @@ class $StickerTextsTable extends StickerTexts
         tableLook.isAcceptableOrUnknown(data['table_look']!, _tableLookMeta),
       );
     }
+    if (data.containsKey('look')) {
+      context.handle(
+        _lookMeta,
+        look.isAcceptableOrUnknown(data['look']!, _lookMeta),
+      );
+    }
     return context;
   }
 
@@ -7142,6 +7205,10 @@ class $StickerTextsTable extends StickerTexts
         DriftSqlType.string,
         data['${effectivePrefix}table_look'],
       ),
+      look: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}look'],
+      ),
     );
   }
 
@@ -7178,6 +7245,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
 
   /// How it looks as a table, as `PageTable` writes it; null if it's none.
   final String? tableLook;
+
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  final String? look;
   const StickerTextRow({
     required this.id,
     required this.stickerId,
@@ -7193,6 +7263,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     required this.rotation,
     this.link,
     this.tableLook,
+    this.look,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7217,6 +7288,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     if (!nullToAbsent || tableLook != null) {
       map['table_look'] = Variable<String>(tableLook);
     }
+    if (!nullToAbsent || look != null) {
+      map['look'] = Variable<String>(look);
+    }
     return map;
   }
 
@@ -7238,6 +7312,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       tableLook: tableLook == null && nullToAbsent
           ? const Value.absent()
           : Value(tableLook),
+      look: look == null && nullToAbsent ? const Value.absent() : Value(look),
     );
   }
 
@@ -7261,6 +7336,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       rotation: serializer.fromJson<double>(json['rotation']),
       link: serializer.fromJson<String?>(json['link']),
       tableLook: serializer.fromJson<String?>(json['tableLook']),
+      look: serializer.fromJson<String?>(json['look']),
     );
   }
   @override
@@ -7281,6 +7357,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       'rotation': serializer.toJson<double>(rotation),
       'link': serializer.toJson<String?>(link),
       'tableLook': serializer.toJson<String?>(tableLook),
+      'look': serializer.toJson<String?>(look),
     };
   }
 
@@ -7299,6 +7376,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     double? rotation,
     Value<String?> link = const Value.absent(),
     Value<String?> tableLook = const Value.absent(),
+    Value<String?> look = const Value.absent(),
   }) => StickerTextRow(
     id: id ?? this.id,
     stickerId: stickerId ?? this.stickerId,
@@ -7314,6 +7392,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     rotation: rotation ?? this.rotation,
     link: link.present ? link.value : this.link,
     tableLook: tableLook.present ? tableLook.value : this.tableLook,
+    look: look.present ? look.value : this.look,
   );
   StickerTextRow copyWithCompanion(StickerTextsCompanion data) {
     return StickerTextRow(
@@ -7331,6 +7410,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       rotation: data.rotation.present ? data.rotation.value : this.rotation,
       link: data.link.present ? data.link.value : this.link,
       tableLook: data.tableLook.present ? data.tableLook.value : this.tableLook,
+      look: data.look.present ? data.look.value : this.look,
     );
   }
 
@@ -7350,7 +7430,8 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
           ..write('link: $link, ')
-          ..write('tableLook: $tableLook')
+          ..write('tableLook: $tableLook, ')
+          ..write('look: $look')
           ..write(')'))
         .toString();
   }
@@ -7371,6 +7452,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     rotation,
     link,
     tableLook,
+    look,
   );
   @override
   bool operator ==(Object other) =>
@@ -7389,7 +7471,8 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
           other.height == this.height &&
           other.rotation == this.rotation &&
           other.link == this.link &&
-          other.tableLook == this.tableLook);
+          other.tableLook == this.tableLook &&
+          other.look == this.look);
 }
 
 class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
@@ -7407,6 +7490,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
   final Value<double> rotation;
   final Value<String?> link;
   final Value<String?> tableLook;
+  final Value<String?> look;
   final Value<int> rowid;
   const StickerTextsCompanion({
     this.id = const Value.absent(),
@@ -7423,6 +7507,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     this.rotation = const Value.absent(),
     this.link = const Value.absent(),
     this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StickerTextsCompanion.insert({
@@ -7440,6 +7525,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     this.rotation = const Value.absent(),
     this.link = const Value.absent(),
     this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        stickerId = Value(stickerId),
@@ -7466,6 +7552,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     Expression<double>? rotation,
     Expression<String>? link,
     Expression<String>? tableLook,
+    Expression<String>? look,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7483,6 +7570,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
       if (rotation != null) 'rotation': rotation,
       if (link != null) 'link': link,
       if (tableLook != null) 'table_look': tableLook,
+      if (look != null) 'look': look,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7502,6 +7590,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     Value<double>? rotation,
     Value<String?>? link,
     Value<String?>? tableLook,
+    Value<String?>? look,
     Value<int>? rowid,
   }) {
     return StickerTextsCompanion(
@@ -7519,6 +7608,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
       rotation: rotation ?? this.rotation,
       link: link ?? this.link,
       tableLook: tableLook ?? this.tableLook,
+      look: look ?? this.look,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7568,6 +7658,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     if (tableLook.present) {
       map['table_look'] = Variable<String>(tableLook.value);
     }
+    if (look.present) {
+      map['look'] = Variable<String>(look.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7591,6 +7684,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
           ..write('rotation: $rotation, ')
           ..write('link: $link, ')
           ..write('tableLook: $tableLook, ')
+          ..write('look: $look, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -16256,6 +16350,7 @@ typedef $$PageTextsTableCreateCompanionBuilder = PageTextsCompanion Function({
   Value<double> rotation,
   Value<String?> link,
   Value<String?> tableLook,
+  Value<String?> look,
   required DateTime addedAt,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -16275,6 +16370,7 @@ typedef $$PageTextsTableUpdateCompanionBuilder = PageTextsCompanion Function({
   Value<double> rotation,
   Value<String?> link,
   Value<String?> tableLook,
+  Value<String?> look,
   Value<DateTime> addedAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -16369,6 +16465,11 @@ class $$PageTextsTableFilterComposer
 
   ColumnFilters<String> get tableLook => $composableBuilder(
     column: $table.tableLook,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get look => $composableBuilder(
+    column: $table.look,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16480,6 +16581,11 @@ class $$PageTextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get look => $composableBuilder(
+    column: $table.look,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get addedAt => $composableBuilder(
     column: $table.addedAt,
     builder: (column) => ColumnOrderings(column),
@@ -16564,6 +16670,9 @@ class $$PageTextsTableAnnotationComposer
   GeneratedColumn<String> get tableLook =>
       $composableBuilder(column: $table.tableLook, builder: (column) => column);
 
+  GeneratedColumn<String> get look =>
+      $composableBuilder(column: $table.look, builder: (column) => column);
+
   GeneratedColumn<DateTime> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
 
@@ -16638,6 +16747,7 @@ class $$PageTextsTableTableManager
                 Value<double> rotation = const Value.absent(),
                 Value<String?> link = const Value.absent(),
                 Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -16656,6 +16766,7 @@ class $$PageTextsTableTableManager
                 rotation: rotation,
                 link: link,
                 tableLook: tableLook,
+                look: look,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -16676,6 +16787,7 @@ class $$PageTextsTableTableManager
                 Value<double> rotation = const Value.absent(),
                 Value<String?> link = const Value.absent(),
                 Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 required DateTime addedAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -16694,6 +16806,7 @@ class $$PageTextsTableTableManager
                 rotation: rotation,
                 link: link,
                 tableLook: tableLook,
+                look: look,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -18642,6 +18755,7 @@ typedef $$StickerTextsTableCreateCompanionBuilder =
       Value<double> rotation,
       Value<String?> link,
       Value<String?> tableLook,
+      Value<String?> look,
       Value<int> rowid,
     });
 typedef $$StickerTextsTableUpdateCompanionBuilder =
@@ -18660,6 +18774,7 @@ typedef $$StickerTextsTableUpdateCompanionBuilder =
       Value<double> rotation,
       Value<String?> link,
       Value<String?> tableLook,
+      Value<String?> look,
       Value<int> rowid,
     });
 
@@ -18756,6 +18871,11 @@ class $$StickerTextsTableFilterComposer
 
   ColumnFilters<String> get tableLook => $composableBuilder(
     column: $table.tableLook,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get look => $composableBuilder(
+    column: $table.look,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18857,6 +18977,11 @@ class $$StickerTextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get look => $composableBuilder(
+    column: $table.look,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StickersTableOrderingComposer get stickerId {
     final $$StickersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -18929,6 +19054,9 @@ class $$StickerTextsTableAnnotationComposer
   GeneratedColumn<String> get tableLook =>
       $composableBuilder(column: $table.tableLook, builder: (column) => column);
 
+  GeneratedColumn<String> get look =>
+      $composableBuilder(column: $table.look, builder: (column) => column);
+
   $$StickersTableAnnotationComposer get stickerId {
     final $$StickersTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -18995,6 +19123,7 @@ class $$StickerTextsTableTableManager
                 Value<double> rotation = const Value.absent(),
                 Value<String?> link = const Value.absent(),
                 Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerTextsCompanion(
                 id: id,
@@ -19011,6 +19140,7 @@ class $$StickerTextsTableTableManager
                 rotation: rotation,
                 link: link,
                 tableLook: tableLook,
+                look: look,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -19029,6 +19159,7 @@ class $$StickerTextsTableTableManager
                 Value<double> rotation = const Value.absent(),
                 Value<String?> link = const Value.absent(),
                 Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerTextsCompanion.insert(
                 id: id,
@@ -19045,6 +19176,7 @@ class $$StickerTextsTableTableManager
                 rotation: rotation,
                 link: link,
                 tableLook: tableLook,
+                look: look,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

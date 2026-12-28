@@ -193,30 +193,7 @@ List<PageText> plainTextsOf(PageText text) => text.table == null
     ? [text]
     : [for (final cell in TableLayout(text).cells) cell.text];
 
-/// What of [text] a PDF draws besides its words: a table's lines, and the
-/// line under a link.
-List<PdfShape> textShapes(PageText text) {
-  if (text.table != null) return TableLayout(text).shapes;
-  if (text.link == null) return const [];
-  final painter = layOutText(text);
-  final path = PdfPathBuilder();
-  for (final line in painter.computeLineMetrics()) {
-    final y = line.baseline + text.fontSize * 0.12;
-    final from = _placeOn(text, Offset(line.left, y));
-    final to = _placeOn(text, Offset(line.left + line.width, y));
-    path
-      ..moveTo(from.dx, from.dy)
-      ..lineTo(to.dx, to.dy);
-  }
-  painter.dispose();
-  return [
-    PdfShape.lines(
-      path.build(),
-      color: text.color,
-      lineWidth: math.max(0.5, text.fontSize / 16),
-    ),
-  ];
-}
-
-Offset _placeOn(PageText text, Offset point) =>
-    turnedAbout(text.frame.center, text.frame.topLeft + point, text.rotation);
+/// The lines of [text] and the color of its first row, for a PDF, if it's a
+/// table.
+List<PdfShape> tableShapes(PageText text) =>
+    text.table == null ? const [] : TableLayout(text).shapes;
