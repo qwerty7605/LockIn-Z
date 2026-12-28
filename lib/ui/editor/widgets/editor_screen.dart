@@ -486,18 +486,24 @@ class _EditorScreenState extends State<EditorScreen> {
     if (wanted.text?.table != null) {
       return editSelectedTable(context, viewModel);
     }
-    final typed = await showTextEditor(
+    final typed = await showPageTextEditor(
       context,
-      text: wanted.text?.content ?? '',
+      viewModel,
+      text: wanted.text,
     );
     if (typed == null || !mounted) return;
     final text = wanted.text;
     if (text == null) {
-      viewModel.addTypedText(wanted.page, wanted.at, typed);
+      viewModel.addTypedText(
+        wanted.page,
+        wanted.at,
+        typed.content,
+        look: typed.look,
+      );
     } else if (viewModel.selectedText?.id == text.id) {
-      typed.trim().isEmpty
+      typed.content.trim().isEmpty
           ? viewModel.deleteSelection()
-          : viewModel.editText(typed);
+          : viewModel.editText(typed.content, look: typed.look);
     }
   }
 

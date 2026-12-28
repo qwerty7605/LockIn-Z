@@ -49,6 +49,9 @@ class TextExport {
     required this.font,
     required this.fontSize,
     required this.color,
+    this.bold = false,
+    this.italic = false,
+    this.behind = const [],
     required this.middleX,
     required this.middleY,
     this.rotation = 0,
@@ -62,6 +65,11 @@ class TextExport {
 
   /// 32-bit ARGB.
   final int color;
+  final bool bold;
+  final bool italic;
+
+  /// What's drawn under its words, on the page as it is.
+  final List<PdfShape> behind;
 
   /// What it's turned about, clockwise, by [rotation] radians.
   final double middleX;

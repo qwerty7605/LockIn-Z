@@ -143,6 +143,27 @@ const helpGroups = [
         'Tap the × on it to put it away. ⋮ → *Toolbar* puts its button on the '
             'toolbar.',
       ], also: 'straight line measure angle degrees centimeters protractor'),
+      HelpTopic(
+        'Make words bold, or lists with checkboxes',
+        [
+          'Pick the *Text* tool and tap the page, or a text that is there. The '
+              'buttons over the box change the words you select, or what you '
+              'type next: *Bold*, *Italic*, *Color of the words*, *Highlight '
+              'the words*, *Raised, as in x²* and more.',
+          '*Bullets*, *Numbers*, *Letters* and *Checkboxes* start a list, and '
+              'Enter goes on with it. Enter on an empty line ends it. Typing '
+              '"- ", "1. " or "[] " starts one too.',
+          'Tap a checkbox on the page to tick it, with any tool but the '
+              'lasso.',
+          '*Title or heading*, *Side of the lines*, *Space between lines*, '
+              '*Color of the box* and *Symbols*, such as π and √, are there '
+              'too.',
+        ],
+        also:
+            'underline strikethrough superscript subscript bullet number '
+            'todo tick check align center justify spacing symbol greek format '
+            'style border box background',
+      ),
       HelpTopic('Make a table', [
         'Tap ⋮ → *Add a table*, type in it, or leave it empty to write in by '
             'hand, and tap *Add*. *Row* and *Column* add more. The arrow above '

@@ -46,6 +46,7 @@ import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_link.dart';
 import '../../../domain/models/page_table.dart';
+import '../../../domain/models/text_look.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/scan.dart';
@@ -1057,7 +1058,7 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Puts text saying [content] on [page] where the text tool tapped, [at],
   /// in its size and color, and selects it, in one undo step.
-  void addTypedText(PageInk page, Offset at, String content) {
+  void addTypedText(PageInk page, Offset at, String content, {TextLook? look}) {
     final said = content.trimRight();
     if (said.trim().isEmpty || _disposed || !_pages.contains(page)) return;
     _cancelGesture();
@@ -1071,6 +1072,7 @@ class EditorViewModel extends ChangeNotifier {
       font: _text.font,
       fontSize: size,
       color: toolColor!,
+      look: look,
       // The tap is in the middle of the first line.
       x: at.dx.clamp(0, page.width),
       y: (at.dy - height / 2).clamp(0, page.height),
@@ -2218,10 +2220,68 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Changes what the selected text says.
-  void editText(String content) {
-    if (content == selectedText?.content) return;
-    _changeText((text) => text.copyWith(content: content));
+  /// Changes what the selected text says and how it looks: all of it is
+  /// plain without [look].
+  void editText(String content, {TextLook? look}) {
+    final before = selectedText;
+    if (content == before?.content && '$look' == '${before?.look}') return;
+    _changeText((text) => text.copyWith(content: content, look: () => look));
+  }
+
+  /// The checkbox at [at] on [page], if one of its texts has one there.
+  ({String textId, int line})? _checkboxAt(PageInk page, Offset at) {
+    for (final text in page.texts.value.reversed) {
+      final look = text.look;
+      if (look == null ||
+          !look.lines.any((line) => line.marker == LineMarker.checkbox) ||
+          !text.frame
+              .inflate(_checkboxReach)
+              .contains(turnedAbout(text.frame.center, at, -text.rotation))) {
+        continue;
+      }
+      final point =
+          turnedAbout(text.frame.center, at, -text.rotation) -
+          text.frame.topLeft;
+      final laidOut = LaidOutText(text);
+      final signs = laidOut.signs;
+      laidOut.dispose();
+      ({String textId, int line})? nearest;
+      var closest = double.infinity;
+      for (final sign in signs) {
+        if (sign.look.marker != LineMarker.checkbox) continue;
+        final away = (sign.box.center - point).distance;
+        if (away < closest &&
+            sign.box.inflate(_checkboxReach).contains(point)) {
+          closest = away;
+          nearest = (textId: text.id, line: sign.line);
+        }
+      }
+      if (nearest != null) return nearest;
+    }
+    return null;
+  }
+
+  /// How far beside a checkbox a tap still counts, in page points.
+  static const _checkboxReach = 6.0;
+
+  /// Ticks the checkbox before [line] of [text] on [page], or unticks it.
+  void _tickLine(PageInk page, String id, int line) {
+    final before = page.texts.value.where((text) => text.id == id).firstOrNull;
+    final look = before?.look;
+    if (before == null || look == null || line >= look.lines.length) return;
+    _cancelGesture();
+    final after = before.copyWith(
+      look: () => look.copyWith(
+        lines: [
+          for (final (i, each) in look.lines.indexed)
+            i == line ? each.copyWith(isDone: !each.isDone) : each,
+        ],
+      ),
+    );
+    final change = PageChange(addedTexts: [after], removedTexts: [before]);
+    _show(change);
+    _commit(change);
+    notifyListeners();
   }
 
   /// Makes the selected text a link to [link], or no link if it's null.
@@ -3338,11 +3398,20 @@ class EditorViewModel extends ChangeNotifier {
             tool != EditorTool.text
         ? page.textAt(at)?.link
         : null;
+    final check =
+        tape == null &&
+            link == null &&
+            tick == null &&
+            tool != EditorTool.lasso &&
+            tool != EditorTool.text
+        ? _checkboxAt(page, at)
+        : null;
     if (tape == null &&
         link == null &&
         tick == null &&
         pdfLink == null &&
-        textLink == null) {
+        textLink == null &&
+        check == null) {
       return;
     }
     _tapeTap = _TapeTap(
@@ -3352,6 +3421,7 @@ class EditorViewModel extends ChangeNotifier {
       tick: tick,
       pdfLink: pdfLink,
       textLink: textLink,
+      check: check,
       pointer: pointer.pointer,
       at: at,
       time: pointer.timeStamp,
@@ -3510,6 +3580,10 @@ class EditorViewModel extends ChangeNotifier {
       if (pointer.timeStamp - tap.time <= _tapTime) {
         // Not a dot.
         _cancelGesture();
+        if (tap.check case (:final textId, :final line)) {
+          _tickLine(tap.page, textId, line);
+          return;
+        }
         if (tap.link case final link? when link.add != null) {
           final date = link.date;
           _entriesToAdd.add((
@@ -4725,10 +4799,10 @@ class EditorViewModel extends ChangeNotifier {
       final font = fonts[text.font] ??= await _fontRepository.bytesOf(
         text.font,
       );
-      textLines.addAll(textShapes(text));
+      textLines.addAll(tableShapes(text));
       for (final plain in plainTextsOf(text)) {
-        if (textExport(plain, font) case final export?) {
-          texts.add(export);
+        if (textExports(plain, font) case final exports?) {
+          texts.addAll(exports);
         } else {
           drawnTexts.add(await drawText(plain));
         }
@@ -4962,6 +5036,7 @@ typedef PageJump = ({int index, int? inPlaceOf});
 class _TapeTap {
   const _TapeTap({
     required this.page,
+    this.check,
     this.tapeId,
     this.link,
     this.tick,
@@ -4973,6 +5048,9 @@ class _TapeTap {
   });
 
   final PageInk page;
+
+  /// The line of a text whose checkbox was tapped.
+  final ({String textId, int line})? check;
 
   /// The tape tapped, or where on a planner page the tap goes.
   final String? tapeId;

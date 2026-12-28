@@ -93,6 +93,9 @@ void _writePdf(_Job job) {
             _addImage(lib, arena, document, handle, image, toPdf);
           }
           for (final text in page.texts) {
+            for (final shape in text.behind) {
+              _addShape(lib, arena, handle, shape, toPdf);
+            }
             _addText(lib, arena, document, handle, text, font, toPdf);
           }
           for (final shape in page.ink) {
@@ -335,6 +338,12 @@ pdfium.FPDF_FONT _loadFont(
   }
 }
 
+/// How far the tops of letters that lean are to the right, as a share of
+/// their height, and how thick the outline of bold ones is, as a share of
+/// their size: about as on screen.
+const _lean = 0.25;
+const _boldOutline = 0.035;
+
 void _addText(
   pdfium.PDFium lib,
   Arena arena,
@@ -367,8 +376,9 @@ void _addText(
     matrix.ref
       ..a = rightX - e
       ..b = rightY - f
-      ..c = upX - e
-      ..d = upY - f
+      // Letters that lean have their tops further right.
+      ..c = upX - e + (text.italic ? (rightX - e) * _lean : 0)
+      ..d = upY - f + (text.italic ? (rightY - f) * _lean : 0)
       ..e = e
       ..f = f;
     final color = text.color;
@@ -386,6 +396,28 @@ void _addText(
               (color >> 24) & 0xFF,
             ) !=
             0 &&
+        // The outline too makes letters bolder, in any font.
+        (!text.bold ||
+            lib.FPDFTextObj_SetTextRenderMode(
+                      object,
+                      pdfium
+                          .FPDF_TEXT_RENDERMODE
+                          .FPDF_TEXTRENDERMODE_FILL_STROKE,
+                    ) !=
+                    0 &&
+                lib.FPDFPageObj_SetStrokeColor(
+                      object,
+                      (color >> 16) & 0xFF,
+                      (color >> 8) & 0xFF,
+                      color & 0xFF,
+                      (color >> 24) & 0xFF,
+                    ) !=
+                    0 &&
+                lib.FPDFPageObj_SetStrokeWidth(
+                      object,
+                      text.fontSize * _boldOutline,
+                    ) !=
+                    0) &&
         lib.FPDFPageObj_SetMatrix(object, matrix) != 0;
     if (!done) {
       lib.FPDFPageObj_Destroy(object);

@@ -2,12 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/painting.dart';
-
 import '../../../data/services/font_file.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_text.dart';
+import '../../../domain/models/text_look.dart';
 import 'page_image_frame.dart';
 import 'text_layer_painter.dart';
 import 'text_layout.dart';
@@ -19,68 +18,191 @@ final _needsShaping = RegExp(
 );
 
 /// [text] as real text for a PDF, in [font]'s letters, each word where it
-/// shows on screen. Null if the PDF couldn't show it as the screen does;
-/// use [drawText] then.
-TextExport? textExport(PageText text, Uint8List font) {
-  if (_needsShaping.hasMatch(text.content)) return null;
+/// shows on screen, the letters that look alike together. Null if the PDF
+/// couldn't show it as the screen does; use [drawText] then.
+List<TextExport>? textExports(PageText text, Uint8List font) {
+  final look = text.look;
+  final said = look == null
+      ? text.content
+      : '${text.content} ${look.markersOf(text.content).join().replaceAll(_signs, '')}';
+  if (_needsShaping.hasMatch(said)) return null;
   try {
     final file = FontFile(font);
-    if (!file.isTrueType || !file.covers(text.content)) return null;
+    if (!file.isTrueType || !file.covers(said)) return null;
   } on FormatException {
     return null;
   }
-  final painter = layOutText(text);
-  final lines = painter.computeLineMetrics();
-  final words = <TextExportWord>[];
-  void add(int start, int end) {
-    final boxes = painter.getBoxesForSelection(
-      TextSelection(baseOffset: start, extentOffset: end),
-    );
-    if (boxes.isEmpty) return;
-    if (boxes.length > 1 && end - start > 1) {
-      // Too long for one line.
-      for (var i = start; i < end; i++) {
-        add(i, i + 1);
-      }
-      return;
-    }
-    final box = boxes.first;
-    final middle = (box.top + box.bottom) / 2;
-    final line = lines.reduce(
-      (a, b) => (_middleOf(a) - middle).abs() <= (_middleOf(b) - middle).abs()
-          ? a
-          : b,
-    );
-    words.add((
-      text: text.content.substring(start, end),
-      x: text.x + box.left,
-      baseline: text.y + line.baseline,
-    ));
+  final laidOut = LaidOutText(text);
+  final alike =
+      <
+        ({double fontSize, int color, bool bold, bool italic}),
+        List<TextExportWord>
+      >{};
+  for (final piece in laidOut.pieces) {
+    alike
+        .putIfAbsent((
+          fontSize: piece.fontSize,
+          color: piece.color,
+          bold: piece.bold,
+          italic: piece.italic,
+        ), () => [])
+        .add((
+          text: piece.text,
+          x: text.x + piece.x,
+          baseline: text.y + piece.baseline,
+        ));
   }
-
-  for (final word in RegExp(r'\S+').allMatches(text.content)) {
-    add(word.start, word.end);
-  }
-  painter.dispose();
+  final behind = _shapesOf(text, laidOut);
+  laidOut.dispose();
   final middle = text.frame.center;
-  return TextExport(
+  TextExport export(
+    List<TextExportWord> words, {
+    required double fontSize,
+    required int color,
+    bool bold = false,
+    bool italic = false,
+    List<PdfShape> behind = const [],
+  }) => TextExport(
     words: words,
     font: font,
-    fontSize: text.fontSize,
-    color: text.color,
+    fontSize: fontSize,
+    color: color,
+    bold: bold,
+    italic: italic,
+    behind: behind,
     middleX: middle.dx,
     middleY: middle.dy,
     rotation: text.rotation,
   );
+  return [
+    if (behind.isNotEmpty)
+      export(
+        const [],
+        fontSize: text.fontSize,
+        color: text.color,
+        behind: behind,
+      ),
+    for (final MapEntry(key: look, value: words) in alike.entries)
+      export(
+        words,
+        fontSize: look.fontSize,
+        color: look.color,
+        bold: look.bold,
+        italic: look.italic,
+      ),
+  ];
 }
 
-double _middleOf(LineMetrics line) =>
-    line.baseline + (line.descent - line.ascent) / 2;
+/// Bullets and checkboxes, which are drawn.
+final _signs = RegExp('[•◦▪☐☑]');
+
+/// What's drawn with [text]'s letters, on its page, bottom first: its box,
+/// the colors behind words, lines under and through them, bullets and
+/// checkboxes.
+List<PdfShape> _shapesOf(PageText text, LaidOutText laidOut) {
+  final middle = text.frame.center;
+  Offset place(Offset point) =>
+      turnedAbout(middle, text.frame.topLeft + point, text.rotation);
+  Float64List polygon(List<Offset> points, {bool closed = true}) {
+    final path = PdfPathBuilder();
+    for (final (i, point) in points.indexed) {
+      final at = place(point);
+      i == 0 ? path.moveTo(at.dx, at.dy) : path.lineTo(at.dx, at.dy);
+    }
+    if (closed) path.closePath();
+    return path.build();
+  }
+
+  List<Offset> corners(Rect box) => [
+    box.topLeft,
+    box.topRight,
+    box.bottomRight,
+    box.bottomLeft,
+  ];
+  // Round shapes as corners close together.
+  List<Offset> round(Rect box, double radius) => [
+    for (final (corner, from) in [
+      (box.topLeft + Offset(radius, radius), math.pi),
+      (box.topRight + Offset(-radius, radius), -math.pi / 2),
+      (box.bottomRight + Offset(-radius, -radius), 0.0),
+      (box.bottomLeft + Offset(radius, -radius), math.pi / 2),
+    ])
+      for (var i = 0; i <= 6; i++)
+        corner + Offset.fromDirection(from + i * math.pi / 12, radius),
+  ];
+
+  final shapes = <PdfShape>[];
+  final look = text.look;
+  if (look != null && look.hasBox) {
+    final box = polygon(
+      round(
+        boxAround(text).shift(-text.frame.topLeft),
+        text.fontSize * boxRoundness,
+      ),
+    );
+    if (look.fill case final fill?) shapes.add(PdfShape.fill(box, color: fill));
+    if (look.border case final border?) {
+      shapes.add(
+        PdfShape.lines(box, color: border, lineWidth: text.fontSize * boxLine),
+      );
+    }
+  }
+  for (final (:box, :color) in laidOut.highlights) {
+    shapes.add(PdfShape.fill(polygon(corners(box)), color: color));
+  }
+  for (final (:from, :to, :y, :color) in laidOut.strokes) {
+    shapes.add(
+      PdfShape.lines(
+        polygon([Offset(from, y), Offset(to, y)], closed: false),
+        color: color,
+        lineWidth: math.max(0.5, text.fontSize / 16),
+      ),
+    );
+  }
+  for (final (look: line, :box, line: _, :color) in laidOut.signs) {
+    final size = box.width;
+    if (line.marker == LineMarker.checkbox) {
+      shapes.add(
+        PdfShape.lines(
+          polygon(round(box, size * 0.15)),
+          color: color,
+          lineWidth: size * 0.09,
+        ),
+      );
+      if (line.isDone) {
+        shapes.add(
+          PdfShape.lines(
+            polygon(tickIn(box), closed: false),
+            color: color,
+            lineWidth: size * 0.14,
+            roundEnds: true,
+          ),
+        );
+      }
+      continue;
+    }
+    final small = Rect.fromCenter(
+      center: box.center,
+      width: size * 0.38,
+      height: size * 0.38,
+    );
+    shapes.add(switch (line.level % 3) {
+      0 => PdfShape.fill(polygon(round(small, size * 0.19)), color: color),
+      1 => PdfShape.lines(
+        polygon(round(small, size * 0.19)),
+        color: color,
+        lineWidth: size * 0.09,
+      ),
+      _ => PdfShape.fill(polygon(corners(small)), color: color),
+    });
+  }
+  return shapes;
+}
 
 /// [text] as a picture of it, for text a PDF can't show.
 Future<ImageExport> drawText(PageText text) async {
-  // Letters may reach out of the frame a little.
-  final frame = text.frame.inflate(text.fontSize / 2);
+  // Letters may reach out of the frame a little, and so does its box.
+  final frame = text.frame.inflate(text.fontSize * 0.7);
   // Sharp in print, within reason.
   final scale = math.min(4.0, 4000 / frame.longestSide);
   final recorder = PictureRecorder();

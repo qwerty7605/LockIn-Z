@@ -121,12 +121,12 @@ class SelectionBar extends StatelessWidget {
     final text = viewModel.selectedText;
     if (text == null) return;
     if (text.table != null) return editSelectedTable(context, viewModel);
-    final edited = await showTextEditor(context, text: text.content);
+    final edited = await showPageTextEditor(context, viewModel, text: text);
     if (edited == null || viewModel.selectedText?.id != text.id) return;
     // Text with nothing left in it goes.
-    edited.trim().isEmpty
+    edited.content.trim().isEmpty
         ? viewModel.deleteSelection()
-        : viewModel.editText(edited);
+        : viewModel.editText(edited.content, look: edited.look);
   }
 
   /// Makes the selected text a link, or changes where it leads.

@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lockin_z/ui/editor/widgets/text_editor_dialog.dart';
+import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -1260,6 +1262,26 @@ class _Walk {
     await see('paste');
     await tap(find.byTooltip("Don't paste"));
     await tap(find.byTooltip('Pen'));
+    // The box to type in, with all of its rows and a list.
+    unawaited(
+      showTextEditor(
+        tester.element(find.byTooltip('More options')),
+        text: 'Read\nWrite',
+        look: const TextLook(
+          lines: [
+            LineLook(size: LineSize.title),
+            LineLook(marker: LineMarker.checkbox, level: 3, isDone: true),
+          ],
+        ),
+      ),
+    );
+    await settle();
+    await tap(find.byTooltip('Symbols'));
+    await see('typing with styles');
+    await tap(find.byTooltip('Highlight the words'));
+    await see('colors to highlight with');
+    await back();
+    await back();
     await more('Calculator');
     await tap(find.text('More'));
     await see('calculator');

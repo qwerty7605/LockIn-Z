@@ -67,12 +67,31 @@ void paintText(Canvas canvas, PageText text) {
     return;
   }
   final middle = text.frame.center;
-  final painter = layOutText(text);
+  final laidOut = LaidOutText(text);
   canvas
     ..save()
     ..translate(middle.dx, middle.dy)
     ..rotate(text.rotation);
-  painter.paint(canvas, Offset(-text.width / 2, -text.height / 2));
+  final look = text.look;
+  if (look != null && look.hasBox) {
+    final box = RRect.fromRectAndRadius(
+      boxAround(text).shift(-middle),
+      Radius.circular(text.fontSize * boxRoundness),
+    );
+    if (look.fill case final fill?) {
+      canvas.drawRRect(box, Paint()..color = Color(fill));
+    }
+    if (look.border case final border?) {
+      canvas.drawRRect(
+        box,
+        Paint()
+          ..color = Color(border)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = text.fontSize * boxLine,
+      );
+    }
+  }
+  laidOut.paint(canvas, Offset(-text.width / 2, -text.height / 2));
   canvas.restore();
-  painter.dispose();
+  laidOut.dispose();
 }

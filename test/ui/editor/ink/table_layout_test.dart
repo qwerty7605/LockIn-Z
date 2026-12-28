@@ -67,7 +67,7 @@ void main() {
     final text = tableOf('a\tb\n\t');
     expect([for (final plain in plainTextsOf(text)) plain.content], ['a', 'b']);
     // The first row's color, and the lines.
-    expect(textShapes(text), hasLength(2));
+    expect(tableShapes(text), hasLength(2));
   });
 
   test('an empty one is still a grid', () {

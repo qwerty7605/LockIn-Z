@@ -451,3 +451,8 @@ They go to our server, not by email. Google Play's rule for AI apps wants them s
 - A table is typed text with a look (`PageTable`): a line for each row, tabs between cells. Search, copying, the Reviewer, reading aloud, undo, stickers, files and backups read it with nothing of their own to learn, and older versions of the app show its words.
 - It's filled in on a screen of its own, not on the page: cells on a phone's page are too small to type in.
 - No formulas: it's for notes, not a spreadsheet.
+
+## Styles for typed text (2026-12-28)
+- What a text says stays plain, and how it looks is kept beside it (`TextLook`): search, the Reviewer, reading aloud and older versions of the app read it as before. Bullets, numbers and checkboxes aren't letters of it, so they never end up in a search or a flashcard.
+- Our own code rather than a rich text editor's package: those bring a document format and a page of their own, while ours has to be drawn on a canvas, turned, exported and put in stickers.
+- It's typed in a box over the page rather than on the page itself; the owner left that one out.

@@ -118,7 +118,13 @@ void main() {
       List<TextExportWord> words, {
       double fontSize = 20,
       double rotation = 0,
+      bool bold = false,
+      bool italic = false,
+      List<PdfShape> behind = const [],
     }) => TextExport(
+      bold: bold,
+      italic: italic,
+      behind: behind,
       words: words,
       font: appFont(),
       fontSize: fontSize,
@@ -144,6 +150,45 @@ void main() {
 
       final found = await document.pages.single.loadText();
       expect(found!.fullText.trim(), matches(r'^Señor\s+Жук$'));
+    });
+
+    test('is wider in bold, and leans in italics, and stays text', () async {
+      // A big "I" is a bar standing on its line.
+      PageExport page({bool bold = false, bool italic = false}) => PageExport(
+        width: 200,
+        height: 200,
+        texts: [
+          text(
+            [(text: 'I', x: 90, baseline: 130)],
+            fontSize: 80,
+            bold: bold,
+            italic: italic,
+          ),
+        ],
+      );
+      final document = await write([
+        page(),
+        page(bold: true),
+        page(italic: true),
+      ]);
+      Future<List<int>> redOn(PdfPage page, int y) async => [
+        for (var x = 70; x < 140; x++)
+          if (_isRed(await _pixel(page, x.toDouble(), y.toDouble()))) x,
+      ];
+      final [plain, bold, italic] = document.pages;
+
+      expect(
+        (await redOn(bold, 100)).length,
+        greaterThan((await redOn(plain, 100)).length),
+      );
+      expect(await redOn(plain, 80), await redOn(plain, 120));
+      expect(
+        (await redOn(italic, 80)).first,
+        greaterThan((await redOn(italic, 120)).first),
+      );
+      for (final page in document.pages) {
+        expect((await page.loadText())!.fullText.trim(), 'I');
+      }
     });
 
     test('stands on its line in its color, turned about its middle', () async {

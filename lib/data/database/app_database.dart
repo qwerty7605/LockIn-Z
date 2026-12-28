@@ -214,6 +214,9 @@ class PageTexts extends Table {
   /// How it looks as a table, as `PageTable` writes it; null if it's none.
   TextColumn get tableLook => text().nullable()();
 
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  TextColumn get look => text().nullable()();
+
   /// When it was put on the page. Orders the text on a page: later ones
   /// lie on top.
   DateTimeColumn get addedAt => dateTime()();
@@ -390,6 +393,9 @@ class StickerTexts extends Table {
 
   /// How it looks as a table, as `PageTable` writes it; null if it's none.
   TextColumn get tableLook => text().nullable()();
+
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  TextColumn get look => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -644,7 +650,7 @@ class AppDatabase extends _$AppDatabase {
   /// [upgradeSteps] and its tables in `test/data/database/schema/`; see
   /// AGENTS.md.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   /// How to get to each version of the database from the one before it, by
   /// that version. A step stays as it is once the version is out, and names
@@ -659,6 +665,11 @@ class AppDatabase extends _$AppDatabase {
     3: (db, _) async {
       await db._addTextColumn('page_texts', 'table_look');
       await db._addTextColumn('sticker_texts', 'table_look');
+    },
+    // Bold, lists, headings and the like.
+    4: (db, _) async {
+      await db._addTextColumn('page_texts', 'look');
+      await db._addTextColumn('sticker_texts', 'look');
     },
   };
 

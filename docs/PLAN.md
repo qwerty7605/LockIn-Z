@@ -387,6 +387,14 @@ Branch `feature/page-tables`. Done (2026-12-28).
 ## 52. Calculator, 2026-12-28
 Branch `feature/calculator`. Done (2026-12-28). In ☰, a notebook's ⋮, and as a button for the toolbar. Sums with brackets, percents as on phones, powers, roots, angles in degrees or radians, logarithms and factorials (`calculate`, our own reader of sums). It keeps the last 20 until the app closes, and in a notebook puts the sum and its result on the page as text.
 
+## 53. Styles for typed text, 2026-12-28
+Branch `feature/text-styles`. Done (2026-12-28). The owner asked for what Google Docs has.
+1. Buttons over the box that's typed in: bold, italic, underlined, struck through, raised and lowered letters, colors and highlights, for the words selected or typed next.
+2. Bullets, numbers, letters and checkboxes, up to five lists deep. Enter goes on with a list or ends it, and "- ", "1. " or "[] " starts one. A tap on a checkbox on the page ticks it, with any tool but the lasso and the text tool.
+3. Titles and two sizes of headings, four sides, space between lines, a color and a line for the box, and a row of signs keyboards lack.
+4. Works in notebooks and on PDFs. Exported PDFs keep the words as text; bold is a thicker outline and italics lean, as only the regular font is in the app.
+5. The database is at version 4 (`look` in `page_texts` and `sticker_texts`). Older versions of the app open such files and show the words.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
