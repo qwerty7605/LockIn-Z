@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/screen_awake.dart';
 import '../../../domain/models/study_timer.dart';
+import '../../core/even.dart';
 import '../view_models/study_timer_view_model.dart';
 import 'study_timer.dart';
 import 'timer_choices.dart';
@@ -145,37 +146,17 @@ class _FocusScreenState extends State<FocusScreen> {
                   ),
                 ),
               ),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  if (timer.isRunning)
-                    FilledButton.icon(
-                      onPressed: viewModel.pause,
-                      icon: const Icon(LucideIcons.pause),
-                      label: const Text('Pause'),
-                    )
-                  else
-                    FilledButton.icon(
-                      onPressed: viewModel.start,
-                      icon: const Icon(LucideIcons.play),
-                      label: Text(
-                        timer.isPaused
-                            ? 'Resume'
-                            : 'Start ${timer.phase.label.toLowerCase()}',
-                      ),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: viewModel.skip,
-                    icon: const Icon(LucideIcons.skipForward),
-                    label: Text(
-                      timer.phase.isBreak ? 'Skip break' : 'Skip to break',
-                    ),
-                  ),
-                ],
+              // The part it starts is over it, in the ring.
+              Container(
+                constraints: const BoxConstraints(maxWidth: 420),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: EvenRow(
+                  children: [
+                    TimerStartButton(viewModel: viewModel),
+                    TimerSkipButton(viewModel: viewModel),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
             ],
           ),
         ),

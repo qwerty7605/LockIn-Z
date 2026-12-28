@@ -10,6 +10,7 @@ import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/weekday_choice.dart';
+import '../../subjects/widgets/subject_field.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -553,40 +554,12 @@ class _PlanItemFormState extends State<_PlanItemForm> {
             if (!isDayOff) ...[const SizedBox(height: 8), _reminder()],
             if (widget.subjects.isNotEmpty) ...[
               const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                initialValue: _subjectId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: isDayOff ? 'Which classes' : 'Subject',
-                  prefixIcon: const Icon(LucideIcons.bookOpen),
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: null,
-                    child: Text(isDayOff ? 'All of them' : 'None'),
-                  ),
-                  for (final subject in widget.subjects)
-                    DropdownMenuItem(
-                      value: subject.id,
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            backgroundColor: Color(subject.color),
-                            radius: 6,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              subject.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-                onTap: closeKeyboard,
-                onChanged: (value) => setState(() => _subjectId = value),
+              SubjectField(
+                subjects: widget.subjects,
+                picked: _subjectId,
+                label: isDayOff ? 'Which classes' : 'Subject',
+                none: isDayOff ? 'All of them' : 'None',
+                onPicked: (id) => setState(() => _subjectId = id),
               ),
             ],
             if (!isDayOff) ...[

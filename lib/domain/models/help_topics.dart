@@ -362,7 +362,8 @@ const helpGroups = [
       ], also: 'calculator math sum percent sin cos tan square root'),
       HelpTopic('Focus with the study timer', [
         'Tap ☰ → *Study timer*. It starts with 25 minutes of focus and a '
-            'short break, and you can change both.',
+            'short break. Change both under *Times and rounds*.',
+        'It keeps going while you use other notebooks or close the app.',
         '*Focus view* shows only the time left. Calm sounds are there too.',
       ], also: 'pomodoro clock concentrate break music rain'),
       HelpTopic(

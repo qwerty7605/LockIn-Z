@@ -58,6 +58,9 @@ class StudyTimerViewModel extends ChangeNotifier {
   /// start of a round.
   bool get isActive => !_timer.isWaiting;
 
+  /// Whether there's something to stop, rather than being at the very start.
+  bool get canStop => isActive || _timer.round > 1 || _timer.phase.isBreak;
+
   int get focusMinutesToday => _timer.focusMinutesOn(_clock());
 
   /// The user's subjects, in their order.
@@ -73,9 +76,9 @@ class StudyTimerViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// Studies [subject] from now on, or no subject.
-  Future<void> setSubject(Subject? subject) =>
-      _change((timer) => timer.withSubject(subject?.id, _clock()));
+  /// Studies the subject with this ID from now on, or none.
+  Future<void> setSubject(String? id) =>
+      _change((timer) => timer.withSubject(id, _clock()));
 
   /// The part that just ended, once, on one of the screens showing it.
   Stream<TimerPhase> get finished => _finished.stream;

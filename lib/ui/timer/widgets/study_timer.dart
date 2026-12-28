@@ -7,10 +7,12 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/study_timer.dart';
 import '../../../routing/routes.dart';
+import '../../core/even.dart';
 import '../../core/floating_pill.dart';
+import '../../subjects/widgets/subject_field.dart';
+import '../../subjects/widgets/subjects_sheet.dart';
 import '../view_models/study_timer_view_model.dart';
 import 'timer_choices.dart';
-import '../../subjects/widgets/subjects_sheet.dart';
 
 /// The study timer's button for a top bar: the time left while it runs or
 /// is paused, otherwise a timer icon, or nothing if [onlyWhenActive]. Tells
@@ -157,6 +159,10 @@ String formatTimeLeft(Duration left) {
       : '${two(minutes)}:${two(rest)}';
 }
 
+/// Around a line that ends in an icon, which then stands under and over the
+/// icons of the buttons in other lines.
+const _endsInIcon = EdgeInsetsDirectional.only(end: 12);
+
 class _TimerSheet extends StatelessWidget {
   const _TimerSheet();
 
@@ -164,150 +170,149 @@ class _TimerSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<StudyTimerViewModel>();
     final timer = viewModel.timer;
-    final theme = Theme.of(context);
+    final texts = Theme.of(context).textTheme;
+    void open(String path) {
+      final router = GoRouter.of(context);
+      Navigator.pop(context);
+      unawaited(router.push(path));
+    }
+
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Study timer', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 16),
-            Text(timer.partLabel, style: theme.textTheme.titleMedium),
-            Semantics(
-              label: 'Time left',
-              child: Text(
-                formatTimeLeft(viewModel.left),
-                style: theme.textTheme.displayLarge?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            _SubjectChoice(viewModel: viewModel),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
+            Row(
               children: [
-                if (timer.isRunning)
-                  FilledButton.icon(
-                    onPressed: viewModel.pause,
-                    icon: const Icon(LucideIcons.pause),
-                    label: const Text('Pause'),
-                  )
-                else
-                  FilledButton.icon(
-                    onPressed: viewModel.start,
-                    icon: const Icon(LucideIcons.play),
-                    label: Text(
-                      timer.isPaused
-                          ? 'Resume'
-                          : 'Start ${timer.phase.label.toLowerCase()}',
-                    ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: viewModel.skip,
-                  icon: const Icon(LucideIcons.skipForward),
-                  label: Text(
-                    timer.phase.isBreak ? 'Skip break' : 'Skip to break',
-                  ),
-                ),
-                if (viewModel.isActive ||
-                    timer.round > 1 ||
-                    timer.phase.isBreak)
-                  OutlinedButton.icon(
-                    onPressed: viewModel.stop,
-                    icon: const Icon(LucideIcons.square),
-                    label: const Text('Stop'),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final router = GoRouter.of(context);
-                    Navigator.pop(context);
-                    unawaited(router.push(Routes.focusPath));
-                  },
+                Expanded(child: Text('Study timer', style: texts.titleLarge)),
+                TextButton.icon(
+                  onPressed: () => open(Routes.focusPath),
                   icon: const Icon(LucideIcons.maximize),
                   label: const Text('Focus view'),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Focused today: ${_minutes(viewModel.focusMinutesToday)}',
-                    style: theme.textTheme.bodyLarge,
-                  ),
+            const SizedBox(height: 8),
+            Text(
+              timer.partLabel,
+              textAlign: TextAlign.center,
+              style: texts.titleMedium,
+            ),
+            Semantics(
+              label: 'Time left',
+              child: Text(
+                formatTimeLeft(viewModel.left),
+                textAlign: TextAlign.center,
+                style: texts.displayLarge?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                TextButton.icon(
-                  onPressed: () {
-                    final router = GoRouter.of(context);
-                    Navigator.pop(context);
-                    unawaited(router.push(Routes.statsPath));
-                  },
-                  icon: const Icon(LucideIcons.chartColumn),
-                  label: const Text('Study time'),
+              ),
+            ),
+            const SizedBox(height: 16),
+            _SubjectChoice(viewModel: viewModel),
+            const SizedBox(height: 16),
+            TimerStartButton(
+              viewModel: viewModel,
+              start: 'Start ${timer.phase.label.toLowerCase()}',
+            ),
+            const SizedBox(height: 4),
+            // Both are always there, so nothing moves under a finger.
+            EvenRow(
+              children: [
+                TimerSkipButton(viewModel: viewModel),
+                OutlinedButton.icon(
+                  onPressed: viewModel.canStop ? viewModel.stop : null,
+                  icon: const Icon(LucideIcons.square),
+                  label: const Text('Stop'),
                 ),
               ],
             ),
-            const Divider(height: 32),
-            _Stepper(
-              label: 'Focus',
-              value: timer.focus.inMinutes,
-              step: 5,
-              unit: 'min',
-              max: StudyTimer.maxMinutes,
-              onChanged: (value) =>
-                  viewModel.setLengths(focus: Duration(minutes: value)),
-            ),
-            _Stepper(
-              label: 'Break',
-              value: timer.shortBreak.inMinutes,
-              step: 1,
-              unit: 'min',
-              max: StudyTimer.maxMinutes,
-              onChanged: (value) =>
-                  viewModel.setLengths(shortBreak: Duration(minutes: value)),
-            ),
-            _Stepper(
-              label: 'Long break',
-              value: timer.longBreak.inMinutes,
-              step: 5,
-              unit: 'min',
-              max: StudyTimer.maxMinutes,
-              onChanged: (value) =>
-                  viewModel.setLengths(longBreak: Duration(minutes: value)),
-            ),
-            _Stepper(
-              label: 'Rounds before a long break',
-              value: timer.rounds,
-              step: 1,
-              unit: '',
-              max: StudyTimer.maxRounds,
-              onChanged: (value) => viewModel.setLengths(rounds: value),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Start the next part by itself'),
-              subtitle: const Text(
-                'Breaks and focus follow each other until the long break.',
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: _endsInIcon,
+              title: const Text('Focused today'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Text(
+                    _minutes(viewModel.focusMinutesToday),
+                    style: texts.bodyLarge,
+                  ),
+                  const Icon(LucideIcons.chevronRight),
+                ],
               ),
-              value: timer.autoStart,
-              onChanged: viewModel.setAutoStart,
+              onTap: () => open(Routes.statsPath),
             ),
-            const Divider(height: 32),
-            AlarmChoice(viewModel: viewModel),
-            const SizedBox(height: 24),
-            CalmSoundChoice(viewModel: viewModel),
-            const SizedBox(height: 16),
-            Text(
-              'The timer keeps going while you use other notebooks or close '
-              'the app.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+            const Divider(height: 1),
+            _Fold(
+              title: 'Times and rounds',
+              summary:
+                  '${timer.focus.inMinutes} min focus, '
+                  '${timer.shortBreak.inMinutes} min break',
+              children: [
+                _Stepper(
+                  label: 'Focus',
+                  value: timer.focus.inMinutes,
+                  step: 5,
+                  unit: 'min',
+                  max: StudyTimer.maxMinutes,
+                  onChanged: (value) =>
+                      viewModel.setLengths(focus: Duration(minutes: value)),
+                ),
+                _Stepper(
+                  label: 'Break',
+                  value: timer.shortBreak.inMinutes,
+                  step: 1,
+                  unit: 'min',
+                  max: StudyTimer.maxMinutes,
+                  onChanged: (value) => viewModel.setLengths(
+                    shortBreak: Duration(minutes: value),
+                  ),
+                ),
+                _Stepper(
+                  label: 'Long break',
+                  value: timer.longBreak.inMinutes,
+                  step: 5,
+                  unit: 'min',
+                  max: StudyTimer.maxMinutes,
+                  onChanged: (value) =>
+                      viewModel.setLengths(longBreak: Duration(minutes: value)),
+                ),
+                _Stepper(
+                  label: 'Rounds before a long break',
+                  value: timer.rounds,
+                  step: 1,
+                  unit: '',
+                  max: StudyTimer.maxRounds,
+                  onChanged: (value) => viewModel.setLengths(rounds: value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Start the next part by itself'),
+                  subtitle: const Text(
+                    'Breaks and focus follow each other until the long break.',
+                  ),
+                  value: timer.autoStart,
+                  onChanged: viewModel.setAutoStart,
+                ),
+              ],
+            ),
+            const Divider(height: 1),
+            _Fold(
+              title: 'Sounds',
+              summary: [
+                alarmName(context, timer.alarm),
+                if (timer.calm != CalmSound.none)
+                  '${timer.calm.label.toLowerCase()} while you focus',
+              ].join(', '),
+              children: [
+                AlarmChoice(viewModel: viewModel),
+                const SizedBox(height: 24),
+                CalmSoundChoice(viewModel: viewModel),
+              ],
             ),
           ],
         ),
@@ -319,8 +324,8 @@ class _TimerSheet extends StatelessWidget {
       minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${minutes % 60} min';
 }
 
-/// What's being studied: no subject, or one of the user's, with a way to
-/// add or change them.
+/// What's being studied, picked from one list, with a way to add or change
+/// what's in it.
 class _SubjectChoice extends StatelessWidget {
   const _SubjectChoice({required this.viewModel});
 
@@ -329,37 +334,60 @@ class _SubjectChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subjects = viewModel.subjects;
-    final picked = viewModel.subject;
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      alignment: WrapAlignment.center,
+    if (subjects.isEmpty) {
+      return OutlinedButton.icon(
+        onPressed: () => showSubjectsSheet(context),
+        icon: const Icon(LucideIcons.plus),
+        label: const Text('Add subjects'),
+      );
+    }
+    return Row(
       children: [
-        if (subjects.isNotEmpty)
-          ChoiceChip(
-            label: const Text('No subject'),
-            selected: picked == null,
-            onSelected: (_) => viewModel.setSubject(null),
+        Expanded(
+          child: SubjectField(
+            subjects: subjects,
+            picked: viewModel.subject?.id,
+            none: 'No subject',
+            onPicked: viewModel.setSubject,
           ),
-        for (final subject in subjects)
-          ChoiceChip(
-            avatar: CircleAvatar(
-              backgroundColor: Color(subject.color),
-              radius: 6,
-            ),
-            label: Text(subject.name),
-            selected: subject == picked,
-            onSelected: (_) => viewModel.setSubject(subject),
-          ),
-        ActionChip(
-          avatar: Icon(
-            subjects.isEmpty ? LucideIcons.plus : LucideIcons.pencil,
-            size: 16,
-          ),
-          label: Text(subjects.isEmpty ? 'Add subjects' : 'Edit subjects'),
+        ),
+        IconButton(
+          tooltip: 'Edit subjects',
+          icon: const Icon(LucideIcons.pencil),
           onPressed: () => showSubjectsSheet(context),
         ),
       ],
+    );
+  }
+}
+
+/// Settings under one line that says how they are now. A tap shows them.
+class _Fold extends StatelessWidget {
+  const _Fold({
+    required this.title,
+    required this.summary,
+    required this.children,
+  });
+
+  final String title;
+  final String summary;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ExpansionTile(
+      // Without the lines it has over and under it when it's open.
+      shape: const Border(),
+      collapsedShape: const Border(),
+      textColor: colors.onSurface,
+      iconColor: colors.onSurfaceVariant,
+      tilePadding: _endsInIcon,
+      childrenPadding: const EdgeInsets.only(bottom: 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: Text(title),
+      subtitle: Text(summary),
+      children: children,
     );
   }
 }

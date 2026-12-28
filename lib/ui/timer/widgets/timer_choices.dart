@@ -45,6 +45,57 @@ void tellTimerFinished(
   );
 }
 
+/// Starts the timer, pauses it or goes on with it. Give it a place that sets
+/// its width, so it's the same size whatever it says.
+class TimerStartButton extends StatelessWidget {
+  const TimerStartButton({
+    super.key,
+    required this.viewModel,
+    this.start = 'Start',
+  });
+
+  final StudyTimerViewModel viewModel;
+
+  /// What it says before the part shown has started.
+  final String start;
+
+  @override
+  Widget build(BuildContext context) {
+    final timer = viewModel.timer;
+    return FilledButton.icon(
+      onPressed: timer.isRunning ? viewModel.pause : viewModel.start,
+      icon: Icon(timer.isRunning ? LucideIcons.pause : LucideIcons.play),
+      label: Text(
+        timer.isRunning
+            ? 'Pause'
+            : timer.isPaused
+            ? 'Resume'
+            : start,
+      ),
+    );
+  }
+}
+
+/// Goes on to the next part.
+class TimerSkipButton extends StatelessWidget {
+  const TimerSkipButton({super.key, required this.viewModel});
+
+  final StudyTimerViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: viewModel.skip,
+    icon: const Icon(LucideIcons.skipForward),
+    label: Text(viewModel.timer.phase.isBreak ? 'Skip break' : 'Skip to break'),
+  );
+}
+
+/// What [alarm] is called on this device.
+String alarmName(BuildContext context, TimerAlarm alarm) =>
+    alarm == TimerAlarm.phone
+    ? "The ${deviceName(context)}'s sound"
+    : alarm.label;
+
 /// The sound when a part ends; picking one plays it.
 class AlarmChoice extends StatelessWidget {
   const AlarmChoice({super.key, required this.viewModel});
@@ -61,7 +112,6 @@ class AlarmChoice extends StatelessWidget {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: [
             for (final alarm in TimerAlarm.values)
               ChoiceChip(
@@ -70,11 +120,7 @@ class AlarmChoice extends StatelessWidget {
                   TimerAlarm.silent => LucideIcons.bellOff,
                   _ => LucideIcons.bellRing,
                 }, size: 18),
-                label: Text(
-                  alarm == TimerAlarm.phone
-                      ? "The ${deviceName(context)}'s sound"
-                      : alarm.label,
-                ),
+                label: Text(alarmName(context, alarm)),
                 selected: viewModel.timer.alarm == alarm,
                 onSelected: (_) => viewModel.setAlarm(alarm),
               ),
@@ -127,7 +173,6 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: [
             for (final sound in CalmSound.values)
               ChoiceChip(

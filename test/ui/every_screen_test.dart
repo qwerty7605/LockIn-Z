@@ -1132,9 +1132,14 @@ class _Walk {
     await go(Routes.notebooks);
     await tap(find.byTooltip('Study timer'));
     await see('study timer');
+    await tap(find.text('Times and rounds'));
+    await see('study timer, times');
+    await tap(find.text('Times and rounds'));
+    await tap(find.text('Sounds'));
     await toEnd();
-    await see('study timer, end');
-    await tap(find.text('Edit subjects'));
+    await see('study timer, sounds');
+    await tap(find.text('Sounds'));
+    await tap(find.byTooltip('Edit subjects'));
     await see('subjects');
     await back();
     await back();

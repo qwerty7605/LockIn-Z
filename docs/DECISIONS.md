@@ -466,3 +466,10 @@ The owner found the calendar overwhelming on their phone: dots in several colors
 - The columns are as wide as the widest words in them, measured once for the whole list, rather than set widths: times are longer in some languages and with bigger words.
 - "Planner" was both this and a kind of notebook. Google Calendar, Samsung's and Apple's all call this a calendar. Only words users read changed; the code, the links that widgets open (`lockinz://planner`) and what's in backups keep the old name, so nothing made before breaks.
 - Calendar apps list calendars under the account they come from. Folding them keeps a phone with several accounts to a few lines.
+
+## Even pages (2026-12-29)
+The owner wants every page symmetrical, choices that don't grow when tapped, and what's common and standard looked up before a screen is built.
+- What was uneven came from defaults: Material's lists have 16 at the start and 24 at the end, cards 4 all around, chips and segmented buttons a check mark that takes room only when they're picked. They're set once, in the theme and in `ui/core`, so new pages are even without anyone thinking of it.
+- `EvenRow` and `EvenWrap` are render objects, as `LayoutBuilder` can't be used in dialogs, which ask how big their contents would like to be.
+- Segmented buttons are for two to five choices, chips for a few more, and a list to open for many or for ones the user makes, such as subjects: it takes one line with two subjects or twenty.
+- A button that can't be used now is gray instead of gone, so nothing under a finger moves.
