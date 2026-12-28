@@ -57,6 +57,7 @@ import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
 import 'floating_tool_bar.dart';
+import 'options_card.dart';
 import 'name_above_bar.dart';
 import 'page_canvas.dart';
 import 'paste_bar.dart';

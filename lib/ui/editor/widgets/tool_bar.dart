@@ -12,6 +12,7 @@ import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
+import 'options_card.dart';
 import 'shape_picker.dart';
 import 'side_by_side.dart';
 
@@ -287,18 +288,6 @@ FavoritePen? _favorite(EditorViewModel viewModel, String? id) {
   return null;
 }
 
-/// Where a tool's options open, beside its button.
-enum ToolOptionsSide {
-  /// Below the button, or above it if there's no room below.
-  below,
-
-  /// To the right, for tools along the left side.
-  right,
-
-  /// To the left, for tools along the right side.
-  left,
-}
-
 /// The hand and the tools in one row, along the top or bottom of tablets.
 /// A tool's color, size and other options open beside it when it's tapped
 /// again.
@@ -505,37 +494,18 @@ class _ToolButtonState extends State<ToolButton> {
     final viewModel = widget.viewModel;
     final tool = widget.tool;
     final picked = !viewModel.handPicked && tool == viewModel.tool;
-    final (alignment, offset) = switch (widget.optionsSide) {
-      ToolOptionsSide.below => (
-        AlignmentDirectional.bottomStart,
-        const Offset(0, 4),
-      ),
-      ToolOptionsSide.right => (Alignment.topRight, const Offset(8, 0)),
-      ToolOptionsSide.left => (
-        Alignment.topLeft,
-        const Offset(-ToolOptionsPanel.width - 8, 0),
-      ),
-    };
-    return MenuAnchor(
+    // A touch elsewhere closes the options, and still works there: on
+    // another button, it presses it. On the page, the view model keeps it
+    // from drawing.
+    return RawMenuAnchor(
       controller: _options,
       onOpen: () => _openChanged(true),
       onClose: () => _openChanged(false),
-      // A touch elsewhere closes the options, and still works there: on
-      // another button, it presses it. On the page, the view model keeps
-      // it from drawing.
-      consumeOutsideTap: false,
-      alignmentOffset: offset,
-      style: MenuStyle(
-        alignment: alignment,
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        ),
-      ),
-      menuChildren: [
-        // The options are outside the editor's provider, so they listen to
-        // the view model directly.
-        ListenableBuilder(
+      overlayBuilder: (context, menu) => OptionsCard(
+        menu: menu,
+        side: widget.optionsSide,
+        onClose: _options.close,
+        child: ListenableBuilder(
           listenable: viewModel,
           builder: (context, _) => ToolOptionsPanel(
             viewModel: viewModel,
@@ -543,7 +513,7 @@ class _ToolButtonState extends State<ToolButton> {
             onClose: _options.close,
           ),
         ),
-      ],
+      ),
       child: _ToolBarButton(
         label: tool.label,
         icon: tool.icon,
@@ -572,9 +542,6 @@ class ToolOptionsPanel extends StatelessWidget {
     required this.onClose,
   });
 
-  /// How wide the card is.
-  static const width = 320.0;
-
   final EditorViewModel viewModel;
   final EditorTool tool;
 
@@ -585,74 +552,70 @@ class ToolOptionsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final extras = _extraOptions(viewModel, tool);
-    // The menu the card is in scrolls it when it's taller than the screen.
-    return SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (FavoritePen.canBeFavorite(tool)) ...[
-              Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (FavoritePen.canBeFavorite(tool)) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(tool.label, style: theme.textTheme.titleMedium),
+                ),
+                SaveFavoriteButton(viewModel: viewModel, tool: tool),
+              ],
+            ),
+            if (viewModel.favoritePens.isNotEmpty)
+              Wrap(
                 children: [
-                  Expanded(
-                    child: Text(tool.label, style: theme.textTheme.titleMedium),
-                  ),
-                  SaveFavoriteButton(viewModel: viewModel, tool: tool),
+                  for (final pen in viewModel.favoritePens)
+                    FavoritePenButton(viewModel: viewModel, pen: pen),
                 ],
               ),
-              if (viewModel.favoritePens.isNotEmpty)
-                Wrap(
-                  children: [
-                    for (final pen in viewModel.favoritePens)
-                      FavoritePenButton(viewModel: viewModel, pen: pen),
-                  ],
-                ),
-            ] else
-              Text(tool.label, style: theme.textTheme.titleMedium),
-            if (tool.kinds.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              InkKinds(viewModel: viewModel, tool: tool),
-            ],
-            if (tool == EditorTool.highlighter)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text('Snap to PDF text'),
-                subtitle: const Text(
-                  'On PDF pages, highlighting covers the words neatly.',
-                ),
-                value: viewModel.snapHighlights,
-                onChanged: viewModel.setSnapHighlights,
-              ),
-            if (tool == EditorTool.tape) ...[
-              const SizedBox(height: 8),
-              TapePatterns(viewModel: viewModel),
-              const SizedBox(height: 8),
-              TapeEnds(viewModel: viewModel),
-            ],
-            if (tool.hasSize) ...[
-              const SizedBox(height: 8),
-              PinnedSizes(viewModel: viewModel, tool: tool),
-              const SizedBox(height: 4),
-              ToolSizeSlider(viewModel: viewModel, tool: tool),
-            ],
-            if (tool.canSteady)
-              ToolStabilitySlider(viewModel: viewModel, tool: tool),
-            if (viewModel.colorOf(tool) != null) ...[
-              const SizedBox(height: 8),
-              ToolColors(viewModel: viewModel, tool: tool, onClose: onClose),
-            ],
-            if (tool == EditorTool.shapes)
-              ShapeGrid(viewModel: viewModel, onPicked: onClose),
-            if (extras.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: extras),
-            ],
+          ] else
+            Text(tool.label, style: theme.textTheme.titleMedium),
+          if (tool.kinds.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            InkKinds(viewModel: viewModel, tool: tool),
           ],
-        ),
+          if (tool == EditorTool.highlighter)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Snap to PDF text'),
+              subtitle: const Text(
+                'On PDF pages, highlighting covers the words neatly.',
+              ),
+              value: viewModel.snapHighlights,
+              onChanged: viewModel.setSnapHighlights,
+            ),
+          if (tool == EditorTool.tape) ...[
+            const SizedBox(height: 8),
+            TapePatterns(viewModel: viewModel),
+            const SizedBox(height: 8),
+            TapeEnds(viewModel: viewModel),
+          ],
+          if (tool.hasSize) ...[
+            const SizedBox(height: 8),
+            PinnedSizes(viewModel: viewModel, tool: tool),
+            const SizedBox(height: 4),
+            ToolSizeSlider(viewModel: viewModel, tool: tool),
+          ],
+          if (tool.canSteady)
+            ToolStabilitySlider(viewModel: viewModel, tool: tool),
+          if (viewModel.colorOf(tool) != null) ...[
+            const SizedBox(height: 8),
+            ToolColors(viewModel: viewModel, tool: tool, onClose: onClose),
+          ],
+          if (tool == EditorTool.shapes)
+            ShapeGrid(viewModel: viewModel, onPicked: onClose),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: extras),
+          ],
+        ],
       ),
     );
   }

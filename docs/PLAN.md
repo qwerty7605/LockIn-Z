@@ -438,6 +438,7 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
    - Sheets that slide up all open with `showSheet` (`ui/core/sheet.dart`): 24 at both sides, and a title of one size. Question boxes are at most 560 wide.
    - Buttons, ticks and icons at the end of a row, and in the bar at the top, stop where everything else does. Recently deleted and Version history have the middle column of the other pages on tablets.
    - Lists to pick from, such as reminders and subjects, open right over their field, as wide as it is (`ListField`).
+   - A tool's options (`OptionsCard`) fill a phone's width with the same room at both sides, and never cover the tools.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
