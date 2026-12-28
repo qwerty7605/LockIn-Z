@@ -143,6 +143,16 @@ const helpGroups = [
         'Tap the × on it to put it away. ⋮ → *Toolbar* puts its button on the '
             'toolbar.',
       ], also: 'straight line measure angle degrees centimeters protractor'),
+      HelpTopic('Link to another page or notebook', [
+        'Tap ⋮ → *Add a link*, and pick a page of this notebook, or another '
+            'notebook. The link goes on the page as underlined text, which '
+            'you can move, change and color.',
+        'Tap it with your finger or pen to go there. *Go back* brings you '
+            'back for a few seconds.',
+        'To make text you typed a link, select it and tap *Link to a page or '
+            'notebook*. With the lasso or the text tool a tap selects a link '
+            'instead: *Open link* and *Remove link* are in the bar then.',
+      ], also: 'jump hyperlink connect index table of contents go to page'),
       HelpTopic('Have your notes read aloud', [
         'In a notebook, tap ⋮ → *Read aloud*. It reads from the page in view '
             "on: PDFs, typed text, handwriting and the words in pictures. A "

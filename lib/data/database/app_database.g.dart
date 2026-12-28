@@ -3672,6 +3672,15 @@ class $PageTextsTable extends PageTexts
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _linkMeta = const VerificationMeta('link');
+  @override
+  late final GeneratedColumn<String> link = GeneratedColumn<String>(
+    'link',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _addedAtMeta = const VerificationMeta(
     'addedAt',
   );
@@ -3718,6 +3727,7 @@ class $PageTextsTable extends PageTexts
     width,
     height,
     rotation,
+    link,
     addedAt,
     createdAt,
     updatedAt,
@@ -3809,6 +3819,12 @@ class $PageTextsTable extends PageTexts
         rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
       );
     }
+    if (data.containsKey('link')) {
+      context.handle(
+        _linkMeta,
+        link.isAcceptableOrUnknown(data['link']!, _linkMeta),
+      );
+    }
     if (data.containsKey('added_at')) {
       context.handle(
         _addedAtMeta,
@@ -3886,6 +3902,10 @@ class $PageTextsTable extends PageTexts
         DriftSqlType.double,
         data['${effectivePrefix}rotation'],
       )!,
+      link: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}link'],
+      ),
       addedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}added_at'],
@@ -3931,6 +3951,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
   /// How far it's turned clockwise about its middle, in radians.
   final double rotation;
 
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  final String? link;
+
   /// When it was put on the page. Orders the text on a page: later ones
   /// lie on top.
   final DateTime addedAt;
@@ -3948,6 +3971,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     required this.width,
     required this.height,
     required this.rotation,
+    this.link,
     required this.addedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -3968,6 +3992,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
     map['rotation'] = Variable<double>(rotation);
+    if (!nullToAbsent || link != null) {
+      map['link'] = Variable<String>(link);
+    }
     map['added_at'] = Variable<DateTime>(addedAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -3987,6 +4014,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       width: Value(width),
       height: Value(height),
       rotation: Value(rotation),
+      link: link == null && nullToAbsent ? const Value.absent() : Value(link),
       addedAt: Value(addedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -4010,6 +4038,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       rotation: serializer.fromJson<double>(json['rotation']),
+      link: serializer.fromJson<String?>(json['link']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -4030,6 +4059,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'rotation': serializer.toJson<double>(rotation),
+      'link': serializer.toJson<String?>(link),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -4048,6 +4078,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     double? width,
     double? height,
     double? rotation,
+    Value<String?> link = const Value.absent(),
     DateTime? addedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -4063,6 +4094,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     width: width ?? this.width,
     height: height ?? this.height,
     rotation: rotation ?? this.rotation,
+    link: link.present ? link.value : this.link,
     addedAt: addedAt ?? this.addedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -4080,6 +4112,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       rotation: data.rotation.present ? data.rotation.value : this.rotation,
+      link: data.link.present ? data.link.value : this.link,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -4100,6 +4133,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -4120,6 +4154,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     width,
     height,
     rotation,
+    link,
     addedAt,
     createdAt,
     updatedAt,
@@ -4139,6 +4174,7 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
           other.width == this.width &&
           other.height == this.height &&
           other.rotation == this.rotation &&
+          other.link == this.link &&
           other.addedAt == this.addedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -4156,6 +4192,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
   final Value<double> width;
   final Value<double> height;
   final Value<double> rotation;
+  final Value<String?> link;
   final Value<DateTime> addedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -4172,6 +4209,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -4189,6 +4227,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     required double width,
     required double height,
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
     required DateTime addedAt,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -4217,6 +4256,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     Expression<double>? width,
     Expression<double>? height,
     Expression<double>? rotation,
+    Expression<String>? link,
     Expression<DateTime>? addedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -4234,6 +4274,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (rotation != null) 'rotation': rotation,
+      if (link != null) 'link': link,
       if (addedAt != null) 'added_at': addedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -4253,6 +4294,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     Value<double>? width,
     Value<double>? height,
     Value<double>? rotation,
+    Value<String?>? link,
     Value<DateTime>? addedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -4270,6 +4312,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
       width: width ?? this.width,
       height: height ?? this.height,
       rotation: rotation ?? this.rotation,
+      link: link ?? this.link,
       addedAt: addedAt ?? this.addedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -4313,6 +4356,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     if (rotation.present) {
       map['rotation'] = Variable<double>(rotation.value);
     }
+    if (link.present) {
+      map['link'] = Variable<String>(link.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<DateTime>(addedAt.value);
     }
@@ -4342,6 +4388,7 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -6835,6 +6882,15 @@ class $StickerTextsTable extends StickerTexts
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _linkMeta = const VerificationMeta('link');
+  @override
+  late final GeneratedColumn<String> link = GeneratedColumn<String>(
+    'link',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -6849,6 +6905,7 @@ class $StickerTextsTable extends StickerTexts
     width,
     height,
     rotation,
+    link,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6945,6 +7002,12 @@ class $StickerTextsTable extends StickerTexts
         rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
       );
     }
+    if (data.containsKey('link')) {
+      context.handle(
+        _linkMeta,
+        link.isAcceptableOrUnknown(data['link']!, _linkMeta),
+      );
+    }
     return context;
   }
 
@@ -7002,6 +7065,10 @@ class $StickerTextsTable extends StickerTexts
         DriftSqlType.double,
         data['${effectivePrefix}rotation'],
       )!,
+      link: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}link'],
+      ),
     );
   }
 
@@ -7032,6 +7099,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
 
   /// How far it's turned clockwise about its middle, in radians.
   final double rotation;
+
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  final String? link;
   const StickerTextRow({
     required this.id,
     required this.stickerId,
@@ -7045,6 +7115,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     required this.width,
     required this.height,
     required this.rotation,
+    this.link,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7063,6 +7134,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
     map['rotation'] = Variable<double>(rotation);
+    if (!nullToAbsent || link != null) {
+      map['link'] = Variable<String>(link);
+    }
     return map;
   }
 
@@ -7080,6 +7154,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       width: Value(width),
       height: Value(height),
       rotation: Value(rotation),
+      link: link == null && nullToAbsent ? const Value.absent() : Value(link),
     );
   }
 
@@ -7101,6 +7176,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       rotation: serializer.fromJson<double>(json['rotation']),
+      link: serializer.fromJson<String?>(json['link']),
     );
   }
   @override
@@ -7119,6 +7195,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'rotation': serializer.toJson<double>(rotation),
+      'link': serializer.toJson<String?>(link),
     };
   }
 
@@ -7135,6 +7212,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     double? width,
     double? height,
     double? rotation,
+    Value<String?> link = const Value.absent(),
   }) => StickerTextRow(
     id: id ?? this.id,
     stickerId: stickerId ?? this.stickerId,
@@ -7148,6 +7226,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     width: width ?? this.width,
     height: height ?? this.height,
     rotation: rotation ?? this.rotation,
+    link: link.present ? link.value : this.link,
   );
   StickerTextRow copyWithCompanion(StickerTextsCompanion data) {
     return StickerTextRow(
@@ -7163,6 +7242,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       rotation: data.rotation.present ? data.rotation.value : this.rotation,
+      link: data.link.present ? data.link.value : this.link,
     );
   }
 
@@ -7180,7 +7260,8 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
           ..write('y: $y, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
-          ..write('rotation: $rotation')
+          ..write('rotation: $rotation, ')
+          ..write('link: $link')
           ..write(')'))
         .toString();
   }
@@ -7199,6 +7280,7 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     width,
     height,
     rotation,
+    link,
   );
   @override
   bool operator ==(Object other) =>
@@ -7215,7 +7297,8 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
           other.y == this.y &&
           other.width == this.width &&
           other.height == this.height &&
-          other.rotation == this.rotation);
+          other.rotation == this.rotation &&
+          other.link == this.link);
 }
 
 class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
@@ -7231,6 +7314,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
   final Value<double> width;
   final Value<double> height;
   final Value<double> rotation;
+  final Value<String?> link;
   final Value<int> rowid;
   const StickerTextsCompanion({
     this.id = const Value.absent(),
@@ -7245,6 +7329,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StickerTextsCompanion.insert({
@@ -7260,6 +7345,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     required double width,
     required double height,
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        stickerId = Value(stickerId),
@@ -7284,6 +7370,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     Expression<double>? width,
     Expression<double>? height,
     Expression<double>? rotation,
+    Expression<String>? link,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7299,6 +7386,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (rotation != null) 'rotation': rotation,
+      if (link != null) 'link': link,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7316,6 +7404,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     Value<double>? width,
     Value<double>? height,
     Value<double>? rotation,
+    Value<String?>? link,
     Value<int>? rowid,
   }) {
     return StickerTextsCompanion(
@@ -7331,6 +7420,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
       width: width ?? this.width,
       height: height ?? this.height,
       rotation: rotation ?? this.rotation,
+      link: link ?? this.link,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7374,6 +7464,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     if (rotation.present) {
       map['rotation'] = Variable<double>(rotation.value);
     }
+    if (link.present) {
+      map['link'] = Variable<String>(link.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7395,6 +7488,7 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -16058,6 +16152,7 @@ typedef $$PageTextsTableCreateCompanionBuilder = PageTextsCompanion Function({
   required double width,
   required double height,
   Value<double> rotation,
+  Value<String?> link,
   required DateTime addedAt,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -16075,6 +16170,7 @@ typedef $$PageTextsTableUpdateCompanionBuilder = PageTextsCompanion Function({
   Value<double> width,
   Value<double> height,
   Value<double> rotation,
+  Value<String?> link,
   Value<DateTime> addedAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -16159,6 +16255,11 @@ class $$PageTextsTableFilterComposer
 
   ColumnFilters<double> get rotation => $composableBuilder(
     column: $table.rotation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get link => $composableBuilder(
+    column: $table.link,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16260,6 +16361,11 @@ class $$PageTextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get link => $composableBuilder(
+    column: $table.link,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get addedAt => $composableBuilder(
     column: $table.addedAt,
     builder: (column) => ColumnOrderings(column),
@@ -16338,6 +16444,9 @@ class $$PageTextsTableAnnotationComposer
   GeneratedColumn<double> get rotation =>
       $composableBuilder(column: $table.rotation, builder: (column) => column);
 
+  GeneratedColumn<String> get link =>
+      $composableBuilder(column: $table.link, builder: (column) => column);
+
   GeneratedColumn<DateTime> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
 
@@ -16410,6 +16519,7 @@ class $$PageTextsTableTableManager
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -16426,6 +16536,7 @@ class $$PageTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -16444,6 +16555,7 @@ class $$PageTextsTableTableManager
                 required double width,
                 required double height,
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
                 required DateTime addedAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -16460,6 +16572,7 @@ class $$PageTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -18406,6 +18519,7 @@ typedef $$StickerTextsTableCreateCompanionBuilder =
       required double width,
       required double height,
       Value<double> rotation,
+      Value<String?> link,
       Value<int> rowid,
     });
 typedef $$StickerTextsTableUpdateCompanionBuilder =
@@ -18422,6 +18536,7 @@ typedef $$StickerTextsTableUpdateCompanionBuilder =
       Value<double> width,
       Value<double> height,
       Value<double> rotation,
+      Value<String?> link,
       Value<int> rowid,
     });
 
@@ -18508,6 +18623,11 @@ class $$StickerTextsTableFilterComposer
 
   ColumnFilters<double> get rotation => $composableBuilder(
     column: $table.rotation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get link => $composableBuilder(
+    column: $table.link,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18599,6 +18719,11 @@ class $$StickerTextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get link => $composableBuilder(
+    column: $table.link,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StickersTableOrderingComposer get stickerId {
     final $$StickersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -18665,6 +18790,9 @@ class $$StickerTextsTableAnnotationComposer
   GeneratedColumn<double> get rotation =>
       $composableBuilder(column: $table.rotation, builder: (column) => column);
 
+  GeneratedColumn<String> get link =>
+      $composableBuilder(column: $table.link, builder: (column) => column);
+
   $$StickersTableAnnotationComposer get stickerId {
     final $$StickersTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -18729,6 +18857,7 @@ class $$StickerTextsTableTableManager
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerTextsCompanion(
                 id: id,
@@ -18743,6 +18872,7 @@ class $$StickerTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -18759,6 +18889,7 @@ class $$StickerTextsTableTableManager
                 required double width,
                 required double height,
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerTextsCompanion.insert(
                 id: id,
@@ -18773,6 +18904,7 @@ class $$StickerTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

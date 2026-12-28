@@ -441,3 +441,8 @@ Our own code on Android's `TextToSpeech`. Rejected: `flutter_tts` (MIT). It can 
 
 ## Reports of what the AI wrote (2026-12-27)
 They go to our server, not by email. Google Play's rule for AI apps wants them sent without leaving the app. The server only takes them in: with no way to read them from outside, there's none to break into.
+
+## Links on pages (2026-12-28)
+- A link is typed text with a place to go to, not a new kind of thing on the page: moving, coloring, undo, stickers, files, backups and versions all work with it as they are.
+- It names the page by its ID, not its number, so it still leads there after pages move.
+- Another notebook opens in place of this one, with "Go back", rather than on top of it: the same notebook open twice would save over itself.

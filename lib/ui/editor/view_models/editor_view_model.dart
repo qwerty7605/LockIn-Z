@@ -38,11 +38,13 @@ import '../../../data/services/pdf_reader.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/image_drop.dart';
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../../domain/models/page_clip.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_link.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/scan.dart';
@@ -1094,8 +1096,14 @@ class EditorViewModel extends ChangeNotifier {
   /// the page allows. It has the text tool's size, color and font, its lines
   /// wrap at [_textBlockWidth] of the page's width, and it's selected, in one
   /// undo step. Returns what the page has no room for, for
-  /// [addPagesOfText]: empty if it all fits.
-  String addTextBlock(PageInk page, Offset center, String content) {
+  /// [addPagesOfText]: empty if it all fits. With [link], a tap on it goes
+  /// there.
+  String addTextBlock(
+    PageInk page,
+    Offset center,
+    String content, {
+    PageLink? link,
+  }) {
     final said = content.trimRight();
     if (said.isEmpty || _disposed || !_pages.contains(page)) return '';
     _cancelGesture();
@@ -1112,6 +1120,7 @@ class EditorViewModel extends ChangeNotifier {
       y: 0,
       width: page.width * _textBlockWidth,
       height: size * textLineHeight,
+      link: link,
       addedAt: _clock(),
     );
     // As narrow as its longest line, when that's narrower.
@@ -2158,6 +2167,38 @@ class EditorViewModel extends ChangeNotifier {
     if (content == selectedText?.content) return;
     _changeText((text) => text.copyWith(content: content));
   }
+
+  /// Makes the selected text a link to [link], or no link if it's null.
+  void setTextLink(PageLink? link) {
+    if (link == selectedText?.link) return;
+    _changeText((text) => text.copyWith(link: () => link));
+  }
+
+  /// Links the user follows, for the screen to go where they lead.
+  Stream<PageLink> get linksToFollow => _linksToFollow.stream;
+  final _linksToFollow = StreamController<PageLink>.broadcast();
+
+  /// Goes where [link] leads.
+  void followLink(PageLink link) => _linksToFollow.add(link);
+
+  /// The index of the page of this notebook that [link] leads to, as it is
+  /// now, which may not be saved yet; null if it leads elsewhere.
+  int? indexOfLink(PageLink link) {
+    if (link.pageId == null) return link.notebookId == notebookId ? 0 : null;
+    final index = _pages.indexWhere((page) => page.pageId == link.pageId);
+    return index < 0 ? null : index;
+  }
+
+  /// Where [link] leads in another notebook; null if that's gone.
+  Future<({String notebookId, int index})?> placeOfLink(PageLink link) =>
+      _pageRepository.placeOf(link);
+
+  /// The pages of notebook [id] that can be linked to.
+  Future<List<({String id, String? bookmark})>> pagesToLink(String id) =>
+      _pageRepository.pagesToLink(id);
+
+  /// The folders the notebooks are in.
+  Future<Library> library() => _settings.library();
 
   /// Puts the selected text in the font with [key], or in the app's own if
   /// it's null. Text made later gets it too.
@@ -3232,7 +3273,20 @@ class EditorViewModel extends ChangeNotifier {
     final pdfLink = tape == null && link == null && tick == null
         ? _pdfLinkAt(page, at)
         : null;
-    if (tape == null && link == null && tick == null && pdfLink == null) {
+    // The lasso picks text, and the text tool changes it.
+    final textLink =
+        tape == null &&
+            link == null &&
+            tick == null &&
+            tool != EditorTool.lasso &&
+            tool != EditorTool.text
+        ? page.textAt(at)?.link
+        : null;
+    if (tape == null &&
+        link == null &&
+        tick == null &&
+        pdfLink == null &&
+        textLink == null) {
       return;
     }
     _tapeTap = _TapeTap(
@@ -3241,6 +3295,7 @@ class EditorViewModel extends ChangeNotifier {
       link: link,
       tick: tick,
       pdfLink: pdfLink,
+      textLink: textLink,
       pointer: pointer.pointer,
       at: at,
       time: pointer.timeStamp,
@@ -3430,6 +3485,10 @@ class EditorViewModel extends ChangeNotifier {
               section: link.section,
             );
           }
+          return;
+        }
+        if (tap.textLink case final link?) {
+          followLink(link);
           return;
         }
         if (tap.pdfLink case final link?) {
@@ -4798,6 +4857,7 @@ class EditorViewModel extends ChangeNotifier {
     unawaited(_pagesToShow.close());
     unawaited(_entriesToAdd.close());
     unawaited(_webLinks.close());
+    unawaited(_linksToFollow.close());
     unawaited(_pagesChanged.close());
     plannerFill.dispose();
     _versionTimer?.cancel();
@@ -4846,6 +4906,7 @@ class _TapeTap {
     this.link,
     this.tick,
     this.pdfLink,
+    this.textLink,
     required this.pointer,
     required this.at,
     required this.time,
@@ -4862,6 +4923,9 @@ class _TapeTap {
 
   /// The PDF's link tapped.
   final PdfPageLink? pdfLink;
+
+  /// Where the text tapped leads.
+  final PageLink? textLink;
   final int pointer;
   final Offset at;
   final Duration time;

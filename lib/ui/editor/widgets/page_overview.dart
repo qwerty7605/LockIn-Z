@@ -16,15 +16,16 @@ import 'pdf_page_layer.dart';
 import 'shown_page.dart';
 
 /// Shows every page of the notebook small. Returns the index of the page
-/// tapped, to show it, or null.
-Future<int?> showPageOverview(BuildContext context) {
+/// tapped, to show it, or null. With a [title], such as a question, the
+/// pages can only be tapped, not moved or deleted.
+Future<int?> showPageOverview(BuildContext context, {String? title}) {
   final viewModel = context.read<EditorViewModel>();
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (context) => ChangeNotifierProvider.value(
         value: viewModel,
-        child: const PageOverview(),
+        child: PageOverview(title: title),
       ),
     ),
   );
@@ -33,7 +34,10 @@ Future<int?> showPageOverview(BuildContext context) {
 /// Every page of the notebook, small: tap one to go there, hold and drag
 /// one to move it, or pick some to delete.
 class PageOverview extends StatefulWidget {
-  const PageOverview({super.key});
+  const PageOverview({super.key, this.title});
+
+  /// What tapping a page is for, if it isn't to go there.
+  final String? title;
 
   @override
   State<PageOverview> createState() => _PageOverviewState();
@@ -49,7 +53,10 @@ class _PageOverviewState extends State<PageOverview> {
     final pages = viewModel.pages;
     final picked = _picked;
     final isPhone = WindowSize.of(context) == WindowSize.compact;
-    final canEdit = !viewModel.isLoading && viewModel.notebook != null;
+    final canEdit =
+        widget.title == null &&
+        !viewModel.isLoading &&
+        viewModel.notebook != null;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -60,7 +67,9 @@ class _PageOverviewState extends State<PageOverview> {
               : () => setState(() => _picked = null),
         ),
         title: Text(
-          picked == null
+          widget.title != null
+              ? widget.title!
+              : picked == null
               ? '${pages.length} ${pages.length == 1 ? 'page' : 'pages'}'
               : '${picked.length} picked',
         ),

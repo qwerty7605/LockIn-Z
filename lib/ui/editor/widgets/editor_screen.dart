@@ -30,6 +30,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
 import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
+import '../../core/try_or_tell.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
 import '../../reading/view_models/pages_reading.dart';
 import '../../reading/view_models/reading_view_model.dart';
@@ -59,6 +60,7 @@ import 'paste_bar.dart';
 import 'pen_watch.dart';
 import 'find_bar.dart';
 import 'page_designs_sheet.dart';
+import 'link_picker.dart';
 import 'page_overview.dart';
 import 'planner_tabs.dart';
 import 'page_scroller.dart';
@@ -70,6 +72,7 @@ import 'selection_bar.dart';
 import 'shown_page.dart';
 import 'side_by_side.dart';
 import 'text_editor_dialog.dart';
+import '../../../domain/models/page_link.dart';
 import '../../../domain/models/page_text.dart';
 import 'text_choices.dart';
 import 'tool_bar.dart';
@@ -191,6 +194,9 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
     _webLinks = viewModel.webLinks.listen(_offerWebLink);
+    _linksToFollow = viewModel.linksToFollow.listen(
+      (link) => _followLink(viewModel, link),
+    );
     _planEntries = viewModel.entriesToAdd.listen(
       (add) => unawaited(_addPlanEntry(viewModel, add)),
     );
@@ -242,6 +248,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Web addresses that PDF links tapped go to.
   late final StreamSubscription<Uri> _webLinks;
+  late final StreamSubscription<PageLink> _linksToFollow;
 
   /// Planner entries a planner page asked to add.
   late final StreamSubscription<PlanAdd> _planEntries;
@@ -316,6 +323,66 @@ class _EditorScreenState extends State<EditorScreen> {
     if (edit.item.rings && mounted) await askToRing(context);
   }
 
+  /// Puts a link the user picks on the page in view, as text.
+  Future<void> _addLink(EditorViewModel viewModel) async {
+    final picked = await pickLink(context, viewModel);
+    if (picked == null || !mounted) return;
+    _addText(picked.name, cut: false, link: picked.link);
+  }
+
+  /// Goes to the page [link] leads to, here or in another notebook, with a
+  /// way back.
+  Future<void> _followLink(EditorViewModel viewModel, PageLink link) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    void offerWayBack(String from, VoidCallback back) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('You came from $from.'),
+          persist: false,
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(label: 'Go back', onPressed: back),
+        ),
+      );
+    final from = viewModel.currentPage;
+    if (viewModel.indexOfLink(link) case final index?) {
+      _scroller.currentState?.showPage(index);
+      if (index != from) {
+        offerWayBack('page ${from + 1}', () {
+          if (mounted) _scroller.currentState?.showPage(from);
+        });
+      }
+      return;
+    }
+    final found = await tryOrTell(
+      context,
+      () async => (place: await viewModel.placeOfLink(link)),
+      "Couldn't open the link.",
+    );
+    if (found == null || !mounted) return;
+    final place = found.place;
+    if (place == null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text("What this link led to isn't here any more."),
+          ),
+        );
+      return;
+    }
+    final here = router.state.uri;
+    final wasAlone = Routes.notebooksAt(here).length < 2;
+    final back = wasAlone
+        ? Routes.notebookAt(viewModel.notebookId, from)
+        : '$here';
+    router.go(Routes.notebookAt(place.notebookId, place.index));
+    offerWayBack('“${viewModel.notebook?.title ?? ''}”', () {
+      router.go(back);
+    });
+  }
+
   /// Says where a PDF's link to a website goes, and offers to open it in
   /// web search or copy it, rather than leaving the notes unasked.
   Future<void> _offerWebLink(Uri url) async {
@@ -361,6 +428,7 @@ class _EditorScreenState extends State<EditorScreen> {
     unawaited(_finderMatches?.cancel());
     unawaited(_plannerPages.cancel());
     unawaited(_webLinks.cancel());
+    unawaited(_linksToFollow.cancel());
     unawaited(_planEntries.cancel());
     _finder?.dispose();
     unawaited(_zoomBoxMoves?.cancel());
@@ -512,6 +580,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.insertImage => _insertImages(viewModel),
     _MenuItem.paste => _paste(viewModel),
     _MenuItem.stickers => _addSticker(viewModel),
+    _MenuItem.link => unawaited(_addLink(viewModel)),
     _MenuItem.recordings => _showRecordings(viewModel),
     _MenuItem.exportPdf => _exportPdf(viewModel),
     _MenuItem.sharePageImage => _sharePageImage(viewModel),
@@ -944,14 +1013,24 @@ class _EditorScreenState extends State<EditorScreen> {
   /// view, and offers more pages if it has no room for all of it. [cut] says
   /// the text was too long to take whole. With [tell], as on phones where web
   /// search covers the pages, says where it went.
-  void _addText(String text, {required bool cut, bool tell = false}) {
+  void _addText(
+    String text, {
+    required bool cut,
+    bool tell = false,
+    PageLink? link,
+  }) {
     final viewModel = context.read<EditorViewModel>();
     final point = _scroller.currentState?.middleOfPage(viewModel.currentPage);
     if (point == null || point.index >= viewModel.pages.length) return;
     final page = viewModel.pages[point.index];
     // Page points to a logical pixel.
     final scale = page.width / point.pageSize.width;
-    final rest = viewModel.addTextBlock(page, point.offset * scale, text);
+    final rest = viewModel.addTextBlock(
+      page,
+      point.offset * scale,
+      text,
+      link: link,
+    );
     if (rest.isNotEmpty) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -2297,6 +2376,11 @@ class _EditorScreenState extends State<EditorScreen> {
               enabled: canEdit,
               child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
             ),
+            PopupMenuItem(
+              value: _MenuItem.link,
+              enabled: canEdit,
+              child: const MenuLabel(LucideIcons.link, 'Add a link'),
+            ),
             if (_canRead(context))
               PopupMenuItem(
                 value: _MenuItem.readAloud,
@@ -2588,6 +2672,7 @@ enum _MenuItem {
   insertImage,
   paste,
   stickers,
+  link,
   recordings,
   exportPdf,
   sharePageImage,

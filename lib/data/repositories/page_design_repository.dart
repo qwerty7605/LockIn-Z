@@ -165,6 +165,7 @@ class PageDesignRepository {
             width: text.width,
             height: text.height,
             rotation: text.rotation,
+            link: text.link,
             addedAt: now,
           ),
       ],

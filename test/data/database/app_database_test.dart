@@ -26,6 +26,8 @@ void main() {
       ]) {
         await older.customStatement('ALTER TABLE pages DROP COLUMN $column');
       }
+      // As it was before the tables were settled.
+      await older.customStatement('PRAGMA user_version = 1');
       await older.close();
 
       final db = AppDatabase(NativeDatabase(file));
@@ -59,6 +61,8 @@ void main() {
         {...(entry as Map<String, Object?>)}..remove('alarm'),
     ];
     await older.customStatement('ALTER TABLE plan_items DROP COLUMN alarm');
+    // As it was before the tables were settled.
+    await older.customStatement('PRAGMA user_version = 1');
     await older.close();
 
     for (final alarm in [false, true]) {
@@ -86,6 +90,8 @@ void main() {
     final older = AppDatabase(NativeDatabase(file));
     await NotebookRepository(older).createNotebook('Biology');
     await older.customStatement('DROP INDEX strokes_tape');
+    // As it was before the tables were settled.
+    await older.customStatement('PRAGMA user_version = 1');
     await older.close();
 
     for (var opening = 0; opening < 2; opening++) {
@@ -129,6 +135,8 @@ void main() {
       await older.customStatement(
         'ALTER TABLE notebook_versions DROP COLUMN pages',
       );
+      // As it was before the tables were settled.
+      await older.customStatement('PRAGMA user_version = 1');
       await older.close();
 
       for (var opening = 0; opening < 2; opening++) {
@@ -176,6 +184,8 @@ void main() {
     await older.customStatement(
       'ALTER TABLE pdf_scan_words DROP COLUMN places',
     );
+    // As it was before the tables were settled.
+    await older.customStatement('PRAGMA user_version = 1');
     await older.close();
 
     var db = AppDatabase(NativeDatabase(file));
@@ -209,6 +219,8 @@ void main() {
       await older.customStatement('DROP TABLE flashcards');
       await older.customStatement('DROP TABLE quizzes');
       await older.customStatement('DROP TABLE pdf_scan_words');
+      // As it was before the tables were settled.
+      await older.customStatement('PRAGMA user_version = 1');
       await older.close();
 
       for (var opening = 0; opening < 2; opening++) {

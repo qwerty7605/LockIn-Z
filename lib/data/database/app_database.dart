@@ -208,6 +208,9 @@ class PageTexts extends Table {
   /// How far it's turned clockwise about its middle, in radians.
   RealColumn get rotation => real().withDefault(const Constant(0.0))();
 
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  TextColumn get link => text().nullable()();
+
   /// When it was put on the page. Orders the text on a page: later ones
   /// lie on top.
   DateTimeColumn get addedAt => dateTime()();
@@ -378,6 +381,9 @@ class StickerTexts extends Table {
 
   /// How far it's turned clockwise about its middle, in radians.
   RealColumn get rotation => real().withDefault(const Constant(0.0))();
+
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  TextColumn get link => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -632,12 +638,26 @@ class AppDatabase extends _$AppDatabase {
   /// [upgradeSteps] and its tables in `test/data/database/schema/`; see
   /// AGENTS.md.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   /// How to get to each version of the database from the one before it, by
   /// that version. A step stays as it is once the version is out, and names
   /// what it adds itself: the tables here are those of today.
-  Map<int, UpgradeStep> get upgradeSteps => const {};
+  Map<int, UpgradeStep> get upgradeSteps => {
+    // Links on pages.
+    2: (db, _) async {
+      await db._addTextColumn('page_texts', 'link');
+      await db._addTextColumn('sticker_texts', 'link');
+    },
+  };
+
+  /// Adds [column] to [table] for an upgrade step, unless it's there: a table
+  /// [addWhatsMissing] just made has the columns of today.
+  Future<void> _addTextColumn(String table, String column) async {
+    final columns = await customSelect('PRAGMA table_info($table)').get();
+    if (columns.any((row) => row.read<String>('name') == column)) return;
+    await customStatement('ALTER TABLE $table ADD COLUMN $column TEXT');
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

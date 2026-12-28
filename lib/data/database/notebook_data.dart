@@ -7,6 +7,7 @@ import '../../domain/models/notebook_page.dart';
 import '../../domain/models/outside_text.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/page_link.dart';
 import '../../domain/models/stroke.dart';
 import 'app_database.dart';
 import 'stroke_points_converter.dart';
@@ -430,6 +431,7 @@ class NotebookData {
     final copyId = newId();
     // Files' new IDs, by those they have here.
     final fileIds = {for (final id in sourceIds.keys) id: newId()};
+    final pageIds = {for (final page in pages) page.row.id: newId()};
     return NotebookData(
       notebook: notebook.copyWith(id: copyId, title: title),
       pdfFiles: [
@@ -442,7 +444,12 @@ class NotebookData {
       ],
       pages: [
         for (final page in pages)
-          page.copy(newId: newId, notebookId: copyId, fileIds: fileIds),
+          page.copy(
+            newId: newId,
+            notebookId: copyId,
+            fileIds: fileIds,
+            pageIds: pageIds,
+          ),
       ],
       recordings: [
         for (final recording in recordings)
@@ -590,6 +597,8 @@ class PageData {
             height: text.size('height'),
             // Text not turned has none.
             rotation: text.angle('rotation'),
+            // Only links have one.
+            link: PageLink.parse(text.stringOrNull('link'))?.toString(),
             addedAt: text.time('addedAt'),
             createdAt: text.time('createdAt'),
             updatedAt: text.time('updatedAt'),
@@ -652,13 +661,15 @@ class PageData {
     ..insertAll(db.pageTexts, texts);
 
   /// This page with new IDs, made by [newId], for notebook [notebookId],
-  /// where the files it shows have the IDs [fileIds] gives by their own.
+  /// where the files it shows have the IDs [fileIds] gives by their own, and
+  /// the pages, with this one, the IDs [pageIds] gives.
   PageData copy({
     required String Function() newId,
     required String notebookId,
     required Map<String, String> fileIds,
+    required Map<String, String> pageIds,
   }) {
-    final id = newId();
+    final id = pageIds[row.id]!;
     return PageData(
       row.copyWith(
         id: id,
@@ -676,7 +687,22 @@ class PageData {
             imageFileId: fileIds[image.imageFileId],
           ),
       ],
-      texts: [for (final text in texts) text.copyWith(id: newId(), pageId: id)],
+      texts: [
+        for (final text in texts)
+          text.copyWith(
+            id: newId(),
+            pageId: id,
+            link: Value(
+              PageLink.parse(text.link)
+                  ?.inCopy(
+                    from: row.notebookId,
+                    to: notebookId,
+                    pageIds: pageIds,
+                  )
+                  .toString(),
+            ),
+          ),
+      ],
     );
   }
 
@@ -752,6 +778,7 @@ class PageData {
           'width': text.width,
           'height': text.height,
           if (text.rotation != 0) 'rotation': text.rotation,
+          'link': ?text.link,
           'addedAt': jsonTime(text.addedAt),
           'createdAt': jsonTime(text.createdAt),
           'updatedAt': jsonTime(text.updatedAt),
