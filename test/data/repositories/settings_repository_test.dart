@@ -1,8 +1,10 @@
+import '../../helpers/hostile_notebook.dart';
 import '../../helpers/images.dart';
 
 import 'package:lockin_z/domain/models/flashcard_reminder.dart';
 import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
+import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/reminder_preferences.dart';
@@ -13,6 +15,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/cover_repository.dart';
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -538,6 +541,28 @@ void main() {
     );
     await ScheduleRepository(otherDb).removeFromPlanner(restored);
     expect(await otherPlanner.items(), isEmpty);
+  });
+
+  test('a backup holds as many cover photos as can be read back', () async {
+    final store = MemoryImageStore();
+    final covers = CoverRepository(store);
+    var library = const Library();
+    // Each as big as a photo gets, which only noise does.
+    for (var i = 0; i < 12; i++) {
+      final id = hostileId(i);
+      await store.write(id, ImageFormat.jpeg, Uint8List(3 << 20));
+      library = library.withCover('notebook $i', CoverLook(pictureId: id));
+    }
+    await settings.setLibrary(library);
+    final backup = await settings.userSettings(covers: covers);
+    final pictures = backup['cover_pictures']! as Map<String, Object?>;
+    expect(pictures, hasLength(7));
+    expect(
+      jsonEncode(pictures).length,
+      lessThan(SettingsRepository.mostPictures + 1000),
+    );
+    // Which covers there are is kept all the same.
+    expect(Library.fromJson(backup['library']).covers, hasLength(12));
   });
 
   test("backups carry the user's designs and the photos behind "

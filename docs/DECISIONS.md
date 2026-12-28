@@ -504,3 +504,6 @@ The owner's photos were cut on notebook covers. Covers are almost square and pho
 - The page comes right after picking, and nothing is saved until Done, as with profile photos. The schedule's photo uses the same page instead of a slider that only went one way.
 - It can't be brought closer than three times: the copies kept are 1080 pixels, which would look blurred.
 
+## Settings with many photos in a backup (2026-12-29)
+A backup's settings were only read back up to 16 MB, and photos on covers and behind schedules are in them. Someone with over a hundred would have had a backup that couldn't be opened at all. Now 64 MB are read, and the photos put in are kept under 56 MB, leaving out the last ones: a cover without its photo is a small loss, the planner and folders in the same file aren't.
+- What tells whether the settings changed since the last Google Drive backup is a short print of them. It was a second copy, photos and all, in the database.

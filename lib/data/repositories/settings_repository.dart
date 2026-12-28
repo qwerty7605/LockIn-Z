@@ -429,14 +429,30 @@ class SettingsRepository {
     };
   }
 
-  /// The pictures [ids] that [pictures] keeps, in base64, by ID.
+  /// The most the pictures on covers take in [userSettings], and those behind
+  /// schedules too: over a hundred of them. With more, a backup's settings
+  /// would be too big to read back, and the planner and folders in them would
+  /// be lost with the pictures.
+  static const mostPictures = 28 << 20;
+
+  /// The pictures [ids] that [pictures] keeps, in base64, by ID; without
+  /// those that would take more than [mostPictures] together.
   static Future<Map<String, String>> _picturesIn(
     SmallPictureRepository pictures,
     Set<String> ids,
-  ) async => {
-    for (final id in ids)
-      if (await pictures.read(id) case final bytes?) id: base64Encode(bytes),
-  };
+  ) async {
+    final texts = <String, String>{};
+    var room = mostPictures;
+    for (final id in ids) {
+      final bytes = await pictures.read(id);
+      if (bytes == null) continue;
+      final text = base64Encode(bytes);
+      if (text.length > room) continue;
+      room -= text.length;
+      texts[id] = text;
+    }
+    return texts;
+  }
 
   /// Keeps the pictures in a backup's [json], made by [_picturesIn].
   static Future<void> _restorePictures(

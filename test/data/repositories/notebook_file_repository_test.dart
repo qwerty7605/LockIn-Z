@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -10,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/stroke_points_converter.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/font_store.dart';
 import 'package:lockin_z/data/services/image_store.dart';
@@ -1164,6 +1166,29 @@ void main() {
         expect(await contents(_id(9)), chemistry);
       },
     );
+
+    test('settings with many photos can be read back', () async {
+      await addBiology();
+      // As many as SettingsRepository puts in at most, on covers and behind
+      // schedules each. Like photos, noise can't be packed much smaller.
+      expect(
+        2 * SettingsRepository.mostPictures,
+        lessThan(NotebookFileRepository.maxSettingsSize),
+      );
+      final random = Random(1);
+      final noise = Uint32List(SettingsRepository.mostPictures * 3 ~/ 16);
+      for (var i = 0; i < noise.length; i++) {
+        noise[i] = random.nextInt(1 << 32);
+      }
+      final photos = base64Encode(noise.buffer.asUint8List());
+      expect(photos.length, SettingsRepository.mostPictures);
+      final path = await notebookFiles.exportEverything(
+        settings: {'cover_pictures': photos},
+      );
+      expect((await notebookFiles.readSummary(path)).hasSettings, isTrue);
+      final settings = await notebookFiles.readSettings(path);
+      expect(settings!['cover_pictures'], photos);
+    });
 
     test('a notebook\'s own file holds no settings', () async {
       await addBiology();

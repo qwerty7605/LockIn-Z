@@ -16,6 +16,7 @@ import '../../domain/models/page_image.dart';
 import '../../domain/models/restored_backup.dart';
 import '../../domain/models/text_font.dart';
 import '../database/app_database.dart';
+import '../database/backup_reader.dart' show BackupPrint;
 import '../database/notebook_data.dart';
 import '../database/sticker_data.dart';
 import '../services/drive_files.dart';
@@ -234,7 +235,8 @@ class DriveBackupRepository {
     }
     // Settings count once this phone has backed up: restored ones, or
     // none, aren't a change.
-    return state.lastBackup != null && state.settings != jsonEncode(settings);
+    return state.lastBackup != null &&
+        state.settings != _printOf(jsonEncode(settings));
   }
 
   /// Whether the device is on a network that doesn't charge by the
@@ -330,8 +332,9 @@ class DriveBackupRepository {
     );
 
     final settingsJson = jsonEncode(settings);
+    final settingsPrint = _printOf(settingsJson);
     var settingsFileId = remote?.settingsFileId;
-    if (settingsFileId == null || state.settings != settingsJson) {
+    if (settingsFileId == null || state.settings != settingsPrint) {
       settingsFileId = await drive.writeAppFile(
         _settingsName,
         utf8.encode(settingsJson),
@@ -359,7 +362,7 @@ class DriveBackupRepository {
       _State(
         account: state.account,
         lastBackup: now,
-        settings: settingsJson,
+        settings: settingsPrint,
         notebooks: {
           for (final notebook in notebooks)
             notebook.id: jsonTime(notebook.updatedAt),
@@ -606,7 +609,9 @@ class DriveBackupRepository {
         // As backed up, so the next backup has nothing to send.
         final state = await _readState();
         if (state != null) {
-          await _writeState(state.copyWith(settings: jsonEncode(settings)));
+          await _writeState(
+            state.copyWith(settings: _printOf(jsonEncode(settings))),
+          );
         }
       }
       return RestoredBackup(
@@ -960,6 +965,9 @@ class DriveBackupRepository {
       .into(_db.settings)
       .insertOnConflictUpdate(SettingRow(key: key, value: jsonEncode(value)));
 
+  /// A short text that's different for other settings than [json].
+  static String _printOf(String json) => BackupPrint.of([utf8.encode(json)]);
+
   Future<T> _oneAtATime<T>(Future<T> Function() task) {
     final result = _busy.then((_) => task());
     _busy = result.then<void>((_) {}, onError: (_) {});
@@ -1001,7 +1009,8 @@ class _State {
   final String account;
   final DateTime? lastBackup;
 
-  /// The settings backed up, as JSON.
+  /// What tells the settings backed up from any others, by [BackupPrint.of].
+  /// The settings themselves hold megabytes of photos.
   final String? settings;
 
   /// When each notebook backed up had last changed, by ID.
