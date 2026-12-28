@@ -304,7 +304,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Rain'), findsOneWidget);
 
-    await tester.tap(find.text('Start focus'));
+    await tester.tap(find.text('Start'));
     await settle();
     expect(find.text('Pause'), findsOneWidget);
     // Plays on after the taste, as focus runs.

@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'color_wheel.dart';
+import 'even.dart';
 import 'readable_color.dart';
 
 /// Colors that tell things apart at a glance, as dots, bars and blocks.
@@ -69,9 +70,7 @@ class _ColorChoiceDialogState extends State<_ColorChoiceDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            EvenWrap(
               children: [
                 for (final color in choiceColors)
                   ColorDot(

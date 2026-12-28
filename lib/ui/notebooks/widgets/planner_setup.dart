@@ -2,6 +2,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook_page.dart';
+import '../../core/choice_bar.dart';
+import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
@@ -163,14 +165,10 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 8),
             Text('Look', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Binder')),
-                ButtonSegment(value: false, label: Text('Simple')),
-              ],
-              selected: {_binder},
-              onSelectionChanged: (picked) =>
-                  setState(() => _binder = picked.single),
+            ChoiceBar(
+              choices: const {true: 'Binder', false: 'Simple'},
+              picked: _binder,
+              onPicked: (picked) => setState(() => _binder = picked),
             ),
             const SizedBox(height: 4),
             Text(
@@ -231,14 +229,10 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 16),
             Text('Weeks start on', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Monday')),
-                ButtonSegment(value: false, label: Text('Sunday')),
-              ],
-              selected: {_mondayFirst},
-              onSelectionChanged: (picked) =>
-                  setState(() => _mondayFirst = picked.single),
+            ChoiceBar(
+              choices: const {true: 'Monday', false: 'Sunday'},
+              picked: _mondayFirst,
+              onPicked: (picked) => setState(() => _mondayFirst = picked),
             ),
             const SizedBox(height: 8),
             SwitchListTile(
@@ -270,7 +264,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 8),
             Text('Color', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            Wrap(
+            EvenWrap(
               spacing: 10,
               runSpacing: 10,
               children: [

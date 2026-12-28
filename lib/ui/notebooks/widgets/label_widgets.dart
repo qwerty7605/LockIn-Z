@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/cover_repository.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
+import '../../core/even.dart';
 import '../../core/picture_files.dart';
 import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
@@ -283,7 +284,7 @@ class _CoverSheet extends StatelessWidget {
           children: [
             Text('Change cover', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
-            Wrap(
+            EvenWrap(
               spacing: 12,
               runSpacing: 12,
               children: [

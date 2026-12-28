@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/app_look.dart';
 import '../../core/color_choice.dart';
+import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
 import '../../core/screen_title.dart';
@@ -43,63 +44,56 @@ class LookScreen extends StatelessWidget {
     final texts = theme.textTheme;
     final own = look.color != null && !lookColors.containsKey(look.color);
     Widget heading(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+      padding: const EdgeInsets.only(top: 24, bottom: 8),
       child: Text(text, style: texts.titleMedium),
+    );
+    final quiet = texts.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
     );
     return Scaffold(
       appBar: AppBar(title: const ScreenTitle('Colors and words')),
       body: ListView(
-        padding:
-            const EdgeInsets.only(bottom: 32) +
-            MediaQuery.paddingOf(context).copyWith(top: 0),
+        padding: const EdgeInsets.only(bottom: 32) + columnMargins(context),
         children: [
           heading('Main color'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              "Buttons and what's picked take this color. Words stay plain, "
-              'easy to read, and notebooks keep the covers you gave them.',
-              style: texts.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+          Text(
+            "Buttons and what's picked take this color. Words stay plain, "
+            'easy to read, and notebooks keep the covers you gave them.',
+            style: quiet,
           ),
           const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 12,
-              children: [
+          EvenWrap(
+            spacing: 4,
+            runSpacing: 12,
+            children: [
+              _ColorOption(
+                label: 'Lilac',
+                colors: const [AppTheme.lilac, AppTheme.blush],
+                selected: look.color == null,
+                onTap: () => viewModel.setColor(null),
+              ),
+              for (final MapEntry(key: color, value: label)
+                  in lookColors.entries)
                 _ColorOption(
-                  label: 'Lilac',
-                  colors: const [AppTheme.lilac, AppTheme.blush],
-                  selected: look.color == null,
-                  onTap: () => viewModel.setColor(null),
+                  label: label,
+                  colors: [Color(color)],
+                  selected: look.color == color,
+                  onTap: () => viewModel.setColor(color),
                 ),
-                for (final MapEntry(key: color, value: label)
-                    in lookColors.entries)
-                  _ColorOption(
-                    label: label,
-                    colors: [Color(color)],
-                    selected: look.color == color,
-                    onTap: () => viewModel.setColor(color),
-                  ),
-                _ColorOption(
-                  label: 'Your own',
-                  colors: [if (own) Color(look.color!)],
-                  selected: own,
-                  onTap: () async {
-                    final color = await showColorChoice(
-                      context,
-                      initial: look.color ?? 0xFF6E4F80,
-                      title: 'Main color',
-                    );
-                    if (color != null) await viewModel.setColor(color);
-                  },
-                ),
-              ],
-            ),
+              _ColorOption(
+                label: 'Your own',
+                colors: [if (own) Color(look.color!)],
+                selected: own,
+                onTap: () async {
+                  final color = await showColorChoice(
+                    context,
+                    initial: look.color ?? 0xFF6E4F80,
+                    title: 'Main color',
+                  );
+                  if (color != null) await viewModel.setColor(color);
+                },
+              ),
+            ],
           ),
           heading('Light or dark'),
           RadioGroup<DarkLook>(
@@ -110,17 +104,20 @@ class LookScreen extends StatelessWidget {
             child: Column(
               children: [
                 const RadioListTile(
+                  contentPadding: EdgeInsets.zero,
                   value: DarkLook.never,
                   title: Text('Light'),
                   secondary: Icon(LucideIcons.sun),
                 ),
                 const RadioListTile(
+                  contentPadding: EdgeInsets.zero,
                   value: DarkLook.always,
                   title: Text('Dark'),
                   subtitle: Text('Easier on the eyes at night'),
                   secondary: Icon(LucideIcons.moon),
                 ),
                 RadioListTile(
+                  contentPadding: EdgeInsets.zero,
                   value: DarkLook.withPhone,
                   title: Text('Like the ${deviceName(context)}'),
                   subtitle: Text('Dark while the ${deviceName(context)} is'),
@@ -129,57 +126,44 @@ class LookScreen extends StatelessWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Pages keep their own paper color.',
-              style: texts.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+          Text('Pages keep their own paper color.', style: quiet),
           heading('Word size'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                const Icon(LucideIcons.aLargeSmall, size: 18),
-                Expanded(
-                  child: Slider(
-                    value: AppLook.wordSizes.indexOf(look.wordSize).toDouble(),
-                    max: AppLook.wordSizes.length - 1.0,
-                    divisions: AppLook.wordSizes.length - 1,
-                    label: look.wordSize.wordSizeLabel(context),
-                    semanticFormatterCallback: (value) =>
-                        AppLook.wordSizes[value.round()].wordSizeLabel(context),
-                    onChanged: (value) =>
-                        viewModel.setWordSize(AppLook.wordSizes[value.round()]),
-                  ),
+          Row(
+            children: [
+              const Icon(LucideIcons.aLargeSmall, size: 18),
+              Expanded(
+                child: Slider(
+                  value: AppLook.wordSizes.indexOf(look.wordSize).toDouble(),
+                  max: AppLook.wordSizes.length - 1.0,
+                  divisions: AppLook.wordSizes.length - 1,
+                  label: look.wordSize.wordSizeLabel(context),
+                  semanticFormatterCallback: (value) =>
+                      AppLook.wordSizes[value.round()].wordSizeLabel(context),
+                  onChanged: (value) =>
+                      viewModel.setWordSize(AppLook.wordSizes[value.round()]),
                 ),
-                const Icon(LucideIcons.aLargeSmall, size: 30),
-              ],
-            ),
+              ),
+              const Icon(LucideIcons.aLargeSmall, size: 30),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      look.wordSize.wordSizeLabel(context),
-                      style: texts.titleSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      "The app's words look like this. What's written on "
-                      'pages stays as it is.',
-                      style: texts.bodyLarge,
-                    ),
-                  ],
-                ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    look.wordSize.wordSizeLabel(context),
+                    style: texts.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "The app's words look like this. What's written on "
+                    'pages stays as it is.',
+                    style: texts.bodyLarge,
+                  ),
+                ],
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import '../../../domain/models/class_schedule.dart';
 import '../../core/color_choice.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/weekday_choice.dart';
 
 /// What was done to a class in [showClassSheet]: saved as [saved], or
 /// [deleted].
@@ -252,8 +253,6 @@ class _MeetingEditor extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onRemove;
 
-  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -291,41 +290,19 @@ class _MeetingEditor extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 12),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      for (var day = 1; day <= 7; day++)
-                        FilterChip(
-                          label: Text(_days[day - 1]),
-                          visualDensity: VisualDensity.compact,
-                          selected: meeting.weekdays.contains(day),
-                          onSelected: (on) {
-                            final days = draft.meeting.weekdays;
-                            draft.meeting = draft.meeting.copyWith(
-                              weekdays: on
-                                  ? {...days, day}
-                                  : ({...days}..remove(day)),
-                            );
-                            onChanged();
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Remove this time',
-                  icon: const Icon(LucideIcons.x),
-                  onPressed: onRemove,
-                ),
-              ],
+            WeekdayChoice(
+              picked: meeting.weekdays,
+              onChanged: (day, on) {
+                final days = draft.meeting.weekdays;
+                draft.meeting = draft.meeting.copyWith(
+                  weekdays: on ? {...days, day} : ({...days}..remove(day)),
+                );
+                onChanged();
+              },
             ),
             if (meeting.weekdays.isEmpty)
               Padding(
@@ -340,20 +317,31 @@ class _MeetingEditor extends StatelessWidget {
             const SizedBox(height: 8),
             LayoutBuilder(
               builder: (context, constraints) {
-                final times = [
-                  OutlinedButton(
-                    onPressed: () => pick(start: true),
-                    child: Text(time(meeting.start)),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text('to'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => pick(start: false),
-                    child: Text(time(meeting.end % minutesInDay)),
-                  ),
-                ];
+                final times = Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => pick(start: true),
+                        child: Text(time(meeting.start)),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Text('to'),
+                    ),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => pick(start: false),
+                        child: Text(time(meeting.end % minutesInDay)),
+                      ),
+                    ),
+                  ],
+                );
+                final remove = IconButton(
+                  tooltip: 'Remove this time',
+                  icon: const Icon(LucideIcons.x),
+                  onPressed: onRemove,
+                );
                 final room = TextField(
                   controller: draft.room,
                   maxLength: ClassMeeting.maxRoomLength,
@@ -370,28 +358,22 @@ class _MeetingEditor extends StatelessWidget {
                 final narrow =
                     constraints.maxWidth <
                     MediaQuery.textScalerOf(context).scale(400);
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: narrow
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: times,
-                            ),
-                            const SizedBox(height: 8),
-                            room,
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            ...times,
-                            const SizedBox(width: 12),
-                            Expanded(child: room),
-                          ],
-                        ),
+                final roomRow = Row(
+                  children: [
+                    Expanded(child: room),
+                    const SizedBox(width: 4),
+                    remove,
+                  ],
                 );
+                return narrow
+                    ? Column(spacing: 8, children: [times, roomRow])
+                    : Row(
+                        spacing: 12,
+                        children: [
+                          Expanded(child: times),
+                          Expanded(child: roomRow),
+                        ],
+                      );
               },
             ),
             if (wrongTime)

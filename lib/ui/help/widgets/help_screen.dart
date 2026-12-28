@@ -173,29 +173,33 @@ class _About extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Wrap(
-      spacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    child: Column(
       children: [
+        const SizedBox(height: 8),
         Text(['LockIn Z', ?version].join(' ')),
-        TextButton(
-          onPressed: () => tryOrTell(context, () async {
-            if (!await launchUrl(
-              _privacyPolicy,
-              mode: LaunchMode.externalApplication,
-            )) {
-              throw StateError('No browser took it');
-            }
-          }, "Couldn't open your browser."),
-          child: const Text('Privacy policy'),
-        ),
-        TextButton(
-          onPressed: () => showLicensePage(
-            context: context,
-            applicationName: 'LockIn Z',
-            applicationVersion: version,
-          ),
-          child: const Text('Licenses'),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => tryOrTell(context, () async {
+                if (!await launchUrl(
+                  _privacyPolicy,
+                  mode: LaunchMode.externalApplication,
+                )) {
+                  throw StateError('No browser took it');
+                }
+              }, "Couldn't open your browser."),
+              child: const Text('Privacy policy'),
+            ),
+            TextButton(
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'LockIn Z',
+                applicationVersion: version,
+              ),
+              child: const Text('Licenses'),
+            ),
+          ],
         ),
       ],
     ),

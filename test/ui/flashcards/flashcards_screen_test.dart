@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/flashcard.dart';
 import 'package:lockin_z/domain/models/flashcard_reminder.dart';
+import 'package:lockin_z/ui/core/weekday_choice.dart';
 import 'package:lockin_z/ui/flashcards/view_models/flashcards_view_model.dart';
 import 'package:lockin_z/ui/flashcards/widgets/flashcards_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -333,12 +334,9 @@ void main() {
     await tester.tap(find.text('Mon'));
     await settle(tester);
 
-    expect(
-      tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, 'Mon'))
-          .selected,
-      isTrue,
-    );
+    expect(tester.widget<WeekdayChoice>(find.byType(WeekdayChoice)).picked, {
+      DateTime.monday,
+    });
   });
 
   testWidgetsWithDatabase("says when the phone doesn't show notifications", (

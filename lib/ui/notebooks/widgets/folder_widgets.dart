@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/library.dart';
 import '../../core/color_labels.dart';
+import '../../core/even.dart';
 import '../../core/menu_label.dart';
 import '../../core/readable_color.dart';
 import 'select_mark.dart';
@@ -201,7 +202,7 @@ Future<int?> pickFolderColor(
       final colors = Theme.of(context).colorScheme;
       return AlertDialog(
         title: Text(title),
-        content: Wrap(
+        content: EvenWrap(
           spacing: 12,
           runSpacing: 12,
           children: [

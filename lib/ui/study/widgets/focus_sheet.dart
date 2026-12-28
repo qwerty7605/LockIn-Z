@@ -5,6 +5,7 @@ import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/quiz.dart';
 import '../../../domain/models/summary.dart';
+import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
@@ -180,15 +181,10 @@ class _FocusSheetState extends State<_FocusSheet> {
                 style: theme.textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
-              SegmentedButton<int>(
-                segments: [
-                  for (final amount in amounts)
-                    ButtonSegment(value: amount, label: Text('$amount')),
-                ],
-                selected: {_amount},
-                showSelectedIcon: false,
-                onSelectionChanged: (picked) =>
-                    setState(() => _amount = picked.single),
+              ChoiceBar(
+                choices: {for (final amount in amounts) amount: '$amount'},
+                picked: _amount,
+                onPicked: (amount) => setState(() => _amount = amount),
               ),
               if (_amount > amounts.first) ...[
                 const SizedBox(height: 4),
@@ -216,7 +212,6 @@ class _FocusSheetState extends State<_FocusSheet> {
             ),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final idea in widget.making.ideas)
                   ActionChip(

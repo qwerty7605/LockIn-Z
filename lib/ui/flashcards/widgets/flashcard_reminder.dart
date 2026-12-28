@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard_reminder.dart';
-import '../../../domain/models/repeat.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/weekday_choice.dart';
 import '../view_models/flashcard_reminder_view_model.dart';
 
 /// Gives [child] the reminder of due flashcards.
@@ -163,20 +163,9 @@ class FlashcardReminderFields extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final day in _weekdays(context))
-                  FilterChip(
-                    label: Text(_dayNames[day - 1]),
-                    tooltip: Repeat.weekdayNames[day - 1],
-                    visualDensity: VisualDensity.compact,
-                    selected: reminder.weekdays.contains(day),
-                    onSelected: (on) =>
-                        unawaited(viewModel.setWeekday(day, on)),
-                  ),
-              ],
+            child: WeekdayChoice(
+              picked: reminder.weekdays,
+              onChanged: (day, on) => unawaited(viewModel.setWeekday(day, on)),
             ),
           ),
           Padding(
@@ -220,13 +209,6 @@ class FlashcardReminderFields extends StatelessWidget {
     if (picked != null) {
       await viewModel.setMinute(picked.hour * 60 + picked.minute);
     }
-  }
-
-  /// The days of the week, starting where the phone's calendar does.
-  static List<int> _weekdays(BuildContext context) {
-    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
-    // It counts from Sunday, 0.
-    return [for (var i = 0; i < 7; i++) (first + i + 6) % 7 + 1];
   }
 
   static String _nextText(BuildContext context, CardsDue next) {

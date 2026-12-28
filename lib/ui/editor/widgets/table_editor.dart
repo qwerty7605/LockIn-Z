@@ -313,7 +313,6 @@ class _TableEditorState extends State<_TableEditor> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Wrap(
           spacing: 8,
-          runSpacing: 4,
           children: [
             for (final height in _RowHeight.values)
               ChoiceChip(

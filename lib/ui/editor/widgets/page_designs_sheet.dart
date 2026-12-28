@@ -149,7 +149,8 @@ class _PageDesignsSheet extends StatelessWidget {
                 maxCrossAxisExtent: 160,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: 0.62,
+                // An A4 page as wide as its name below it.
+                childAspectRatio: 0.58,
                 children: [
                   for (final design in designs)
                     _DesignTile(

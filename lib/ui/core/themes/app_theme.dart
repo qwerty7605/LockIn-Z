@@ -182,6 +182,8 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
+        // As wide as what's above and below it.
+        margin: EdgeInsets.zero,
         color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(Radius.circular(20)),
@@ -226,12 +228,20 @@ abstract final class AppTheme {
         unselectedLabelColor: colors.onSurfaceVariant,
         indicatorColor: colors.primary,
       ),
+      // The picked ones have a fill and a darker edge. A check mark would make
+      // them wider, and move the ones after them.
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
+        showCheckmark: false,
         selectedColor: colors.secondaryContainer,
-        checkmarkColor: colors.onSecondaryContainer,
         iconTheme: IconThemeData(color: colors.onSurface, size: 18),
-        side: BorderSide(color: colors.outlineVariant),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? colors.primary
+                : colors.outlineVariant,
+          ),
+        ),
       ),
       filledButtonTheme: const FilledButtonThemeData(
         style: ButtonStyle(shape: WidgetStatePropertyAll(StadiumBorder())),
@@ -271,6 +281,8 @@ abstract final class AppTheme {
         textStyle: TextStyle(color: colors.onInverseSurface, fontSize: 14),
       ),
       listTileTheme: ListTileThemeData(
+        // As much at the end as at the start; it has 24 there otherwise.
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         selectedColor: colors.onSurface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(16)),

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../core/choice_bar.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../view_models/study_stats_view_model.dart';
 
@@ -31,43 +33,26 @@ class StudyStatsScreen extends StatelessWidget {
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              // Clear of the phone's own bars, whichever side they're on.
               padding:
-                  const EdgeInsets.all(16) +
-                  MediaQuery.paddingOf(context).copyWith(top: 0),
+                  const EdgeInsets.symmetric(vertical: 16) +
+                  columnMargins(context),
               children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    _Total('Today', formatStudyTime(viewModel.todaySeconds)),
-                    _Total(
-                      'This week',
-                      formatStudyTime(viewModel.thisWeekSeconds),
-                    ),
-                    _Total(
-                      'This month',
-                      formatStudyTime(viewModel.thisMonthSeconds),
-                    ),
-                    _Total(
-                      'Streak',
-                      viewModel.streak == 1
-                          ? '1 day'
-                          : '${viewModel.streak} days',
-                    ),
-                  ],
-                ),
+                _Totals({
+                  'Today': formatStudyTime(viewModel.todaySeconds),
+                  'This week': formatStudyTime(viewModel.thisWeekSeconds),
+                  'This month': formatStudyTime(viewModel.thisMonthSeconds),
+                  'Streak': viewModel.streak == 1
+                      ? '1 day'
+                      : '${viewModel.streak} days',
+                }),
                 const SizedBox(height: 24),
-                Center(
-                  child: SegmentedButton<StatsPeriod>(
-                    segments: [
-                      for (final period in StatsPeriod.values)
-                        ButtonSegment(value: period, label: Text(period.label)),
-                    ],
-                    selected: {viewModel.period},
-                    onSelectionChanged: (picked) =>
-                        viewModel.setPeriod(picked.single),
-                  ),
+                ChoiceBar(
+                  choices: {
+                    for (final period in StatsPeriod.values)
+                      period: period.label,
+                  },
+                  picked: viewModel.period,
+                  onPicked: viewModel.setPeriod,
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -118,7 +103,7 @@ class StudyStatsScreen extends StatelessWidget {
   }
 }
 
-/// A subject's time, with a bar as long as its share of [of], the most.
+/// A subject and its time, over a bar as long as its share of [of], the most.
 class _SubjectRow extends StatelessWidget {
   const _SubjectRow({required this.time, required this.of});
 
@@ -129,45 +114,29 @@ class _SubjectRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
         children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: Color(time.color),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: Text(
-              time.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyLarge,
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: of == 0 ? 0 : time.seconds / of,
-                minHeight: 8,
-                color: Color(time.color),
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+          Row(
+            children: [
+              Expanded(
+                child: Text(time.name, style: theme.textTheme.bodyLarge),
               ),
-            ),
+              const SizedBox(width: 12),
+              Text(
+                formatStudyTime(time.seconds),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
           ),
-          SizedBox(
-            width: 84,
-            child: Text(
-              formatStudyTime(time.seconds),
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium,
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: of == 0 ? 0 : time.seconds / of,
+              minHeight: 8,
+              color: Color(time.color),
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
             ),
           ),
         ],
@@ -176,31 +145,62 @@ class _SubjectRow extends StatelessWidget {
   }
 }
 
-class _Total extends StatelessWidget {
-  const _Total(this.label, this.value);
+/// Totals in boxes of one size from margin to margin: two in a row on a
+/// phone, and all four where there's room.
+class _Totals extends StatelessWidget {
+  const _Totals(this.totals);
 
-  final String label;
-  final String value;
+  /// Each with its name.
+  final Map<String, String> totals;
+
+  static const _apart = 12.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final across = constraints.maxWidth < 560 ? 2 : totals.length;
+      final boxes = [
+        for (final MapEntry(key: name, value: total) in totals.entries)
+          Expanded(child: _Total(name, total)),
+      ];
+      return Column(
+        spacing: _apart,
+        children: [
+          for (var i = 0; i < boxes.length; i += across)
+            Row(spacing: _apart, children: boxes.sublist(i, i + across)),
+        ],
+      );
+    },
+  );
+}
+
+class _Total extends StatelessWidget {
+  const _Total(this.name, this.total);
+
+  final String name;
+  final String total;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: 150,
+    final texts = Theme.of(context).textTheme;
+    // Each on one line, however big the words are.
+    Widget line(String words, TextStyle? style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(words, maxLines: 1, style: style),
+    );
+    return MergeSemantics(
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: theme.textTheme.labelMedium),
-              const SizedBox(height: 4),
-              // On one line, however big the words are.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(value, style: theme.textTheme.titleLarge),
-              ),
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              spacing: 4,
+              children: [
+                line(name, texts.labelLarge),
+                line(total, texts.titleLarge),
+              ],
+            ),
           ),
         ),
       ),

@@ -9,6 +9,8 @@ import '../../../domain/models/subject.dart';
 import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/keyboard.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/weekday_choice.dart';
+import '../../subjects/widgets/subject_field.dart';
 
 /// What the user did in the entry form.
 sealed class PlanEdit {
@@ -431,7 +433,6 @@ class _PlanItemFormState extends State<_PlanItemForm> {
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final kind in [
                   ..._kinds,
@@ -553,40 +554,12 @@ class _PlanItemFormState extends State<_PlanItemForm> {
             if (!isDayOff) ...[const SizedBox(height: 8), _reminder()],
             if (widget.subjects.isNotEmpty) ...[
               const SizedBox(height: 16),
-              DropdownButtonFormField<String?>(
-                initialValue: _subjectId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: isDayOff ? 'Which classes' : 'Subject',
-                  prefixIcon: const Icon(LucideIcons.bookOpen),
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: null,
-                    child: Text(isDayOff ? 'All of them' : 'None'),
-                  ),
-                  for (final subject in widget.subjects)
-                    DropdownMenuItem(
-                      value: subject.id,
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            backgroundColor: Color(subject.color),
-                            radius: 6,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              subject.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-                onTap: closeKeyboard,
-                onChanged: (value) => setState(() => _subjectId = value),
+              SubjectField(
+                subjects: widget.subjects,
+                picked: _subjectId,
+                label: isDayOff ? 'Which classes' : 'Subject',
+                none: isDayOff ? 'All of them' : 'None',
+                onPicked: (id) => setState(() => _subjectId = id),
               ),
             ],
             if (!isDayOff) ...[
@@ -737,19 +710,9 @@ class _RepeatChoice extends StatelessWidget {
           if (repeat.every == RepeatEvery.week)
             Padding(
               padding: const EdgeInsets.only(left: 40),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (var day = DateTime.monday; day <= DateTime.sunday; day++)
-                    FilterChip(
-                      label: Text(Repeat.weekdayNames[day - 1].substring(0, 3)),
-                      tooltip: Repeat.weekdayNames[day - 1],
-                      showCheckmark: false,
-                      selected: repeat.daysOfWeek(date).contains(day),
-                      onSelected: (_) => onWeekday(day),
-                    ),
-                ],
+              child: WeekdayChoice(
+                picked: repeat.daysOfWeek(date),
+                onChanged: (day, _) => onWeekday(day),
               ),
             ),
           Padding(

@@ -104,7 +104,12 @@ class _PageOverviewState extends State<PageOverview> {
         children: [
           if (canEdit && picked == null && pages.length > 1)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                sideMargin(context),
+                4,
+                sideMargin(context),
+                0,
+              ),
               child: Text(
                 'Tap a page to go there. Hold one and drag it to move it.',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -113,7 +118,7 @@ class _PageOverviewState extends State<PageOverview> {
           Expanded(
             child: GridView.builder(
               padding:
-                  EdgeInsets.all(isPhone ? 12 : 24) +
+                  EdgeInsets.all(sideMargin(context)) +
                   MediaQuery.paddingOf(context).copyWith(top: 0),
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: isPhone ? 160 : 220,

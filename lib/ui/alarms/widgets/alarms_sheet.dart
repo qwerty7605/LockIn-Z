@@ -186,7 +186,7 @@ class _AlarmsState extends State<_Alarms> {
         // Google's own phones let alarms be, until the user tells them not to.
         if (state.maker != 'google' || viewModel.silenced != null)
           Card(
-            margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
               child: Column(

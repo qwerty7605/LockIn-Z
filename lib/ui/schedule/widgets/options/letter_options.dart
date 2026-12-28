@@ -125,7 +125,6 @@ class _Fonts extends StatelessWidget {
     final color = Theme.of(context).colorScheme.onSurface;
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final font in [

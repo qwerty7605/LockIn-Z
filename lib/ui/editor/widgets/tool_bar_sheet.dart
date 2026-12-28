@@ -139,13 +139,9 @@ class _ToolBarChoices extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Wrap(
                 spacing: 8,
-                runSpacing: 8,
                 children: [
                   for (final option in ToolBarPlace.values)
                     ChoiceChip(
-                      // The fill shows which is picked; a tick would cover
-                      // the icon.
-                      showCheckmark: false,
                       avatar: Icon(option.icon),
                       label: Text(option.label),
                       selected: option == place,
@@ -249,7 +245,6 @@ class _ToolBarChoices extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Wrap(
                   spacing: 8,
-                  runSpacing: 8,
                   children: [
                     for (final button in offBar)
                       ActionChip(

@@ -5,6 +5,7 @@ import 'package:lockin_z/data/repositories/study_sound_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/ui/timer/widgets/study_timer.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -37,12 +38,20 @@ void main() {
       await tester.tap(find.byTooltip('Study timer'));
       await tester.pumpAndSettle();
       expect(find.text('25:00'), findsOneWidget);
+      // How long each part is says it on one line, and folds open.
+      expect(find.byTooltip('Less Focus'), findsNothing);
+      expect(find.text('25 min focus, 5 min break'), findsOneWidget);
+      await tester.tap(find.text('Times and rounds'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Less Focus'));
       await tester.tap(find.byTooltip('Less Focus'));
       await tester.pumpAndSettle();
       expect(find.text('20 min'), findsOneWidget);
+      expect(find.text('20 min focus, 5 min break'), findsOneWidget);
       expect(find.text('20:00'), findsOneWidget);
 
       // Starting really waits; the database needs real time.
+      await tester.ensureVisible(find.text('Start focus'));
       await tester.tap(find.text('Start focus'));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -115,13 +124,16 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Math');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    // In the list, and in the timer behind it.
-    expect(find.text('Math'), findsNWidgets(2));
-    // Back to the timer.
+    expect(find.text('Math'), findsOneWidget);
+    // Back to the timer, where it's in the one list of subjects now.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
+    expect(find.text('Add subjects'), findsNothing);
+    expect(find.byTooltip('Edit subjects'), findsOneWidget);
+    await tester.tap(find.text('No subject'));
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Math'));
+    await tester.tap(find.text('Math').last);
     // Saving the timer really waits; the database needs real time.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -132,12 +144,90 @@ void main() {
     ))!.single;
     final timer = await tester.runAsync(() => settings.watchStudyTimer().first);
     expect(timer!.subjectId, math.id);
+    // The list is closed, and says what was picked.
+    expect(find.text('Math'), findsOneWidget);
+    expect(find.text('No subject'), findsNothing);
+
+    // One deleted while it's picked is picked no more.
+    await tester.runAsync(() => SubjectRepository(db).delete(math.id));
+    await tester.pumpAndSettle();
+    expect(find.text('Math'), findsNothing);
+    expect(find.text('Add subjects'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('its buttons stay where they are, the same size', (
+    tester,
+    db,
+  ) async {
+    final settings = SettingsRepository(db);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider.value(value: settings),
+          Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider(create: (_) => StudySoundRepository(FakeStudySoundPlayer())),
+          Provider(create: (_) => SubjectRepository(db)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Study timer'));
+    await tester.pumpAndSettle();
+
+    Rect button(IconData icon) => tester.getRect(
+      find.ancestor(
+        of: find.byIcon(icon),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ButtonStyleButton,
+        ),
+      ),
+    );
+    Future<void> tapAndSave(String text) async {
+      await tester.tap(find.text(text));
+      // Saving the timer really waits; the database needs real time.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final start = button(LucideIcons.play);
+    final skip = button(LucideIcons.skipForward);
+    final stop = button(LucideIcons.square);
+    // As wide as the two under it, which are as wide as each other.
+    expect(start.left, skip.left);
+    expect(start.right, stop.right);
+    expect(skip.size, stop.size);
+    // At the very start there's nothing to stop.
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Math'))
-          .selected,
-      isTrue,
+          .widget<ButtonStyleButton>(
+            find.widgetWithText(OutlinedButton, 'Stop'),
+          )
+          .onPressed,
+      isNull,
     );
+
+    await tapAndSave('Start focus');
+    expect(button(LucideIcons.pause), start);
+    expect(button(LucideIcons.skipForward), skip);
+    expect(button(LucideIcons.square), stop);
+    await tapAndSave('Pause');
+    expect(find.text('Resume'), findsOneWidget);
+    expect(button(LucideIcons.play), start);
+    await tapAndSave('Skip to break');
+    expect(find.text('Start break'), findsOneWidget);
+    expect(find.text('Skip break'), findsOneWidget);
+    expect(button(LucideIcons.play), start);
+    expect(button(LucideIcons.skipForward), skip);
+    expect(button(LucideIcons.square), stop);
+    await tapAndSave('Stop');
+    expect(find.text('Start focus'), findsOneWidget);
+    expect(button(LucideIcons.square), stop);
   });
 
   testWidgetsWithDatabase('picks how parts go on and sound, hearing each', (
@@ -174,10 +264,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(find.byType(Slider), findsNothing);
+    await tapAndSave('Times and rounds');
     await tapAndSave('Start the next part by itself');
+    await tapAndSave('Times and rounds');
+    expect(find.text("The tablet's sound"), findsOneWidget);
+    await tapAndSave('Sounds');
+    expect(find.byType(Slider), findsNothing);
     await tapAndSave('Bell');
     await tapAndSave('Rain');
+    expect(find.text('Bell, rain while you focus'), findsOneWidget);
     expect(player.events, ['alarm bell', 'play rain 0.5']);
     expect(find.byType(Slider), findsOneWidget);
     final timer = await tester.runAsync(() => settings.watchStudyTimer().first);

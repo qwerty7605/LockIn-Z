@@ -419,6 +419,12 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
    - The day's plans and "Coming up" are rows in columns (`plan_rows.dart`): when, a thin bar in the kind's color, what, and an alarm clock or bell over when it reminds. How it repeats is left to its form. Very big words go under each other instead.
    - Class schedule, Kinds and colors, holidays and the phone's calendar are under ⋮ on every screen size; Today and Alarms stay in the bar.
    - The phone's calendars are folded under their accounts, with "3 of 12 shown" and a box for all of an account's at once, and boxes in each calendar's color, as in Google Calendar. An account's own calendar is called "Main calendar", and codes that Xiaomi's phones have for names are put in words.
+2. Even pages: choices never change size, and both margins are the same. Branch `feature/even-and-steady`. Done (2026-12-29)
+   - Two to five choices are a `ChoiceBar`: equal parts from margin to margin, words made smaller alike rather than on a second line. Chips have a darker edge instead of a check mark, which made them wider. Days of the week are seven rounds in one row (`WeekdayChoice`), from the day the phone's weeks start on.
+   - `even.dart` has the two layouts to use for the rest: `EvenRow` for buttons side by side, each as wide as the others, and `EvenWrap` for colors and other things of one size, spread from edge to edge.
+   - Lists keep 16 at both sides, cards have no margin of their own, and on wide screens a page is a column in the middle (`columnMargins`).
+   - Study time has its four totals in equal boxes, two by two on a phone, and each subject's name whole over its bar.
+3. The study timer: one Subject list instead of a chip for each, buttons that stay in place whatever they say, and times and sounds folded under a line that says how they are. Same branch. Done (2026-12-29)
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

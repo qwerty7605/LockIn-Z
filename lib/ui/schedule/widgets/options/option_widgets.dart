@@ -61,7 +61,6 @@ class OptionChips<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 8,
-    runSpacing: 8,
     children: [
       for (final value in values)
         ChoiceChip(

@@ -172,9 +172,6 @@ class _DrawingSettings extends StatelessWidget {
                     if (tool.drawsFreely)
                       FilterChip(
                         avatar: Icon(tool.icon, size: 18),
-                        // The avatar stays, so the chip doesn't look alike
-                        // for every tool that's on.
-                        showCheckmark: false,
                         label: Text(tool.label),
                         selected: viewModel.drawsStraight(tool),
                         onSelected: (value) =>
@@ -202,12 +199,10 @@ class _DrawingSettings extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Wrap(
                 spacing: 8,
-                runSpacing: 4,
                 children: [
                   for (final tool in penButtonTools)
                     ChoiceChip(
                       avatar: Icon(tool.icon, size: 18),
-                      showCheckmark: false,
                       label: Text(tool.label),
                       selected: viewModel.penButton == tool,
                       onSelected: (_) => viewModel.setPenButton(tool),

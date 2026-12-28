@@ -255,13 +255,13 @@ class _Pages extends StatelessWidget {
     final pages = viewModel.pages;
     final isPhone = WindowSize.of(context) == WindowSize.compact;
     return GridView.builder(
-      padding: EdgeInsets.all(isPhone ? 12 : 24),
+      // Each page has 12 around it already.
+      padding: EdgeInsets.all(sideMargin(context) - 12),
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         // Two in a row on a phone, big enough to see whether they came out.
-        maxCrossAxisExtent: isPhone ? 216 : 240,
+        maxCrossAxisExtent: isPhone ? 228 : 252,
         mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.68,
+        childAspectRatio: 0.74,
       ),
       itemCount: pages.length,
       itemBuilder: (context, index) => _PageTile(
@@ -468,8 +468,9 @@ class _PageTileState extends State<_PageTile>
             child: Stack(
               children: [
                 Padding(
-                  // Room for the button in the corner.
-                  padding: const EdgeInsets.only(top: 12, right: 12),
+                  // Room for the button in the corner, and as much at the
+                  // other side.
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                   child: Semantics(
                     button: true,
                     label: isUnreadable
@@ -511,13 +512,7 @@ class _PageTileState extends State<_PageTile>
         ),
         const SizedBox(height: 4),
         ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Text(
-              '$number',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
+          child: Text('$number', style: Theme.of(context).textTheme.labelLarge),
         ),
       ],
     );
@@ -600,7 +595,8 @@ class _Actions extends StatelessWidget {
     final busy = viewModel.isTaking || viewModel.isFinishing;
     final count = viewModel.goodPages;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      // The round buttons have 4 around them already.
+      padding: const EdgeInsets.fromLTRB(12, 4, 16, 12),
       child: Row(
         children: [
           IconButton.outlined(
