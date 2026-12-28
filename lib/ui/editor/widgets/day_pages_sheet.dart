@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/page_paper.dart';
 import '../../core/choice_bar.dart';
+import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/list_field.dart';
 import '../../core/sheet.dart';
 import 'paper_painter.dart';
 
@@ -101,51 +103,39 @@ class _DayPagesFormState extends State<_DayPagesForm> {
               const SizedBox(height: 20),
               Text('Hours', style: theme.textTheme.titleSmall),
               const SizedBox(height: 12),
-              Row(
+              EvenRow(
                 children: [
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      // Their names change with the clock.
-                      key: ValueKey(('from', _clock24)),
-                      initialValue: _day.firstHour,
-                      decoration: const InputDecoration(labelText: 'From'),
-                      items: [
-                        for (
-                          var h = DayPageLayout.earliest;
-                          h <= DayPageLayout.latestStart;
-                          h++
-                        )
-                          DropdownMenuItem(value: h, child: Text(_hourName(h))),
-                      ],
-                      onChanged: (hour) => setState(() {
-                        if (hour == null) return;
-                        _day = _day.copyWith(
-                          firstHour: hour,
-                          lastHour: math.max(
-                            _day.lastHour,
-                            hour + DayPageLayout.fewestHours - 1,
-                          ),
-                        );
-                      }),
-                    ),
+                  ListField<int>(
+                    label: 'From',
+                    picked: _day.firstHour,
+                    items: [
+                      for (
+                        var h = DayPageLayout.earliest;
+                        h <= DayPageLayout.latestStart;
+                        h++
+                      )
+                        DropdownMenuItem(value: h, child: Text(_hourName(h))),
+                    ],
+                    onPicked: (hour) => setState(() {
+                      _day = _day.copyWith(
+                        firstHour: hour,
+                        lastHour: math.max(
+                          _day.lastHour,
+                          hour + DayPageLayout.fewestHours - 1,
+                        ),
+                      );
+                    }),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      // Starts again when the first hour moves it.
-                      key: ValueKey(('to', _clock24, _day.lastHour)),
-                      initialValue: _day.lastHour,
-                      decoration: const InputDecoration(labelText: 'To'),
-                      items: [
-                        for (final h in lastChoices)
-                          DropdownMenuItem(value: h, child: Text(_hourName(h))),
-                      ],
-                      onChanged: (hour) => setState(() {
-                        if (hour != null) {
-                          _day = _day.copyWith(lastHour: hour);
-                        }
-                      }),
-                    ),
+                  ListField<int>(
+                    label: 'To',
+                    picked: _day.lastHour,
+                    items: [
+                      for (final h in lastChoices)
+                        DropdownMenuItem(value: h, child: Text(_hourName(h))),
+                    ],
+                    onPicked: (hour) => setState(() {
+                      _day = _day.copyWith(lastHour: hour);
+                    }),
                   ),
                 ],
               ),

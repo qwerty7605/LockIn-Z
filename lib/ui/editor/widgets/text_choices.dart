@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_font.dart';
 import '../../../domain/models/text_preferences.dart';
+import '../../core/list_field.dart';
 import '../../fonts/widgets/font_sheet.dart';
 import '../view_models/editor_view_model.dart';
 
@@ -40,22 +41,25 @@ class TextChoices extends StatelessWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        DropdownMenu<String>(
-          label: const Text('I write in'),
-          leadingIcon: const Icon(LucideIcons.languages),
+        SizedBox(
           width: 250,
-          menuHeight: 320,
-          requestFocusOnTap: false,
-          initialSelection: current,
-          dropdownMenuEntries: [
-            for (final language in handwritingLanguages)
-              DropdownMenuEntry(value: language.tag, label: language.name),
-          ],
-          onSelected: (tag) {
-            if (tag == null || tag == current) return;
-            viewModel.setHandwritingLanguage(tag);
-            onLanguageChanged();
-          },
+          child: ListField<String>(
+            label: 'I write in',
+            icon: LucideIcons.languages,
+            picked: current,
+            items: [
+              for (final language in handwritingLanguages)
+                DropdownMenuItem(
+                  value: language.tag,
+                  child: Text(language.name, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onPicked: (tag) {
+              if (tag == current) return;
+              viewModel.setHandwritingLanguage(tag);
+              onLanguageChanged();
+            },
+          ),
         ),
         OutlinedButton.icon(
           icon: const Icon(LucideIcons.type),

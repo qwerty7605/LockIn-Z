@@ -164,6 +164,14 @@ abstract final class AppTheme {
         ),
       ),
     );
+    // Menus open over sheets too. In the dark look they're lighter than those,
+    // as a shadow doesn't show there.
+    final menuFill = colors.brightness == Brightness.dark
+        ? colors.surfaceContainerHigh
+        : colors.surfaceContainerLow;
+    const menuShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(16)),
+    );
     return ThemeData(
       colorScheme: colors,
       extensions: [covers],
@@ -222,10 +230,15 @@ abstract final class AppTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: colors.surfaceContainerLow,
+        color: menuFill,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
+        shape: menuShape,
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(menuFill),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: const WidgetStatePropertyAll(menuShape),
         ),
       ),
       // Tab names have no color; the line under the picked one does.

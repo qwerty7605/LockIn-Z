@@ -2,7 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/subject.dart';
-import '../../core/keyboard.dart';
+import '../../core/list_field.dart';
 
 /// One of the user's subjects to pick, each with its color, from a list that
 /// opens over the field. It takes one line, however many there are.
@@ -28,13 +28,10 @@ class SubjectField extends StatelessWidget {
   final String none;
 
   @override
-  Widget build(BuildContext context) => DropdownButtonFormField<String?>(
-    initialValue: picked,
-    isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      prefixIcon: const Icon(LucideIcons.bookOpen),
-    ),
+  Widget build(BuildContext context) => ListField<String?>(
+    label: label,
+    icon: LucideIcons.bookOpen,
+    picked: picked,
     items: [
       DropdownMenuItem(value: null, child: Text(none)),
       for (final subject in subjects)
@@ -51,7 +48,6 @@ class SubjectField extends StatelessWidget {
           ),
         ),
     ],
-    onTap: closeKeyboard,
-    onChanged: onPicked,
+    onPicked: onPicked,
   );
 }

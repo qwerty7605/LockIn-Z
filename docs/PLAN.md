@@ -437,6 +437,7 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
    - Text boxes all have the same rounded edge while typing too, and names of the days get smaller alike with big words.
    - Sheets that slide up all open with `showSheet` (`ui/core/sheet.dart`): 24 at both sides, and a title of one size. Question boxes are at most 560 wide.
    - Buttons, ticks and icons at the end of a row, and in the bar at the top, stop where everything else does. Recently deleted and Version history have the middle column of the other pages on tablets.
+   - Lists to pick from, such as reminders and subjects, open right over their field, as wide as it is (`ListField`).
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
