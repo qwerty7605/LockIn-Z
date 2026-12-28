@@ -47,6 +47,23 @@ void main() {
       expect(tester.getSize(find.byType(EvenRow)), const Size(300, 88));
     });
 
+    testWidgets('are further apart under each other when they are fields', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        EvenRow.fields(children: [words(0, 60), words(1, 144)]),
+      );
+      expect(place(tester, 0), const Rect.fromLTWH(0, 0, 144, 40));
+      expect(place(tester, 1), const Rect.fromLTWH(156, 0, 144, 40));
+      await show(
+        tester,
+        EvenRow.fields(children: [words(0, 60), words(1, 145)]),
+      );
+      expect(place(tester, 0), const Rect.fromLTWH(0, 0, 300, 40));
+      expect(place(tester, 1), const Rect.fromLTWH(0, 56, 300, 40));
+    });
+
     testWidgets('start at the right where people read from there', (
       tester,
     ) async {

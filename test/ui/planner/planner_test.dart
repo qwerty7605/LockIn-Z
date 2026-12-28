@@ -296,6 +296,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Biology').last);
       await tester.pumpAndSettle();
+      // The letters of tests are very wide, so the form is long.
+      await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 

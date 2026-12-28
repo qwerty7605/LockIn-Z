@@ -130,7 +130,7 @@ class _NameFieldsState extends State<NameFields> {
           ),
           onChanged: _splitCode,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         TextField(
           controller: widget.code,
           focusNode: _codeFocus,

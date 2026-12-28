@@ -352,8 +352,7 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
       ),
       const SizedBox(height: 4),
       if (!_form.allDay) ...[
-        EvenRow(
-          spacing: 12,
+        EvenRow.fields(
           children: [
             PickField(
               label: 'Starts',

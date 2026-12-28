@@ -103,7 +103,7 @@ class _DayPagesFormState extends State<_DayPagesForm> {
               const SizedBox(height: 20),
               Text('Hours', style: theme.textTheme.titleSmall),
               const SizedBox(height: 12),
-              EvenRow(
+              EvenRow.fields(
                 children: [
                   ListField<int>(
                     label: 'From',

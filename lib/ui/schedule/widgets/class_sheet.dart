@@ -155,8 +155,7 @@ class _ClassSheetState extends State<_ClassSheet> {
               onChanged: (_) => _tried ? setState(() {}) : null,
             ),
             const SizedBox(height: 16),
-            EvenRow(
-              spacing: 12,
+            EvenRow.fields(
               children: [
                 TextField(
                   controller: _code,
@@ -275,8 +274,7 @@ class _MeetingEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meeting = draft.meeting;
-    final times = EvenRow(
-      spacing: 12,
+    final times = EvenRow.fields(
       children: [
         PickField(
           label: 'Starts',
@@ -344,7 +342,7 @@ class _MeetingEditor extends StatelessWidget {
               builder: (context, constraints) =>
                   constraints.maxWidth <
                       MediaQuery.textScalerOf(context).scale(440)
-                  ? Column(spacing: 12, children: [times, room])
+                  ? Column(spacing: 16, children: [times, room])
                   : Row(
                       spacing: 12,
                       crossAxisAlignment: CrossAxisAlignment.start,

@@ -395,6 +395,7 @@ class _Walk {
     _findUnderBars();
     _findUneven();
     _findFurtherIn();
+    _findCrowded();
     _keepProblems();
     _count++;
     final folder = _shots;
@@ -586,6 +587,30 @@ class _Walk {
     }.entries) {
       if (starts.containsKey(line) && ends.containsKey(line)) continue;
       _new.add('further in: $what');
+    }
+  }
+
+  /// Looks for fields too near under each other: a field's name stands on its
+  /// upper edge, and would run into the field above.
+  void _findCrowded() {
+    final fields = [
+      for (final element
+          in find.byType(InputDecorator).hitTestable().evaluate())
+        (
+          name: (element.widget as InputDecorator).decoration.labelText,
+          place: tester.getRect(_this(element)),
+        ),
+    ];
+    for (final (:name, :place) in fields) {
+      if (name == null) continue;
+      for (final above in fields) {
+        final gap = place.top - above.place.bottom;
+        final isUnder =
+            place.left < above.place.right && above.place.left < place.right;
+        if (isUnder && gap >= 0 && gap < 15) {
+          _new.add('$gap under another field: "$name"');
+        }
+      }
     }
   }
 

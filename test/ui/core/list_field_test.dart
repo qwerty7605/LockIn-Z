@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/ui/core/list_field.dart';
+import 'package:lockin_z/ui/core/pick_field.dart';
 import 'package:lockin_z/ui/core/themes/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,6 +94,44 @@ void main() {
     expect(find.text('Math').hitTestable(), findsNothing);
     await pump(tester);
     expect(find.text('None').hitTestable(), findsOne);
+  });
+
+  testWidgets('writes what is picked like the other fields', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Column(
+            children: [
+              PickField(label: 'Date', text: 'Monday', onTap: () {}),
+              ListField<int>(
+                label: 'Repeats',
+                picked: 1,
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Every week')),
+                ],
+                onPicked: (_) {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    TextStyle look(String words) => tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.text(words),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style!;
+    final date = look('Monday');
+    final repeats = look('Every week');
+    expect(repeats.fontSize, date.fontSize);
+    expect(repeats.fontWeight, date.fontWeight);
+    expect(repeats.letterSpacing, date.letterSpacing);
+    expect(repeats.color, date.color);
   });
 
   testWidgets('puts the keyboard away', (tester) async {

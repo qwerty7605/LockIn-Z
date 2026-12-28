@@ -43,13 +43,16 @@ class ListField<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final onPicked = this.onPicked;
     final whenPicked = this.whenPicked;
+    final theme = Theme.of(context);
     return ButtonTheme(
       alignedDropdown: true,
       child: DropdownButtonFormField<T>(
         initialValue: picked,
         isExpanded: true,
         borderRadius: const BorderRadius.all(Radius.circular(16)),
-        dropdownColor: Theme.of(context).popupMenuTheme.color,
+        dropdownColor: theme.popupMenuTheme.color,
+        // As in the other fields: left to itself it's bolder.
+        style: theme.textTheme.bodyLarge,
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: icon == null ? null : Icon(icon),

@@ -259,7 +259,7 @@ class _DayChoice extends StatelessWidget {
       },
     );
     if (before == null) return days;
-    return EvenRow(
+    return EvenRow.fields(
       children: [
         days,
         PickField(

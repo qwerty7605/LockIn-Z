@@ -483,6 +483,7 @@ The owner wants every page symmetrical, choices that don't grow when tapped, and
 - Segmented buttons are for two to five choices, chips for a few more, and a list to open for many or for ones the user makes, such as subjects: it takes one line with two subjects or twenty.
 - A button that can't be used now is gray instead of gone, so nothing under a finger moves.
 - A field's list opens over the field, as wide as it is (`ListField`). Flutter's own is 16 wider at the start and 24 at the end, so on a phone it ran into the right edge of the screen.
+- Fields under each other are 16 apart, and 12 where two share a row (`EvenRow.fields`). A field's name stands on its upper edge, and at 8 it touched the field above. The test that goes through every screen fails below 15.
 - Sheets, what slides up from the bottom, had 24 at their sides or 16, whichever came first. All of them open with `showSheet` now, which gives their rows Material's 24, and the test that goes through every screen fails when something in one is nearer to a side.
 - Question boxes are at most 560 wide, Material's own limit, which Flutter leaves out: on a tablet on its side one line of words ran across the whole screen.
 - A tool's options were a `MenuAnchor`, which pushes a menu that doesn't fit to the very edge of the screen, over the tools too. `OptionsCard` is placed by our own code: on a phone in the middle with the same room at both sides, and never over the tools.
