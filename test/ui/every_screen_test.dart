@@ -1282,6 +1282,9 @@ class _Walk {
     await see('colors to highlight with');
     await back();
     await back();
+    await more('Add a sticky note');
+    await see('sticky note');
+    await back();
     await more('Calculator');
     await tap(find.text('More'));
     await see('calculator');

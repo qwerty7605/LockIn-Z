@@ -67,6 +67,15 @@ void paintText(Canvas canvas, PageText text) {
     return;
   }
   final middle = text.frame.center;
+  if (text.isNote) {
+    canvas
+      ..save()
+      ..translate(middle.dx, middle.dy)
+      ..rotate(text.rotation);
+    paintNote(canvas, text.frame.shift(-middle), Color(text.color));
+    canvas.restore();
+    return;
+  }
   final laidOut = LaidOutText(text);
   canvas
     ..save()

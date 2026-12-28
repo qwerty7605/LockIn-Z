@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -189,6 +190,40 @@ void main() {
       for (final page in document.pages) {
         expect((await page.loadText())!.fullText.trim(), 'I');
       }
+    });
+
+    test('of a sticky note can be opened in PDF readers', () async {
+      await write([
+        PageExport(
+          width: 200,
+          height: 200,
+          texts: [
+            TextExport(
+              words: const [],
+              font: appFont(),
+              fontSize: 15,
+              color: 0xFFFFD54F,
+              note: 'Krebs',
+              noteSide: 24,
+              middleX: 100,
+              middleY: 50,
+            ),
+          ],
+        ),
+      ]);
+
+      final file = latin1.decode(
+        File('${temp.path}/out.pdf').readAsBytesSync(),
+      );
+      expect(file, matches(RegExp(r'/Subtype\s*/Text\b')));
+      expect(file, contains('Krebs'));
+      final rect = RegExp(r'/Rect\s*\[([^\]]+)\]').firstMatch(file)![1]!;
+      expect(rect.trim().split(RegExp(r'\s+')).map(double.parse), [
+        88,
+        138,
+        112,
+        162,
+      ]);
     });
 
     test('stands on its line in its color, turned about its middle', () async {

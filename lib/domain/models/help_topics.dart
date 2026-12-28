@@ -164,6 +164,13 @@ const helpGroups = [
             'todo tick check align center justify spacing symbol greek format '
             'style border box background',
       ),
+      HelpTopic('Put a sticky note on a page', [
+        'Tap ⋮ → *Add a sticky note* and type what you want to remember. Only '
+            'a small yellow sign shows, so it covers little of a PDF.',
+        'Tap the sign to read or change the note. Pick the *Lasso* and tap '
+            'it to move it, resize it or give it another color.',
+        'In an exported PDF, a tap on it opens the note in most PDF apps.',
+      ], also: 'comment annotation annotate pdf remark post-it memo'),
       HelpTopic('Make a table', [
         'Tap ⋮ → *Add a table*, type in it, or leave it empty to write in by '
             'hand, and tap *Add*. *Row* and *Column* add more. The arrow above '

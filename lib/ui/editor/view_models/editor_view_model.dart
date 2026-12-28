@@ -1206,6 +1206,73 @@ class EditorViewModel extends ChangeNotifier {
     );
   }
 
+  /// Puts a sticky note saying [content] on [page], centered on [center], in
+  /// page points, as far as the page allows, and selects it.
+  void addNote(PageInk page, Offset center, String content) {
+    final said = content.trim();
+    if (said.isEmpty || _disposed || !_pages.contains(page)) return;
+    _cancelGesture();
+    _deselect();
+    final note = fitted(
+      PageText(
+        id: _uuid.v7(),
+        pageId: page.pageId,
+        content: said,
+        fontSize: _noteLetters,
+        color: _noteColor,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        look: TextLook.note,
+        addedAt: _clock(),
+      ),
+    );
+    final half = note.width / 2;
+    final text = note.copyWith(
+      x: (center.dx - half).clamp(0, page.width - note.width),
+      y: (center.dy - half).clamp(0, math.max(0, page.height - note.height)),
+    );
+    final change = PageChange(addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    _selectionPage = page;
+    _justDrawnShape = false;
+    notifyListeners();
+  }
+
+  /// The yellow of sticky notes, and the size of letters that makes their
+  /// sign easy to tap.
+  static const _noteColor = 0xFFFFD54F;
+  static const _noteLetters = 18.0;
+
+  /// How far beside a sticky note's sign a tap still counts, in page points.
+  static const _noteReach = 6.0;
+
+  /// Sticky notes the user taps, for the screen to open.
+  Stream<({PageInk page, PageText text})> get notesToOpen =>
+      _notesToOpen.stream;
+  final _notesToOpen =
+      StreamController<({PageInk page, PageText text})>.broadcast();
+
+  /// Changes what sticky note [id] on [page] says; it's deleted if that's
+  /// nothing.
+  void editNote(PageInk page, String id, String content) {
+    final before = page.texts.value.where((text) => text.id == id).firstOrNull;
+    final said = content.trim();
+    if (before == null || before.content == said) return;
+    _cancelGesture();
+    _deselect();
+    final change = PageChange(
+      addedTexts: [if (said.isNotEmpty) before.copyWith(content: said)],
+      removedTexts: [before],
+    );
+    _show(change);
+    _commit(change);
+    notifyListeners();
+  }
+
   /// Adds pages like [after] after it, as many as [content] needs, and puts
   /// it on them as [addTextBlock] does, but selects nothing. Returns the
   /// index of the first and how many there are.
@@ -3406,12 +3473,23 @@ class EditorViewModel extends ChangeNotifier {
             tool != EditorTool.text
         ? _checkboxAt(page, at)
         : null;
+    // Sticky notes open with any tool that doesn't pick them.
+    final note =
+        tape == null && link == null && tick == null && tool != EditorTool.lasso
+        ? page.texts.value.reversed
+              .where(
+                (text) =>
+                    text.isNote && text.frame.inflate(_noteReach).contains(at),
+              )
+              .firstOrNull
+        : null;
     if (tape == null &&
         link == null &&
         tick == null &&
         pdfLink == null &&
         textLink == null &&
-        check == null) {
+        check == null &&
+        note == null) {
       return;
     }
     _tapeTap = _TapeTap(
@@ -3422,6 +3500,7 @@ class EditorViewModel extends ChangeNotifier {
       pdfLink: pdfLink,
       textLink: textLink,
       check: check,
+      note: note,
       pointer: pointer.pointer,
       at: at,
       time: pointer.timeStamp,
@@ -3580,6 +3659,10 @@ class EditorViewModel extends ChangeNotifier {
       if (pointer.timeStamp - tap.time <= _tapTime) {
         // Not a dot.
         _cancelGesture();
+        if (tap.note case final note?) {
+          _notesToOpen.add((page: tap.page, text: note));
+          return;
+        }
         if (tap.check case (:final textId, :final line)) {
           _tickLine(tap.page, textId, line);
           return;
@@ -4992,6 +5075,7 @@ class EditorViewModel extends ChangeNotifier {
     unawaited(_entriesToAdd.close());
     unawaited(_webLinks.close());
     unawaited(_linksToFollow.close());
+    unawaited(_notesToOpen.close());
     unawaited(_pagesChanged.close());
     plannerFill.dispose();
     _versionTimer?.cancel();
@@ -5037,6 +5121,7 @@ class _TapeTap {
   const _TapeTap({
     required this.page,
     this.check,
+    this.note,
     this.tapeId,
     this.link,
     this.tick,
@@ -5051,6 +5136,9 @@ class _TapeTap {
 
   /// The line of a text whose checkbox was tapped.
   final ({String textId, int line})? check;
+
+  /// The sticky note tapped.
+  final PageText? note;
 
   /// The tape tapped, or where on a planner page the tap goes.
   final String? tapeId;

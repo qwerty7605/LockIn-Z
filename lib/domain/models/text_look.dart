@@ -134,9 +134,13 @@ class TextLook {
     this.spacing = 1,
     this.fill,
     this.border,
+    this.isNote = false,
   });
 
   static const plain = TextLook();
+
+  /// A sticky note's: only a small sign shows, which opens what it says.
+  static const note = TextLook(isNote: true);
 
   /// In order, never overlapping, none of them plain.
   final List<TextRun> runs;
@@ -154,6 +158,9 @@ class TextLook {
   /// The color of the line around it, or null for none.
   final int? border;
 
+  /// Whether it's a sticky note.
+  final bool isNote;
+
   static const leastSpacing = 0.8;
   static const mostSpacing = 3.0;
 
@@ -169,7 +176,8 @@ class TextLook {
       lines.every((line) => line == LineLook.plain) &&
       side == TextSide.start &&
       spacing == 1 &&
-      !hasBox;
+      !hasBox &&
+      !isNote;
 
   LineLook line(int index) =>
       index < lines.length ? lines[index] : LineLook.plain;
@@ -197,6 +205,7 @@ class TextLook {
     spacing: (spacing ?? this.spacing).clamp(leastSpacing, mostSpacing),
     fill: fill == null ? this.fill : fill(),
     border: border == null ? this.border : border(),
+    isNote: isNote,
   );
 
   /// The parts of what's from [start] up to [end] that look the same, plain
@@ -462,6 +471,7 @@ class TextLook {
       },
       fill: _color(json['fill']),
       border: _color(json['border']),
+      isNote: json['note'] == 1,
     );
     return look.isPlain ? null : look;
   }
@@ -500,6 +510,7 @@ class TextLook {
       if (spacing != 1) 'spacing': spacing,
       'fill': ?fill,
       'border': ?border,
+      if (isNote) 'note': 1,
     });
   }
 }

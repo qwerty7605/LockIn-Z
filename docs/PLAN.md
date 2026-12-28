@@ -395,6 +395,9 @@ Branch `feature/text-styles`. Done (2026-12-28). The owner asked for what Google
 4. Works in notebooks and on PDFs. Exported PDFs keep the words as text; bold is a thicker outline and italics lean, as only the regular font is in the app.
 5. The database is at version 4 (`look` in `page_texts` and `sticker_texts`). Older versions of the app open such files and show the words.
 
+## 54. Sticky notes, 2026-12-28
+Branch `feature/sticky-notes`. Done (2026-12-28). ⋮ → "Add a sticky note" puts a small sign on the page, for long comments on PDFs and in notebooks. A tap opens it with any tool but the lasso, which moves, resizes and colors it. It's typed text with a look (`TextLook.isNote`), so search, the Reviewer, undo, files and backups have it already. Exported PDFs have the sign, and a real PDF note over it that PDF readers open.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
