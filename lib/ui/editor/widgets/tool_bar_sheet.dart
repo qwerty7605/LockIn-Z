@@ -139,7 +139,6 @@ class _ToolBarChoices extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Wrap(
                 spacing: 8,
-                runSpacing: 8,
                 children: [
                   for (final option in ToolBarPlace.values)
                     ChoiceChip(
@@ -249,7 +248,6 @@ class _ToolBarChoices extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Wrap(
                   spacing: 8,
-                  runSpacing: 8,
                   children: [
                     for (final button in offBar)
                       ActionChip(

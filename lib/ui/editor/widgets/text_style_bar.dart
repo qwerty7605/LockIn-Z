@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
 import '../../../domain/models/text_look.dart';
+import '../../core/even.dart';
 import '../../core/readable_color.dart';
 import '../../core/side_scroll.dart';
 import 'styled_text_controller.dart';
@@ -370,7 +371,9 @@ class _TextStyleBarState extends State<TextStyleBar> {
       builder: (context) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(
-          child: Wrap(
+          child: EvenWrap(
+            spacing: 0,
+            runSpacing: 0,
             children: [
               for (final NamedColor(:name, :value) in colors)
                 IconButton(

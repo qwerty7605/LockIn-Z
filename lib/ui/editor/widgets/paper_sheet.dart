@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
 import '../../../domain/models/page_paper.dart';
+import '../../core/even.dart';
 import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 import 'paper_painter.dart';
@@ -379,38 +380,48 @@ class _Colors extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = this.selected;
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (onAutomatic case final onAutomatic?)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: const Text('Automatic'),
-              selected: selected == null,
-              onSelected: (_) => onAutomatic(),
-            ),
+          ChoiceChip(
+            label: const Text('Automatic'),
+            selected: selected == null,
+            onSelected: (_) => onAutomatic(),
           ),
-        for (final named in colors)
-          ColorSample(
-            color: named.value,
-            name: named.name,
-            selected: named.value == selected,
-            onTap: () => onPicked(named.value),
-          ),
-        if (selected != null &&
-            colors.every((named) => named.value != selected))
-          ColorSample(
-            color: selected,
-            selected: true,
-            onTap: onCustom ?? () {},
-          ),
-        if (onCustom case final onCustom?)
-          IconButton(
-            tooltip: customLabel,
-            icon: const Icon(LucideIcons.palette),
-            onPressed: onCustom,
-          ),
+        // The paper's and the lines' stand in the same columns.
+        EvenWrap(
+          spacing: 0,
+          runSpacing: 0,
+          fullRows: true,
+          children: [
+            for (final named in colors)
+              ColorSample(
+                color: named.value,
+                name: named.name,
+                selected: named.value == selected,
+                onTap: () => onPicked(named.value),
+              ),
+            if (selected != null &&
+                colors.every((named) => named.value != selected))
+              ColorSample(
+                color: selected,
+                selected: true,
+                onTap: onCustom ?? () {},
+              ),
+            if (onCustom case final onCustom?)
+              IconButton(
+                tooltip: customLabel,
+                // As big as the colors beside it.
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(LucideIcons.palette),
+                onPressed: onCustom,
+              ),
+          ],
+        ),
       ],
     );
   }

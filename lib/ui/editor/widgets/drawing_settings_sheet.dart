@@ -202,7 +202,6 @@ class _DrawingSettings extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Wrap(
                 spacing: 8,
-                runSpacing: 4,
                 children: [
                   for (final tool in penButtonTools)
                     ChoiceChip(

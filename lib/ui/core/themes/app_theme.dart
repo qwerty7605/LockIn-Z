@@ -182,6 +182,8 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
+        // As wide as what's above and below it.
+        margin: EdgeInsets.zero,
         color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(Radius.circular(20)),
@@ -271,6 +273,8 @@ abstract final class AppTheme {
         textStyle: TextStyle(color: colors.onInverseSurface, fontSize: 14),
       ),
       listTileTheme: ListTileThemeData(
+        // As much at the end as at the start; it has 24 there otherwise.
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         selectedColor: colors.onSurface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(16)),

@@ -204,7 +204,6 @@ class _StickerSheetState extends State<StickerSheet> {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 ChoiceChip(
                   label: const Text('My stickers'),

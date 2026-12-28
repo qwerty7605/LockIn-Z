@@ -431,7 +431,6 @@ class _PlanItemFormState extends State<_PlanItemForm> {
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final kind in [
                   ..._kinds,

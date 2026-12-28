@@ -80,7 +80,6 @@ class _DayPagesFormState extends State<_DayPagesForm> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final part in DayPart.values)
                   FilterChip(

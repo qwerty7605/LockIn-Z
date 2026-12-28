@@ -161,7 +161,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               folders: const [],
               notebooks: results,
               isPhone: isPhone,
-              after: _noteMatchSlivers(context, viewModel, isPhone: isPhone),
+              after: _noteMatchSlivers(context, viewModel),
             );
     } else if (viewModel.label case final label?) {
       final labelled = viewModel.labelledNotebooks;
@@ -486,7 +486,10 @@ class _LabelBar extends StatelessWidget {
       height: 52,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: sideMargin(context),
+          vertical: 6,
+        ),
         children: [
           for (final label in viewModel.library.sortedLabels)
             Padding(
@@ -568,7 +571,8 @@ class _FolderPath extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         reverse: true,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // The buttons have room around their words already.
+        padding: EdgeInsets.symmetric(horizontal: sideMargin(context) - 12),
         child: Row(
           children: [
             for (final (index, (id, name)) in steps.indexed) ...[
@@ -674,7 +678,7 @@ class _LibraryGridState extends State<_LibraryGrid> {
     final library = viewModel.library;
     final selecting = viewModel.isSelecting;
     final canDrag = folders.isNotEmpty || showsPath;
-    final spacing = isPhone ? 12.0 : 24.0;
+    final spacing = sideMargin(context);
     const cardRatio = 0.72;
     final itemCount = folders.length + notebooks.length;
     return CustomScrollView(
@@ -693,7 +697,7 @@ class _LibraryGridState extends State<_LibraryGrid> {
                       childAspectRatio: cardRatio,
                     )
                   : SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 220,
+                      maxCrossAxisExtent: 212,
                       mainAxisSpacing: spacing,
                       crossAxisSpacing: spacing,
                       childAspectRatio: cardRatio,
@@ -826,14 +830,13 @@ void _open(BuildContext context, String path) {
 /// by name.
 List<Widget> _noteMatchSlivers(
   BuildContext context,
-  NotebookListViewModel viewModel, {
-  required bool isPhone,
-}) {
+  NotebookListViewModel viewModel,
+) {
   final theme = Theme.of(context);
   final matches = viewModel.noteMatches;
   final reading = viewModel.readingNotes;
   final scans = viewModel.readingScans;
-  final side = isPhone ? 12.0 : 24.0;
+  final side = sideMargin(context);
   return [
     SliverPadding(
       padding: EdgeInsets.fromLTRB(side, 8, side, 4),

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../domain/models/class_schedule.dart';
 import '../../../../domain/models/schedule_designs.dart';
 import '../../../core/color_choice.dart';
+import '../../../core/even.dart';
 import '../../../core/readable_color.dart';
 import '../../drawing/schedule_options.dart';
 import '../../view_models/schedule_view_model.dart';
@@ -110,9 +111,8 @@ class ColorOptions extends StatelessWidget {
         OptionGroup(
           title: 'Each color',
           children: [
-            Wrap(
-              spacing: 4,
-              runSpacing: 8,
+            EvenWrap(
+              spacing: 0,
               children: [
                 for (final (label, color, change) in each)
                   _ColorButton(
@@ -337,9 +337,7 @@ class _SetEditor extends StatelessWidget {
         children: [
           Text(title, style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          EvenWrap(
             children: [
               for (final (index, color) in classes.indexed)
                 ColorDot(color: color, onTap: () => pick(index)),

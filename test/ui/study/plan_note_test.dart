@@ -188,7 +188,7 @@ void main() {
           .read<StudyViewModel>()
           .addFlashcard(front: 'ATP', back: 'Energy');
       await tester.pumpAndSettle();
-      expect(canTap(tester, 'Make more with AI'), isFalse);
+      expect(canTap(tester, 'Make with AI'), isFalse);
       expect(canTap(tester, 'Review'), isTrue);
       expect(find.text('Get 35 more'), findsOneWidget);
     },

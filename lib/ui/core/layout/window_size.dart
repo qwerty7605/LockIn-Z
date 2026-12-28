@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -33,6 +35,30 @@ IconData deviceIcon(BuildContext context) =>
 
 bool _isPhone(BuildContext context) =>
     MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// The room at each side of a screen, as Material has it: 16 on phones and 24
+/// on tablets.
+double sideMargin(BuildContext context) =>
+    WindowSize.of(context) == WindowSize.compact ? 16 : 24;
+
+/// The room around a page that scrolls: [sideMargin] at both sides, and on a
+/// wide screen as much more as leaves a column in the middle, as long lines
+/// are hard to read. Clear of the phone's own bars, but for the one at the
+/// top, which is under the app's.
+EdgeInsets columnMargins(BuildContext context) {
+  final bars = MediaQuery.paddingOf(context);
+  final margin = sideMargin(context);
+  final middle = (MediaQuery.sizeOf(context).width - _columnWidth) / 2;
+  return EdgeInsets.fromLTRB(
+    math.max(middle, bars.left + margin),
+    0,
+    math.max(middle, bars.right + margin),
+    bars.bottom,
+  );
+}
+
+/// How wide a page's column is at most.
+const _columnWidth = 668.0;
 
 /// How much of the bottom of a screen or sheet is under the phone's own
 /// buttons, or its keyboard: room to leave under the last thing there.

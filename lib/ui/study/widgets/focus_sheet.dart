@@ -216,7 +216,6 @@ class _FocusSheetState extends State<_FocusSheet> {
             ),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final idea in widget.making.ideas)
                   ActionChip(

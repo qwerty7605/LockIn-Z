@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard.dart';
+import '../../core/even.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
 import '../view_models/card_review.dart';
 import '../view_models/study_view_model.dart';
@@ -90,9 +91,7 @@ class FlashcardsTab extends StatelessWidget {
                       : '${cards.length} cards in this notebook.',
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                EvenRow(
                   children: [
                     if (spaced)
                       FilledButton.icon(
@@ -129,15 +128,14 @@ class FlashcardsTab extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 8,
+          child: EvenRow(
             children: [
               OutlinedButton.icon(
                 onPressed: viewModel.canMake ? make : null,
                 icon: const Icon(LucideIcons.sparkles),
-                label: const Text('Make more with AI'),
+                label: const Text('Make with AI'),
               ),
-              TextButton.icon(
+              OutlinedButton.icon(
                 onPressed: () => _editCard(context, viewModel),
                 icon: const Icon(LucideIcons.plus),
                 label: const Text('Add card'),

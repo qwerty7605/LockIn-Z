@@ -7,6 +7,7 @@ import '../../../domain/models/tool_preferences.dart';
 import '../ink/rendered_stroke.dart';
 import '../../core/color_choice.dart';
 import '../../core/color_labels.dart';
+import '../../core/even.dart';
 import '../../core/readable_color.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
@@ -701,10 +702,9 @@ class ToolColors extends StatelessWidget {
     final color = viewModel.colorOf(tool);
     if (color == null) return const SizedBox.shrink();
     final quick = quickColors(viewModel, tool).take(_quick);
-    return Wrap(
-      spacing: 4,
+    return EvenWrap(
+      spacing: 0,
       runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final option in quick)
           _ColorDot(
@@ -716,6 +716,12 @@ class ToolColors extends StatelessWidget {
           value: colorName(color),
           child: IconButton(
             tooltip: 'Color',
+            // As big as the colors beside it.
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(36),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             icon: const Icon(LucideIcons.palette),
             onPressed: () async {
               onClose();
@@ -1085,7 +1091,6 @@ class InkKinds extends StatelessWidget {
     final picked = viewModel.kindOf(tool);
     return Wrap(
       spacing: 6,
-      runSpacing: 6,
       children: [
         for (final kind in tool.kinds)
           ChoiceChip(
@@ -1146,7 +1151,7 @@ class TapePatterns extends StatelessWidget {
       );
     }
 
-    return Wrap(
+    return EvenWrap(
       spacing: 6,
       runSpacing: 6,
       children: [

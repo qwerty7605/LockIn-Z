@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/notebook_page.dart';
+import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
@@ -270,7 +271,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 8),
             Text('Color', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            Wrap(
+            EvenWrap(
               spacing: 10,
               runSpacing: 10,
               children: [

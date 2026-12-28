@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/color_palettes.dart';
 import '../../core/color_labels.dart';
+import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import '../../core/color_wheel.dart';
@@ -220,7 +221,10 @@ class _ColorPickerState extends State<ColorPicker> {
         if (_custom)
           ..._customColor()
         else
-          Wrap(
+          EvenWrap(
+            spacing: 0,
+            runSpacing: 0,
+            fullRows: true,
             children: [
               for (final named in colorPalettes[_tab].colors)
                 ColorSample(
@@ -309,7 +313,12 @@ class _Section extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Wrap(children: children),
+          EvenWrap(
+            spacing: 0,
+            runSpacing: 0,
+            fullRows: true,
+            children: children,
+          ),
         ],
       ),
     );

@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/ai_report.dart';
+import '../../core/even.dart';
 import '../view_models/study_view_model.dart';
 import 'ai_report_sheet.dart';
 import 'plan_note.dart';
@@ -56,7 +57,7 @@ class QuizTab extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   count == 1 ? '1 question' : '$count questions',
@@ -239,20 +240,20 @@ class _Score extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                FilledButton(
-                  onPressed: viewModel.startQuiz,
-                  child: const Text('Try again'),
-                ),
-                OutlinedButton(
-                  onPressed: viewModel.closeQuiz,
-                  child: const Text('Done'),
-                ),
-              ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: EvenRow(
+                children: [
+                  OutlinedButton(
+                    onPressed: viewModel.closeQuiz,
+                    child: const Text('Done'),
+                  ),
+                  FilledButton(
+                    onPressed: viewModel.startQuiz,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

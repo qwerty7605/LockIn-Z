@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/services/friends_api.dart';
 import '../../../domain/models/friend.dart';
+import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/menu_label.dart';
 import '../../core/screen_title.dart';
@@ -289,7 +290,8 @@ class _Friends extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: viewModel.refresh,
       child: ListView(
-        padding: const EdgeInsets.all(16) + MediaQuery.paddingOf(context),
+        padding:
+            const EdgeInsets.symmetric(vertical: 16) + columnMargins(context),
         children: [
           Card(
             child: ListTile(
@@ -309,10 +311,8 @@ class _Friends extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          const SizedBox(height: 12),
+          EvenRow(
             children: [
               FilledButton.icon(
                 onPressed: viewModel.isBusy ? null : () => _addFriend(context),
