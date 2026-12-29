@@ -325,11 +325,11 @@ const helpGroups = [
     'Summaries, flashcards, quizzes, recording, the timer, friends',
     [
       HelpTopic('Get a summary, flashcards or a quiz from your notes', [
-        'Open the notebook, then tap ⋮ → *Reviewer*.',
+        'Open the notebook, then tap ⋮ → *Study guide*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet.',
         'It can make mistakes, so check what matters in your notes.',
-      ], also: 'ai chatgpt exam test study questions make generate'),
+      ], also: 'ai chatgpt exam test reviewer questions make generate'),
       HelpTopic('Get, change or end a plan', [
         'Making summaries, flashcards and quizzes with AI needs a plan. '
             'Everything else in the app is free.',
@@ -520,7 +520,7 @@ const helpGroups = [
   HelpGroup(
     HelpKind.trouble,
     "When something doesn't work",
-    'Alarms, recordings, the keyboard, the Reviewer',
+    'Alarms, recordings, the keyboard, study guides',
     [
       HelpTopic(
         'An alarm or reminder came late, or not at all',
@@ -548,11 +548,11 @@ const helpGroups = [
         'It shows when you tap a text box with a pen, so you can write there '
             'by hand. Tap the text box with a finger for the keyboard.',
       ], also: 'typing keys stylus missing small'),
-      HelpTopic("The Reviewer doesn't answer", [
+      HelpTopic("A study guide can't be made", [
         'It needs internet. If you have that, wait a little and try again.',
         'The notebook also needs some words. In photos, printed pages work '
             'best.',
-      ], also: 'ai study summary quiz flashcards error failed'),
+      ], also: 'ai answer reviewer summary quiz flashcards error failed'),
       HelpTopic("A PDF doesn't open", [
         'It may be damaged, or locked with a password. Take the password '
             'off in the app or website it is from, and import it again.',

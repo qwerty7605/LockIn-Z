@@ -3,20 +3,20 @@ import '../../data/repositories/ai_repository.dart';
 /// What to tell the user when the AI couldn't answer.
 String aiProblemText(AiException error) => switch (error.problem) {
   AiProblem.noServer =>
-    "The Reviewer isn't switched on in this copy of the "
+    "Study guides aren't switched on in this copy of the "
         'app.',
   AiProblem.serverKey =>
-    "The Reviewer's OpenAI key isn't working. Try again later.",
+    "The OpenAI key for study guides isn't working. Try again later.",
   AiProblem.noCredit =>
-    'The Reviewer has run out of OpenAI credit for now. Try again '
+    'Study guides have run out of OpenAI credit for now. Try again '
         'later.',
   AiProblem.busy => 'OpenAI is busy right now. Try again in a minute.',
   AiProblem.dayLimit =>
-    "The Reviewer has reached today's limit. Try again tomorrow.",
+    "Study guides have reached today's limit. Try again tomorrow.",
   AiProblem.monthLimit =>
-    "The Reviewer has reached this month's limit. It'll work again "
+    "Study guides have reached this month's limit. They'll work again "
         'next month.',
-  AiProblem.needsPlan => 'The Reviewer needs a plan. Pick one first.',
+  AiProblem.needsPlan => 'Study guides need a plan. Pick one first.',
   AiProblem.planEnded => 'Your plan has ended.',
   AiProblem.trialUsed => "You've used 100% of your free try.",
   AiProblem.usedUp => "You've used 100% of your plan for now.",
@@ -29,7 +29,8 @@ String aiProblemText(AiException error) => switch (error.problem) {
   AiProblem.notesTooLong =>
     'These notes are too long for the AI. Pick fewer pages.',
   AiProblem.unknownModel =>
-    "The Reviewer's AI model isn't available right now. Try again later.",
+    "The AI model for study guides isn't available right now. Try again "
+        'later.',
   AiProblem.offline =>
     "You're offline. Connect to the internet, then try again.",
   AiProblem.slow => 'OpenAI took too long to answer. Try again.',

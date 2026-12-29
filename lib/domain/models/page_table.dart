@@ -5,7 +5,7 @@ import 'outside_values.dart';
 
 /// How typed text looks as a table. What its cells say is the text itself: a
 /// line for each row, with a tab between cells, so search, copying and the
-/// Reviewer read it like any other text.
+/// study guide read it like any other text.
 class PageTable {
   PageTable({
     required List<double> columns,

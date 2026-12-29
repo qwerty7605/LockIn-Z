@@ -367,7 +367,7 @@ Branch `feature/report-ai`. Done in the app and the server's code (2026-12-27); 
 Branch `feature/feedback`. Done (2026-12-28).
 1. "Report a problem" is now "Send feedback": a problem, an idea or something else, in the user's words, with up to three pictures. It's in ☰, in a notebook's ⋮, in the Reviewer and in Help, and is sent as before: by email or another app, by the user. Facts about the app and the device go along with a problem, and with the others only if the user turns that on.
 2. The Report buttons on what the AI wrote stay beside it, as Google Play asks. When they can't send, they go on in Send feedback.
-3. The screen with the summary, flashcards and quiz is called "Reviewer", what students in the Philippines call what they study from before an exam. It was "Study", which was also in Study timer, Study time and Study with friends; those keep their names. In the code it's still `study`.
+3. The screen with the summary, flashcards and quiz is called "Reviewer", what students in the Philippines call what they study from before an exam ("Study guide" since 2026-12-29, section 58). It was "Study", which was also in Study timer, Study time and Study with friends; those keep their names. In the code it's still `study`.
 
 ## 50. Links on pages, 2026-12-28
 Branch `feature/page-links`. Done (2026-12-28).
@@ -381,7 +381,7 @@ Branch `feature/page-links`. Done (2026-12-28).
 Branch `feature/page-tables`. Done (2026-12-28).
 1. ⋮ → "Add a table" opens a screen to fill one in: up to 12 columns and 40 rows, wider or narrower columns, a marked first row, and three row heights. Left empty, it's a grid to write in by hand.
 2. On the page it moves, turns, resizes, and changes color, font and size like typed text. A corner scales it, and the bottom gives rows more room. "Edit table" in the selection bar, or a tap with the text tool, opens the screen again.
-3. Search finds words in it and marks their cells. The Reviewer, reading aloud and copying read it row by row. PDFs keep its words as text.
+3. Search finds words in it and marks their cells. The study guide, reading aloud and copying read it row by row. PDFs keep its words as text.
 4. The database is at version 3 (`table_look` in `page_texts` and `sticker_texts`). Older versions of the app open files with tables and show the words.
 
 ## 52. Calculator, 2026-12-28
@@ -396,7 +396,7 @@ Branch `feature/text-styles`. Done (2026-12-28). The owner asked for what Google
 5. The database is at version 4 (`look` in `page_texts` and `sticker_texts`). Older versions of the app open such files and show the words.
 
 ## 54. Sticky notes, 2026-12-28
-Branch `feature/sticky-notes`. Done (2026-12-28). ⋮ → "Add a sticky note" puts a small sign on the page, for long comments on PDFs and in notebooks. A tap opens it with any tool but the lasso, which moves, resizes and colors it. It's typed text with a look (`TextLook.isNote`), so search, the Reviewer, undo, files and backups have it already. Exported PDFs have the sign, and a real PDF note over it that PDF readers open.
+Branch `feature/sticky-notes`. Done (2026-12-28). ⋮ → "Add a sticky note" puts a small sign on the page, for long comments on PDFs and in notebooks. A tap opens it with any tool but the lasso, which moves, resizes and colors it. It's typed text with a look (`TextLook.isNote`), so search, the study guide, undo, files and backups have it already. Exported PDFs have the sign, and a real PDF note over it that PDF readers open.
 
 ## 55. Contents page, and find and replace, 2026-12-28
 Branch `feature/contents-and-replacing`. Done (2026-12-28).
@@ -447,6 +447,7 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
 Asked for by the owner: usage in percent, and words that people in every country know. Branch `feature/plans-in-percent`.
 1. Plans says what can be made (summaries, flashcards, quizzes) before what it costs, and how much there is in pages: up to 1,000 a month in Pro, 2,250 in Max, 750 in a refill, each with how many handouts that's enough for. A table shows how much of each plan a handout, a PDF of 50 pages and one of 100 use.
 2. Who has a plan sees a bar that fills up, how many percent are used and the day it starts again, with a bar of its own for a refill. The same percentage is under the buttons that use it, and after something is made the app says how much that used.
+3. The Reviewer is called "Study guide": outside the Philippines a reviewer is a person. Help still finds it by its old name.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
@@ -591,7 +592,7 @@ Notes:
 Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `develop`. The owner chose OpenAI's gpt-4o-mini (gpt-6-luna since 2026-12-21, section 16), paid by the developer: the app asks OpenAI through `server/ai` (branch `feature/ai-server`), a Cloudflare Worker that holds the key, so users paste nothing. What they cost together is limited (section 23). Online since 2026-12-19 on the owner's Cloudflare account, with the key as a Secret there; its address is in `~/.config/lockin/ai.json`, which `lockin` builds in. Tested: a summary, 6 flashcards and a 10-question quiz of a short note cost about $0.0006 together.
 - ☰ → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
 - Builds made without the server's address (`lockin ai ADDRESS` saves it) say the study tools aren't switched on; flashcards written by hand still work.
-- ⋮ in a notebook → "Reviewer" ("Study" until 2026-12-28) has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text, handwriting (when its language is downloaded) and, since 2026-12-26, the words in its pictures; drawings aren't read.
+- ⋮ in a notebook → "Study guide" ("Study" until 2026-12-28, "Reviewer" until 2026-12-29) has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text, handwriting (when its language is downloaded) and, since 2026-12-26, the words in its pictures; drawings aren't read.
 - Summary: headings with short points. Making it again replaces it.
 - Flashcards: about 15 at a time (15, 30 or 50 since 2026-12-21, section 16), more can be added without repeats, and cards can be written, changed or deleted by hand. Reviews show the front, then the answer, and Forgot / Hard / Good / Easy, each with when the card comes back (FSRS). Forgotten cards come back in the same review.
 - Quiz: 10 multiple-choice questions (10, 20, 30 or 50 since 2026-12-21) with an explanation after each answer, and the last score.

@@ -109,6 +109,8 @@ void main() {
       ('typhoon', 'Mark a day without classes'),
       ('study load', 'Put your class schedule in the app'),
       ('scan handouts', 'Turn paper into pages'),
+      ('reviewer', 'Get a summary, flashcards or a quiz from your notes'),
+      ('ai error', "A study guide can't be made"),
       ('messenger pdf', 'Write on a PDF'),
       ('powerpoint', 'Write on a PDF'),
       ('stickers', 'Make and use stickers'),

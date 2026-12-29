@@ -182,7 +182,7 @@ class _FreeTry extends StatelessWidget {
       title: Text('Try it for free: up to ${pagesText(context, pdfs)}'),
       subtitle: Text(
         '${handoutsText(pdfs)} It starts with the first thing you make in a '
-        'notebook, under Reviewer.',
+        'notebook, under Study guide.',
       ),
     ),
   );

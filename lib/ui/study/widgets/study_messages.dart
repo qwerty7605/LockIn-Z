@@ -87,7 +87,7 @@ class AiOffCard extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          "The Reviewer isn't switched on in this copy of the app. "
+          "Study guides aren't switched on in this copy of the app. "
           'Flashcards you write yourself still work.',
         ),
       ),

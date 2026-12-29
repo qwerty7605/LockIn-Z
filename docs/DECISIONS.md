@@ -520,3 +520,7 @@ The owner weighed locking some of the tools from the first day against doing so 
 - **Nothing is locked at launch, and nothing says "free for now".** A new app needs people who try all of it and say what's missing. Only the AI has a plan, as it costs money each time it's used.
 - **Pro and Max.** Both have the same tools, and Max more than twice as much of the AI. "Basic" sounded as if something was left out of it. The name "Plus" is kept for later: a plan for some extra tools, without the AI.
 - **Testers try the AI without paying.** With plans on, the server's variable `FREE_PDFS` gives each phone a free try, so they see the same pages as everyone will.
+
+## Words for every country (2026-12-29)
+The app is for students everywhere, so words only the Philippines uses are gone from it.
+- **"Study guide", not "Reviewer".** In most countries a reviewer is someone who judges others' work. Other study apps call the same thing, a summary with flashcards and a test, a study guide.

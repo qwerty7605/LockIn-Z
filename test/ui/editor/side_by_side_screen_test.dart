@@ -775,7 +775,7 @@ void main() {
       await _open(tester, biology.id, chemistry.id);
       final left = _viewModel(tester, 'Biology');
 
-      await _menu(tester, 'Chemistry', 'Reviewer');
+      await _menu(tester, 'Chemistry', 'Study guide');
       expect(find.byType(EditorScreen), findsNothing);
       expect(_router.state.uri.path, Routes.studyPath(chemistry.id));
       await tester.tap(find.byTooltip('Back'));

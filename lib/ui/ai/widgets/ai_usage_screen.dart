@@ -43,7 +43,7 @@ class AiUsageScreen extends StatelessWidget {
                                     "your notes' words are sent to OpenAI, also "
                                     'those in PDFs and photos. The photos '
                                     'themselves are never sent.'
-                              : "The Reviewer isn't switched on in this copy "
+                              : "Study guides aren't switched on in this copy "
                                     'of the app.',
                         ),
                       ),

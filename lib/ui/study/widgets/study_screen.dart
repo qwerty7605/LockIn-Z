@@ -34,8 +34,8 @@ class StudyScreen extends StatelessWidget {
         appBar: AppBar(
           title: Text(
             viewModel.notebookTitle.isEmpty
-                ? 'Reviewer'
-                : 'Reviewer: ${viewModel.notebookTitle}',
+                ? 'Study guide'
+                : 'Study guide: ${viewModel.notebookTitle}',
           ),
           actions: [
             IconButton(
