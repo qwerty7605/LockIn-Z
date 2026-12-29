@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../core/even.dart';
 import '../../core/problem_text.dart';
+import '../../core/unsaved_form.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
 import '../view_models/card_review.dart';
 import '../view_models/study_view_model.dart';
@@ -269,7 +270,14 @@ class _CardDialogState extends State<_CardDialog> {
       problemIn(_tried && side.text.trim().isEmpty ? words : null);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedForm<_CardEdit>(
+    isChanged: () =>
+        _front.text != (widget.card?.front ?? '') ||
+        _back.text != (widget.card?.back ?? ''),
+    child: _form(context),
+  );
+
+  Widget _form(BuildContext context) {
     return AlertDialog(
       title: Text(widget.card == null ? 'New flashcard' : 'Flashcard'),
       content: SingleChildScrollView(
@@ -313,7 +321,7 @@ class _CardDialogState extends State<_CardDialog> {
             child: const Text('Delete'),
           ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
           child: const Text('Cancel'),
         ),
         FilledButton(onPressed: _save, child: const Text('Save')),

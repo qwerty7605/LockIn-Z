@@ -14,7 +14,9 @@ import '../../core/pick_field.dart';
 import '../../core/problem_text.dart';
 import '../../core/sheet.dart';
 import '../../core/time_text.dart';
+import '../../core/unsaved_form.dart';
 import '../../core/weekday_choice.dart';
+import 'meeting_text.dart';
 
 /// What was done to a class in [showClassSheet]: saved as [saved], or
 /// [deleted].
@@ -25,18 +27,23 @@ class ClassEdit {
   final bool deleted;
 }
 
-/// Opens [each] to change its name, code, teacher, color and times. Null
-/// if the user closed it without saving.
-Future<ClassEdit?> showClassSheet(BuildContext context, ScheduleClass each) =>
-    showSheet<ClassEdit>(
-      context,
-      builder: (context) => _ClassSheet(each: each),
-    );
+/// Opens [each] to change its name, code, teacher, color and times. Asks
+/// before it's saved at the same time as any of [others], and before what's
+/// changed is lost. Null if the user closed it without saving.
+Future<ClassEdit?> showClassSheet(
+  BuildContext context,
+  ScheduleClass each, {
+  List<ScheduleClass> others = const [],
+}) => showSheet<ClassEdit>(
+  context,
+  builder: (context) => _ClassSheet(each: each, others: others),
+);
 
 class _ClassSheet extends StatefulWidget {
-  const _ClassSheet({required this.each});
+  const _ClassSheet({required this.each, required this.others});
 
   final ScheduleClass each;
+  final List<ScheduleClass> others;
 
   @override
   State<_ClassSheet> createState() => _ClassSheetState();
@@ -57,6 +64,24 @@ class _ClassSheetState extends State<_ClassSheet> {
       !_isNew && widget.each.meetings.any((meeting) => !meeting.isComplete);
   final _nameField = GlobalKey();
 
+  /// The class as the form had it at first.
+  late final ScheduleClass _before;
+
+  @override
+  void initState() {
+    super.initState();
+    _before = _entered;
+  }
+
+  /// The class as the form has it now.
+  ScheduleClass get _entered => widget.each.copyWith(
+    name: _name.text.trim(),
+    code: _code.text.trim(),
+    teacher: _teacher.text.trim(),
+    color: _color,
+    meetings: [for (final meeting in _meetings) meeting.meeting],
+  );
+
   bool get _isNew => widget.each.id.isEmpty;
 
   /// A code is a name too: a photo may have nothing else.
@@ -73,8 +98,9 @@ class _ClassSheetState extends State<_ClassSheet> {
     super.dispose();
   }
 
-  /// Saves the class, or brings what's missing or wrong into view.
-  void _save() {
+  /// Saves the class, or brings what's missing or wrong into view. Asks first
+  /// if it's now at the same time as another.
+  Future<void> _save() async {
     final wrong = _needsName
         ? _nameField
         : _meetings
@@ -96,19 +122,40 @@ class _ClassSheetState extends State<_ClassSheet> {
       });
       return;
     }
-    Navigator.pop(
-      context,
-      ClassEdit(
-        saved: widget.each.copyWith(
-          name: _name.text.trim(),
-          code: _code.text.trim(),
-          teacher: _teacher.text.trim(),
-          color: _color,
-          meetings: [for (final meeting in _meetings) meeting.meeting],
-        ),
-      ),
-    );
+    final saved = _entered;
+    // Not those the user knows of already.
+    final known = {
+      if (!_isNew)
+        for (final (other, meeting) in _before.clashesWith(widget.others))
+          (other.id, meeting),
+    };
+    final clashes = [
+      for (final (other, meeting) in saved.clashesWith(widget.others))
+        if (!known.contains((other.id, meeting))) (other, meeting),
+    ];
+    if (clashes.isNotEmpty) {
+      closeKeyboard();
+      final sure = await ask(
+        context,
+        title: 'Two classes at the same time?',
+        text: [
+          'These are on then too:',
+          for (final (other, meeting) in clashes.take(_mostClashes))
+            '${other.id == saved.id ? 'This class' : other.title}, '
+                '${describeMeeting(context, meeting.copyWith(room: ''))}',
+          if (clashes.length > _mostClashes)
+            'And ${clashes.length - _mostClashes} more',
+        ].join('\n'),
+        yes: 'Save anyway',
+        no: 'Change it',
+      );
+      if (!sure || !mounted) return;
+    }
+    Navigator.pop(context, ClassEdit(saved: saved));
   }
+
+  /// The most classes at the same time to name.
+  static const _mostClashes = 4;
 
   Future<void> _delete() async {
     final sure = await ask(
@@ -125,7 +172,12 @@ class _ClassSheetState extends State<_ClassSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedForm<ClassEdit>(
+    isChanged: () => _entered != _before,
+    child: _form(context),
+  );
+
+  Widget _form(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: coveredBottom(context)),
