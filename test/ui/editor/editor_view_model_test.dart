@@ -1628,6 +1628,31 @@ void main() {
       },
     );
 
+    test('text from elsewhere goes under what is there, not over it', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+      final middle = Offset(page.width / 2, page.height / 2);
+      for (final sum in ['1+1 = 2', '2+2 = 4', '3+3 = 6']) {
+        viewModel.addTextBlock(page, middle, sum);
+      }
+      final tops = [for (final text in page.texts.value) text.bounds.top];
+      final height = page.texts.value.first.height;
+      expect(tops[1], closeTo(tops[0] + height, 0.01));
+      expect(tops[2], closeTo(tops[1] + height, 0.01));
+
+      // Beside them it goes where it was put.
+      viewModel.addTextBlock(page, const Offset(60, 60), 'Biology');
+      expect(page.texts.value.last.frame.center.dy, closeTo(60, 0.01));
+
+      // Where there's no room under them, it's over them.
+      final foot = Offset(page.width / 2, page.height);
+      viewModel
+        ..addTextBlock(page, foot, 'End')
+        ..addTextBlock(page, foot, 'The end');
+      final last = page.texts.value.last;
+      expect(last.bounds.bottom, closeTo(page.height, 0.01));
+    });
+
     test('text the page has no room for goes on pages after it', () async {
       final viewModel = await openEditor();
       viewModel

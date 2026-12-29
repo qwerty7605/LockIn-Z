@@ -64,6 +64,7 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/backup/widgets/backup_questions.dart';
 import 'package:lockin_z/ui/core/even.dart';
+import 'package:lockin_z/ui/core/floating_window.dart';
 import 'package:lockin_z/ui/core/layout/window_size.dart';
 import 'package:lockin_z/ui/core/list_field.dart';
 import 'package:lockin_z/ui/core/sheet.dart';
@@ -751,13 +752,15 @@ class _Walk {
 
   /// Between which sides things stand on what [element] is on: a card, a
   /// box, a sheet or the page. Not in what has a frame itself, such as a
-  /// field, in bars, menus and grids, and not the buttons under a question.
+  /// field, in bars, windows, menus and grids, and not the buttons under a
+  /// question.
   Rect? _sidesOf(Element element) {
     Rect? sides;
     element.visitAncestorElements((parent) {
       final double margin;
       switch (parent.widget) {
         case AppBar() ||
+            FloatingWindow() ||
             OverflowBar() ||
             PopupMenuItem() ||
             InputDecorator() ||
@@ -1705,9 +1708,21 @@ class _Walk {
     await see('sticky note');
     await back();
     await more('Calculator');
-    await tap(find.text('More'));
     await see('calculator');
+    await tap(find.text('More'));
+    await see('calculator, with more buttons');
+    await tap(find.text('Less'));
     await back();
+    final webSearch = find.byTooltip('Web search');
+    if (webSearch.evaluate().isEmpty) {
+      await more('Web search');
+    } else {
+      await tap(webSearch);
+    }
+    await see('web search');
+    await tap(find.byTooltip('Float over the page'));
+    await see('web search, floating');
+    await tap(find.byTooltip('Close web search').last);
     // The most there is in the top bar and over the pages.
     await more('Study timer');
     await tap(find.text('Start focus'));

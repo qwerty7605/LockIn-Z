@@ -314,9 +314,12 @@ const helpGroups = [
       HelpTopic('Look something up beside your notes', [
         'Tap the globe above the page. If there is no room for it, use ⋮ → '
             '*Web search*.',
+        'To write and look at the same time, tap *Float over the page*, the '
+            'button with a small window. Drag the window by its top, and '
+            'make it bigger or smaller at its bottom right corner.',
         'Hold a picture there to put it on your page. Or select words, '
             'then tap *Add text to page*.',
-      ], also: 'web internet google browser website search online'),
+      ], also: 'web internet google browser website search online window'),
     ],
   ),
   HelpGroup(
@@ -364,9 +367,11 @@ const helpGroups = [
       HelpTopic('Work something out', [
         'Tap ⋮ in a notebook, or ☰, then *Calculator*. *More* has roots, '
             'angles and logarithms.',
+        'It stays over your notes while you write. Drag it by its top, and '
+            'make it bigger or smaller at its bottom right corner.',
         'In a notebook, the button with a page puts the sum and its result '
             'on the page.',
-      ], also: 'calculator math sum percent sin cos tan square root'),
+      ], also: 'calculator math sum percent sin cos tan square root floating'),
       HelpTopic('Focus with the study timer', [
         'Tap ☰ → *Study timer*. It starts with 25 minutes of focus and a '
             'short break. Change both under *Times and rounds*.',

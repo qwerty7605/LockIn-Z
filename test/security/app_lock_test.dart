@@ -184,6 +184,30 @@ void main() {
     expect(find.textContaining(secret), findsNothing);
   });
 
+  testWidgetsWithDatabase('the calculator that floats over the app is locked '
+      'with it', (tester, db) async {
+    await keep(db);
+    phone.answer = PhoneLockAnswer.unlocked;
+    await pumpApp(tester, db, phoneLock: phone);
+    await openPart(tester, 'Calculator');
+    for (final key in ['8', '×', '9']) {
+      await tester.tap(find.text(key));
+      await wait(tester);
+    }
+    expect(find.text('= 72'), findsOneWidget);
+
+    phone.answer = PhoneLockAnswer.cancelled;
+    await lockAgain(tester);
+    expect(find.text('= 72'), findsNothing);
+    // Back leaves the app, and closes nothing under the lock.
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    expect(phone.timesLeft, 1);
+    phone.answer = PhoneLockAnswer.unlocked;
+    await tester.tap(find.text('Unlock'));
+    await wait(tester);
+    expect(find.text('= 72'), findsOneWidget);
+  });
+
   test("a backup doesn't say how the app is locked, and none can take the "
       'lock off', () async {
     final db = AppDatabase(NativeDatabase.memory());

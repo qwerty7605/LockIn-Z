@@ -385,7 +385,7 @@ Branch `feature/page-tables`. Done (2026-12-28).
 4. The database is at version 3 (`table_look` in `page_texts` and `sticker_texts`). Older versions of the app open files with tables and show the words.
 
 ## 52. Calculator, 2026-12-28
-Branch `feature/calculator`. Done (2026-12-28). In ☰, a notebook's ⋮, and as a button for the toolbar. Sums with brackets, percents as on phones, powers, roots, angles in degrees or radians, logarithms and factorials (`calculate`, our own reader of sums). It keeps the last 20 until the app closes, and in a notebook puts the sum and its result on the page as text.
+Branch `feature/calculator`. Done (2026-12-28). In ☰, a notebook's ⋮, and as a button for the toolbar. Sums with brackets, percents as on phones, powers, roots, angles in degrees or radians, logarithms and factorials (`calculate`, our own reader of sums). It keeps the last 20 until the app closes, and in a notebook puts the sum and its result on the page as text. In a window of its own since section 63.
 
 ## 53. Styles for typed text, 2026-12-28
 Branch `feature/text-styles`. Done (2026-12-28). The owner asked for what Google Docs has.
@@ -475,6 +475,15 @@ Asked for by the owner. Branch `feature/unfinished-entries`.
 1. Closing the form of a class, a calendar entry or a flashcard with something changed in it asks first: "Close without saving?" So does a tap beside it, pulling it down, Cancel and going back. A form nobody changed just closes. New forms get this with `UnsavedForm` (`ui/core/unsaved_form.dart`).
 2. Saving a class at the same time as another one names the others and asks "Two classes at the same time?" It can be saved anyway, as some schools do that. Classes that were at the same time before aren't asked about again when something else changes.
 3. The list of classes says "Same time as" under each class it's about, also after a photo was read.
+
+## 63. Floating calculator and web search, 2026-12-30
+Asked for by the owner: the calculator was a sheet over the notes, so nobody could write while using it. Branch `feature/floating-windows`.
+1. Both can be a small window over the notes (`ui/core/floating_window.dart`): dragged by its top, made bigger or smaller at its bottom right corner, and never off the screen. Touches beside it go to the page.
+2. The calculator always floats, over every screen of the app (`CalculatorLayer`), until it's closed. It keeps what was typed, and "Put it on the page" goes to the notebook touched last and leaves it open. What was worked out before shows in place of the buttons.
+3. Web search opens as before, on the whole screen of a phone and beside the page on a tablet. "Float over the page" puts it in the window, with the website as it was, and it opens there from then on. A button in the window puts it back.
+4. Back closes the window touched last, in web search after going back through the websites.
+5. Where the windows are and how big is kept on the device, and isn't in backups: another device has another screen.
+6. Sums, words and pictures land on the page beside the windows, and a text added after another goes under it.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
@@ -628,7 +637,7 @@ Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/
 
 ## 7. Web search
 Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows the search website itself in a `webview_flutter` view, so there's no search service, key or AI, and it costs nothing. Showing results in our own design would need a paid search API, so that stays out.
-- The globe button in a notebook opens it: beside the pages on tablets, where the line between them can be dragged to make either side wider, and as its own screen on phones, where Back first steps back through the web pages. Closing and reopening it keeps the page while the notebook stays open.
+- The globe button in a notebook opens it: beside the pages on tablets, where the line between them can be dragged to make either side wider, and as its own screen on phones, where Back first steps back through the web pages. Since section 63 it can float in a small window instead. Closing and reopening it keeps the page while the notebook stays open.
 - One box for searches and web addresses. Searches use the website picked in ⋮ (Google, DuckDuckGo, Bing or Wikipedia), which is remembered.
 - Selecting text on a web page shows "Add text to page", which puts it in the middle of the page in view, as typed text.
 - Holding a picture offers "Add to page". On tablets it can also be dragged onto a page and dropped where it should go.

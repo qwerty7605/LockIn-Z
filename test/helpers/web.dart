@@ -40,12 +40,11 @@ class FakeWebPage implements WebPage {
   var _at = -1;
   String? _title;
 
+  /// Whether it's on the screen.
+  bool _isShown = false;
+
   @override
-  Widget view() => const ColoredBox(
-    key: ValueKey('web page'),
-    color: Color(0xFFFFFFFF),
-    child: SizedBox.expand(),
-  );
+  Widget view() => _FakeWebView(this, key: const ValueKey('web page'));
 
   @override
   Future<void> open(Uri url) async {
@@ -153,4 +152,36 @@ class FakeWebPages {
     made.add(page);
     return page;
   }
+}
+
+/// As strict as a phone: a website that's shown somewhere can't be shown
+/// elsewhere too, not even for a moment.
+class _FakeWebView extends StatefulWidget {
+  const _FakeWebView(this.page, {super.key});
+
+  final FakeWebPage page;
+
+  @override
+  State<_FakeWebView> createState() => _FakeWebViewState();
+}
+
+class _FakeWebViewState extends State<_FakeWebView> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.page._isShown) {
+      throw StateError('This website is still shown somewhere else.');
+    }
+    widget.page._isShown = true;
+  }
+
+  @override
+  void dispose() {
+    widget.page._isShown = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const ColoredBox(color: Color(0xFFFFFFFF), child: SizedBox.expand());
 }

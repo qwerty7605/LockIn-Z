@@ -1101,11 +1101,11 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Puts text saying [content] from elsewhere, such as a web page or
   /// another app, on [page], centered on [center], in page points, as far as
-  /// the page allows. It has the text tool's size, color and font, its lines
-  /// wrap at [_textBlockWidth] of the page's width, and it's selected, in one
-  /// undo step. Returns what the page has no room for, for
-  /// [addPagesOfText]: empty if it all fits. With [link], a tap on it goes
-  /// there.
+  /// the page allows, or under the text that's there already. It has the text
+  /// tool's size, color and font, its lines wrap at [_textBlockWidth] of the
+  /// page's width, and it's selected, in one undo step. Returns what the page
+  /// has no room for, for [addPagesOfText]: empty if it all fits. With [link],
+  /// a tap on it goes there.
   String addTextBlock(
     PageInk page,
     Offset center,
@@ -1136,14 +1136,17 @@ class EditorViewModel extends ChangeNotifier {
       whole.copyWith(width: math.min(whole.width, unwrappedWidth(whole) + 1)),
       page.height * _textBlockHeight,
     );
-    final text = start.copyWith(
-      x: (center.dx - start.width / 2).clamp(
-        0,
-        math.max(0, page.width - start.width),
-      ),
-      y: (center.dy - start.height / 2).clamp(
-        0,
-        math.max(0, page.height - start.height),
+    final text = _underTexts(
+      page,
+      start.copyWith(
+        x: (center.dx - start.width / 2).clamp(
+          0,
+          math.max(0, page.width - start.width),
+        ),
+        y: (center.dy - start.height / 2).clamp(
+          0,
+          math.max(0, page.height - start.height),
+        ),
       ),
     );
     final change = PageChange(addedTexts: [text]);
@@ -1154,6 +1157,21 @@ class EditorViewModel extends ChangeNotifier {
     _justDrawnShape = false;
     notifyListeners();
     return rest;
+  }
+
+  /// [text] moved down until it's over none of the texts on [page], so one sum
+  /// after another from the calculator can be read. Where it was if there's no
+  /// room under them.
+  static PageText _underTexts(PageInk page, PageText text) {
+    var place = text.frame;
+    final others = [for (final other in page.texts.value) other.bounds]
+      ..sort((a, b) => a.top.compareTo(b.top));
+    for (final other in others) {
+      if (other.overlaps(place)) {
+        place = place.translate(0, other.bottom - place.top);
+      }
+    }
+    return place.bottom > page.height ? text : text.copyWith(y: place.top);
   }
 
   /// Puts a [table] with [cells] on [page], centered on [center], in page

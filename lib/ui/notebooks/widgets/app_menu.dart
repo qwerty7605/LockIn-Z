@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
-import '../../calculator/widgets/calculator_sheet.dart';
+import '../../calculator/view_models/calculator_view_model.dart';
 import '../../timer/widgets/study_timer.dart';
 
 /// The app's menu, opened with ☰ on the home screen: notebooks and what's
@@ -84,7 +87,12 @@ class AppMenu extends StatelessWidget {
               'Study with friends',
               (context) => context.go(Routes.friendsPath),
             ),
-            item(LucideIcons.calculator, 'Calculator', showCalculator),
+            item(
+              LucideIcons.calculator,
+              'Calculator',
+              (context) =>
+                  unawaited(context.read<CalculatorViewModel>().open()),
+            ),
             line,
             item(
               LucideIcons.trash2,

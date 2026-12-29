@@ -13,7 +13,9 @@ import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/ui/browser/web_page.dart';
 import 'package:lockin_z/ui/browser/widgets/browser_screen.dart';
 import 'package:lockin_z/ui/browser/widgets/browser_view.dart';
+import 'package:lockin_z/ui/core/floating_window.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/database.dart';
@@ -138,6 +140,168 @@ void main() {
 
     expect(find.byType(BrowserScreen), findsNothing);
     expect(find.text('Biology'), findsOneWidget);
+  });
+
+  group('floating over the page,', () {
+    final window = find.byType(FloatingWindow);
+    final float = find.byTooltip('Float over the page');
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgetsWithDatabase('it stays in view of the page, on phones', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final pages = FakeWebPages();
+      await pumpEditor(tester, db, notebook.id, webPages: pages);
+      await _search(tester, 'mitosis');
+      expect(find.byType(BrowserScreen), findsOneWidget);
+
+      await tap(tester, float);
+      expect(find.byType(BrowserScreen), findsNothing);
+      expect(window, findsOneWidget);
+      expect(find.byType(PageCanvas), findsWidgets);
+      // The same website, still there.
+      expect(find.byKey(_webPage), findsOneWidget);
+      expect(find.text('mitosis'), findsOneWidget);
+      expect(pages.made, hasLength(1));
+      // The room is for the address.
+      expect(find.byIcon(LucideIcons.search), findsNothing);
+
+      // It opens and closes with the button above, and floats from now on.
+      await tap(tester, find.byTooltip('Close web search').first);
+      expect(window, findsNothing);
+      await tap(tester, find.byTooltip('Web search'));
+      expect(window, findsOneWidget);
+      expect(await SettingsRepository(db).webSearchFloats(), isTrue);
+
+      await tap(tester, find.byTooltip('Fill the screen'));
+      expect(window, findsNothing);
+      expect(find.byType(BrowserScreen), findsOneWidget);
+      expect(find.byKey(_webPage), findsOneWidget);
+      await tap(tester, find.byTooltip('Close web search'));
+      await tap(tester, find.byTooltip('Web search'));
+      expect(find.byType(BrowserScreen), findsOneWidget);
+      expect(await SettingsRepository(db).webSearchFloats(), isFalse);
+    });
+
+    testWidgetsWithDatabase('it can go back beside the pages, on tablets', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await pumpEditor(tester, db, notebook.id, size: _tablet);
+      await _search(tester, 'mitosis');
+      final beside = tester.getSize(find.byKey(_webPage));
+      await tap(tester, float);
+      expect(window, findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(_webPage)).height,
+        lessThan(beside.height),
+      );
+      await tap(tester, find.byTooltip('Put it beside the page'));
+      expect(window, findsNothing);
+      expect(tester.getSize(find.byKey(_webPage)), beside);
+      await tap(tester, find.byTooltip('Close web search').last);
+      expect(find.byKey(_webPage), findsNothing);
+    });
+
+    testWidgetsWithDatabase('it stays where the user puts it', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await SettingsRepository(db).setWebSearchFloats(true);
+      Rect shown() => tester.getRect(
+        find.descendant(of: window, matching: find.byType(BrowserView)),
+      );
+      await pumpEditor(tester, db, notebook.id);
+      await _search(tester, 'mitosis');
+      final first = shown();
+      await tester.drag(
+        find.byTooltip('Drag to move the web search'),
+        const Offset(-20, -150),
+      );
+      await tester.pumpAndSettle();
+      final moved = shown();
+      expect(moved, rectMoreOrLessEquals(first.shift(const Offset(-20, -150))));
+      expect(await db.select(db.strokes).get(), isEmpty);
+
+      // Also the next time the notebook is opened.
+      await tester.pumpWidget(const SizedBox());
+      await pumpEditor(tester, db, notebook.id);
+      await tap(tester, find.byTooltip('Web search'));
+      expect(shown(), rectMoreOrLessEquals(moved));
+    });
+
+    testWidgetsWithDatabase('Back goes back in it, then closes it, if it was '
+        'touched last', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await SettingsRepository(db).setWebSearchFloats(true);
+      await pumpEditor(tester, db, notebook.id);
+      await _search(tester, 'cell');
+      await _search(tester, 'example.com');
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(_webPage));
+      await back();
+      expect(find.text('cell'), findsOneWidget);
+      await back();
+      expect(window, findsNothing);
+      expect(find.byType(PageCanvas), findsWidgets);
+    });
+
+    testWidgetsWithDatabase('a held picture goes on the page where it is '
+        'dropped, but not on the page under the window', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await SettingsRepository(db).setWebSearchFloats(true);
+      final pages = FakeWebPages();
+      await pumpEditor(
+        tester,
+        db,
+        notebook.id,
+        size: _tablet,
+        webPages: pages,
+        webImages: _webImages(),
+      );
+      await _search(tester, 'cell');
+      final page = tester.getTopLeft(find.byType(PageCanvas).first);
+
+      Future<void> dragTo(Offset to) async {
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byKey(_webPage)),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        pages.last.held = HeldPicture(_pictureAddress());
+        await tester.pump(const Duration(milliseconds: 200));
+        await readFiles(tester);
+        await finger.moveBy(const Offset(-40, 0));
+        await tester.pump();
+        await finger.moveTo(to);
+        await tester.pump();
+        await finger.up();
+        await readFiles(tester);
+        await tester.pumpAndSettle();
+      }
+
+      final inside = tester.getRect(find.byType(BrowserView));
+      await dragTo(inside.center.translate(60, 60));
+      expect(await db.select(db.pageImages).get(), isEmpty);
+      await dragTo(page + const Offset(200, 200));
+      await readFilesUntil(
+        tester,
+        () async => (await db.select(db.pageImages).get()).isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      expect(await db.select(db.pageImages).get(), hasLength(1));
+    });
   });
 
   testWidgetsWithDatabase('puts selected text on the page', (tester, db) async {

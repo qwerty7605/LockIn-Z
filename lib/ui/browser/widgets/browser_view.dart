@@ -12,6 +12,7 @@ import '../../core/sheet.dart';
 import '../../core/themes/app_theme.dart';
 import '../view_models/browser_view_model.dart';
 import '../web_page.dart';
+import 'one_place.dart';
 
 /// A picture downloaded from a web page: where it was saved, and its name.
 typedef WebPicture = ({String path, String name});
@@ -25,18 +26,23 @@ typedef WebPicture = ({String path, String name});
 /// of the browser: [onDrop] gets it, still downloading, and where it was
 /// dropped on the screen. Text selected on the website goes to [onText]
 /// with a button, cut short if it's very long.
+///
+/// [onFloat] has it float in a small window, and [onClose] closes it. The
+/// window has buttons of its own for both, so there they're null.
 class BrowserView extends StatefulWidget {
   const BrowserView({
     super.key,
     required this.onPicture,
     required this.onText,
-    required this.onClose,
+    this.onFloat,
+    this.onClose,
     this.onDrop,
   });
 
   final Future<void> Function(WebPicture picture) onPicture;
   final void Function(String text, {required bool cut}) onText;
-  final VoidCallback onClose;
+  final VoidCallback? onFloat;
+  final VoidCallback? onClose;
   final void Function(Future<WebPicture> picture, Offset globalPosition)?
   onDrop;
 
@@ -416,7 +422,7 @@ class _BrowserViewState extends State<BrowserView> {
                         onPointerMove: _pointerMove,
                         onPointerUp: _pointerUp,
                         onPointerCancel: _pointerCancel,
-                        child: page.view(),
+                        child: OnePlace(what: page, child: page.view()),
                       ),
                     ),
                     if (error != null)
@@ -466,24 +472,29 @@ class _BrowserViewState extends State<BrowserView> {
             onPressed: browser.canGoBack ? browser.goBack : null,
           ),
           Expanded(
-            child: TextField(
-              controller: _address,
-              scrollController: _addressScroll,
-              focusNode: _addressFocus,
-              autocorrect: false,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _submit,
-              decoration: InputDecoration(
-                hintText: 'Search or type a web address',
-                isDense: true,
-                prefixIcon: const Icon(LucideIcons.search, size: 20),
-                suffixIcon: _addressFocus.hasFocus && _address.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear',
-                        icon: const Icon(LucideIcons.x, size: 20),
-                        onPressed: _address.clear,
-                      )
-                    : null,
+            child: LayoutBuilder(
+              builder: (context, constraints) => TextField(
+                controller: _address,
+                scrollController: _addressScroll,
+                focusNode: _addressFocus,
+                autocorrect: false,
+                textInputAction: TextInputAction.search,
+                onSubmitted: _submit,
+                decoration: InputDecoration(
+                  hintText: 'Search or type a web address',
+                  isDense: true,
+                  // Where there's little room, the address needs it more.
+                  prefixIcon: constraints.maxWidth < 240
+                      ? null
+                      : const Icon(LucideIcons.search, size: 20),
+                  suffixIcon: _addressFocus.hasFocus && _address.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(LucideIcons.x, size: 20),
+                          onPressed: _address.clear,
+                        )
+                      : null,
+                ),
               ),
             ),
           ),
@@ -520,11 +531,18 @@ class _BrowserViewState extends State<BrowserView> {
               ),
             ],
           ),
-          IconButton(
-            tooltip: 'Close web search',
-            icon: const Icon(LucideIcons.x),
-            onPressed: widget.onClose,
-          ),
+          if (widget.onFloat case final onFloat?)
+            IconButton(
+              tooltip: 'Float over the page',
+              icon: const Icon(LucideIcons.pictureInPicture2),
+              onPressed: onFloat,
+            ),
+          if (widget.onClose case final onClose?)
+            IconButton(
+              tooltip: 'Close web search',
+              icon: const Icon(LucideIcons.x),
+              onPressed: onClose,
+            ),
         ],
       ),
     );

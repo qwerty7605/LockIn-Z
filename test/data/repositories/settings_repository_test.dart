@@ -17,6 +17,7 @@ import 'package:lockin_z/data/repositories/cover_repository.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -36,6 +37,7 @@ import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/side_by_side.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/domain/models/window_place.dart';
 import 'package:lockin_z/domain/models/zoom_box.dart';
 
 void main() {
@@ -260,6 +262,39 @@ void main() {
     expect(saved.place, ToolBarPlace.floating);
     expect((saved.x, saved.y, saved.vertical), (0.25, 0.75, false));
     expect((await settings.userSettings()).keys, isNot(contains('tool_bar')));
+  });
+
+  test('remembers where the floating windows are, on this device only, '
+      'whatever is saved', () async {
+    const start = WindowPlace(width: 280, height: 420);
+    expect(await settings.calculatorWindow(start), start);
+    expect(await settings.webSearchWindow(start), start);
+    expect(await settings.webSearchFloats(), isFalse);
+
+    const calculator = WindowPlace(x: 0.2, y: 0.3, width: 300, height: 500);
+    const webSearch = WindowPlace(x: 0.4, y: 0.1, width: 350, height: 600);
+    await settings.setCalculatorWindow(calculator);
+    await settings.setWebSearchWindow(webSearch);
+    await settings.setWebSearchFloats(true);
+    final reopened = SettingsRepository(db);
+    expect(await reopened.calculatorWindow(start), calculator);
+    expect(await reopened.webSearchWindow(start), webSearch);
+    expect(await reopened.webSearchFloats(), isTrue);
+
+    const names = [
+      'calculator_window',
+      'web_search_window',
+      'web_search_floats',
+    ];
+    final kept = (await settings.userSettings()).keys;
+    for (final name in names) {
+      expect(kept, isNot(contains(name)));
+      await (db.update(db.settings)..where((row) => row.key.equals(name)))
+          .write(const SettingsCompanion(value: Value('{"x": "left"}')));
+    }
+    expect(await reopened.calculatorWindow(start), start);
+    expect(await reopened.webSearchWindow(start), start);
+    expect(await reopened.webSearchFloats(), isFalse);
   });
 
   test('remembers how the zoom box is set up, on this device only', () async {
