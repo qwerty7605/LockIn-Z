@@ -40,7 +40,7 @@ String usedPercentText({required double left, required double all}) {
 }
 
 /// About how much of [all] something takes that counts as [part].
-String aboutPercentText(double part, int all) {
+String aboutPercentText(double part, num all) {
   final percent = all <= 0 ? 100 : (part / all * 100).round();
   return percent == 0 ? 'less than 1%' : '$percent%';
 }
@@ -66,6 +66,20 @@ String planUsedText(PlansOverview plans) {
         ? '$refill of your refill used'
         : '$refill of your refill used, and $month of this month',
   );
+}
+
+/// About how much of the user's plan making something takes that counts as
+/// [part], such as "Making this uses about 2% of this month."
+String aboutUseText(PlansOverview plans, double part) {
+  final yours = plans.yours;
+  final (all, what) = yours == null
+      ? (plans.trialPdfs, 'your free try')
+      : yours.refillLeft > 0
+      ? (plans.refillPdfs, 'your refill')
+      : (yours.pdfs, yours.isTrial ? 'your free try' : 'this month');
+  final percent = aboutPercentText(part, all);
+  final about = percent.startsWith('less') ? percent : 'about $percent';
+  return 'Making this uses $about of $what.';
 }
 
 /// What making something used, such as "That used 4%.", from the user's plan

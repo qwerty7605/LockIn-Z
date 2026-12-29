@@ -113,6 +113,11 @@ class StudyRepository {
         'Student: ${jsonEncode(asked)}';
   }
 
+  /// About how many tokens the AI reads of [notebookId]'s notes: see
+  /// [NotebookTextRepository.aboutTokens].
+  Future<int> aboutNotes(String notebookId) =>
+      _notebookTextRepository.aboutTokens(notebookId);
+
   /// The latest summary of [notebookId]; null if there's none.
   Future<NotebookSummary?> summary(String notebookId) async {
     final row = await (_db.select(

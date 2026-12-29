@@ -446,7 +446,7 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
 ## 58. For users everywhere, 2026-12-29
 Asked for by the owner: usage in percent, and words that people in every country know. Branch `feature/plans-in-percent`.
 1. Plans says what can be made (summaries, flashcards, quizzes) before what it costs, and how much there is in pages: up to 1,000 a month in Pro, 2,250 in Max, 750 in a refill, each with how many handouts that's enough for. A table shows how much of each plan a handout, a PDF of 50 pages and one of 100 use.
-2. Who has a plan sees a bar that fills up, how many percent are used and the day it starts again, with a bar of its own for a refill. The same percentage is under the buttons that use it, and after something is made the app says how much that used.
+2. Who has a plan sees a bar that fills up, how many percent are used and the day it starts again, with a bar of its own for a refill. The same percentage is under the buttons that use it. Before something is made the app says about how much that uses, and after it how much it did.
 3. The Reviewer is called "Study guide": outside the Philippines a reviewer is a person. Help still finds it by its old name.
 4. Words from Philippine schools are gone or have one everybody knows: "study load" is the schedule your school gave you, Long bond is Folio (with its old name under it), and hints say Midterm and Club instead of Long test and Org.
 5. A new class schedule is called after its month, such as "August 2026", instead of "First semester 2026–2027": terms begin and are called differently in each country.

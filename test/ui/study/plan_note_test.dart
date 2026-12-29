@@ -40,13 +40,15 @@ void main() {
     ),
   );
 
-  /// The Study screen of a notebook, for who has [plan], of which [used] are
-  /// used.
+  /// The Study screen of a notebook with [notes], for who has [plan], of which
+  /// [used] are used, and a refill after that if [refill].
   void testNote(
     String description,
     Future<void> Function(WidgetTester tester) body, {
+    String notes = 'Mitochondria make ATP.',
     PaidPlan? plan,
     double used = 0,
+    bool refill = false,
     int trialPdfs = 5,
   }) => testWidgetsWithDatabase(description, (tester, AppDatabase db) async {
     tryout = TryPlans(SettingsRepository(db), trialPdfs: trialPdfs);
@@ -58,8 +60,9 @@ void main() {
       await plans.getStarted();
     }
     tryout.server.use(used);
+    if (refill) await tryout.buy(plans, null);
     openAi = summaries(1);
-    final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+    final notebook = await notebookWith(db, notes);
     await pumpStudy(
       tester,
       db,
@@ -121,6 +124,63 @@ void main() {
     expect(find.text('20% of your free try used'), findsOneWidget);
     expect(find.text('20% of your free try used.'), findsOneWidget);
     expect(find.textContaining('tokens'), findsNothing);
+  });
+
+  group('about how much something will use is told before', () {
+    /// As much as 50 pages of notes have.
+    final long = 'word ' * 16800;
+
+    /// What the open sheet says about that, as people see it.
+    Finder says(String what) =>
+        find.text('Making this uses $what.').hitTestable();
+
+    testNote(
+      'and goes with how many there will be',
+      (tester) async {
+        await tester.tap(find.widgetWithText(Tab, 'Quiz'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Make quiz'));
+        await tester.pumpAndSettle();
+        expect(says('about 1% of this month'), findsOneWidget);
+        final button = tester.getRect(find.text('Make it'));
+        await tester.tap(find.text('50'));
+        await tester.pumpAndSettle();
+        expect(says('about 2% of this month'), findsOneWidget);
+        // And nothing moves.
+        expect(tester.getRect(find.text('Make it')), button);
+      },
+      notes: long,
+      plan: proMonthly,
+    );
+
+    testNote('also when it is next to nothing', (tester) async {
+      await tester.tap(find.text('Make summary'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(says('less than 1% of this month'), findsOneWidget);
+    }, plan: maxMonthly);
+
+    testNote(
+      'of the refill, while there is one',
+      (tester) async {
+        await tester.tap(find.text('Make summary'));
+        await tester.pumpAndSettle();
+        expect(says('about 2% of your refill'), findsOneWidget);
+      },
+      notes: long,
+      plan: proMonthly,
+      used: 20,
+      refill: true,
+    );
+
+    testNote('of the free try, before it starts', (tester) async {
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      expect(says('about 7% of your free try'), findsOneWidget);
+      expect(plans.plans.yours, isNull);
+      expect(openAi.requests, isEmpty);
+    }, notes: long);
   });
 
   testNote(

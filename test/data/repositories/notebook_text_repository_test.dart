@@ -328,4 +328,60 @@ void main() {
       (number: 2, length: 30 - 'Page 1\n'.length - '\n\nPage 2\n'.length),
     ]);
   });
+
+  group('about how many tokens there are', () {
+    Future<int> aboutTyped(String text) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final page = (await pages.getPages(notebook.id)).single;
+      await pages.applyChange(
+        PageChange(addedTexts: [typed(page.id, text, y: 10)]),
+      );
+      return notebookText.aboutTokens(notebook.id);
+    }
+
+    test('goes by the letters, more in other alphabets', () async {
+      expect(await aboutTyped('a' * 400), 100);
+      expect(await aboutTyped('д' * 400), 200);
+      expect(await aboutTyped('水' * 400), 300);
+    });
+
+    test('is never more than the AI gets', () async {
+      const longest = NotebookTextRepository.maxLength;
+      expect(await aboutTyped('a' * longest), longest ~/ 4);
+      expect(await aboutTyped('a' * (longest * 2)), longest ~/ 4);
+    });
+
+    test('is nothing in an empty notebook, or one that is gone', () async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      expect(await notebookText.aboutTokens(notebook.id), 0);
+      expect(await notebookText.aboutTokens('gone'), 0);
+    });
+
+    test('is told without reading handwriting', () async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final page = (await pages.getPages(notebook.id)).single;
+      await pages.applyChange(
+        PageChange(
+          addedStrokes: [
+            for (var i = 0; i < 8; i++) writing(page.id, y: 9.0 * i),
+          ],
+        ),
+      );
+
+      expect(await notebookText.aboutTokens(notebook.id), 2);
+      expect(handwriting.lines, isEmpty);
+    });
+
+    test('counts a scanned page as a page of print', () async {
+      pdfReader.texts = ['Cells and tissues. ' * 40, ''];
+      final notebook = await pdfs.importPdf(
+        '/lecture.pdf',
+        fileName: 'Lecture 3.pdf',
+      );
+      expect(
+        await notebookText.aboutTokens(notebook.id),
+        (19 * 40 + 1700) ~/ 4,
+      );
+    });
+  });
 }

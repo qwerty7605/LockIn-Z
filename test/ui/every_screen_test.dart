@@ -1920,6 +1920,12 @@ class _Walk {
     await downTo(find.text('Yearly'));
     await tap(find.text('Yearly'));
     await see('plans, by the year');
+    await go(Routes.notebooks);
+    await go(Routes.studyPath(_notes));
+    await tap(find.text('Quiz'));
+    await tap(find.text('Make quiz'));
+    await see('study, what a quiz uses');
+    await back();
 
     _planServer.use(20);
     await again();

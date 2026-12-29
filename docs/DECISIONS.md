@@ -512,7 +512,7 @@ A backup's settings were only read back up to 16 MB, and photos on covers and be
 "15 PDFs a month" said too little: people could take it for 15 files of ten pages, and nothing told them that a summary, flashcards and a quiz are all in it. The server still counts as before; only what people read changed.
 - **Pages before paying, percent after.** Before, people ask whether it's enough for them, so both plans say "up to" so many pages (50 for each PDF the server counts), below a list of what can be made, and a table has three examples in percent of each plan. After, they ask how much is left, so it's one percentage and the day it starts again. Other AI apps show it this way too: a bar that fills up, and no counts of anything technical.
 - **Used, not left.** The bar and the number say the same: both go up. 100% is only shown once nothing is left, and "less than 1%" instead of 0% once something was used.
-- **After something is made, it says what that used.** That's how people learn what their own notes use. It's the difference between the two percentages shown, so it always adds up.
+- **Before something is made, about how much it will use; after, what it did.** That's how people learn what their own notes use. The first is worked out from how long the notes are, on the phone, and only guesses at handwriting, photos and scanned pages, as reading those takes long. The second is the difference between the two percentages shown, so it always adds up.
 - **Not "unlimited".** Some note apps say so, and others have AI in a plan without a word on limits. A limit nobody is told of is a bad surprise, and the AI is paid for by each use.
 
 ## Everything free but the AI, at first (2026-12-29)

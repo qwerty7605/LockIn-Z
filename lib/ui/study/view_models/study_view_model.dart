@@ -7,6 +7,7 @@ import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/plan_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_repository.dart';
+import '../../../domain/models/ai_usage.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/notebook_text.dart';
 import '../../../domain/models/quiz.dart';
@@ -75,6 +76,23 @@ class StudyViewModel extends ChangeNotifier with CardReview {
 
   /// What day it is for them.
   DateTime get planNow => _planRepository.now;
+
+  /// About how many tokens the notes are, for [aboutPdfs]; null while nobody
+  /// has to know, as the study tools are free for everyone.
+  Future<int?> aboutNotes() async =>
+      plans.isOn ? await studyRepository.aboutNotes(notebookId) : null;
+
+  /// About how much of a plan it takes to make something of notes of [notes]
+  /// tokens, in the PDFs plans are counted in; see [aboutTokensFor]. Null when
+  /// what the AI costs isn't known.
+  double? aboutPdfs(int notes, {int cards = 0, int questions = 0}) {
+    final dollars = aboutTokensFor(
+      notes: notes,
+      cards: cards,
+      questions: questions,
+    ).costWith(model);
+    return dollars == null ? null : dollars / dollarsOfPdf;
+  }
 
   /// The OpenAI model in use, to tell what requests cost.
   String get model => AiRepository.model;

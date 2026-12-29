@@ -335,6 +335,8 @@ const helpGroups = [
             'Everything else in the app is free.',
         'Tap ☰ → *Settings* → *Plans* to pick one. You pay in Google Play, '
             'by the month or by the year.',
+        'There you also see how much of the month you used. Before the AI '
+            'makes something, it says about how much that uses.',
         'To change it, pick another one there. To end it, open Google Play, '
             'tap your picture, then Payments & subscriptions. Deleting the '
             "app doesn't end it.",

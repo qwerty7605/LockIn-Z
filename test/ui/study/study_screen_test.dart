@@ -91,6 +91,8 @@ void main() {
     await tester.pumpAndSettle();
     // There's one summary, so there's no number to pick.
     expect(find.textContaining('How many'), findsNothing);
+    // Nobody has a plan it could use some of.
+    expect(find.textContaining('Making this uses'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Only ATP');
     await tester.tap(find.text('In simple words'));
     await tester.pumpAndSettle();

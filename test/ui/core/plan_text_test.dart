@@ -153,4 +153,28 @@ void main() {
       expect(justUsedText(plan(3), const PlansOverview(isOn: true)), isNull);
     });
   });
+
+  group('about how much something will use', () {
+    test('is told of the month', () {
+      String about(double part) => aboutUseText(overview(plan(12)), part);
+      expect(about(0.4), 'Making this uses about 2% of this month.');
+      expect(about(0.01), 'Making this uses less than 1% of this month.');
+    });
+
+    test('is told of a refill, which is used first', () {
+      expect(
+        aboutUseText(overview(plan(12, refill: 9)), 0.4),
+        'Making this uses about 3% of your refill.',
+      );
+    });
+
+    test('is told of the free try, also before it started', () {
+      const about = 'Making this uses about 8% of your free try.';
+      expect(aboutUseText(overview(plan(4, trial: true)), 0.4), about);
+      expect(
+        aboutUseText(const PlansOverview(isOn: true, trialPdfs: 5), 0.4),
+        about,
+      );
+    });
+  });
 }

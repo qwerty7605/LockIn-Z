@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import '../../domain/models/notebook_page.dart';
@@ -142,6 +143,52 @@ class NotebookTextRepository {
       handwritingUnread: handwritingUnread,
       hasPictures: hasPictures,
     );
+  }
+
+  /// How many letters a page of print has, about.
+  static const _usualPage = 1700;
+
+  /// About how many tokens [read] will give the AI of [notebookId], to tell
+  /// before it does. That's quick: handwriting, photos and scanned pages are
+  /// only guessed at, as reading them can take minutes.
+  Future<int> aboutTokens(String notebookId) async {
+    var letters = 0;
+    var bytes = 0;
+    void add(int more) {
+      letters += more;
+      bytes += more;
+    }
+
+    void addText(String text) {
+      letters += text.length;
+      bytes += utf8.encode(text).length;
+    }
+
+    final typed = await _pageRepository.getTextsByPage(notebookId);
+    for (final text in typed.values.expand((texts) => texts)) {
+      addText(text.content);
+    }
+    // Written by hand, most letters take a stroke.
+    final (:strokes, :photos) = await _pageRepository.countInk(notebookId);
+    add(strokes + photos * _usualPage);
+    final pdfTexts = <String, List<String>>{};
+    for (final page in await _pageRepository.getPages(notebookId)) {
+      final pdf = page.pdf;
+      if (pdf == null) continue;
+      final texts = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
+      if (pdf.index >= texts.length) continue;
+      final text = texts[pdf.index];
+      // One that says next to nothing is most likely a scan.
+      if (text.length < 20) {
+        add(_usualPage);
+      } else {
+        addText(text);
+      }
+    }
+    if (letters > maxLength) bytes = bytes * maxLength ~/ letters;
+    // In most languages a token is some four bytes: four letters of English,
+    // two of Russian or Arabic, and between one and two of Chinese or Hindi.
+    return bytes ~/ 4;
   }
 
   /// The words on the page [pageId] of [notebookId], to read aloud. [pdfTexts]
