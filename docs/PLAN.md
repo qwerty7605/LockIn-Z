@@ -470,6 +470,10 @@ Asked for by the owner: users and testers shouldn't read about dollars, tokens o
 4. When the AI finds nothing new to make, the message says so and what to do, instead of "Something went wrong".
 5. Help says the notes' words are sent to OpenAI, which only the AI usage page did.
 
+## 62. Forms don't lose what's in them, 2026-12-30
+Asked for by the owner. Branch `feature/unfinished-entries`.
+1. Closing the form of a class, a calendar entry or a flashcard with something changed in it asks first: "Close without saving?" So does a tap beside it, pulling it down, Cancel and going back. A form nobody changed just closes. New forms get this with `UnsavedForm` (`ui/core/unsaved_form.dart`).
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

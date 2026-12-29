@@ -136,6 +136,20 @@ class PlanItemForm extends ChangeNotifier {
   String? get notebookId => _notebookId;
   String? get subjectId => _subjectId;
 
+  /// All that's picked, to tell whether any of it was changed.
+  Object get picks => (
+    _kind,
+    _date,
+    _allDay,
+    _start,
+    _end,
+    _repeat,
+    _notebookId,
+    _subjectId,
+    _remindBefore,
+    _alarm,
+  );
+
   /// How long before it starts it reminds; null for no reminder.
   Duration? get remindBefore => _remindBefore;
 

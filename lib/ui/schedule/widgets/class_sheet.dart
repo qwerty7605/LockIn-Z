@@ -14,6 +14,7 @@ import '../../core/pick_field.dart';
 import '../../core/problem_text.dart';
 import '../../core/sheet.dart';
 import '../../core/time_text.dart';
+import '../../core/unsaved_form.dart';
 import '../../core/weekday_choice.dart';
 
 /// What was done to a class in [showClassSheet]: saved as [saved], or
@@ -56,6 +57,24 @@ class _ClassSheetState extends State<_ClassSheet> {
   late bool _tried =
       !_isNew && widget.each.meetings.any((meeting) => !meeting.isComplete);
   final _nameField = GlobalKey();
+
+  /// The class as the form had it at first.
+  late final ScheduleClass _before;
+
+  @override
+  void initState() {
+    super.initState();
+    _before = _entered;
+  }
+
+  /// The class as the form has it now.
+  ScheduleClass get _entered => widget.each.copyWith(
+    name: _name.text.trim(),
+    code: _code.text.trim(),
+    teacher: _teacher.text.trim(),
+    color: _color,
+    meetings: [for (final meeting in _meetings) meeting.meeting],
+  );
 
   bool get _isNew => widget.each.id.isEmpty;
 
@@ -125,7 +144,12 @@ class _ClassSheetState extends State<_ClassSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedForm<ClassEdit>(
+    isChanged: () => _entered != _before,
+    child: _form(context),
+  );
+
+  Widget _form(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: coveredBottom(context)),

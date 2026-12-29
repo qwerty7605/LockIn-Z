@@ -1219,6 +1219,8 @@ class _Walk {
     await toEnd();
     await see('new day off, end');
     await back();
+    await see('new day off, leaving it');
+    await tap(find.text("Don't save"));
     await tap(find.widgetWithText(TextButton, 'No class'));
     await see('planner, no class today');
     await tap(find.text('Undo'));

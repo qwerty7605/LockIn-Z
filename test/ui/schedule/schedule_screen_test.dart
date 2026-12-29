@@ -354,6 +354,34 @@ void main() {
       expect((meeting.start, meeting.end), (23 * 60 + 58, 24 * 60));
     });
 
+    testWidgets('closed half filled in is asked about', (tester) async {
+      await open(tester, blank);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('New class'), findsNothing);
+
+      for (final change in <Future<void> Function()>[
+        () => tester.enterText(find.widgetWithText(TextField, 'Name'), 'Art'),
+        () => tester.tap(find.text('Mon')),
+      ]) {
+        await open(tester, blank);
+        await change();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Close without saving?'), findsOneWidget);
+        await tester.tap(find.text('Keep editing'));
+        await tester.pumpAndSettle();
+        expect(find.text('New class'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Don't save"));
+        await tester.pumpAndSettle();
+        expect(find.text('New class'), findsNothing);
+        expect(edit, isNull);
+      }
+    });
+
     testWidgets('left unfinished says what it needs at once', (tester) async {
       await open(tester, blank.copyWith(id: 'a', name: 'Physics'));
       expect(find.text('Pick the days it meets.'), findsOneWidget);

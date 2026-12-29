@@ -15,6 +15,7 @@ import '../../core/list_field.dart';
 import '../../core/pick_field.dart';
 import '../../core/sheet.dart';
 import '../../core/time_text.dart';
+import '../../core/unsaved_form.dart';
 import '../../core/weekday_choice.dart';
 import '../../subjects/widgets/subject_field.dart';
 import '../view_models/plan_item_form.dart';
@@ -103,6 +104,17 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
     },
   );
   late final _note = TextEditingController(text: _form.item?.note ?? '');
+
+  /// What was filled in at first.
+  late final Object _before;
+
+  @override
+  void initState() {
+    super.initState();
+    _before = _filledIn;
+  }
+
+  Object get _filledIn => (_title.text, _note.text, _form.picks);
 
   // What can be wrong, to bring it into view.
   final _ends = GlobalKey();
@@ -199,13 +211,16 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: coveredBottom(context)),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      child: ListenableBuilder(
-        listenable: _form,
-        builder: (context, _) => _fields(context),
+  Widget build(BuildContext context) => UnsavedForm<PlanEdit>(
+    isChanged: () => _filledIn != _before,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: coveredBottom(context)),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: ListenableBuilder(
+          listenable: _form,
+          builder: (context, _) => _fields(context),
+        ),
       ),
     ),
   );

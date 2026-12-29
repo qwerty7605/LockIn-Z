@@ -897,6 +897,63 @@ void main() {
     expect(find.text('Biology quiz'), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('an entry closed half filled in is asked about', (
+    tester,
+    db,
+  ) async {
+    await pumpPlanner(tester, db);
+    final sheet = find.byType(BottomSheet);
+    Future<void> tapBeside() async {
+      await tester.tapAt(const Offset(20, 20));
+      await settle(tester);
+    }
+
+    Future<void> tap(Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.tap(what);
+      await settle(tester);
+    }
+
+    // Nothing was filled in.
+    await tap(find.text('Add'));
+    expect(sheet, findsOneWidget);
+    await tapBeside();
+    expect(sheet, findsNothing);
+
+    for (final change in <Future<void> Function()>[
+      () => tester.enterText(find.byType(TextField).first, 'Biology quiz'),
+      () => tester.tap(find.widgetWithText(ChoiceChip, 'Exam')),
+      () => tester.tap(find.text('All day').last),
+    ]) {
+      await tap(find.text('Add'));
+      await change();
+      await settle(tester);
+      await tapBeside();
+      expect(find.text('Close without saving?'), findsOneWidget);
+      await tap(find.text('Keep editing'));
+      expect(sheet, findsOneWidget);
+      await tap(find.text('Cancel'));
+      await tap(find.text("Don't save"));
+      expect(sheet, findsNothing);
+    }
+    expect(await PlannerRepository(db).items(), isEmpty);
+
+    // One that's there asks about what was changed, and only then.
+    await tap(find.text('Add'));
+    await tester.enterText(find.byType(TextField).first, 'Biology quiz');
+    await save(tester);
+    await tap(find.text('Biology quiz'));
+    await tapBeside();
+    expect(sheet, findsNothing);
+    await tap(find.text('Biology quiz'));
+    await tester.enterText(find.byType(TextField).first, 'Chemistry quiz');
+    await settle(tester);
+    await tapBeside();
+    await tap(find.text("Don't save"));
+    expect(sheet, findsNothing);
+    expect(find.text('Biology quiz'), findsOneWidget);
+  });
+
   testWidgetsWithDatabase('what is seldom used is in a menu', (
     tester,
     db,

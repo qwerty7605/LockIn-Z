@@ -1,9 +1,11 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'unsaved_form.dart';
+
 /// The buttons at the end of a form in a sheet: Cancel and Save, and Delete at
 /// the other side for what's there already. With big words they take two
-/// lines.
+/// lines. Cancel closes it as Back does, so an [UnsavedForm] asks first.
 class FormButtons extends StatelessWidget {
   const FormButtons({
     super.key,
@@ -44,7 +46,7 @@ class FormButtons extends StatelessWidget {
         spacing: 8,
         children: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.maybePop(context),
             child: const Text('Cancel'),
           ),
           FilledButton(onPressed: onSave, child: Text(saveLabel)),
