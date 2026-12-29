@@ -86,7 +86,8 @@ import '../ui/editor/notebook_pdf.dart';
 /// [shop] where nobody pays, a [studySoundPlayer] that plays nothing,
 /// [wallpapers] of no real phone, a [phoneRegion] that's the same wherever the
 /// tests run, and [problems] that keep no file. A [plansPreview] takes the
-/// place of the server and the shop.
+/// place of the server and the shop. [showAiCosts] is for the developer's own
+/// copy; see [showsAiCosts].
 List<SingleChildWidget> appProviders(
   AppDatabase database, {
   ProblemRepository? problems,
@@ -119,6 +120,7 @@ List<SingleChildWidget> appProviders(
   PhoneRegion phoneRegion = const PhoneRegion(),
   PhoneVoice? phoneVoice,
   AiReports? aiReports,
+  bool showAiCosts = showsAiCosts,
 }) {
   final pdfs = pdfStore ?? PdfStore();
   final recordings = recordingStore ?? RecordingStore();
@@ -330,6 +332,7 @@ List<SingleChildWidget> appProviders(
                 ? null
                 : PretendlyPaidAi(plansPreview.server)),
         plans: context.read(),
+        showsCosts: showAiCosts,
       ),
     ),
     Provider<StudyRepository>(

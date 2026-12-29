@@ -5,12 +5,21 @@ import 'settings_repository.dart';
 
 export '../services/open_ai.dart' show AiAnswer, AiException, AiProblem;
 
+/// Whether this is the developer's own copy of the app, built with
+/// `--dart-define=SHOW_AI_COSTS=true`. Only that one tells what the AI costs,
+/// and what's behind it when it doesn't work.
+const showsAiCosts = bool.fromEnvironment('SHOW_AI_COSTS');
+
 /// The AI the study tools use: OpenAI, through the app's AI server, which
 /// holds the developer's key. Counts what each request uses, to compare
 /// with the bill, and uses the plan in [plans] once the server asks for one.
 class AiRepository {
-  AiRepository(this._settings, {OpenAi? openAi, this._plans})
-    : _openAi = openAi ?? OpenAi();
+  AiRepository(
+    this._settings, {
+    OpenAi? openAi,
+    this._plans,
+    this.showsCosts = showsAiCosts,
+  }) : _openAi = openAi ?? OpenAi();
 
   final SettingsRepository _settings;
   final OpenAi _openAi;
@@ -27,6 +36,10 @@ class AiRepository {
   static const effort = 'low';
 
   Future<void> _counting = Future.value();
+
+  /// Whether to tell what the AI costs, and what's behind it when it doesn't
+  /// work; see [showsAiCosts].
+  final bool showsCosts;
 
   /// Whether this build has an AI server to ask.
   bool get isAvailable => _openAi.isSetUp;

@@ -462,6 +462,14 @@ Decided with the owner; why: `docs/DECISIONS.md`, "Everything free but the AI, a
 ## 60. Smaller Android code, 2026-12-30
 Asked for by the owner, because of a rule of Google Play that starts on February 15, 2027. Branch `chore/shrink-android-code`. Release builds leave out Android code that nothing uses and make the rest smaller: 5.6 MB instead of 26.2. What has to be kept, and why: `android/app/proguard-rules.pro` and `docs/DECISIONS.md`, "Release builds shrink the Android code". Done (2026-12-30)
 
+## 61. AI costs only for the developer, 2026-12-30
+Asked for by the owner: users and testers shouldn't read about dollars, tokens or OpenAI credit. Branch `feature/hide-ai-costs`.
+1. "AI usage" in Settings, and what each request cost, are only in a copy built with `--dart-define=SHOW_AI_COSTS=true`, which the developer uses. It isn't for the Play Store or testers.
+2. When the AI can't be used for a reason only the developer can do something about (credit, key, model), everyone else reads "Study guides aren't working right now. Try again later." The developer's copy adds what's behind it.
+3. What the server or OpenAI answers is never shown word for word to users, also because nobody checked it.
+4. When the AI finds nothing new to make, the message says so and what to do, instead of "Something went wrong".
+5. Help says the notes' words are sent to OpenAI, which only the AI usage page did.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
@@ -603,13 +611,13 @@ Notes:
 
 ## 6. Study tools
 Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/summaries`, `feature/flashcards`, `feature/quizzes` and `feature/study-backups`, merged into `develop`. The owner chose OpenAI's gpt-4o-mini (gpt-6-luna since 2026-12-21, section 16), paid by the developer: the app asks OpenAI through `server/ai` (branch `feature/ai-server`), a Cloudflare Worker that holds the key, so users paste nothing. What they cost together is limited (section 23). Online since 2026-12-19 on the owner's Cloudflare account, with the key as a Secret there; its address is in `~/.config/lockin/ai.json`, which `lockin` builds in. Tested: a summary, 6 flashcards and a 10-question quiz of a short note cost about $0.0006 together.
-- ☰ → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices.
+- ☰ → "AI usage": how much was used on this phone: requests, tokens read and written, and about how many dollars at the model's prices. Only in the developer's own copy since section 61.
 - Builds made without the server's address (`lockin ai ADDRESS` saves it) say the study tools aren't switched on; flashcards written by hand still work.
 - ⋮ in a notebook → "Study guide" ("Study" until 2026-12-28, "Reviewer" until 2026-12-29) has three tabs: Summary, Flashcards and Quiz. The AI reads the notebook's typed text, PDF text, handwriting (when its language is downloaded) and, since 2026-12-26, the words in its pictures; drawings aren't read.
 - Summary: headings with short points. Making it again replaces it.
 - Flashcards: about 15 at a time (15, 30 or 50 since 2026-12-21, section 16), more can be added without repeats, and cards can be written, changed or deleted by hand. Reviews show the front, then the answer, and Forgot / Hard / Good / Easy, each with when the card comes back (FSRS). Forgotten cards come back in the same review.
 - Quiz: 10 multiple-choice questions (10, 20, 30 or 50 since 2026-12-21) with an explanation after each answer, and the last score.
-- After each AI request a message says how many tokens it used and about what it cost.
+- After each AI request a message says how many tokens it used and about what it cost. Only in the developer's own copy since section 61.
 - Summaries, flashcards with their review schedule, and quizzes travel in notebook files and Drive backups (format version 5).
 
 ## 7. Web search

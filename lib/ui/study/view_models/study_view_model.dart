@@ -94,6 +94,10 @@ class StudyViewModel extends ChangeNotifier with CardReview {
     return dollars == null ? null : dollars / dollarsOfPdf;
   }
 
+  /// Whether to tell what the AI costs, and what's behind it when it doesn't
+  /// work: only in the developer's own copy.
+  bool get showsCosts => _aiRepository.showsCosts;
+
   /// The OpenAI model in use, to tell what requests cost.
   String get model => AiRepository.model;
 

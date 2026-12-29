@@ -200,6 +200,7 @@ void main() {
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
+              showAiCosts: true,
               planServer: PretendPlanServer(),
               shop: PretendShop(),
               homeScreenWidget: FakeHomeScreenWidget(),

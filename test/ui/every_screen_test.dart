@@ -392,6 +392,7 @@ class _Walk {
               studySoundPlayer: FakeStudySoundPlayer(),
               friendsApi: server.api(),
               openAi: FakeOpenAi(),
+              showAiCosts: true,
               planServer: _planServer,
               shop: _shop,
               homeScreenWidget: FakeHomeScreenWidget(),

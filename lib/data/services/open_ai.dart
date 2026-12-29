@@ -66,6 +66,9 @@ enum AiProblem {
   /// The answer was longer than the AI can write at once, so it was cut off.
   tooLong,
 
+  /// It answered, but with nothing the user doesn't have yet.
+  nothingNew,
+
   /// Anything else; see [AiException.detail].
   failed,
 }

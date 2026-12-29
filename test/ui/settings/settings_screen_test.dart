@@ -1,10 +1,14 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/ai_repository.dart';
 import 'package:lockin_z/data/repositories/plan_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/app_lock.dart';
 import 'package:lockin_z/domain/models/phone_backup.dart';
+import 'package:lockin_z/routing/routes.dart';
+import 'package:lockin_z/ui/ai/widgets/ai_usage_screen.dart';
 import 'package:lockin_z/ui/app_lock/view_models/app_lock_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
 import 'package:lockin_z/ui/settings/view_models/settings_view_model.dart';
@@ -42,7 +46,7 @@ void main() {
     db,
   ) async {
     usePhone(tester);
-    await pumpApp(tester, db);
+    await pumpApp(tester, db, showAiCosts: true);
     for (final page in ['Colors and words', 'Backup', 'AI usage']) {
       await openSetting(tester, page);
       expect(title(page), findsOneWidget, reason: page);
@@ -78,6 +82,31 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgetsWithDatabase('only the developer sees what the AI costs', (
+    tester,
+    db,
+  ) async {
+    usePhone(tester, height: 1400);
+    await pumpApp(tester, db);
+    await openPart(tester, 'Settings');
+    expect(find.text('Storage'), findsOneWidget);
+    expect(find.text('AI usage'), findsNothing);
+    // Without plans there's nothing to put under it.
+    expect(find.text('Study tools'), findsNothing);
+
+    // Nor is there another way to it.
+    GoRouter.of(tester.element(find.text('Storage'))).go(Routes.aiPath);
+    await tester.pumpAndSettle();
+    expect(find.byType(AiUsageScreen), findsNothing);
+    expect(title('Settings'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('a build is nobody\'s own copy unless told so', () {
+    expect(showsAiCosts, isFalse);
   });
 
   testWidgetsWithDatabase('the menu has only the parts of the app, all in '
@@ -134,6 +163,7 @@ void main() {
         MultiProvider(
           providers: [
             ChangeNotifierProvider(create: (_) => PlanRepository(settings)),
+            Provider(create: (_) => AiRepository(settings)),
             ChangeNotifierProvider(
               create: (_) => AppLockViewModel(
                 settingsRepository: settings,

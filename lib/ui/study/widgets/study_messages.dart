@@ -11,8 +11,8 @@ import '../../core/layout/window_size.dart';
 import '../../core/plan_text.dart';
 import '../view_models/study_view_model.dart';
 
-/// Runs [make], then tells what it used and what was left out, or why it
-/// couldn't be made.
+/// Runs [make], then tells how much of the plan it used and what was left out,
+/// if there's anything to tell, or why it couldn't be made.
 Future<void> makeWithAi<T>(
   BuildContext context,
   StudyViewModel viewModel,
@@ -34,25 +34,26 @@ Future<void> makeWithAi<T>(
     if (!messenger.mounted) return;
     final cost = made.tokens.costWith(viewModel.model);
     final plans = viewModel.plans;
-    tell(
-      [
-        if (made.source.cutShort)
-          'The notebook is longer than the AI reads at once, so its last '
-              'pages were left out.',
-        if (made.source.handwritingUnread) _handwritingLeftOut,
-        if (plans.yours case final yours? when plans.isOn)
-          yours.isUsedUp
-              // The user may have left the screen by now.
-              ? planOverText(messenger.context, yours, now: viewModel.planNow)
-              : [
-                  ?justUsedText(before, plans),
-                  '${planUsedText(plans)}.',
-                ].join(' ')
-        else
-          'Used ${countText(made.tokens.total)} tokens'
-              '${cost == null ? '' : ', about ${dollarText(cost)}'}.',
-      ].join('\n'),
-    );
+    final news = [
+      if (made.source.cutShort)
+        'The notebook is longer than the AI reads at once, so its last '
+            'pages were left out.',
+      if (made.source.handwritingUnread) _handwritingLeftOut,
+      if (plans.yours case final yours? when plans.isOn)
+        yours.isUsedUp
+            // The user may have left the screen by now.
+            ? planOverText(messenger.context, yours, now: viewModel.planNow)
+            : [
+                ?justUsedText(before, plans),
+                '${planUsedText(plans)}.',
+              ].join(' '),
+      if (viewModel.showsCosts)
+        onlyYouText(
+          'used ${countText(made.tokens.total)} tokens'
+          '${cost == null ? '' : ', about ${dollarText(cost)}'}.',
+        ),
+    ];
+    if (news.isNotEmpty) tell(news.join('\n'));
   } on NothingToStudyException catch (error) {
     tell(
       error.notebookText.handwritingUnread
@@ -68,7 +69,7 @@ Future<void> makeWithAi<T>(
   } on ReadingStoppedException {
     // They left the screen, which is how to stop it.
   } on AiException catch (error) {
-    tell(aiProblemText(error));
+    tell(aiProblemText(error, withCause: viewModel.showsCosts));
   }
 }
 

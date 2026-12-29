@@ -156,11 +156,7 @@ class StudyRepository {
     );
     final sections = NotebookSummary.sectionsFromJson(answer.json['sections']);
     if (sections.isEmpty) {
-      throw AiException(
-        AiProblem.failed,
-        detail: 'The summary was empty',
-        tokens: answer.tokens,
-      );
+      throw AiException(AiProblem.nothingNew, tokens: answer.tokens);
     }
     final summary = NotebookSummary(
       notebookId: notebookId,
@@ -315,11 +311,7 @@ class StudyRepository {
       ));
     }
     if (made.isEmpty) {
-      throw AiException(
-        AiProblem.failed,
-        detail: 'No new flashcards',
-        tokens: answer.tokens,
-      );
+      throw AiException(AiProblem.nothingNew, tokens: answer.tokens);
     }
     final kept = [
       for (final made in _fairShare(made, asked, parts, (made) => made.page))
@@ -547,11 +539,7 @@ class StudyRepository {
         made.question,
     ];
     if (questions.isEmpty) {
-      throw AiException(
-        AiProblem.failed,
-        detail: 'The quiz was empty',
-        tokens: answer.tokens,
-      );
+      throw AiException(AiProblem.nothingNew, tokens: answer.tokens);
     }
     final quiz = Quiz(
       notebookId: notebookId,

@@ -328,6 +328,8 @@ const helpGroups = [
         'Open the notebook, then tap ⋮ → *Study guide*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet.',
+        "Your notes' words are sent to OpenAI for this. Photos themselves are "
+            'never sent.',
         'It can make mistakes, so check what matters in your notes.',
       ], also: 'ai chatgpt exam test reviewer questions make generate'),
       HelpTopic('Get, change or end a plan', [

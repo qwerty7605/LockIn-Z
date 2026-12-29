@@ -1,16 +1,24 @@
 import '../../data/repositories/ai_repository.dart';
 
-/// What to tell the user when the AI couldn't answer.
-String aiProblemText(AiException error) => switch (error.problem) {
+/// What to tell the user when the AI couldn't answer. What only the developer
+/// can do something about, such as credit that ran out, is just told as not
+/// working right now, unless it's [withCause], for the developer's own copy.
+String aiProblemText(AiException error, {bool withCause = false}) => [
+  _aiProblemText(error.problem),
+  if (withCause)
+    if (_cause(error) case final cause?) onlyYouText(cause),
+].join('\n');
+
+/// Tells [text] as something only the developer's own copy says.
+String onlyYouText(String text) => 'Only you see this: $text';
+
+String _aiProblemText(AiProblem problem) => switch (problem) {
   AiProblem.noServer =>
     "Study guides aren't switched on in this copy of the "
         'app.',
-  AiProblem.serverKey =>
-    "The OpenAI key for study guides isn't working. Try again later.",
-  AiProblem.noCredit =>
-    'Study guides have run out of OpenAI credit for now. Try again '
-        'later.',
-  AiProblem.busy => 'OpenAI is busy right now. Try again in a minute.',
+  AiProblem.serverKey || AiProblem.noCredit || AiProblem.unknownModel =>
+    "Study guides aren't working right now. Try again later.",
+  AiProblem.busy => 'The AI is busy right now. Try again in a minute.',
   AiProblem.dayLimit =>
     "Study guides have reached today's limit. Try again tomorrow.",
   AiProblem.monthLimit =>
@@ -28,17 +36,28 @@ String aiProblemText(AiException error) => switch (error.problem) {
         'tomorrow, or on another internet connection.',
   AiProblem.notesTooLong =>
     'These notes are too long for the AI. Pick fewer pages.',
-  AiProblem.unknownModel =>
-    "The AI model for study guides isn't available right now. Try again "
-        'later.',
   AiProblem.offline =>
     "You're offline. Connect to the internet, then try again.",
-  AiProblem.slow => 'OpenAI took too long to answer. Try again.',
+  AiProblem.slow => 'The AI took too long to answer. Try again.',
   AiProblem.refused => "The AI wouldn't answer this.",
   AiProblem.tooLong =>
     'The answer was too long for the AI to finish. Try asking for less.',
-  AiProblem.failed =>
-    'Something went wrong${error.detail == null ? '' : ': ${error.detail}'}',
+  AiProblem.nothingNew =>
+    'The AI found nothing new in these notes. Pick other pages, or add to '
+        'your notes first.',
+  AiProblem.failed => 'Something went wrong. Try again.',
+};
+
+/// What's behind [error], if there's more to it than the user is told.
+String? _cause(AiException error) => switch (error.problem) {
+  AiProblem.serverKey => "OpenAI doesn't take the key on the server.",
+  AiProblem.noCredit => 'the OpenAI credit has run out.',
+  AiProblem.unknownModel => 'the server or OpenAI has no such AI model.',
+  AiProblem.busy || AiProblem.failed => switch (error.detail) {
+    null => null,
+    final detail => 'the answer was "$detail".',
+  },
+  _ => null,
 };
 
 /// [count] with commas between thousands, like 12,345.

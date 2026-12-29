@@ -182,7 +182,7 @@ void main() {
   ) async {
     await pumpApp(tester, db, phoneLock: FakePhoneLock(isSupported: false));
     await openPart(tester, 'Settings');
-    await tester.scrollUntilVisible(find.text('AI usage'), 100);
+    await tester.scrollUntilVisible(find.text('Storage'), 100);
     expect(find.text('App lock'), findsNothing);
   });
 }

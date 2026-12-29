@@ -37,34 +37,51 @@ void main() {
     );
   });
 
-  testWidgetsWithDatabase('makes a summary and says what it used', (
-    tester,
-    db,
-  ) async {
-    final notebook = await notebookWith(db, 'Mitochondria make ATP.');
-    final openAi = FakeOpenAi(
-      (_) => chatAnswer({
-        'sections': [
-          {
-            'heading': 'Energy',
-            'points': ['Mitochondria make ATP.', 'Cells use ATP.'],
-          },
-        ],
-      }),
-    );
-    await pumpStudy(tester, db, notebook.id, openAi: openAi);
+  for (final showsCosts in [false, true]) {
+    testWidgetsWithDatabase('makes a summary, and says what it cost '
+        '${showsCosts ? "in the developer's own copy" : 'nobody else'}', (
+      tester,
+      db,
+    ) async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({
+          'sections': [
+            {
+              'heading': 'Energy',
+              'points': ['Mitochondria make ATP.', 'Cells use ATP.'],
+            },
+          ],
+        }),
+      );
+      await pumpStudy(
+        tester,
+        db,
+        notebook.id,
+        openAi: openAi,
+        showsCosts: showsCosts,
+      );
 
-    await tester.tap(find.text('Make summary'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Make it'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Energy'), findsOneWidget);
-    expect(find.text('Cells use ATP.'), findsOneWidget);
-    // 1,000 × $0.10 + 200 × $0.50 per million.
-    expect(find.text('Used 1,200 tokens, about \$0.0002.'), findsOneWidget);
-    expect(find.text('Make again'), findsOneWidget);
-  });
+      expect(find.text('Energy'), findsOneWidget);
+      expect(find.text('Cells use ATP.'), findsOneWidget);
+      expect(find.text('Make again'), findsOneWidget);
+      if (showsCosts) {
+        // 1,000 × $0.10 + 200 × $0.50 per million.
+        expect(
+          find.text('Only you see this: used 1,200 tokens, about \$0.0002.'),
+          findsOneWidget,
+        );
+      } else {
+        // The summary shows it worked, so there's nothing to tell.
+        expect(find.byType(SnackBar), findsNothing);
+      }
+    });
+  }
 
   testWidgetsWithDatabase('tells the AI what to focus on', (tester, db) async {
     final notebook = await notebookWith(db, 'Mitochondria make ATP.');
@@ -250,23 +267,37 @@ void main() {
     });
   });
 
-  testWidgetsWithDatabase('says why nothing was made', (tester, db) async {
-    final notebook = await notebookWith(db, 'Notes');
-    await pumpStudy(
+  for (final (who, showsCosts, says) in [
+    ('users', false, "Study guides aren't working right now. Try again later."),
+    (
+      'the developer, with what is behind it',
+      true,
+      "Study guides aren't working right now. Try again later.\n"
+          'Only you see this: the OpenAI credit has run out.',
+    ),
+  ]) {
+    testWidgetsWithDatabase('tells $who that nothing was made', (
       tester,
       db,
-      notebook.id,
-      openAi: FakeOpenAi((_) => openAiError(429, code: 'insufficient_quota')),
-    );
+    ) async {
+      final notebook = await notebookWith(db, 'Notes');
+      await pumpStudy(
+        tester,
+        db,
+        notebook.id,
+        openAi: FakeOpenAi((_) => openAiError(429, code: 'insufficient_quota')),
+        showsCosts: showsCosts,
+      );
 
-    await tester.tap(find.text('Make summary'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Make it'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
 
-    expect(find.textContaining('run out of OpenAI credit'), findsOneWidget);
-    expect(find.text('Make summary'), findsOneWidget);
-  });
+      expect(find.text(says), findsOneWidget);
+      expect(find.text('Make summary'), findsOneWidget);
+    });
+  }
 }
 
 /// Keeps what it's asked, in order.

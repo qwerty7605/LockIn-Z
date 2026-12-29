@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/plan_repository.dart';
 import '../../../domain/models/app_lock.dart';
 import '../../../routing/routes.dart';
@@ -25,6 +26,8 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final appLock = context.watch<AppLockViewModel>();
     final backupFails = context.watch<SettingsViewModel>().backupFails;
+    final hasPlans = context.watch<PlanRepository>().plans.isOn;
+    final showsCosts = context.read<AiRepository>().showsCosts;
     final colors = Theme.of(context).colorScheme;
     final device = deviceName(context);
     return Scaffold(
@@ -85,19 +88,19 @@ class SettingsScreen extends StatelessWidget {
               about: _lockText(appLock.lock),
               onTap: () => showAppLockSheet(context),
             ),
-          const SectionHeading('Study tools'),
-          if (context.watch<PlanRepository>().plans.isOn)
+          if (hasPlans || showsCosts) const SectionHeading('Study tools'),
+          if (hasPlans)
             _Row(
               icon: LucideIcons.sparkles,
               title: 'Plans',
               about: 'What you have, and what is left this month',
               onTap: () => context.go(Routes.plansPath),
-            )
-          else
+            ),
+          if (showsCosts)
             _Row(
-              icon: LucideIcons.sparkles,
+              icon: LucideIcons.receiptText,
               title: 'AI usage',
-              about: 'How much the study tools used',
+              about: 'What the study tools cost. Only you see this',
               onTap: () => context.go(Routes.aiPath),
             ),
         ],
