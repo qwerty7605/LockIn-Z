@@ -459,6 +459,9 @@ Decided with the owner; why: `docs/DECISIONS.md`, "Everything free but the AI, a
 3. Later, when many people have the app and the owner says so: Plus, a plan for some extra tools without AI, which Pro and Max then have too. Who opened the app before that day keeps all they had. The ID `plus` stays free in the Play Console for it.
 4. Left before testers get the app, each when the owner says so: put the server online as it is here, turn plans on, and set `FREE_PDFS` to 11 so each phone can make some 20 handouts for free.
 
+## 60. Smaller Android code, 2026-12-30
+Asked for by the owner, because of a rule of Google Play that starts on February 15, 2027. Branch `chore/shrink-android-code`. Release builds leave out Android code that nothing uses and make the rest smaller: 5.6 MB instead of 26.2. What has to be kept, and why: `android/app/proguard-rules.pro` and `docs/DECISIONS.md`, "Release builds shrink the Android code". Done (2026-12-30)
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

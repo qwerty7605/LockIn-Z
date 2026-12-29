@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The study timer's alarm sounds, which only notifications use. -->
+<!-- What only Dart names, so the shrinker can't see it's used: the study
+     timer's alarm sounds and the icon of reminders. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/timer_*" />
+    tools:keep="@raw/timer_*,@drawable/ic_reminder" />
