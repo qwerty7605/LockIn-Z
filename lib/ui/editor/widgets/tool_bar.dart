@@ -133,7 +133,7 @@ List<Widget> _buttons(
 ];
 
 /// The picked tool's quick colors and saved sizes, to change them with one
-/// tap from the bar, as in FreeNotes; empty if it has neither.
+/// tap from the bar, as in other note apps; empty if it has neither.
 List<Widget> _quickPicks(EditorViewModel viewModel) {
   final tool = viewModel.tool;
   final color = viewModel.colorOf(tool);
