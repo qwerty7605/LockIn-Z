@@ -71,11 +71,6 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (uploadKey == null) "debug" else "upload")
-            // Flutter shrinks and rewrites Android code in release builds by
-            // default. That breaks ML Kit, which reads handwriting: the app
-            // crashed as it opened, and again as a language downloaded.
-            isMinifyEnabled = false
-            isShrinkResources = false
         }
     }
 }
