@@ -314,9 +314,12 @@ const helpGroups = [
       HelpTopic('Look something up beside your notes', [
         'Tap the globe above the page. If there is no room for it, use ⋮ → '
             '*Web search*.',
+        'To write and look at the same time, tap *Float over the page*, the '
+            'button with a small window. Drag the window by its top, and '
+            'make it bigger or smaller at its bottom right corner.',
         'Hold a picture there to put it on your page. Or select words, '
             'then tap *Add text to page*.',
-      ], also: 'web internet google browser website search online'),
+      ], also: 'web internet google browser website search online window'),
     ],
   ),
   HelpGroup(

@@ -6,6 +6,8 @@ import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/search_engine.dart';
+import '../../../domain/models/window_place.dart';
+import '../../core/try_or_tell.dart';
 import '../web_page.dart';
 
 /// Why web search didn't follow a link.
@@ -21,8 +23,9 @@ enum LinkNotice {
 }
 
 /// Web search: a box to search or type a web address in, and the website it
-/// leads to, beside the notes on tablets and over them on phones. Pictures
-/// held on the website and text selected there can go onto a page.
+/// leads to, beside the notes on tablets and over them on phones, or in a
+/// window that floats on them. Pictures held on the website and text selected
+/// there can go onto a page.
 class BrowserViewModel extends ChangeNotifier {
   BrowserViewModel({
     required SettingsRepository settingsRepository,
@@ -32,7 +35,11 @@ class BrowserViewModel extends ChangeNotifier {
        _images = imageRepository,
        _newPage = newPage ?? WebViewPage.new {
     _loadEngine();
+    _loadWindow();
   }
+
+  /// Where its window is until the user moves it.
+  static const startWindow = WindowPlace(width: 340, height: 460);
 
   /// How long a page is given to answer.
   static const _answerWait = Duration(seconds: 3);
@@ -54,6 +61,9 @@ class BrowserViewModel extends ChangeNotifier {
 
   SearchEngine _engine = SearchEngine.google;
   bool _enginePicked = false;
+  WindowPlace _window = startWindow;
+  bool _floats = false;
+  bool _windowPicked = false;
   WebPage? _page;
   Uri? _url;
   String _title = '';
@@ -256,6 +266,29 @@ class BrowserViewModel extends ChangeNotifier {
     await _open(failed);
   }
 
+  /// Whether it floats over the pages in a small window, wherever it's
+  /// opened from now on.
+  bool get floats => _floats;
+
+  void setFloats(bool value) {
+    _windowPicked = true;
+    if (value == _floats) return;
+    _floats = value;
+    notifyListeners();
+    unawaited(_settings.setWebSearchFloats(value).catchError(reportError));
+  }
+
+  /// Where that window is.
+  WindowPlace get window => _window;
+
+  void setWindow(WindowPlace value) {
+    _windowPicked = true;
+    if (value == _window) return;
+    _window = value;
+    notifyListeners();
+    unawaited(_settings.setWebSearchWindow(value).catchError(reportError));
+  }
+
   /// Searches with [engine] from now on, and searches the page of results
   /// shown again with it.
   Future<void> setEngine(SearchEngine engine) async {
@@ -312,6 +345,16 @@ class BrowserViewModel extends ChangeNotifier {
     // Picked meanwhile.
     if (_disposed || _enginePicked) return;
     _engine = saved;
+    notifyListeners();
+  }
+
+  Future<void> _loadWindow() async {
+    final floats = await _settings.webSearchFloats();
+    final window = await _settings.webSearchWindow(startWindow);
+    // Picked meanwhile.
+    if (_disposed || _windowPicked) return;
+    _floats = floats;
+    _window = window;
     notifyListeners();
   }
 

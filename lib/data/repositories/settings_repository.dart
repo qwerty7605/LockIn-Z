@@ -61,6 +61,8 @@ class SettingsRepository {
   static const _zoomBox = 'zoom_box';
   static const _sideBySide = 'side_by_side';
   static const _calculatorWindow = 'calculator_window';
+  static const _webSearchWindow = 'web_search_window';
+  static const _webSearchFloats = 'web_search_floats';
   static const _text = 'text';
   static const _searchEngine = 'search_engine';
   static const _aiUsage = 'ai_usage';
@@ -304,6 +306,22 @@ class SettingsRepository {
 
   Future<void> setCalculatorWindow(WindowPlace value) =>
       _write(_calculatorWindow, value.toJson());
+
+  /// Where web search floats, when it does; [or] until the user moves it. Not
+  /// in backups either.
+  Future<WindowPlace> webSearchWindow(WindowPlace or) async =>
+      WindowPlace.fromJson(await _read(_webSearchWindow), or: or);
+
+  Future<void> setWebSearchWindow(WindowPlace value) =>
+      _write(_webSearchWindow, value.toJson());
+
+  /// Whether web search floats over the pages, rather than open beside them
+  /// or over the whole screen.
+  Future<bool> webSearchFloats() async =>
+      (await _read(_webSearchFloats)) == true;
+
+  Future<void> setWebSearchFloats(bool value) =>
+      _write(_webSearchFloats, value);
 
   /// What an open notebook changed of what all of them write with, for one
   /// open beside it: at once, not when it's saved.

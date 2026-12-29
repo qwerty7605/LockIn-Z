@@ -28,6 +28,7 @@ import '../../calculator/view_models/calculator_view_model.dart';
 import '../../core/ask.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
+import '../../core/floating_window.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
 import '../../core/menu_label.dart';
@@ -93,8 +94,9 @@ import 'zoom_frame.dart';
 /// user put them: along a side, or floating over the pages. Until then
 /// phones have them at the bottom, where thumbs reach, and tablets at the
 /// top. Web search opens beside the pages on tablets, and over them on
-/// phones, and the zoom box along the bottom. A [SideBySide] above it says
-/// whether it shares the screen with another notebook.
+/// phones, or floats on them in a small window. The zoom box is along the
+/// bottom. A [SideBySide] above it says whether it shares the screen with
+/// another notebook.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, this.initialPage, this.find = ''});
 
@@ -118,16 +120,16 @@ class _EditorScreenState extends State<EditorScreen> {
   final _scroller = GlobalKey<PageScrollerState>();
   final _focus = FocusNode(debugLabel: 'editor');
 
-  /// Whether web search is open beside the pages, on tablets, and how much
-  /// of the room it takes.
+  /// Whether web search is open beside the pages, on tablets, or in a window
+  /// over them, and how much of the room it takes beside them.
   bool _browserOpen = false;
   double _browserShare = 0.42;
 
   /// Web search over the pages, on phones, while it's open.
   Route<void>? _browserRoute;
 
-  /// Whether the last touch was on web search beside the pages, so Back
-  /// goes back there. The touch reaches web search before the screen.
+  /// Whether the last touch was on web search beside or over the pages, so
+  /// Back goes back there. The touch reaches web search before the screen.
   bool _browserTouched = false;
   bool _touchInBrowser = false;
 
@@ -164,8 +166,8 @@ class _EditorScreenState extends State<EditorScreen> {
   /// How this notebook shares the screen with another one, if it does.
   SharedScreen? _shared;
 
-  /// Whether web search opens over the pages: only tablets have room for it
-  /// beside them, and not when another notebook is there.
+  /// Whether web search covers the pages, unless it floats: only tablets have
+  /// room for it beside them, and not when another notebook is there.
   bool get _browserCovers =>
       _shared != null || WindowSize.of(context) == WindowSize.compact;
 
@@ -1072,14 +1074,15 @@ class _EditorScreenState extends State<EditorScreen> {
     return failed < files.length + unread ? point.index : null;
   }
 
-  /// Opens web search: beside the pages on tablets, where the button also
-  /// closes it, and over them on phones.
+  /// Opens web search: beside the pages on tablets, and over them on phones,
+  /// or in a small window if the user has it float. Where it leaves the pages
+  /// in view, the button also closes it.
   void _toggleBrowser() {
-    if (!_browserCovers) {
+    final browser = context.read<BrowserViewModel>();
+    if (browser.floats || !_browserCovers) {
       setState(() => _browserOpen = !_browserOpen);
       return;
     }
-    final browser = context.read<BrowserViewModel>();
     // Shown in one place at a time.
     setState(() => _browserOpen = false);
     final route = _browserRoute = MaterialPageRoute<void>(
@@ -1089,12 +1092,22 @@ class _EditorScreenState extends State<EditorScreen> {
           onPicture: (picture) => _addWebPicture(picture, tell: true),
           onText: (text, {required cut}) =>
               _addText(text, cut: cut, tell: true),
+          onFloat: () => _floatBrowser(true),
         ),
       ),
     );
     Navigator.of(context).push(route).whenComplete(() {
       if (_browserRoute == route) _browserRoute = null;
     });
+  }
+
+  /// Has web search float over the pages, or open as it does otherwise.
+  void _floatBrowser(bool floats) {
+    if (!mounted) return;
+    context.read<BrowserViewModel>().setFloats(floats);
+    // Shown in one place at a time.
+    setState(() => _browserOpen = floats || !_browserCovers);
+    if (!_browserOpen) _toggleBrowser();
   }
 
   /// Puts [picture] from web search in the middle of the page in view. With
@@ -1713,7 +1726,11 @@ class _EditorScreenState extends State<EditorScreen> {
 
     final Widget body;
     var canEdit = false;
-    final showBrowser = _browserOpen && !_browserCovers;
+    final browserFloats = context.select<BrowserViewModel, bool>(
+      (browser) => browser.floats,
+    );
+    final showBrowser = _browserOpen && (browserFloats || !_browserCovers);
+    final browserBeside = showBrowser && !browserFloats;
     if (viewModel.isLoading) {
       // Loading from the local database takes a moment at most, so show
       // nothing rather than a spinner that would only flash.
@@ -1931,6 +1948,8 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
               ),
             ),
+          if (showBrowser && browserFloats)
+            Positioned.fill(child: _browserWindow()),
         ],
       );
       final onLeft = place == ToolBarPlace.left;
@@ -1962,12 +1981,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: SafeArea(
                   top: false,
                   left: !onLeft,
-                  right: !onRight && !showBrowser,
+                  right: !onRight && !browserBeside,
                   child: overPages,
                 ),
               ),
               if (onRight) sideBar,
-              if (showBrowser) ...[
+              if (browserBeside) ...[
                 _PanelHandle(
                   // From the width now, not when last laid out, as a finger
                   // moves more often than the screen is drawn.
@@ -1994,7 +2013,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           onText: (text, {required cut}) =>
                               _addText(text, cut: cut),
                           onDrop: _dropWebPicture,
-                          onClose: () => setState(() => _browserOpen = false),
+                          onFloat: () => _floatBrowser(true),
+                          onClose: _closeBrowser,
                         ),
                       ),
                     ),
@@ -2050,8 +2070,8 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Focus(
         focusNode: _focus,
         autofocus: true,
-        // Back goes back on web search beside the pages, when it was
-        // touched last.
+        // Back goes back on web search beside or over the pages, when it was
+        // touched last. Over them, it closes it in the end.
         child: PopScope(
           canPop: !showBrowser,
           onPopInvokedWithResult: (didPop, _) {
@@ -2059,6 +2079,8 @@ class _EditorScreenState extends State<EditorScreen> {
             final browser = context.read<BrowserViewModel>();
             if (_browserTouched && browser.canGoBack) {
               browser.goBack();
+            } else if (_browserTouched && browserFloats) {
+              _closeBrowser();
             } else {
               Navigator.of(context).pop();
             }
@@ -2089,6 +2111,46 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
   }
+
+  void _closeBrowser() => setState(() => _browserOpen = false);
+
+  /// Web search in a small window over the pages.
+  Widget _browserWindow() => Consumer<BrowserViewModel>(
+    builder: (context, browser, view) => Listener(
+      behavior: HitTestBehavior.deferToChild,
+      onPointerDown: (_) => _touchInBrowser = true,
+      child: FloatingWindow(
+        name: 'web search',
+        place: browser.window,
+        onPlaced: browser.setWindow,
+        smallest: const Size(260, 260),
+        start: [
+          IconButton(
+            tooltip: _browserCovers
+                ? 'Fill the screen'
+                : 'Put it beside the page',
+            icon: Icon(
+              _browserCovers ? LucideIcons.maximize2 : LucideIcons.panelRight,
+            ),
+            onPressed: () => _floatBrowser(false),
+          ),
+        ],
+        end: [
+          IconButton(
+            tooltip: 'Close web search',
+            icon: const Icon(LucideIcons.x),
+            onPressed: _closeBrowser,
+          ),
+        ],
+        child: view!,
+      ),
+    ),
+    child: BrowserView(
+      onPicture: (picture) => _addWebPicture(picture, tell: false),
+      onText: (text, {required cut}) => _addText(text, cut: cut),
+      onDrop: _dropWebPicture,
+    ),
+  );
 
   /// The narrowest web search and pages get beside each other.
   static const _minBrowserWidth = 320.0;

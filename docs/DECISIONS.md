@@ -541,5 +541,7 @@ Android has two ways of its own to float something, and neither fits.
 - **Its pop-up windows** float a whole app, not a part of one, and phones differ: some have them, some hide them in settings, and iPhones don't have them.
 - **Drawing over other apps** needs a permission that's off by default and that people are warned about, since it can be used to trick them. Google Play asks what it's for.
 - **So the app draws the windows**, over its own screens. They work the same on every phone and tablet, need no permission, and stop where the app does: they don't float over other apps.
+- **The calculator floats over the whole app, web search only over the notebook** it belongs to, as pictures and words from a website go on that notebook's page.
 - **The calculator lets a notebook have the keys** of a real keyboard: it's used next to typing.
 - **What's put on the page goes beside the windows** (`FloatingWindow.onScreen`), in the biggest part of the page they leave free, so nobody looks for it behind one.
+- **A website is in one place at a time** (`OnePlace`). While a screen slides away its website would be in two places, which Android refuses: the window stayed blank. The pretend website in the tests refuses it too.

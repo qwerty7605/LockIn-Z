@@ -480,6 +480,10 @@ Asked for by the owner. Branch `feature/unfinished-entries`.
 Asked for by the owner: the calculator was a sheet over the notes, so nobody could write while using it. Branch `feature/floating-windows`.
 1. Both can be a small window over the notes (`ui/core/floating_window.dart`): dragged by its top, made bigger or smaller at its bottom right corner, and never off the screen. Touches beside it go to the page.
 2. The calculator always floats, over every screen of the app (`CalculatorLayer`), until it's closed. It keeps what was typed, and "Put it on the page" goes to the notebook touched last and leaves it open. What was worked out before shows in place of the buttons.
+3. Web search opens as before, on the whole screen of a phone and beside the page on a tablet. "Float over the page" puts it in the window, with the website as it was, and it opens there from then on. A button in the window puts it back.
+4. Back closes the window touched last, in web search after going back through the websites.
+5. Where the windows are and how big is kept on the device, and isn't in backups: another device has another screen.
+6. Sums, words and pictures land on the page beside the windows, and a text added after another goes under it.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
@@ -633,7 +637,7 @@ Done (2026-12-19), branches `feature/ai-key`, `feature/notebook-text`, `feature/
 
 ## 7. Web search
 Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows the search website itself in a `webview_flutter` view, so there's no search service, key or AI, and it costs nothing. Showing results in our own design would need a paid search API, so that stays out.
-- The globe button in a notebook opens it: beside the pages on tablets, where the line between them can be dragged to make either side wider, and as its own screen on phones, where Back first steps back through the web pages. Closing and reopening it keeps the page while the notebook stays open.
+- The globe button in a notebook opens it: beside the pages on tablets, where the line between them can be dragged to make either side wider, and as its own screen on phones, where Back first steps back through the web pages. Since section 63 it can float in a small window instead. Closing and reopening it keeps the page while the notebook stays open.
 - One box for searches and web addresses. Searches use the website picked in ⋮ (Google, DuckDuckGo, Bing or Wikipedia), which is remembered.
 - Selecting text on a web page shows "Add text to page", which puts it in the middle of the page in view, as typed text.
 - Holding a picture offers "Add to page". On tablets it can also be dragged onto a page and dropped where it should go.
