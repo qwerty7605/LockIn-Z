@@ -452,6 +452,13 @@ Asked for by the owner: usage in percent, and words that people in every country
 5. A new class schedule is called after its month, such as "August 2026", instead of "First semester 2026–2027": terms begin and are called differently in each country.
 6. "Philippine holidays" is only in the calendar's menu where the phone's clock says it's in the Philippines, or for who had them before. Help says how to see any country's: through the phone's own calendar.
 
+## 59. The plans for the launch, 2026-12-29
+Decided with the owner; why: `docs/DECISIONS.md`, "Everything free but the AI, at first". Same branch as 58.
+1. The plans are called Pro and Max, with 20 and 45 PDFs a month, and a refill has 15. Every tool without AI is free, with no locks.
+2. The app remembers the day it was first opened (`firstDay` in `settings_repository.dart`), also in backups. Nothing uses it yet.
+3. Later, when many people have the app and the owner says so: Plus, a plan for some extra tools without AI, which Pro and Max then have too. Who opened the app before that day keeps all they had. The ID `plus` stays free in the Play Console for it.
+4. Left before testers get the app, each when the owner says so: put the server online as it is here, turn plans on, and set `FREE_PDFS` to 11 so each phone can make some 20 handouts for free.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

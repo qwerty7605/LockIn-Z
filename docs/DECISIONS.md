@@ -519,6 +519,7 @@ A backup's settings were only read back up to 16 MB, and photos on covers and be
 The owner weighed locking some of the tools from the first day against doing so later.
 - **Nothing is locked at launch, and nothing says "free for now".** A new app needs people who try all of it and say what's missing. Only the AI has a plan, as it costs money each time it's used.
 - **Pro and Max.** Both have the same tools, and Max more than twice as much of the AI. "Basic" sounded as if something was left out of it. The name "Plus" is kept for later: a plan for some extra tools, without the AI.
+- **The app remembers the day it was first opened**, from its first version in the Play Store on. If a plan like Plus ever comes, who was there before it keeps what they had for free, and without that day nobody could tell who that is. It's kept on the phone and in the user's own backups, the earliest of them counts, and it's never sent to anyone.
 - **Testers try the AI without paying.** With plans on, the server's variable `FREE_PDFS` gives each phone a free try, so they see the same pages as everyone will.
 
 ## Words for every country (2026-12-29)

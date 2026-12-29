@@ -45,6 +45,7 @@ Future<Map<String, Object?>> goodSettings({
   await covers.restore(hostileId(50), picture);
   final schedulePhotos = SchedulePhotoRepository(MemoryImageStore());
   await schedulePhotos.restore(hostileId(51), picture);
+  await settings.noteFirstDay(now);
   final subject = await SubjectRepository(db).save(
     const Subject(id: '', name: 'Biology', color: 0xFF2E7D32, code: 'BIO 101'),
   );

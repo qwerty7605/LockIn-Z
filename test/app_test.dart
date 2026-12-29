@@ -38,6 +38,23 @@ void main() {
     expect(find.text('No notebooks yet'), findsOneWidget);
   });
 
+  testWidgetsWithDatabase('remembers the day it was first opened', (
+    tester,
+    db,
+  ) async {
+    final before = DateTime.now();
+    await pumpApp(tester, db);
+    final after = DateTime.now();
+
+    expect(
+      await SettingsRepository(db).firstDay(),
+      anyOf(
+        DateTime(before.year, before.month, before.day),
+        DateTime(after.year, after.month, after.day),
+      ),
+    );
+  });
+
   testWidgetsWithDatabase('shows a notebook opened over another one', (
     tester,
     db,
