@@ -9,7 +9,6 @@ import 'package:lockin_z/data/services/shop.dart';
 import 'package:lockin_z/domain/models/study_plan.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/study/view_models/study_view_model.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -308,7 +307,8 @@ void main() {
   /// Opens Settings, scrolled to its last row, from the home screen.
   Future<void> openSettings(WidgetTester tester) async {
     await openPart(tester, 'Settings');
-    await tester.scrollUntilVisible(find.byIcon(LucideIcons.sparkles), 100);
+    await tester.scrollUntilVisible(find.text('Study tools'), 100);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
     await tester.pumpAndSettle();
   }
 
@@ -316,8 +316,15 @@ void main() {
       'study tools are', (tester, db) async {
     final server = TroubledPlanServer(PretendPlanServer());
     final notebook = await notebookWith(db, 'Mitochondria make ATP.');
-    await pumpApp(tester, db, planServer: server, openAi: summaries(1));
+    await pumpApp(
+      tester,
+      db,
+      planServer: server,
+      openAi: summaries(1),
+      showAiCosts: true,
+    );
     await openSettings(tester);
+    expect(find.text('Plans'), findsNothing);
     await tester.tap(find.text('AI usage'));
     await tester.pumpAndSettle();
     expect(server.asked, isEmpty);
@@ -332,7 +339,7 @@ void main() {
     await tester.pumpAndSettle();
     await openSettings(tester);
     expect(find.text('Plans'), findsOneWidget);
-    expect(find.text('AI usage'), findsNothing);
+    expect(find.text('AI usage'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
@@ -385,7 +392,6 @@ void main() {
     expect(find.text('0% used this month'), findsOneWidget);
     expect(canTap(tester, 'Make summary'), isTrue);
 
-    // Plans have the place in Settings of what the AI used.
     router.go(Routes.notebooks);
     await tester.pumpAndSettle();
     await openSettings(tester);

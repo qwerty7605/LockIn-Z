@@ -234,6 +234,7 @@ Future<void> pumpStudy(
   FakeScannedPdf? scannedPdf,
   PlanRepository? plans,
   FakeVoice? voice,
+  bool showsCosts = false,
 }) async {
   final planRepository = plans ?? PlanRepository(SettingsRepository(db));
   if (plans == null) addTearDown(planRepository.dispose);
@@ -262,6 +263,7 @@ Future<void> pumpStudy(
               SettingsRepository(db),
               openAi: openAi,
               plans: planRepository,
+              showsCosts: showsCosts,
             ),
             planRepository: planRepository,
             settingsRepository: SettingsRepository(db),

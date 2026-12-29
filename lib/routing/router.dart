@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../data/repositories/ai_repository.dart';
 import '../ui/help/view_models/help_view_model.dart';
 import '../ui/help/view_models/report_view_model.dart';
 import '../ui/help/widgets/help_screen.dart';
@@ -406,6 +407,11 @@ GoRouter createRouter() => GoRouter(
             ),
             GoRoute(
               path: Routes.ai,
+              // Nobody else needs to know what the AI costs.
+              redirect: (context, state) =>
+                  context.read<AiRepository>().showsCosts
+                  ? null
+                  : Routes.settingsPath,
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) =>
                     AiUsageViewModel(aiRepository: context.read()),

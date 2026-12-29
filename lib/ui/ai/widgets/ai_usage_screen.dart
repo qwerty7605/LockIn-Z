@@ -10,7 +10,7 @@ import '../../core/section_heading.dart';
 import '../view_models/ai_usage_view_model.dart';
 
 /// How much the study tools have used the AI on this phone, and about
-/// what it cost.
+/// what it cost. Only the developer's own copy leads here.
 class AiUsageScreen extends StatelessWidget {
   const AiUsageScreen({super.key});
 
@@ -38,7 +38,8 @@ class AiUsageScreen extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                         child: Text(
                           viewModel.isAvailable
-                              ? 'Summaries, quizzes and flashcards are made by '
+                              ? 'Only your own copy of the app has this page. '
+                                    'Summaries, quizzes and flashcards are made by '
                                     "ChatGPT (${viewModel.model}). To make them, "
                                     "your notes' words are sent to OpenAI, also "
                                     'those in PDFs and photos. The photos '

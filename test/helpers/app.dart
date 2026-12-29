@@ -48,6 +48,7 @@ Future<void> pumpApp(
   OpenAi? openAi,
   PlanServer? planServer,
   PlansPreview? plansPreview,
+  bool showAiCosts = false,
   bool isFirstTime = false,
 }) async {
   final settings = SettingsRepository(db);
@@ -81,6 +82,7 @@ Future<void> pumpApp(
           openAi: openAi,
           planServer: planServer,
           plansPreview: plansPreview,
+          showAiCosts: showAiCosts,
         ),
         if (recordings != null) Provider.value(value: recordings),
         if (images != null) Provider.value(value: images),
