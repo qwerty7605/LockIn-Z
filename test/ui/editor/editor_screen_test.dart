@@ -605,6 +605,27 @@ void main() {
     expect(find.byType(CompactToolBar), findsOneWidget);
     expect(find.byTooltip('Pause'), findsOneWidget);
 
+    // As much room at one side as at the other, and play in the middle
+    // however long the words of the speed are.
+    final bar = tester.getRect(find.byType(PlayerBar));
+    Rect inBar(Finder finder) => tester.getRect(
+      find.descendant(of: find.byType(PlayerBar), matching: finder),
+    );
+    for (final (now, next) in [('1×', '1.25×'), ('1.25×', '1×')]) {
+      expect(inBar(find.text(now)).left - bar.left, 16);
+      expect(inBar(find.text('0:00')).left - bar.left, 16);
+      expect(bar.right - inBar(find.text('1:30')).right, 16);
+      expect(bar.right - inBar(find.byIcon(LucideIcons.x)).right, 16);
+      expect(
+        inBar(find.byIcon(Icons.pause)).center.dx,
+        closeTo(bar.center.dx, 0.01),
+      );
+      await tester.tap(find.byTooltip('Playback speed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(next).last);
+      await tester.pumpAndSettle();
+    }
+
     await tester.tap(find.byTooltip('Close player'));
     await tester.pumpAndSettle();
 

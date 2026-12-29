@@ -106,9 +106,12 @@ class _Holidays extends StatelessWidget {
           ),
           for (final holiday in viewModel.comingHolidays)
             ListTile(
-              // The box to tick has room of its own too: it stands under the
-              // switches.
-              contentPadding: sheetRowWithButton,
+              // The box to tick has 15 of its own around it, and stands right
+              // under the switches.
+              contentPadding: const EdgeInsetsDirectional.only(
+                start: sheetMargin,
+                end: sheetMargin - 15,
+              ),
               title: Text(holiday.name),
               subtitle: Text(
                 [

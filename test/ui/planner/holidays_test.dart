@@ -109,6 +109,11 @@ void main() {
     await tester.tap(find.text('Show them in the calendar'));
     await settle(tester);
     expect(find.text('Which ones'), findsOneWidget);
+    // The boxes to tick end where the switches over them do.
+    expect(
+      tester.getCenter(find.byType(Checkbox).first).dx + Checkbox.width / 2,
+      tester.getRect(find.byType(Switch).first).right,
+    );
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
     expect(find.text('Araw ng Kagitingan'), findsNWidgets(2));

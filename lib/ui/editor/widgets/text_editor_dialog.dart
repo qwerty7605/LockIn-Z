@@ -103,8 +103,8 @@ class _TextEditorState extends State<_TextEditor> {
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
           : null,
       title: Text(widget.text.isEmpty ? 'Add text' : 'Edit text'),
-      titlePadding: isTight ? const EdgeInsets.fromLTRB(20, 16, 20, 0) : null,
-      contentPadding: isTight ? const EdgeInsets.fromLTRB(20, 8, 20, 8) : null,
+      titlePadding: isTight ? const EdgeInsets.fromLTRB(24, 16, 24, 0) : null,
+      contentPadding: isTight ? const EdgeInsets.fromLTRB(24, 8, 24, 8) : null,
       content: SizedBox(
         width: 560,
         child: Column(

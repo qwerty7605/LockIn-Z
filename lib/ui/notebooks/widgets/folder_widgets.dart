@@ -348,6 +348,8 @@ class _MoveOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      // Starts where the question's title does.
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
       leading: Icon(icon, color: iconColor),
       title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: here ? const Text("It's here now") : null,

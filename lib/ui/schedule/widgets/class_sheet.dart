@@ -251,6 +251,11 @@ class _MeetingEditor extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onRemove;
 
+  /// The room at the sides of its card, and of a row in it that ends in a
+  /// button, which has 12 of its own there.
+  static const _sides = EdgeInsets.symmetric(horizontal: 12);
+  static const _sidesWithButton = EdgeInsetsDirectional.only(start: 12);
+
   Future<void> _pickStart(BuildContext context) async {
     final at = await pickMinute(context, draft.meeting.start);
     if (at == null) return;
@@ -317,39 +322,51 @@ class _MeetingEditor extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            WeekdayChoice(
-              picked: meeting.weekdays,
-              onChanged: (day, on) {
-                final days = draft.meeting.weekdays;
-                draft.meeting = draft.meeting.copyWith(
-                  weekdays: on ? {...days, day} : ({...days}..remove(day)),
-                );
-                onChanged();
-              },
+            Padding(
+              padding: _sides,
+              child: WeekdayChoice(
+                picked: meeting.weekdays,
+                onChanged: (day, on) {
+                  final days = draft.meeting.weekdays;
+                  draft.meeting = draft.meeting.copyWith(
+                    weekdays: on ? {...days, day} : ({...days}..remove(day)),
+                  );
+                  onChanged();
+                },
+              ),
             ),
             if (tried && meeting.weekdays.isEmpty)
               const Padding(
-                padding: EdgeInsets.only(top: 8),
+                padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: ProblemText('Pick the days it meets.'),
               ),
             const SizedBox(height: 16),
             LayoutBuilder(
               // Beside the times there'd be no room to type it on a phone.
               builder: (context, constraints) =>
-                  constraints.maxWidth <
+                  constraints.maxWidth - _sides.horizontal <
                       MediaQuery.textScalerOf(context).scale(440)
-                  ? Column(spacing: 16, children: [times, room])
-                  : Row(
-                      spacing: 12,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  ? Column(
+                      spacing: 16,
                       children: [
-                        Expanded(child: times),
-                        Expanded(child: room),
+                        Padding(padding: _sides, child: times),
+                        Padding(padding: _sidesWithButton, child: room),
                       ],
+                    )
+                  : Padding(
+                      padding: _sidesWithButton,
+                      child: Row(
+                        spacing: 12,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: times),
+                          Expanded(child: room),
+                        ],
+                      ),
                     ),
             ),
           ],
