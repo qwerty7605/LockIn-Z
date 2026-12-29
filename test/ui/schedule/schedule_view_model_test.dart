@@ -115,8 +115,36 @@ void main() {
     );
   });
 
+  test('a new schedule is named after its month, as terms differ by '
+      'country', () async {
+    await viewModel.create();
+    expect(viewModel.schedule!.title, 'August 2026');
+  });
+
+  test('reads classes as schools elsewhere write them', () async {
+    expect(
+      await viewModel.readText(
+        // As the box to paste in says.
+        'BIO 101  Biology  Mon Wed 9:00-10:30 am  Room 12\n'
+        'HIS 2  World History  Tuesday 13:00-14:30  B-204\n',
+      ),
+      (found: 2, added: 2),
+    );
+    final [biology, history] = viewModel.schedule!.classes;
+    expect((biology.code, biology.name), ('BIO 101', 'Biology'));
+    expect((history.code, history.name), ('HIS 2', 'World History'));
+    final (first, second) = (biology.meetings.single, history.meetings.single);
+    expect(first.days, [DateTime.monday, DateTime.wednesday]);
+    expect((first.start, first.end), (9 * 60, 10 * 60 + 30));
+    expect(first.roomInWords, 'Room 12');
+    expect(second.days, [DateTime.tuesday]);
+    expect((second.start, second.end), (13 * 60, 14 * 60 + 30));
+    expect(second.room, 'B-204');
+  });
+
   test('a saved picture is named after its schedule and the time', () async {
     await viewModel.readText('IT 101\tIntro to Computing\tMTh 7:30-9 am\n');
+    viewModel.setTitle('First semester 2026–2027');
     final drawn = <ClassSchedule>[];
     await viewModel.savePicture((schedule, {photo, pixels, zoom = 1}) async {
       drawn.add(schedule);

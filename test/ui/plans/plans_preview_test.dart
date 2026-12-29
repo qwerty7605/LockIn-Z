@@ -70,20 +70,20 @@ void main() {
 
   testPreview('says what each page of the shop is for', (tester) async {
     expect(find.textContaining('nothing is paid'), findsOneWidget);
-    await buy(tester, basicMonthly);
+    await buy(tester, proMonthly);
     expect(find.text("Here is Google Play's own page later"), findsOneWidget);
-    expect(find.text('Basic, monthly, for ₱50.00 a month'), findsOneWidget);
+    expect(find.text('Pro, monthly, for ₱60.00 a month'), findsOneWidget);
     await tap(tester, 'Close');
     expect(plans.plans.yours, isNull);
 
-    await buy(tester, basicMonthly);
+    await buy(tester, proMonthly);
     await tap(tester, 'Pay');
-    expect(plans.plans.yours!.paid, basicMonthly);
+    expect(plans.plans.yours!.paid, proMonthly);
 
     await buy(tester, null);
-    expect(find.text('More PDFs, for ₱49.00 once'), findsOneWidget);
+    expect(find.text('More pages, for ₱35.00 once'), findsOneWidget);
     await tap(tester, 'Pay');
-    expect(plans.plans.yours!.refillLeft, 35);
+    expect(plans.plans.yours!.refillLeft, 15);
 
     await plans.manage();
     await tester.pumpAndSettle();
@@ -99,7 +99,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Bring back my plan'), 200);
     await tester.pumpAndSettle();
     expect(find.byType(PlansPreviewCard), findsNothing);
-    await tap(tester, 'Get Plus');
+    await tap(tester, 'Get Max');
     await tap(tester, "The payment doesn't go through");
     // What became of it is at the top.
     expect(
@@ -109,9 +109,9 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('Bring back my plan'), 200);
     await tester.pumpAndSettle();
-    await tap(tester, 'Get Plus');
+    await tap(tester, 'Get Max');
     await tap(tester, 'Pay');
-    expect(plans.plans.yours!.paid, plusMonthly);
+    expect(plans.plans.yours!.paid, maxMonthly);
     expect(
       find.text("Thank you! It's all set up.").hitTestable(),
       findsOneWidget,
@@ -119,24 +119,24 @@ void main() {
   });
 
   testPreview('a payment can fail, or come later', (tester) async {
-    await buy(tester, plusMonthly);
+    await buy(tester, maxMonthly);
     await tap(tester, "The payment doesn't go through");
     expect(plans.buying, Buying.failed);
-    await buy(tester, plusMonthly);
+    await buy(tester, maxMonthly);
     await tap(tester, 'Pay later, in a store');
     expect(plans.buying, Buying.waiting);
     expect(plans.plans.yours, isNull);
   });
 
   testPreview('its buttons show what comes later', (tester) async {
-    await buy(tester, basicMonthly);
+    await buy(tester, proMonthly);
     await tap(tester, 'Pay');
-    await tap(tester, 'Use 5 PDFs');
-    expect(plans.plans.yours!.left, 10);
+    await tap(tester, 'Use 10%');
+    expect(plans.plans.yours!.left, closeTo(18, 0.001));
 
     final today = tester.widget<Text>(find.textContaining('nothing is paid'));
     await tap(tester, 'Skip a month');
-    expect(plans.plans.yours!.left, 15);
+    expect(plans.plans.yours!.left, 20);
     expect(
       tester.widget<Text>(find.textContaining('nothing is paid')).data,
       isNot(today.data),

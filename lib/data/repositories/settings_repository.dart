@@ -18,6 +18,7 @@ import '../../domain/models/reading_preferences.dart';
 import '../../domain/models/reminder_preferences.dart';
 import '../../domain/models/search_engine.dart';
 import '../../domain/models/side_by_side.dart';
+import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
@@ -72,6 +73,7 @@ class SettingsRepository {
   static const _photoNotebook = 'photo_notebook';
   static const _pageLooks = 'page_looks';
   static const _reminders = 'reminders';
+  static const _firstDay = 'first_day';
 
   // Only in backups, from other places.
   static const _studyTime = 'study_time';
@@ -85,6 +87,28 @@ class SettingsRepository {
   static const _schedulePhotos = 'schedule_photos';
   static const _notebookStart = 'new_notebooks';
   static const _appLock = 'app_lock';
+
+  /// The day the user first opened the app, on this device or on one whose
+  /// backup was brought back here. It tells who was there before something in
+  /// the app changes for newcomers. Only the user has it, here and in their own
+  /// backups: it's never sent anywhere else.
+  Future<DateTime?> firstDay() async => _dayOf(await _read(_firstDay));
+
+  /// Keeps the day of [time] as the [firstDay], unless an earlier one is known.
+  Future<void> noteFirstDay(DateTime time) => _db.transaction(() async {
+    final day = DateTime(time.year, time.month, time.day);
+    final known = await firstDay();
+    if (known != null && !day.isBefore(known)) return;
+    await _write(_firstDay, StudyStats.dayKey(day));
+  });
+
+  /// The day written as [json], such as "2027-01-15"; null if it's none.
+  static DateTime? _dayOf(Object? json) {
+    final written = json is String ? DateTime.tryParse(json) : null;
+    if (written == null) return null;
+    final day = safeTime(written);
+    return DateTime(day.year, day.month, day.day);
+  }
 
   /// Whether fingers draw. Turns off by itself the first time a pen is used.
   Future<bool> drawWithFinger() async =>
@@ -385,10 +409,10 @@ class SettingsRepository {
   /// The settings that belong to the user rather than to this device, for
   /// backups: the tools, colors, language and font, the app's look, the
   /// website web search uses, how new notebooks start, page designs, the
-  /// folders, labels and covers, class schedules, the planner, and the focus
-  /// time logged. The pictures on covers and behind schedules come along
-  /// when [covers] and [schedulePhotos] are given. Finger drawing and where
-  /// the tool bar is depend on the device.
+  /// folders, labels and covers, class schedules, the planner, the focus time
+  /// logged, and the [firstDay]. The pictures on covers and behind schedules
+  /// come along when [covers] and [schedulePhotos] are given. Finger drawing
+  /// and where the tool bar is depend on the device.
   Future<Map<String, Object?>> userSettings({
     CoverRepository? covers,
     SchedulePhotoRepository? schedulePhotos,
@@ -397,6 +421,7 @@ class SettingsRepository {
     final schedules = ScheduleRepository(_db);
     final timer = StudyTimer.fromJson(await _read(_studyTimer));
     return {
+      if (await firstDay() case final day?) _firstDay: StudyStats.dayKey(day),
       _tools: (await toolPreferences()).toJson(),
       _colors: (await colorPreferences()).toJson(),
       _text: (await textPreferences()).toJson(),
@@ -478,6 +503,7 @@ class SettingsRepository {
     SchedulePhotoRepository? schedulePhotos,
   }) async {
     final settings = safeJson(backedUp)! as Map<String, Object?>;
+    if (_dayOf(settings[_firstDay]) case final day?) await noteFirstDay(day);
     if (settings.containsKey(_tools)) {
       await setToolPreferences(ToolPreferences.fromJson(settings[_tools]));
     }

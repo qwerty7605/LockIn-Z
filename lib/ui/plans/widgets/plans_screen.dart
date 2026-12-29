@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repositories/plan_repository.dart';
 import '../../../data/services/pretend_plans.dart';
+import '../../../domain/models/study_plan.dart';
 import '../../core/plan_text.dart';
 import '../../core/screen_title.dart';
 import '../../core/try_or_tell.dart';
@@ -105,15 +106,7 @@ class _PlansScreenState extends State<PlansScreen> {
     final isLate = viewModel.buying == Buying.late;
     return [
       if (viewModel.buying != Buying.nothing) BuyingCard(viewModel: viewModel),
-      if (!isPaid && !isLate)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 16),
-          child: Text(
-            'Summaries, flashcards and quizzes are made by AI, which costs '
-            'money each time. A plan pays for that. Everything else in '
-            'LockIn Z stays free.',
-          ),
-        ),
+      if (!isPaid && !isLate) const _WhatPlansDo(),
       if (yours != null)
         MyPlanCard(viewModel: viewModel, plan: yours)
       else if (viewModel.plans.trialPdfs > 0 && !isLate)
@@ -121,6 +114,56 @@ class _PlansScreenState extends State<PlansScreen> {
       if (!isLate) PlanOffers(viewModel: viewModel),
       _Explained(viewModel: viewModel),
     ];
+  }
+}
+
+/// What there is in every plan. It stands above how much each one has: that
+/// says nothing to who doesn't know of what.
+class _WhatPlansDo extends StatelessWidget {
+  const _WhatPlansDo();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Turn your notes into',
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final what in const [
+            'Summaries',
+            'Flashcards, up to 50 at a time',
+            'Quizzes, up to 50 questions at a time',
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.check, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(what)),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            'Both plans have all of this, for your PDFs, photos of handouts '
+            'and notes. Everything else in LockIn Z is free.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -136,16 +179,16 @@ class _FreeTry extends StatelessWidget {
     child: ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: const Icon(LucideIcons.gift),
-      title: Text('Try it for free: ${pdfsText(pdfs)}'),
-      subtitle: const Text(
-        'They start with the first thing you make in a notebook, under '
-        'Reviewer.',
+      title: Text('Try it for free: up to ${pagesText(context, pdfs)}'),
+      subtitle: Text(
+        '${handoutsText(pdfs)} It starts with the first thing you make in a '
+        'notebook, under Study guide.',
       ),
     ),
   );
 }
 
-/// What a PDF is here, how paying works, and where the notes go.
+/// How much things use, how paying works, and where the notes go.
 class _Explained extends StatelessWidget {
   const _Explained({required this.viewModel});
 
@@ -182,17 +225,12 @@ class _Explained extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        part(
-          'What counts as one PDF',
-          'About 50 pages with a summary, 50 flashcards and a quiz of 50 '
-              'questions. Longer ones count for more, and a summary alone '
-              'for much less. Notes you typed or wrote count the same way.',
-        ),
+        _HowMuchThingsUse(plans: viewModel.plans.pdfs),
         part(
           'Paying',
           'You pay in $shop, and again every month or year until you end '
               'the plan there. It stays yours until what you paid for is '
-              "over. PDFs you don't use aren't added to the next month's.",
+              "over. What you don't use in a month isn't added to the next.",
         ),
         part(
           'Your notes',
@@ -202,6 +240,83 @@ class _Explained extends StatelessWidget {
         const SizedBox(height: 12),
         _BringBack(viewModel: viewModel),
       ],
+    );
+  }
+}
+
+/// Some examples of what uses how much of each plan, in columns.
+class _HowMuchThingsUse extends StatelessWidget {
+  const _HowMuchThingsUse({required this.plans});
+
+  final Map<StudyPlan, int> plans;
+
+  /// What each counts as, in the server's PDFs, worked out from the 50-page one
+  /// measured on 2026-12-21: more pages are more to read, and as much to write.
+  static const _examples = [
+    (what: '20-page handout', pdfs: pdfsOfHandout),
+    (what: '50-page PDF', pdfs: 0.97),
+    (what: '100-page PDF', pdfs: 1.57),
+  ];
+
+  /// How much of each plan [pdfs] is, to read out.
+  String _ofEach(double pdfs) => [
+    for (final MapEntry(key: plan, value: all) in plans.entries)
+      '${aboutPercentText(pdfs, all)} of ${plan.label}',
+  ].join(', ');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget row(String what, List<String> each, {String? label}) => Semantics(
+      // Else all rows are read out as one.
+      container: true,
+      label: label,
+      excludeSemantics: label != null,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Expanded(flex: 2, child: Text(what, style: quiet)),
+            for (final text in each)
+              Expanded(
+                child: Text(text, textAlign: TextAlign.end, style: quiet),
+              ),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'How much one file uses',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Of one month, for a summary, 50 flashcards and a quiz of 50 '
+            'questions together. A summary alone uses about a third of that.',
+            style: quiet,
+          ),
+          ExcludeSemantics(
+            child: row('', [for (final plan in plans.keys) plan.label]),
+          ),
+          for (final (:what, :pdfs) in _examples)
+            row(what, [
+              for (final all in plans.values) aboutPercentText(pdfs, all),
+            ], label: '$what: ${_ofEach(pdfs)}'),
+        ],
+      ),
     );
   }
 }

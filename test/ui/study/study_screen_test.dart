@@ -25,8 +25,8 @@ void main() {
       openAi: FakeOpenAi.withoutServer(),
     );
 
-    expect(find.text('Reviewer: Biology'), findsOneWidget);
-    expect(find.textContaining("isn't switched on"), findsOneWidget);
+    expect(find.text('Study guide: Biology'), findsOneWidget);
+    expect(find.textContaining("aren't switched on"), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(
@@ -91,6 +91,8 @@ void main() {
     await tester.pumpAndSettle();
     // There's one summary, so there's no number to pick.
     expect(find.textContaining('How many'), findsNothing);
+    // Nobody has a plan it could use some of.
+    expect(find.textContaining('Making this uses'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Only ATP');
     await tester.tap(find.text('In simple words'));
     await tester.pumpAndSettle();

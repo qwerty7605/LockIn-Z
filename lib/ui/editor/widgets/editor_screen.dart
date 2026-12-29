@@ -2335,7 +2335,7 @@ class _EditorScreenState extends State<EditorScreen> {
           itemBuilder: (context) => [
             const PopupMenuItem(
               value: _MenuItem.study,
-              child: MenuLabel(LucideIcons.graduationCap, 'Reviewer'),
+              child: MenuLabel(LucideIcons.graduationCap, 'Study guide'),
             ),
             const PopupMenuItem(
               value: _MenuItem.studyTimer,

@@ -24,14 +24,14 @@ The server can have people pay for the study tools: a plan with so many PDFs eac
 
 To ask Google Play what was paid for, the server needs the key of a service account. In the Play Console, under Users and permissions, that account gets only what it takes to see and answer purchases of this app. Its key file goes on Cloudflare as the **secret** `GOOGLE_PLAY_KEY`, by the owner, with `npx wrangler secret put GOOGLE_PLAY_KEY < key.json`, and never in the repo. Until it's there, purchases wait in the app.
 
-In the Play Console there are two subscriptions, `basic` and `plus`, each with the base plans `month` and `year`, and the one-time product `refill`.
+In the Play Console there are two subscriptions, `pro` and `max`, each with the base plans `month` and `year`, and the one-time product `refill`.
 
 | | PDFs | |
 |---|---|---|
 | Free try | none, unless the variable `FREE_PDFS` says how many (20 at most), once for each phone | `trialPdfsOf` |
-| Basic | 15 a month | `planPdfs` |
-| Plus | 50 a month | `planPdfs` |
-| Refill, once a plan is used up | 35 more, until the month ends; on a yearly plan for a month | `refillPdfs` |
+| Pro | 20 a month | `planPdfs` |
+| Max | 45 a month | `planPdfs` |
+| Refill, once a plan is used up | 15 more, until the month ends; on a yearly plan for a month | `refillPdfs` |
 
 What they cost is set in the shop, and the app shows the shop's prices.
 

@@ -28,6 +28,7 @@ Future<void> makeWithAi<T>(
         duration: const Duration(seconds: 8),
       ),
     );
+  final before = viewModel.plans.yours;
   try {
     final made = await make();
     if (!messenger.mounted) return;
@@ -43,7 +44,10 @@ Future<void> makeWithAi<T>(
           yours.isUsedUp
               // The user may have left the screen by now.
               ? planOverText(messenger.context, yours, now: viewModel.planNow)
-              : '${pdfsLeftText(yours)}.'
+              : [
+                  ?justUsedText(before, plans),
+                  '${planUsedText(plans)}.',
+                ].join(' ')
         else
           'Used ${countText(made.tokens.total)} tokens'
               '${cost == null ? '' : ', about ${dollarText(cost)}'}.',
@@ -83,7 +87,7 @@ class AiOffCard extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          "The Reviewer isn't switched on in this copy of the app. "
+          "Study guides aren't switched on in this copy of the app. "
           'Flashcards you write yourself still work.',
         ),
       ),

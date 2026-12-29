@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/month_names.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
@@ -11,21 +12,6 @@ import '../../editor/widgets/day_pages_sheet.dart';
 
 /// What the user picked for a new planner.
 typedef PlannerSetup = ({String title, List<PlannerTemplate> pages});
-
-const _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /// Asks how a new planner should be: when it starts, the first day of the
 /// week, which pages it has, and its color. [today] picks the choices.
@@ -210,7 +196,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
                     DropdownMenuItem(
                       value: month,
                       child: Text(
-                        '${_monthNames[month.month - 1]} ${month.year}',
+                        '${monthNames[month.month - 1]} ${month.year}',
                       ),
                     ),
                 ],

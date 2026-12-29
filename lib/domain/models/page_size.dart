@@ -3,10 +3,10 @@
 enum PageSize {
   a4(595.28, 841.89),
 
-  /// US letter, the "short" bond paper.
+  /// US letter, the "short" bond paper of the Philippines.
   letter(612, 792),
 
-  /// The "long" bond paper, 8.5 by 13 inches, common in the Philippines.
+  /// Folio, 8.5 by 13 inches, the "long" bond paper of the Philippines.
   long(612, 936),
   a5(419.53, 595.28),
   b5(498.9, 708.66),

@@ -129,15 +129,10 @@ void main() {
     expect(offer, findsNothing);
   });
 
-  testWidgetsWithDatabase('are not offered elsewhere, but are there', (
-    tester,
-    db,
-  ) async {
+  testWidgetsWithDatabase('are not offered elsewhere', (tester, db) async {
     await _pump(tester, db, here: false);
     await settle(tester);
     expect(offer, findsNothing);
-    await openFromMenu(tester, 'Philippine holidays');
-    expect(find.text('Show them in the calendar'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('one can be hidden, or have class on it', (
@@ -292,6 +287,33 @@ void main() {
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
     expect(find.text('The Day of Valor'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('are not in the menu elsewhere, unless they were '
+      'turned on before', (tester, db) async {
+    final item = find.text('Philippine holidays');
+    Future<void> openMenu({required bool here}) async {
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, db, here: here);
+      await settle(tester);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kinds and colors'), findsOneWidget);
+    }
+
+    await openMenu(here: false);
+    expect(item, findsNothing);
+    await openMenu(here: true);
+    expect(item, findsOneWidget);
+
+    // Who had them can still turn them off abroad, and on again.
+    final planner = PlannerRepository(db);
+    await planner.saveHolidays(const HolidaySettings(on: true));
+    await openMenu(here: false);
+    expect(item, findsOneWidget);
+    await planner.saveHolidays(const HolidaySettings(asked: true));
+    await openMenu(here: false);
+    expect(item, findsOneWidget);
   });
 
   testWidgetsWithDatabase('phones have them in the menu', (tester, db) async {

@@ -1,6 +1,6 @@
 import 'outside_text.dart';
 
-/// A tab of the user's own in a binder planner, such as "Thesis" or "Org":
+/// A tab of the user's own in a binder planner, such as "Thesis" or "Club":
 /// a section with pages of its own, as the notes section has.
 class PlannerTab {
   const PlannerTab({required this.id, required this.name, required this.color});

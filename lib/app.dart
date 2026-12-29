@@ -24,6 +24,7 @@ import 'ui/app_lock/view_models/app_lock_view_model.dart';
 import 'ui/app_lock/widgets/app_lock_gate.dart';
 import 'ui/core/finger_keyboard.dart';
 import 'ui/core/themes/app_theme.dart';
+import 'ui/core/try_or_tell.dart';
 import 'ui/look/view_models/look_view_model.dart';
 import 'ui/timer/view_models/study_sounds_view_model.dart';
 
@@ -93,6 +94,12 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
       _openFromReminder,
     );
     unawaited(_openLostPhoto());
+    unawaited(
+      context
+          .read<SettingsRepository>()
+          .noteFirstDay(DateTime.now())
+          .catchError(reportError),
+    );
   }
 
   /// Has Back leave a locked app, and not the screens under the lock. From

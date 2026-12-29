@@ -144,11 +144,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
         icon: LucideIcons.palette,
         open: () => unawaited(showKindsSheet(context, viewModel)),
       ),
-      (
-        name: 'Philippine holidays',
-        icon: LucideIcons.treePalm,
-        open: () => unawaited(showHolidaysSheet(context, viewModel)),
-      ),
+      if (viewModel.hasHolidays)
+        (
+          name: 'Philippine holidays',
+          icon: LucideIcons.treePalm,
+          open: () => unawaited(showHolidaysSheet(context, viewModel)),
+        ),
       if (viewModel.canShowPhoneCalendar)
         (
           name: "Your ${deviceName(context)}'s calendar",

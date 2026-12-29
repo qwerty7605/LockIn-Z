@@ -182,6 +182,54 @@ void main() {
     expect(await other.drawWithFinger(), isTrue);
   });
 
+  group('the first day', () {
+    test('stays the earliest the app was opened', () async {
+      expect(await settings.firstDay(), isNull);
+      await settings.noteFirstDay(DateTime(2027, 1, 15, 23, 50));
+      expect(await settings.firstDay(), DateTime(2027, 1, 15));
+      await settings.noteFirstDay(DateTime(2027, 3, 1, 8));
+      expect(await settings.firstDay(), DateTime(2027, 1, 15));
+      // As when the phone's clock was wrong at first.
+      await settings.noteFirstDay(DateTime(2027, 1, 14, 8));
+      expect(await settings.firstDay(), DateTime(2027, 1, 14));
+    });
+
+    test('comes along in backups, the earliest of both', () async {
+      await settings.noteFirstDay(DateTime(2027, 1, 15));
+      final backup = jsonDecode(
+        jsonEncode(await settings.userSettings()),
+      ) as Map<String, Object?>;
+      for (final (here, after) in [
+        (DateTime(2027, 6, 1), DateTime(2027, 1, 15)),
+        (DateTime(2026, 12, 30), DateTime(2026, 12, 30)),
+      ]) {
+        final otherDb = AppDatabase(NativeDatabase.memory());
+        addTearDown(otherDb.close);
+        final other = SettingsRepository(otherDb);
+        await other.noteFirstDay(here);
+        await other.restoreUserSettings(backup);
+        expect(await other.firstDay(), after);
+      }
+    });
+
+    test('is left alone by backups without one, or with an odd one', () async {
+      for (final backup in <Map<String, Object?>>[
+        {},
+        for (final odd in <Object?>[
+          null,
+          7,
+          '',
+          'soon',
+          const ['2020-01-01'],
+        ])
+          {'first_day': odd},
+      ]) {
+        await settings.restoreUserSettings(backup);
+        expect(await settings.firstDay(), isNull, reason: '$backup');
+      }
+    });
+  });
+
   test('restores what it can of damaged settings', () async {
     await settings.setColorPreferences(
       const ColorPreferences().withFavorite(0xFF445566),

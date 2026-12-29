@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/subject_repository.dart';
+import '../../../domain/models/month_names.dart';
 import '../../../domain/models/study_stats.dart';
 import '../../../domain/models/subject.dart';
 
@@ -60,10 +61,6 @@ class StudyStatsViewModel extends ChangeNotifier {
   late DateTime _anchor;
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _months = [
-    'January', 'February', 'March', 'April', 'May', 'June', 'July', //
-    'August', 'September', 'October', 'November', 'December',
-  ];
 
   bool get isLoading => _isLoading;
   StatsPeriod get period => _period;
@@ -106,13 +103,13 @@ class StudyStatsViewModel extends ChangeNotifier {
         final monday = StudyStats.weekStart(_anchor);
         final sunday = StudyStats.addDays(monday, 6);
         String short(DateTime d) =>
-            '${_months[d.month - 1].substring(0, 3)} '
+            '${monthNames[d.month - 1].substring(0, 3)} '
             '${d.day}';
         return monday.month == sunday.month
             ? '${short(monday)} – ${sunday.day}, ${sunday.year}'
             : '${short(monday)} – ${short(sunday)}, ${sunday.year}';
       case StatsPeriod.month:
-        return '${_months[_anchor.month - 1]} ${_anchor.year}';
+        return '${monthNames[_anchor.month - 1]} ${_anchor.year}';
       case StatsPeriod.year:
         return '${_anchor.year}';
     }
@@ -141,7 +138,7 @@ class StudyStatsViewModel extends ChangeNotifier {
             if (DateTime(_anchor.year, _anchor.month, d) case final day)
               (
                 label: d == 1 || d % 5 == 0 ? '$d' : '',
-                name: '${_months[day.month - 1]} $d',
+                name: '${monthNames[day.month - 1]} $d',
                 seconds: _stats.secondsOn(day),
                 isNow: day == today,
               ),
@@ -150,8 +147,8 @@ class StudyStatsViewModel extends ChangeNotifier {
         return [
           for (var m = 1; m <= 12; m++)
             (
-              label: _months[m - 1].substring(0, 1),
-              name: _months[m - 1],
+              label: monthNames[m - 1].substring(0, 1),
+              name: monthNames[m - 1],
               seconds: _stats.secondsInMonthOf(DateTime(_anchor.year, m)),
               isNow: _anchor.year == today.year && m == today.month,
             ),

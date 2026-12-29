@@ -325,16 +325,18 @@ const helpGroups = [
     'Summaries, flashcards, quizzes, recording, the timer, friends',
     [
       HelpTopic('Get a summary, flashcards or a quiz from your notes', [
-        'Open the notebook, then tap ⋮ → *Reviewer*.',
+        'Open the notebook, then tap ⋮ → *Study guide*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet.',
         'It can make mistakes, so check what matters in your notes.',
-      ], also: 'ai chatgpt exam test study questions make generate'),
+      ], also: 'ai chatgpt exam test reviewer questions make generate'),
       HelpTopic('Get, change or end a plan', [
         'Making summaries, flashcards and quizzes with AI needs a plan. '
             'Everything else in the app is free.',
         'Tap ☰ → *Settings* → *Plans* to pick one. You pay in Google Play, '
             'by the month or by the year.',
+        'There you also see how much of the month you used. Before the AI '
+            'makes something, it says about how much that uses.',
         'To change it, pick another one there. To end it, open Google Play, '
             'tap your picture, then Payments & subscriptions. Deleting the '
             "app doesn't end it.",
@@ -421,8 +423,8 @@ const helpGroups = [
       HelpTopic(
         'Put your class schedule in the app',
         [
-          'Tap ☰ → *Class schedule*. Take a photo of your study load, or tap '
-              '*Type it in*. Then check the classes it found.',
+          'Tap ☰ → *Class schedule*. Take a photo of the one your school gave '
+              'you, or tap *Type it in*. Then check the classes it found.',
           '*Add classes to your calendar* shows them on their days.',
           '*Picture* makes a picture of your schedule, also for your '
               'wallpaper.',
@@ -444,14 +446,15 @@ const helpGroups = [
         also: 'suspended suspension typhoon holiday vacation cancelled off',
       ),
       HelpTopic(
-        'See Philippine holidays',
+        'See holidays',
         [
-          'In the calendar, tap ⋮ → *Philippine holidays* and turn on *Show '
-              'them in the calendar*.',
-          'Classes are off on them, unless you say you have class.',
+          "In the calendar, tap ⋮, then your {device}'s calendar, and turn it "
+              'on. Google Calendar has the holidays of most countries.',
+          'In the Philippines, ⋮ → *Philippine holidays* also takes your '
+              'classes off on them.',
         ],
         opens: HelpPlace.planner,
-        also: 'holiday no class nonworking regular special eid',
+        also: 'holiday no class nonworking regular special eid country',
       ),
       HelpTopic('Get a planner to write in', [
         'Tap + on the home screen, then *New planner*. It has pages for the '
@@ -520,7 +523,7 @@ const helpGroups = [
   HelpGroup(
     HelpKind.trouble,
     "When something doesn't work",
-    'Alarms, recordings, the keyboard, the Reviewer',
+    'Alarms, recordings, the keyboard, study guides',
     [
       HelpTopic(
         'An alarm or reminder came late, or not at all',
@@ -539,8 +542,8 @@ const helpGroups = [
             'write with a finger again, tap ⋮ → *Draw with finger*.',
       ], also: 'draw touch stuck cant'),
       HelpTopic('A recording has no sound', [
-        'Another app was using the microphone, such as a call in Messenger. '
-            'Only one app at a time can use it, so end the call first.',
+        'Another app was using the microphone, such as a video call. Only '
+            'one app at a time can use it, so end the call first.',
         "Also check that the microphone isn't turned off in the quick "
             'settings you pull down from the top of the screen.',
       ], also: 'silent voice audio empty microphone quiet'),
@@ -548,11 +551,11 @@ const helpGroups = [
         'It shows when you tap a text box with a pen, so you can write there '
             'by hand. Tap the text box with a finger for the keyboard.',
       ], also: 'typing keys stylus missing small'),
-      HelpTopic("The Reviewer doesn't answer", [
+      HelpTopic("A study guide can't be made", [
         'It needs internet. If you have that, wait a little and try again.',
         'The notebook also needs some words. In photos, printed pages work '
             'best.',
-      ], also: 'ai study summary quiz flashcards error failed'),
+      ], also: 'ai answer reviewer summary quiz flashcards error failed'),
       HelpTopic("A PDF doesn't open", [
         'It may be damaged, or locked with a password. Take the password '
             'off in the app or website it is from, and import it again.',

@@ -91,16 +91,16 @@ void main() {
       await expectLater(ask(ai), refuses(AiProblem.trialUsed));
       expect(openAi.requests, hasLength(10));
 
-      await tryout.buy(plans, basicMonthly);
+      await tryout.buy(plans, proMonthly);
       await ask(ai);
-      expect(plans.plans.yours!.left, closeTo(14.5, 1e-9));
-      tryout.server.use(14.5);
+      expect(plans.plans.yours!.left, closeTo(19.5, 1e-9));
+      tryout.server.use(19.5);
       await expectLater(ask(ai), refuses(AiProblem.usedUp));
       expect(plans.canMake, isFalse);
       tryout.now = tryout.now.add(const Duration(days: 40));
       expect(plans.canMake, isTrue);
       await ask(ai);
-      expect(plans.plans.yours!.left, closeTo(14.5, 1e-9));
+      expect(plans.plans.yours!.left, closeTo(19.5, 1e-9));
     });
 
     test("it says why the free try can't start", () async {

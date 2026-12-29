@@ -317,6 +317,24 @@ class PageRepository {
     texts: await getTexts(pageId),
   );
 
+  /// How many strokes there are on all the notebook's pages, and how many
+  /// pictures that take up a quarter of their page or more, such as photos of
+  /// handouts, without reading any.
+  Future<({int strokes, int photos})> countInk(String notebookId) async {
+    final row = await _db
+        .customSelect(
+          'SELECT (SELECT COUNT(*) FROM strokes s '
+          'JOIN pages p ON p.id = s.page_id WHERE p.notebook_id = ?1) '
+          'AS strokes, (SELECT COUNT(*) FROM page_images i '
+          'JOIN pages p ON p.id = i.page_id WHERE p.notebook_id = ?1 '
+          'AND i.width * i.height * 4 >= p.width * p.height) AS photos',
+          variables: [Variable.withString(notebookId)],
+          readsFrom: {_db.pages, _db.strokes, _db.pageImages},
+        )
+        .getSingle();
+    return (strokes: row.read<int>('strokes'), photos: row.read<int>('photos'));
+  }
+
   /// The notebook's pages, in order, each with what's on it. They're read
   /// one by one, as all of a big notebook's at once would fill the memory.
   Stream<(NotebookPage, PageContent)> readNotebook(String notebookId) async* {

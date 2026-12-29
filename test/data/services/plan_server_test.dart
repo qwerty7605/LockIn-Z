@@ -38,7 +38,7 @@ void main() {
     final plans = saying({
       'on': true,
       'plans': [
-        {'plan': 'basic', 'pdfs': 15},
+        {'plan': 'pro', 'pdfs': 20},
       ],
       'yours': trial,
     });

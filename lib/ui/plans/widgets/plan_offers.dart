@@ -100,7 +100,7 @@ class _PlanOffersState extends State<PlanOffers> {
   }
 }
 
-/// One plan: how many PDFs it has, what it costs, and a button to get it.
+/// One plan: what it costs, how much there is in it, and a button to get it.
 class _Offer extends StatelessWidget {
   const _Offer({required this.viewModel, required this.plan});
 
@@ -110,6 +110,10 @@ class _Offer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final pdfs = viewModel.plans.pdfs[plan.plan]!;
     final offer = viewModel.offerOf(plan);
     final yours = viewModel.yours;
     final hasPlan = yours?.paid != null && !yours!.hasEnded;
@@ -144,52 +148,57 @@ class _Offer extends StatelessWidget {
           : null,
       child: Padding(
         padding: const EdgeInsets.all(16),
+        // What there's to tap is at the end of the card, so it's in one line
+        // with the other plan's beside it, whatever is above.
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Semantics(
-              header: true,
-              child: Text(name, style: theme.textTheme.titleLarge),
-            ),
-            const SizedBox(height: 4),
-            Text('${pdfsText(viewModel.plans.pdfs[plan.plan]!)} a month'),
-            Text(
-              plan.plan == StudyPlan.plus
-                  ? 'For exam months, or many subjects.'
-                  : 'For studying through the semester.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (offer != null)
-              Text(
-                '${offer.price} ${plan.period.label}',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Some countries' prices are long, and go under the name.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(name, style: theme.textTheme.titleLarge),
+                    ),
+                    if (offer != null)
+                      Text(
+                        '${offer.price} ${plan.period.label}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-            const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                Text('Up to ${pagesText(context, pdfs)} a month'),
+                const SizedBox(height: 4),
+                Text(handoutsText(pdfs), style: quiet),
+                if (settled == null && note != null) ...[
+                  const SizedBox(height: 8),
+                  Text(note, style: quiet),
+                ],
+                const SizedBox(height: 12),
+              ],
+            ),
             if (settled != null)
               _Settled(settled)
-            else ...[
+            else
               FilledButton(
                 onPressed: offer == null || viewModel.isBusy
                     ? null
                     : () => buyFrom(context, viewModel, offer),
                 child: Text(action),
               ),
-              if (note != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  note,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ],
           ],
         ),
       ),

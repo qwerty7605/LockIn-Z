@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
@@ -11,6 +12,8 @@ import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 
+import '../../helpers/images.dart';
+
 void main() {
   late AppDatabase db;
   late NotebookRepository notebooks;
@@ -19,9 +22,9 @@ void main() {
   late Notebook notebook;
   late String pageId;
 
-  Stroke stroke(String id, {required DateTime startedAt}) => Stroke(
+  Stroke stroke(String id, {required DateTime startedAt, String? on}) => Stroke(
     id: id,
-    pageId: pageId,
+    pageId: on ?? pageId,
     tool: StrokeTool.pen,
     color: 0xFF000000,
     width: 2,
@@ -608,6 +611,58 @@ void main() {
 
       expect(await order(), [(pageId, 0)]);
     });
+  });
+
+  test('counts strokes and big pictures without reading them', () async {
+    expect(await pages.countInk(notebook.id), (strokes: 0, photos: 0));
+    await pages.insertPage(
+      NotebookPage(id: 'second', notebookId: notebook.id, position: 1),
+    );
+    final other = await notebooks.createNotebook('Chemistry');
+    final elsewhere = (await pages.getPages(other.id)).single.id;
+    final images = ImageRepository(
+      db,
+      MemoryImageStore(),
+      decoder: FakePictureDecoder(),
+    );
+    Future<PageImage> picture(String page, double width, double height) async {
+      final file = await images.importBytes(
+        page == elsewhere ? other.id : notebook.id,
+        fakeImage(200, 100),
+        name: 'Photo.png',
+      );
+      return PageImage(
+        id: '$page $width',
+        pageId: page,
+        fileId: file.id,
+        x: 0,
+        y: 0,
+        width: width,
+        height: height,
+        addedAt: now,
+      );
+    }
+
+    const half = NotebookPage.a4Height / 2;
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [
+          stroke('a', startedAt: now),
+          stroke('b', startedAt: now),
+          stroke('c', startedAt: now, on: 'second'),
+          stroke('d', startedAt: now, on: elsewhere),
+        ],
+        addedImages: [
+          await picture(pageId, NotebookPage.a4Width, half),
+          await picture('second', NotebookPage.a4Width, half),
+          // A small one, such as a sticker.
+          await picture('second', 60, 60),
+          await picture(elsewhere, NotebookPage.a4Width, half),
+        ],
+      ),
+    );
+
+    expect(await pages.countInk(notebook.id), (strokes: 3, photos: 2));
   });
 
   test('pages keep their size', () async {

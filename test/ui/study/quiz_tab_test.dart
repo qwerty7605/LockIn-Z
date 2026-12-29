@@ -87,10 +87,9 @@ void main() {
     await tester.tap(find.text('Make quiz'));
     await tester.pumpAndSettle();
     expect(find.text('How many questions'), findsOneWidget);
-    expect(find.text('More takes longer to make.'), findsNothing);
+    expect(find.text('More takes longer to make.'), findsOneWidget);
     await tester.tap(find.text('50'));
     await tester.pumpAndSettle();
-    expect(find.text('More takes longer to make.'), findsOneWidget);
     await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
     expect(asked(0), contains('quiz of 50 questions'));
@@ -98,7 +97,6 @@ void main() {
     // It remembers the number for next time.
     await tester.tap(find.text('Make a new quiz'));
     await tester.pumpAndSettle();
-    expect(find.text('More takes longer to make.'), findsOneWidget);
     await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
     expect(asked(1), contains('quiz of 50 questions'));

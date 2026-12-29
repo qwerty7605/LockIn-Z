@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 const item = (more = {}) => ({
-  productId: 'basic',
+  productId: 'pro',
   expiryTime: soon,
   autoRenewingPlan: { autoRenewEnabled: true },
   offerDetails: { basePlanId: 'month' },
@@ -93,7 +93,7 @@ test('signs in as the account, and only at Google', async () => {
 
 test('tells what plan was paid for', async () => {
   assert.deepEqual(await check([200, plan()]), {
-    plan: 'basic',
+    plan: 'pro',
     every: 'month',
     until: Date.parse(soon),
     renews: true,
@@ -109,11 +109,11 @@ test('tells what plan was paid for', async () => {
       acknowledgementState: acknowledged,
       linkedPurchaseToken: 'the-one-before',
       lineItems: [
-        item({ productId: 'plus', offerDetails: { basePlanId: 'year' }, autoRenewingPlan: {} }),
+        item({ productId: 'max', offerDetails: { basePlanId: 'year' }, autoRenewingPlan: {} }),
       ],
     }),
   ]);
-  assert.equal(other.plan, 'plus');
+  assert.equal(other.plan, 'max');
   assert.equal(other.every, 'year');
   assert.equal(other.renews, false);
   assert.equal(other.isCounted, true);
@@ -127,13 +127,13 @@ test('a change that waits gives nothing before its time', async () => {
     200,
     plan({
       lineItems: [
-        item({ productId: 'plus', deferredItemReplacement: { productId: 'basic' } }),
+        item({ productId: 'max', deferredItemReplacement: { productId: 'pro' } }),
         item({ expiryTime: undefined }),
       ],
     }),
   ]);
-  assert.equal(bought.plan, 'plus');
-  assert.deepEqual(bought.next, { plan: 'basic', every: 'month' });
+  assert.equal(bought.plan, 'max');
+  assert.deepEqual(bought.next, { plan: 'pro', every: 'month' });
 });
 
 test('what is not paid for gives no plan', async () => {
@@ -207,11 +207,11 @@ test('only a purchase Google does not know is refused', async () => {
 
 test('tells Google that a purchase counts', async () => {
   answers.push([200, {}], [200, {}], [500, {}]);
-  await googlePlay.done(`plan:${token}`, { plan: 'plus' }, env);
+  await googlePlay.done(`plan:${token}`, { plan: 'max' }, env);
   await googlePlay.done(`refill:${token}`, { refill: true }, env);
-  const [, plus, more] = asked;
-  assert.equal(plus.method, 'POST');
-  assert.ok(plus.url.endsWith(`/subscriptions/plus/tokens/${token}:acknowledge`));
+  const [, max, more] = asked;
+  assert.equal(max.method, 'POST');
+  assert.ok(max.url.endsWith(`/subscriptions/max/tokens/${token}:acknowledge`));
   assert.ok(more.url.endsWith(`/products/refill/tokens/${token}:consume`));
-  await assert.rejects(googlePlay.done(`plan:${token}`, { plan: 'plus' }, env));
+  await assert.rejects(googlePlay.done(`plan:${token}`, { plan: 'max' }, env));
 });

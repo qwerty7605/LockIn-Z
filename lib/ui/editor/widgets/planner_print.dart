@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../domain/models/days_off.dart';
+import '../../../domain/models/month_names.dart';
 import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../../domain/models/page_text.dart';
@@ -54,20 +55,6 @@ class PlannerPrint {
   final List<PlannerLink> links;
 }
 
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 const _weekdays = [
   'Monday',
   'Tuesday',
@@ -88,7 +75,7 @@ List<int> _weekdayOrder(PlannerTemplate template) => template.weekStartsMonday
     : const [7, 1, 2, 3, 4, 5, 6];
 
 String _shortDate(DateTime day) =>
-    '${_months[day.month - 1].substring(0, 3)} '
+    '${monthNames[day.month - 1].substring(0, 3)} '
     '${day.day}';
 
 /// The page's title, like "January 2027".
@@ -98,7 +85,7 @@ String plannerTitle(PlannerTemplate template) {
   if (template.undated) {
     return switch (template.kind) {
       PlannerPageKind.year => 'Year at a glance',
-      PlannerPageKind.month => _months[date.month - 1],
+      PlannerPageKind.month => monthNames[date.month - 1],
       PlannerPageKind.week => 'Week of ________',
       PlannerPageKind.day => 'Date ________',
       _ => template.tab?.name ?? _sectionTitle(template.kind),
@@ -108,9 +95,9 @@ String plannerTitle(PlannerTemplate template) {
     PlannerPageKind.year =>
       date.month == 1
           ? '${date.year}'
-          : '${_months[date.month - 1]} ${date.year} – '
-                '${_months[last.month - 1]} ${last.year}',
-    PlannerPageKind.month => '${_months[date.month - 1]} ${date.year}',
+          : '${monthNames[date.month - 1]} ${date.year} – '
+                '${monthNames[last.month - 1]} ${last.year}',
+    PlannerPageKind.month => '${monthNames[date.month - 1]} ${date.year}',
     PlannerPageKind.week =>
       date.month == last.month
           ? '${_shortDate(date)} – ${last.day}, ${last.year}'
@@ -119,7 +106,7 @@ String plannerTitle(PlannerTemplate template) {
           : '${_shortDate(date)}, ${date.year} – '
                 '${_shortDate(last)}, ${last.year}',
     PlannerPageKind.day =>
-      '${_weekdays[date.weekday - 1]}, ${_months[date.month - 1]} '
+      '${_weekdays[date.weekday - 1]}, ${monthNames[date.month - 1]} '
           '${date.day}, ${date.year}',
     PlannerPageKind.dayNotes =>
       'Notes, ${_weekdays[date.weekday - 1]}, ${_shortDate(date)}',
@@ -497,7 +484,7 @@ void _binder(
       marks.add(_box(tab, _monthTabColor(template, month, isHere)));
       labels.add(
         _label(
-          _months[month.month - 1].substring(0, 3).toUpperCase(),
+          monthNames[month.month - 1].substring(0, 3).toUpperCase(),
           tab.center.dx - 7.5,
           tab.center.dy - 4.5,
           size: 7,
@@ -691,7 +678,7 @@ void _year(
     final otherYear = month.year != template.date.year && !template.undated;
     labels.add(
       _label(
-        '${_months[month.month - 1]}${otherYear ? ' ${month.year}' : ''}',
+        '${monthNames[month.month - 1]}${otherYear ? ' ${month.year}' : ''}',
         area.left + 6,
         area.top + 4,
         size: 10,

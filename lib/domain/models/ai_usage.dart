@@ -47,6 +47,24 @@ class AiTokens {
   }
 }
 
+/// About what it takes to make something of notes of [notes] tokens that the
+/// AI hasn't read lately: so many flashcards or quiz questions, or else a
+/// summary. As measured on 2026-12-21 with 50 pages, which were 21,000 tokens:
+/// 3,100 written for a summary, 1,800 for 50 flashcards and 4,900 for 50
+/// questions.
+AiTokens aboutTokensFor({
+  required int notes,
+  int cards = 0,
+  int questions = 0,
+}) {
+  // What to make of them is told in some 600.
+  final read = notes + 600;
+  final written = cards > 0 || questions > 0
+      ? 36 * cards + 98 * questions
+      : math.min(3100, 500 + notes ~/ 8);
+  return AiTokens(input: read, stored: read, output: written);
+}
+
 /// What an OpenAI model costs, in US dollars per million tokens.
 class AiPrice {
   const AiPrice({

@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 /** What the shop says of a plan bought now, unless [more] says otherwise. */
-function bought(plan = 'basic', every = 'month', more = {}) {
+function bought(plan = 'pro', every = 'month', more = {}) {
   return {
     plan,
     every,
@@ -92,14 +92,14 @@ test('counts months from day to day, and to the last day of short ones', () => {
 });
 
 test('a monthly plan has its PDFs until the month ends, and again after it', () => {
-  const { yours: first, isNew } = claim(bought('basic'));
+  const { yours: first, isNew } = claim(bought('pro'));
 
   assert.ok(isNew);
   assert.deepEqual(first, {
-    plan: 'basic',
+    plan: 'pro',
     every: 'month',
-    pdfs: 15,
-    left: 15,
+    pdfs: 20,
+    left: 20,
     usedUp: false,
     again: '2027-02-10T08:00:00.000Z',
     until: '2027-02-10T08:00:00.000Z',
@@ -111,7 +111,7 @@ test('a monthly plan has its PDFs until the month ends, and again after it', () 
     refillUntil: '2027-02-10T08:00:00.000Z',
   });
 
-  use(12.5);
+  use(17.5);
   assert.equal(yours().left, 2.5);
   use(2.5);
   assert.equal(yours().left, 0);
@@ -120,26 +120,26 @@ test('a monthly plan has its PDFs until the month ends, and again after it', () 
 
   // Paid again, for the next month.
   now = at('2027-02-10T08:00:00Z');
-  const next = yours('pass1', bought('basic', 'month', { until: at('2027-03-10T08:00:00Z') }));
-  assert.equal(next.left, 15);
+  const next = yours('pass1', bought('pro', 'month', { until: at('2027-03-10T08:00:00Z') }));
+  assert.equal(next.left, 20);
   assert.equal(next.again, '2027-03-10T08:00:00.000Z');
-  use(15);
+  use(20);
   assert.equal(refused(), 'used_up');
 });
 
 test('what is not used is not kept for the next month', () => {
-  claim(bought('plus'));
+  claim(bought('max'));
   use(3);
   now = at('2027-02-10T09:00:00Z');
 
-  assert.equal(yours('pass1', bought('plus', 'month', { until: at('2027-03-10T08:00:00Z') })).left, 50);
+  assert.equal(yours('pass1', bought('max', 'month', { until: at('2027-03-10T08:00:00Z') })).left, 45);
 });
 
 test('a yearly plan starts again each month, on the day it was bought', () => {
   now = at('2027-01-31T08:00:00Z');
-  const what = bought('basic', 'year');
+  const what = bought('pro', 'year');
   claim(what);
-  use(15);
+  use(20);
   assert.equal(refused(), 'used_up');
   assert.equal(yours().again, '2027-02-28T08:00:00.000Z');
   assert.equal(yours().until, '2028-01-31T08:00:00.000Z');
@@ -152,15 +152,15 @@ test('a yearly plan starts again each month, on the day it was bought', () => {
     now = at(from) - minute;
     yours('pass1', what);
     now = at(from);
-    assert.equal(yours('pass1', what).left, 15, from);
+    assert.equal(yours('pass1', what).left, 20, from);
     assert.equal(yours().again, again);
     use(1);
-    assert.equal(yours().left, 14);
+    assert.equal(yours().left, 19);
   }
 });
 
 test('the last month of a plan that was cancelled has none after it', () => {
-  const what = bought('plus', 'year', { renews: false });
+  const what = bought('max', 'year', { renews: false });
   claim(what);
   assert.equal(yours().again, '2027-02-10T08:00:00.000Z');
 
@@ -168,7 +168,7 @@ test('the last month of a plan that was cancelled has none after it', () => {
   const last = yours('pass1', what);
   assert.equal(last.again, null);
   assert.equal(last.until, '2028-01-10T08:00:00.000Z');
-  assert.equal(last.left, 50);
+  assert.equal(last.left, 45);
   assert.equal(refused(), null);
 
   now = at('2028-01-10T08:00:00Z');
@@ -177,8 +177,8 @@ test('the last month of a plan that was cancelled has none after it', () => {
 });
 
 test('one goes through while anything is left, and the rest is on the house', () => {
-  claim(bought('basic'));
-  use(14.98);
+  claim(bought('pro'));
+  use(19.98);
   const { held } = store.reserve({ pass: 'pass1', most: pdf, likely: pdf / 2 });
 
   const { yours: after } = store.settle({ held, micros: pdf });
@@ -187,12 +187,12 @@ test('one goes through while anything is left, and the rest is on the house', ()
   assert.equal(refused(), 'used_up');
   // It isn't taken from the next month.
   now = at('2027-02-10T08:00:00Z');
-  assert.equal(yours('pass1', bought()).left, 15);
+  assert.equal(yours('pass1', bought()).left, 20);
 });
 
 test('many at once cannot take more than there is', () => {
-  claim(bought('basic'));
-  use(13);
+  claim(bought('pro'));
+  use(18);
   const answers = Array.from({ length: 20 }, () =>
     store.reserve({ pass: 'pass1', most: pdf, likely: pdf / 2 }),
   );
@@ -206,22 +206,22 @@ test('many at once cannot take more than there is', () => {
 });
 
 test('an answer that got lost counts as much as one mostly does', () => {
-  claim(bought('basic'));
+  claim(bought('pro'));
   const { held } = store.reserve({ pass: 'pass1', most: pdf, likely: pdf / 2 });
   now += 9 * minute;
   store.reserve({ pass: 'pass1', most: pdf, likely: pdf / 2 });
-  assert.equal(yours().left, 15);
+  assert.equal(yours().left, 20);
 
   now += minute;
   store.settle({ held: store.reserve({ pass: 'pass1', most: pdf, likely: 0 }).held, micros: 0 });
-  assert.equal(yours().left, 14.5);
+  assert.equal(yours().left, 19.5);
 
   // Should it come after all, it isn't counted again.
-  assert.equal(store.settle({ held, micros: pdf }).yours.left, 14.5);
+  assert.equal(store.settle({ held, micros: pdf }).yours.left, 19.5);
 });
 
 test('an answer is counted once', () => {
-  claim(bought('basic'));
+  claim(bought('pro'));
   const { held } = store.reserve({ pass: 'pass1', most: pdf, likely: pdf / 2 });
 
   store.settle({ held, micros: pdf });
@@ -229,14 +229,14 @@ test('an answer is counted once', () => {
   store.settle({ held: { id: 'made-up', plan: held.plan }, micros: pdf });
   store.settle({ held: { id: held.id, plan: 'made-up' }, micros: pdf });
 
-  assert.equal(yours().left, 14);
+  assert.equal(yours().left, 19);
 });
 
 test('a refill is used first and ends with the month', () => {
-  claim(bought('basic'));
-  use(15);
+  claim(bought('pro'));
+  use(20);
   now = at('2027-01-20T08:00:00Z');
-  yours('pass1', bought('basic', 'month', { until: at('2027-02-10T08:00:00Z') }));
+  yours('pass1', bought('pro', 'month', { until: at('2027-02-10T08:00:00Z') }));
 
   const { yours: after, isNew } = claim({ refill: true }, { purchase: 'r1', pass: 'pass1' });
 
@@ -245,19 +245,19 @@ test('a refill is used first and ends with the month', () => {
   assert.equal(after.left, 0);
   assert.ok(!after.usedUp);
   use(5);
-  assert.equal(yours().refill.left, 30);
+  assert.equal(yours().refill.left, 10);
 
   now = at('2027-02-10T08:00:00Z');
-  const next = yours('pass1', bought('basic', 'month', { until: at('2027-03-10T08:00:00Z') }));
+  const next = yours('pass1', bought('pro', 'month', { until: at('2027-03-10T08:00:00Z') }));
   assert.equal(next.refill, null);
-  assert.equal(next.left, 15);
+  assert.equal(next.left, 20);
 });
 
 test('an answer can take the last of a refill and the rest of the month', () => {
-  claim(bought('basic'));
-  use(14);
+  claim(bought('pro'));
+  use(19);
   claim({ refill: true }, { purchase: 'r1', pass: 'pass1' });
-  use(34.5);
+  use(14.5);
   const { held } = store.reserve({ pass: 'pass1', most: pdf, likely: pdf / 2 });
 
   const { yours: after } = store.settle({ held, micros: pdf });
@@ -267,7 +267,7 @@ test('an answer can take the last of a refill and the rest of the month', () => 
 });
 
 test('a refill of a yearly plan ends in a month, but not after the plan', () => {
-  const what = bought('plus', 'year');
+  const what = bought('max', 'year');
   claim(what);
   now = at('2027-03-05T08:00:00Z');
   assert.equal(yours('pass1', what).refillUntil, '2027-04-05T08:00:00.000Z');
@@ -283,24 +283,24 @@ test('a refill of a yearly plan ends in a month, but not after the plan', () => 
 });
 
 test('a refill counts once, whoever shows it', () => {
-  claim(bought('basic'));
-  claim(bought('basic'), { purchase: 'p2', newPass: 'pass2' });
+  claim(bought('pro'));
+  claim(bought('pro'), { purchase: 'p2', newPass: 'pass2' });
   claim({ refill: true }, { purchase: 'r1', pass: 'pass1' });
 
   // Again, as when the answer got lost, and for somebody else.
-  assert.equal(claim({ refill: true }, { purchase: 'r1', pass: 'pass1' }).yours.refill.left, 35);
+  assert.equal(claim({ refill: true }, { purchase: 'r1', pass: 'pass1' }).yours.refill.left, refillPdfs);
   assert.equal(claim({ refill: true }, { purchase: 'r1', pass: 'pass2' }).yours.refill, null);
   // One the shop knows as counted, though it isn't known here.
   assert.equal(
     claim({ refill: true, isCounted: true }, { purchase: 'r2', pass: 'pass1' }).refused,
     'not_bought',
   );
-  assert.equal(yours().refill.left, 35);
+  assert.equal(yours().refill.left, refillPdfs);
 });
 
 test('a refill needs a plan that still goes', () => {
   store.startTrial({ device: 'd1', newPass: 'try1', network: 'n', range: 'r' });
-  claim(bought('basic', 'month', { renews: false }));
+  claim(bought('pro', 'month', { renews: false }));
   const refill = { refill: true };
 
   assert.equal(claim(refill, { purchase: 'r1' }).refused, 'no_plan');
@@ -311,17 +311,17 @@ test('a refill needs a plan that still goes', () => {
   assert.equal(yours().refillUntil, null);
   assert.equal(claim(refill, { purchase: 'r1', pass: 'pass1' }).refused, 'no_plan');
   // It still counts for a plan got afterwards.
-  claim(bought('basic'), { purchase: 'p2', newPass: 'pass2' });
-  assert.equal(claim(refill, { purchase: 'r1', pass: 'pass2' }).yours.refill.left, 35);
+  claim(bought('pro'), { purchase: 'p2', newPass: 'pass2' });
+  assert.equal(claim(refill, { purchase: 'r1', pass: 'pass2' }).yours.refill.left, refillPdfs);
 });
 
 test('changing to another plan keeps what was used this month', () => {
   const until = at('2027-02-10T08:00:00Z');
-  claim(bought('basic'));
-  use(15);
+  claim(bought('pro'));
+  use(20);
   now = at('2027-01-20T08:00:00Z');
 
-  const { yours: after, isNew } = claim(bought('plus', 'month', { until }), {
+  const { yours: after, isNew } = claim(bought('max', 'month', { until }), {
     purchase: 'p2',
     follows: 'p1',
     pass: 'pass1',
@@ -330,61 +330,61 @@ test('changing to another plan keeps what was used this month', () => {
 
   // The same pass, on all their phones.
   assert.ok(!isNew);
-  assert.equal(after.plan, 'plus');
-  assert.equal(after.left, planPdfs.plus - 15);
+  assert.equal(after.plan, 'max');
+  assert.equal(after.left, planPdfs.max - 20);
   // The old purchase isn't one any more.
   assert.equal(
-    claim(bought('basic', 'month', { until: now }), { purchase: 'p1' }).refused,
+    claim(bought('pro', 'month', { until: now }), { purchase: 'p1' }).refused,
     'plan_ended',
   );
-  assert.equal(yours().plan, 'plus');
+  assert.equal(yours().plan, 'max');
 });
 
 test('a smaller plan can wait until this one is over', () => {
-  claim(bought('plus'));
+  claim(bought('max'));
   const end = addMonths(now, 1);
   use(40);
   now += day;
   // Until then nothing changes, whichever purchase the shop knows it by.
-  const waits = bought('plus', 'month', { until: end, next: { plan: 'basic', every: 'month' } });
+  const waits = bought('max', 'month', { until: end, next: { plan: 'pro', every: 'month' } });
   const { yours: changed, isNew } = claim(waits, { purchase: 'p2', follows: 'p1', pass: 'pass1' });
   assert.equal(isNew, false);
-  assert.deepEqual(changed.next, { plan: 'basic', every: 'month' });
-  assert.deepEqual([changed.plan, changed.pdfs, changed.left], ['plus', 50, 10]);
+  assert.deepEqual(changed.next, { plan: 'pro', every: 'month' });
+  assert.deepEqual([changed.plan, changed.pdfs, changed.left], ['max', 45, 5]);
 
   now = end;
-  const then = yours('pass1', bought('basic'));
-  assert.deepEqual([then.plan, then.pdfs, then.left, then.next], ['basic', 15, 15, null]);
+  const then = yours('pass1', bought('pro'));
+  assert.deepEqual([then.plan, then.pdfs, then.left, then.next], ['pro', 20, 20, null]);
 });
 
 test('money given back takes a change that waits along', () => {
-  claim(bought('plus', 'month', { next: { plan: 'basic', every: 'month' } }));
+  claim(bought('max', 'month', { next: { plan: 'pro', every: 'month' } }));
   now += day;
   const ended = yours('pass1', null);
   assert.deepEqual([ended.ended, ended.next], [true, null]);
 });
 
 test('changing to a yearly plan starts the count again', () => {
-  claim(bought('basic'));
-  use(15);
+  claim(bought('pro'));
+  use(20);
   now = at('2027-01-20T08:00:00Z');
 
   // With what was left of the month added to the year.
-  const { yours: after } = claim(bought('basic', 'year', { until: at('2028-02-07T08:00:00Z') }), {
+  const { yours: after } = claim(bought('pro', 'year', { until: at('2028-02-07T08:00:00Z') }), {
     purchase: 'p2',
     follows: 'p1',
     pass: 'pass1',
   });
 
-  assert.equal(after.left, 15);
+  assert.equal(after.left, 20);
   assert.equal(after.again, '2027-02-07T08:00:00.000Z');
 });
 
 test('a late payment keeps the plan going, without a new month', () => {
-  claim(bought('basic'));
-  use(12);
+  claim(bought('pro'));
+  use(17);
   now = at('2027-02-10T08:00:00Z');
-  const late = bought('basic', 'month', { until: at('2027-02-17T08:00:00Z'), unpaid: true });
+  const late = bought('pro', 'month', { until: at('2027-02-17T08:00:00Z'), unpaid: true });
 
   const during = yours('pass1', late);
   assert.ok(during.unpaid);
@@ -396,8 +396,8 @@ test('a late payment keeps the plan going, without a new month', () => {
 
   // Then it's paid.
   now = at('2027-02-12T08:00:00Z');
-  const paid = yours('pass1', bought('basic', 'month', { until: at('2027-03-10T08:00:00Z') }));
-  assert.equal(paid.left, 15);
+  const paid = yours('pass1', bought('pro', 'month', { until: at('2027-03-10T08:00:00Z') }));
+  assert.equal(paid.left, 20);
   assert.ok(!paid.unpaid);
 
   // Or it never is.
@@ -409,7 +409,7 @@ test('a late payment keeps the plan going, without a new month', () => {
 });
 
 test('asks the shop once a day and when the plan ends, not each time', () => {
-  claim(bought('basic'));
+  claim(bought('pro'));
   const asks = () => !!store.yours({ pass: 'pass1' }).ask;
   assert.ok(!asks());
   now += day - minute;
@@ -419,7 +419,7 @@ test('asks the shop once a day and when the plan ends, not each time', () => {
   assert.deepEqual(store.reserve({ pass: 'pass1', most: 1, likely: 1 }), {
     ask: { id: 'id1', shop: 'shop', proof: 'of p1' },
   });
-  store.told({ id: 'id1', bought: bought('basic', 'month', { until: now + 2 * hour }) });
+  store.told({ id: 'id1', bought: bought('pro', 'month', { until: now + 2 * hour }) });
   assert.ok(!asks());
   // Just when it ends, as it may be paid again.
   now += 2 * hour;
@@ -431,18 +431,18 @@ test('asks the shop once a day and when the plan ends, not each time', () => {
 });
 
 test('money given back ends a plan at once', () => {
-  claim(bought('plus', 'year'));
+  claim(bought('max', 'year'));
   now += day;
 
   assert.ok(yours('pass1', null).ended);
 
   assert.equal(refused(), 'plan_ended');
-  assert.equal(yours().left, 50);
+  assert.equal(yours().left, 45);
   assert.equal(yours().again, null);
 });
 
 test('who paid need not wait for a shop that cannot be asked', () => {
-  claim(bought('basic'));
+  claim(bought('pro'));
   now += 5 * day;
   assert.ok(!yours('pass1', undefined).ended);
   assert.equal(refused(), null);
@@ -457,7 +457,7 @@ test('who paid need not wait for a shop that cannot be asked', () => {
 
   // It answers again.
   now += 10 * minute;
-  assert.ok(!yours('pass1', bought('basic', 'month', { until: at('2027-03-10T08:00:00Z') })).ended);
+  assert.ok(!yours('pass1', bought('pro', 'month', { until: at('2027-03-10T08:00:00Z') })).ended);
 });
 
 test('the free try is once for each phone, also after installing again', () => {
@@ -507,7 +507,7 @@ test('without free tries nobody gets one, nor goes on with an old one', () => {
   assert.equal(refused('try2'), 'needs_plan');
   assert.equal(store.yours({ pass: 'try1' }).yours, null);
   // Who had one can buy a plan all the same.
-  assert.equal(claim(bought(), { pass: 'try1' }).yours.left, planPdfs.basic);
+  assert.equal(claim(bought(), { pass: 'try1' }).yours.left, planPdfs.pro);
 });
 
 test('one network can start only so many free tries in a day', () => {
@@ -533,33 +533,33 @@ test('one network can start only so many free tries in a day', () => {
 
 test('a plan works on so many phones, and the last ones count', () => {
   for (let n = 1; n <= mostPasses + 2; n++) {
-    assert.ok(claim(bought('basic'), { newPass: `pass${n}` }).isNew);
+    assert.ok(claim(bought('pro'), { newPass: `pass${n}` }).isNew);
     now += 1;
   }
   assert.equal(store.yours({ pass: 'pass1' }).yours, null);
   assert.equal(store.yours({ pass: 'pass2' }).yours, null);
   // They share what's left.
   use(5, 'pass3');
-  assert.equal(yours(`pass${mostPasses + 2}`).left, 10);
+  assert.equal(yours(`pass${mostPasses + 2}`).left, 15);
   // One that has a pass keeps it.
-  assert.ok(!claim(bought('basic'), { pass: 'pass3', newPass: 'more' }).isNew);
+  assert.ok(!claim(bought('pro'), { pass: 'pass3', newPass: 'more' }).isNew);
 });
 
 test('a purchase that is over gives nobody a plan', () => {
-  assert.equal(claim(bought('plus', 'month', { until: now })).refused, 'plan_ended');
+  assert.equal(claim(bought('max', 'month', { until: now })).refused, 'plan_ended');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM plans').get().n, 0);
 });
 
 test('forgets plans half a year after they ended, but not free tries', () => {
   store.startTrial({ device: 'd1', newPass: 'try1', network: 'n', range: 'n' });
-  claim(bought('basic', 'month', { renews: false }));
+  claim(bought('pro', 'month', { renews: false }));
   store.reserve({ pass: 'pass1', most: 1, likely: 1 });
   now += 100 * day;
-  claim(bought('basic'), { purchase: 'p2', newPass: 'pass2' });
-  assert.equal(yours('pass1', null).plan, 'basic');
+  claim(bought('pro'), { purchase: 'p2', newPass: 'pass2' });
+  assert.equal(yours('pass1', null).plan, 'pro');
 
   now += 120 * day;
-  claim(bought('basic'), { purchase: 'p3', newPass: 'pass3' });
+  claim(bought('pro'), { purchase: 'p3', newPass: 'pass3' });
 
   assert.equal(store.yours({ pass: 'pass1' }).yours, null);
   assert.equal(yours('try1').plan, 'trial');
@@ -574,7 +574,7 @@ test('odd words stay words', () => {
   const odd = "'; DROP TABLE plans; --";
   assert.equal(refused(odd), 'needs_plan');
   store.startTrial({ device: odd, newPass: odd, network: odd, range: odd });
-  claim(bought('basic'), { purchase: odd, newPass: 'pass1' });
+  claim(bought('pro'), { purchase: odd, newPass: 'pass1' });
   assert.equal(yours(odd).plan, 'trial');
-  assert.equal(yours().plan, 'basic');
+  assert.equal(yours().plan, 'pro');
 });

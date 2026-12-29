@@ -208,7 +208,7 @@ class ClassSchedule {
 
   final String id;
 
-  /// Such as "First semester 2026–2027"; shown on its picture.
+  /// Such as "First semester" or "August 2026"; shown on its picture.
   final String title;
   final List<ScheduleClass> classes;
   final ScheduleLook look;

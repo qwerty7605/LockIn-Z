@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/quiz.dart';
+import '../../../domain/models/study_plan.dart';
 import '../../../domain/models/summary.dart';
 import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/plan_text.dart';
 import '../../core/sheet.dart';
+import '../../core/try_or_tell.dart';
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
 
@@ -84,11 +89,7 @@ Future<void> askThenMake(
 ) async {
   final asked = await showSheet<_Asked>(
     context,
-    builder: (context) => _FocusSheet(
-      making: making,
-      last: viewModel.lastFocus[making.name] ?? '',
-      lastAmount: viewModel.lastAmount[making.name],
-    ),
+    builder: (context) => _FocusSheet(viewModel: viewModel, making: making),
   );
   if (asked == null || !context.mounted) return;
   viewModel.lastFocus[making.name] = asked.focus;
@@ -121,32 +122,58 @@ Future<void> askThenMake(
 }
 
 class _FocusSheet extends StatefulWidget {
-  const _FocusSheet({
-    required this.making,
-    required this.last,
-    this.lastAmount,
-  });
+  const _FocusSheet({required this.viewModel, required this.making});
 
+  final StudyViewModel viewModel;
   final StudyMaking making;
-  final String last;
-
-  /// How many were asked for last time, if [making] can be counted.
-  final int? lastAmount;
 
   @override
   State<_FocusSheet> createState() => _FocusSheetState();
 }
 
 class _FocusSheetState extends State<_FocusSheet> {
-  late final _focus = TextEditingController(text: widget.last);
+  late final _focus = TextEditingController(
+    text: widget.viewModel.lastFocus[widget.making.name],
+  );
 
-  /// How many to make; unused when [StudyMaking.amounts] is empty.
-  late int _amount = switch (widget.making.amounts) {
-    [] => 0,
-    final amounts when amounts.contains(widget.lastAmount) =>
-      widget.lastAmount!,
-    [final usual, ...] => usual,
+  /// How many to make, first as many as last time; unused when
+  /// [StudyMaking.amounts] is empty.
+  late int _amount = switch (widget.viewModel.lastAmount[widget.making.name]) {
+    final last? when widget.making.amounts.contains(last) => last,
+    _ => widget.making.amounts.firstOrNull ?? 0,
   };
+
+  /// About how long the notes are; null until that's known.
+  int? _notes;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_lookAtNotes());
+  }
+
+  Future<void> _lookAtNotes() async {
+    try {
+      final notes = await widget.viewModel.aboutNotes();
+      if (mounted) setState(() => _notes = notes);
+    } catch (error, stackTrace) {
+      // It can be made all the same.
+      reportError(error, stackTrace);
+    }
+  }
+
+  /// About how much of the user's plan this will use, in the PDFs plans are
+  /// counted in, once that's known.
+  double? get _use {
+    final notes = _notes;
+    return notes == null
+        ? null
+        : widget.viewModel.aboutPdfs(
+            notes,
+            cards: widget.making == StudyMaking.flashcards ? _amount : 0,
+            questions: widget.making == StudyMaking.quiz ? _amount : 0,
+          );
+  }
 
   @override
   void dispose() {
@@ -186,15 +213,13 @@ class _FocusSheetState extends State<_FocusSheet> {
                 picked: _amount,
                 onPicked: (amount) => setState(() => _amount = amount),
               ),
-              if (_amount > amounts.first) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'More takes longer to make.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                'More takes longer to make.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-              ],
+              ),
             ],
             const SizedBox(height: 16),
             TextField(
@@ -223,6 +248,10 @@ class _FocusSheetState extends State<_FocusSheet> {
                   ),
               ],
             ),
+            if (widget.viewModel.plans.isOn) ...[
+              const SizedBox(height: 16),
+              _Use(plans: widget.viewModel.plans, part: _use),
+            ],
             const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -245,6 +274,39 @@ class _FocusSheetState extends State<_FocusSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// About how much of the user's plan making something uses: [part], in the
+/// PDFs plans are counted in; nothing while that's null.
+class _Use extends StatelessWidget {
+  const _Use({required this.plans, required this.part});
+
+  final PlansOverview plans;
+  final double? part;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget text(double part) => Text(
+      aboutUseText(plans, part),
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    return Stack(
+      children: [
+        // The longest it can say keeps its room, so nothing moves.
+        Visibility(
+          visible: false,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: text(0),
+        ),
+        if (part case final part?) text(part),
+      ],
     );
   }
 }
