@@ -276,8 +276,11 @@ class _Controls extends StatelessWidget {
           ],
         ),
         // Keeps its room, so nothing moves when it doesn't apply.
-        Visibility.maintain(
+        Visibility(
           visible: !whole,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
           child: Text(
             'Drag to move. Pinch or slide to zoom.',
             textAlign: TextAlign.center,

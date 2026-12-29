@@ -153,10 +153,13 @@ void main() {
         tester.getRect(each),
     ];
     final before = all();
+    expect(find.semantics.byLabel(RegExp('Drag to move')), findsOneWidget);
     await tester.tap(find.text(_choices.whole));
     await tester.pumpAndSettle();
     expect(all(), before);
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+    // A screen reader doesn't say it can be dragged either.
+    expect(find.semantics.byLabel(RegExp('Drag to move')), findsNothing);
     // All of it is in the frame.
     final frame = tester.getRect(find.byKey(_frame));
     expect(_around(tester).width, closeTo(frame.width, 0.01));

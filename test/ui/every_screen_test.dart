@@ -591,8 +591,9 @@ class _Walk {
     }
   }
 
-  /// Looks for words and icons nearer to a side of a sheet or top bar than
-  /// those of the others are, and for a sheet that starts further in.
+  /// Looks for words and icons nearer to a side of a sheet, question or top
+  /// bar than those of the others are, for buttons nearer to a side of a card
+  /// than the rest, and for a sheet that starts further in.
   void _findUneven() {
     for (final sheet in find.byType(BottomSheet).evaluate()) {
       final card = tester.getRect(
@@ -617,6 +618,47 @@ class _Walk {
         if (math.min(left, right) < 15) {
           _new.add('at $left and $right in a top bar: "$words"');
         }
+      }
+    }
+    for (final question in find.byType(Dialog).evaluate()) {
+      // Flutter's own to pick a date or time are laid out in their own way.
+      if (question.findAncestorWidgetOfExactType<DatePickerDialog>() != null ||
+          question.findAncestorWidgetOfExactType<TimePickerDialog>() != null) {
+        continue;
+      }
+      final card = tester.getRect(
+        find
+            .descendant(of: _this(question), matching: find.byType(Material))
+            .first,
+      );
+      // Its margin gets smaller as the words get bigger, as Flutter has it.
+      final bigger = MediaQuery.textScalerOf(question).scale(14) / 14 - 1;
+      final margin = 24 * (1 - bigger.clamp(0, 1) * 2 / 3);
+      for (final (:left, :right, :words) in _roomBeside(
+        _this(question),
+        card,
+      )) {
+        if (math.min(left, right) < margin - 1) {
+          _new.add('at $left and $right in a question: "$words"');
+        }
+      }
+    }
+    final framed = find.byWidgetPredicate(
+      (widget) => widget is FilledButton || widget is OutlinedButton,
+    );
+    for (final element in framed.hitTestable().evaluate()) {
+      if (element.findAncestorWidgetOfExactType<Card>() == null) continue;
+      final side = _sidesOf(element);
+      if (side == null || _placeOf(element).isAside) continue;
+      final button = tester.getRect(
+        find
+            .descendant(of: _this(element), matching: find.byType(Material))
+            .first,
+      );
+      final over = math.max(side.left - button.left, button.right - side.right);
+      if (over > 1) {
+        final words = _roomBeside(_this(element), button).firstOrNull?.words;
+        _new.add('$over nearer to a side than the rest: "$words"');
       }
     }
   }

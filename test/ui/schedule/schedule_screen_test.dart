@@ -11,6 +11,7 @@ import 'package:lockin_z/domain/models/class_schedule.dart';
 import 'package:lockin_z/domain/models/schedule_reading.dart';
 import 'package:lockin_z/ui/core/pick_field.dart';
 import 'package:lockin_z/ui/core/problem_text.dart';
+import 'package:lockin_z/ui/core/weekday_choice.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
 import 'package:lockin_z/ui/schedule/widgets/class_sheet.dart';
 import 'package:lockin_z/ui/schedule/widgets/schedule_picture.dart';
@@ -358,6 +359,23 @@ void main() {
       expect(find.text('Pick the days it meets.'), findsOneWidget);
       // One without a time is fine: it isn't known yet.
       await tester.ensureVisible(find.byTooltip('Remove this time'));
+      // Its cross is in the corner of the card, as far in as the days are.
+      final card = tester.getRect(
+        find.ancestor(
+          of: find.byType(WeekdayChoice),
+          matching: find.byType(Card),
+        ),
+      );
+      final cross = tester.getRect(
+        find.descendant(
+          of: find.byTooltip('Remove this time'),
+          matching: find.byType(Icon),
+        ),
+      );
+      final days = tester.getRect(find.byType(WeekdayChoice));
+      expect(days.left - card.left, 12);
+      expect(card.right - days.right, 12);
+      expect(card.right - cross.right, 12);
       await tester.tap(find.byTooltip('Remove this time'));
       await tester.pumpAndSettle();
       await save(tester);

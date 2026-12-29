@@ -91,6 +91,26 @@ void main() {
     }
   });
 
+  testWidgets('a switch ends where everything else does', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.of(const AppLook(), Brightness.light),
+        home: Scaffold(
+          body: SwitchListTile(
+            title: const Text('Vibrate'),
+            value: true,
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    final row = tester.getRect(find.byType(SwitchListTile));
+    final button = tester.getRect(find.byType(Switch));
+    expect(row.right - button.right, 16);
+    // As wide as what's seen of it.
+    expect(button.width, 52);
+  });
+
   test('grays and words have no color, whatever the main color', () {
     for (final color in mainColors) {
       for (final brightness in Brightness.values) {

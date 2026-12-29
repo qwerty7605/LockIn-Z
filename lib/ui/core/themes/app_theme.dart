@@ -332,6 +332,8 @@ abstract final class AppTheme {
         inactiveTrackColor: colors.primaryContainer,
       ),
       switchTheme: SwitchThemeData(
+        // It has 4 around it otherwise, and ended before everything else.
+        padding: EdgeInsets.zero,
         trackColor: WidgetStateProperty.resolveWith(
           (states) =>
               states.contains(WidgetState.selected) ? colors.primary : null,

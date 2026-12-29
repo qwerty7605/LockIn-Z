@@ -22,15 +22,24 @@ class PlayerBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+          // The buttons at the ends have 12 of their own.
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _PlaybackSlider(viewModel: viewModel),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: _PlaybackSlider(viewModel: viewModel),
+              ),
               Row(
                 children: [
-                  _SpeedButton(viewModel: viewModel),
-                  const Spacer(),
+                  // As wide as the other end, so play stays in the middle.
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _SpeedButton(viewModel: viewModel),
+                    ),
+                  ),
                   IconButton(
                     tooltip: 'Back 10 seconds',
                     icon: const Icon(Icons.replay_10),
@@ -54,11 +63,15 @@ class PlayerBar extends StatelessWidget {
                     icon: const Icon(Icons.forward_10),
                     onPressed: () => viewModel.skipPlayback(_skip),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Close player',
-                    icon: const Icon(LucideIcons.x),
-                    onPressed: viewModel.closePlayer,
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: IconButton(
+                        tooltip: 'Close player',
+                        icon: const Icon(LucideIcons.x),
+                        onPressed: viewModel.closePlayer,
+                      ),
+                    ),
                   ),
                 ],
               ),

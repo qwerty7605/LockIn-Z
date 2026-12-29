@@ -682,38 +682,36 @@ class _HolidaysOffer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.symmetric(vertical: 8),
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const ListTile(
-            leading: Icon(LucideIcons.treePalm),
-            title: Text('Show Philippine holidays?'),
-            subtitle: Text(
-              "There's no class on them, so your classes' reminders and "
-              'alarms stay quiet.',
-            ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ListTile(
+          leading: Icon(LucideIcons.treePalm),
+          title: Text('Show Philippine holidays?'),
+          subtitle: Text(
+            "There's no class on them, so your classes' reminders and "
+            'alarms stay quiet.',
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              children: [
-                TextButton(
-                  onPressed: () => _answer(context, on: false),
-                  child: const Text('Not now'),
-                ),
-                FilledButton(
-                  onPressed: () => _answer(context, on: true),
-                  child: const Text('Show them'),
-                ),
-              ],
-            ),
+        ),
+        Padding(
+          // Buttons have 4 of their own above and under them.
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () => _answer(context, on: false),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                onPressed: () => _answer(context, on: true),
+                child: const Text('Show them'),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
