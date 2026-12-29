@@ -69,6 +69,7 @@ import 'package:lockin_z/ui/core/layout/window_size.dart';
 import 'package:lockin_z/ui/core/list_field.dart';
 import 'package:lockin_z/ui/core/sheet.dart';
 import 'package:lockin_z/ui/crop/widgets/place_screen.dart';
+import 'package:lockin_z/ui/editor/widgets/editor_menu.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
@@ -979,6 +980,11 @@ class _Walk {
   /// Opens [label] from the ⋮ menu of the notebook showing.
   Future<bool> more(String label) async {
     if (!await tap(find.byTooltip('More options'))) return false;
+    for (final item in EditorMenuItem.values) {
+      if (item.label == label && item.part != null) {
+        await choose(item.part!.label);
+      }
+    }
     return choose(label);
   }
 
@@ -1567,6 +1573,14 @@ class _Walk {
     await see('notebook menu');
     await toEnd();
     await see('notebook menu, end');
+    for (final part in EditorMenuPart.values) {
+      await choose(part.label);
+      await see('notebook menu, ${part.label}');
+      await toEnd();
+      await see('notebook menu, ${part.label}, end');
+      await tester.ensureVisible(find.text(part.label));
+      await tap(find.text(part.label));
+    }
     await back();
     // The pen is picked already, so a tap opens its options.
     for (final tool in ['Pen', 'Highlighter', 'Eraser', 'Tape', 'Shapes']) {

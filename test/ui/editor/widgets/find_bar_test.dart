@@ -61,10 +61,7 @@ void main() {
     );
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Find in notebook'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Find in notebook');
     await tester.enterText(find.byType(TextField), 'cells');
     await tester.pump(FindViewModel.delay);
     await readFilesUntil(tester, () async {
@@ -144,10 +141,7 @@ void main() {
     }
 
     Future<void> openFind(WidgetTester tester) async {
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Find in notebook'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Find in notebook');
     }
 
     PageText typed(String pageId, String content, {double y = 40}) => PageText(
@@ -411,10 +405,7 @@ void main() {
       size: const Size(1280, 800),
       handwriting: _BrokenHandwritingReader(),
     );
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Find in notebook'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Find in notebook');
     await tester.enterText(find.byType(TextField), 'cells');
     await tester.pump(FindViewModel.delay);
     await readFiles(tester);
@@ -446,10 +437,7 @@ void main() {
         size: const Size(1280, 800),
         scannedPdf: pdf,
       );
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Find in notebook'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Find in notebook');
       await tester.enterText(find.byType(TextField), 'osmosis');
       await tester.pump(FindViewModel.delay);
       await readFilesUntil(tester, () async {
@@ -530,10 +518,7 @@ void main() {
         size: const Size(1280, 800),
         scannedPdf: pdf,
       );
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Find in notebook'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Find in notebook');
       await readFilesUntil(tester, () async {
         await tester.pump(const Duration(milliseconds: 50));
         return pdf.scanner.scanned.isNotEmpty;

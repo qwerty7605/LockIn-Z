@@ -14,12 +14,7 @@ import '../../helpers/database.dart';
 import '../../helpers/editor.dart';
 
 Future<void> _toggle(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('More options'));
-  await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Laser pointer'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Laser pointer'));
-  await tester.pumpAndSettle();
+  await pickInMenu(tester, 'Laser pointer');
 }
 
 Future<void> _line(WidgetTester tester, Offset from, Offset by) async {

@@ -31,7 +31,6 @@ import '../../core/floating_pill.dart';
 import '../../core/floating_window.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
-import '../../core/menu_label.dart';
 import '../../core/picture_files.dart';
 import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
@@ -57,6 +56,7 @@ import 'day_pages_sheet.dart';
 import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'drawing_settings_sheet.dart';
+import 'editor_menu.dart';
 import 'floating_tool_bar.dart';
 import 'options_card.dart';
 import 'name_above_bar.dart';
@@ -612,43 +612,6 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  /// The ⋮ menu's items for two notebooks at once.
-  List<PopupMenuEntry<_MenuItem>> _sideItems(SharedScreen? shared) => [
-    if (SideBySide.maybeOf(context)?.onOpenAnother != null)
-      const PopupMenuItem(
-        value: _MenuItem.openAnother,
-        child: MenuLabel(LucideIcons.columns2, 'Open another notebook'),
-      ),
-    if (shared != null) ...[
-      if (shared.onShowOther != null)
-        const PopupMenuItem(
-          value: _MenuItem.showOther,
-          child: MenuLabel(LucideIcons.squareStack, 'Show the other notebook'),
-        )
-      else
-        PopupMenuItem(
-          value: _MenuItem.swapSides,
-          child: MenuLabel(
-            shared.isStacked
-                ? LucideIcons.arrowUpDown
-                : LucideIcons.arrowLeftRight,
-            'Swap places',
-          ),
-        ),
-      if (shared.onTurn != null)
-        PopupMenuItem(
-          value: _MenuItem.turnSides,
-          child: shared.isStacked
-              ? const MenuLabel(LucideIcons.columns2, 'Put side by side')
-              : const MenuLabel(LucideIcons.rows2, 'Put one above the other'),
-        ),
-      const PopupMenuItem(
-        value: _MenuItem.closeSide,
-        child: MenuLabel(LucideIcons.x, 'Close this notebook'),
-      ),
-    ],
-  ];
-
   void _showBookmarks(EditorViewModel viewModel) => showBookmarksSheet(
     context,
     viewModel,
@@ -658,61 +621,63 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Does what the ⋮ menu's [item] does.
   void _onMenuItem(
-    _MenuItem item,
+    EditorMenuItem item,
     EditorViewModel viewModel,
     ToolBarPlace place, {
     required bool isPhone,
   }) => switch (item) {
-    _MenuItem.study => unawaited(
+    EditorMenuItem.study => unawaited(
       context.push(Routes.studyPath(viewModel.notebookId)),
     ),
-    _MenuItem.openAnother => SideBySide.maybeOf(context)?.onOpenAnother?.call(),
-    _MenuItem.showOther => _shared?.onShowOther?.call(),
-    _MenuItem.swapSides => _shared?.onSwap(),
-    _MenuItem.turnSides => _shared?.onTurn?.call(),
-    _MenuItem.closeSide => _shared?.onClose(),
-    _MenuItem.studyTimer => showStudyTimer(context),
-    _MenuItem.webSearch => _toggleBrowser(),
-    _MenuItem.bookmarks => _showBookmarks(viewModel),
-    _MenuItem.versions => _openVersions(viewModel),
-    _MenuItem.pages => _openPageOverview(),
-    _MenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
-    _MenuItem.find => _openFind(),
-    _MenuItem.zoomBox => _toggleZoomBox(viewModel),
-    _MenuItem.readAloud => _toggleReading(viewModel),
-    _MenuItem.calculator => _openCalculator(),
-    _MenuItem.ruler => _toggleRuler(),
-    _MenuItem.laser => viewModel.switchTool(EditorTool.laser),
-    _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
+    EditorMenuItem.openAnother => SideBySide.maybeOf(
+      context,
+    )?.onOpenAnother?.call(),
+    EditorMenuItem.showOther => _shared?.onShowOther?.call(),
+    EditorMenuItem.swapSides => _shared?.onSwap(),
+    EditorMenuItem.turnSides => _shared?.onTurn?.call(),
+    EditorMenuItem.closeSide => _shared?.onClose(),
+    EditorMenuItem.studyTimer => showStudyTimer(context),
+    EditorMenuItem.webSearch => _toggleBrowser(),
+    EditorMenuItem.bookmarks => _showBookmarks(viewModel),
+    EditorMenuItem.versions => _openVersions(viewModel),
+    EditorMenuItem.pages => _openPageOverview(),
+    EditorMenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
+    EditorMenuItem.find => _openFind(),
+    EditorMenuItem.zoomBox => _toggleZoomBox(viewModel),
+    EditorMenuItem.readAloud => _toggleReading(viewModel),
+    EditorMenuItem.calculator => _openCalculator(),
+    EditorMenuItem.ruler => _toggleRuler(),
+    EditorMenuItem.laser => viewModel.switchTool(EditorTool.laser),
+    EditorMenuItem.drawWithFinger => viewModel.setDrawWithFinger(
       !viewModel.drawWithFinger,
     ),
-    _MenuItem.addPage => _addPage(viewModel),
-    _MenuItem.pageDesigns => _openPageDesigns(viewModel),
-    _MenuItem.deletePage => _deletePage(viewModel),
-    _MenuItem.paper => showPaperSheet(context, viewModel),
-    _MenuItem.dayPages => _editDayPages(viewModel),
-    _MenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
-    _MenuItem.autoText => showAutoTextSheet(context, viewModel),
-    _MenuItem.drawingSettings => showDrawingSettings(context, viewModel),
-    _MenuItem.toolBar => showToolBarSheet(
+    EditorMenuItem.addPage => _addPage(viewModel),
+    EditorMenuItem.pageDesigns => _openPageDesigns(viewModel),
+    EditorMenuItem.deletePage => _deletePage(viewModel),
+    EditorMenuItem.paper => showPaperSheet(context, viewModel),
+    EditorMenuItem.dayPages => _editDayPages(viewModel),
+    EditorMenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
+    EditorMenuItem.autoText => showAutoTextSheet(context, viewModel),
+    EditorMenuItem.drawingSettings => showDrawingSettings(context, viewModel),
+    EditorMenuItem.toolBar => showToolBarSheet(
       context,
       viewModel,
       place: place,
       wideBar: !isPhone,
     ),
-    _MenuItem.takePhoto => _takePhoto(viewModel),
-    _MenuItem.scanPages => _scanPages(viewModel),
-    _MenuItem.insertImage => _insertImages(viewModel),
-    _MenuItem.paste => _paste(viewModel),
-    _MenuItem.stickers => _addSticker(viewModel),
-    _MenuItem.table => unawaited(_addTable(viewModel)),
-    _MenuItem.contents => unawaited(_makeContents(viewModel)),
-    _MenuItem.note => unawaited(_addNote(viewModel)),
-    _MenuItem.link => unawaited(_addLink(viewModel)),
-    _MenuItem.recordings => _showRecordings(viewModel),
-    _MenuItem.exportPdf => _exportPdf(viewModel),
-    _MenuItem.sharePageImage => _sharePageImage(viewModel),
-    _MenuItem.feedback => unawaited(context.push(Routes.reportPath)),
+    EditorMenuItem.takePhoto => _takePhoto(viewModel),
+    EditorMenuItem.scanPages => _scanPages(viewModel),
+    EditorMenuItem.insertImage => _insertImages(viewModel),
+    EditorMenuItem.paste => _paste(viewModel),
+    EditorMenuItem.stickers => _addSticker(viewModel),
+    EditorMenuItem.table => unawaited(_addTable(viewModel)),
+    EditorMenuItem.contents => unawaited(_makeContents(viewModel)),
+    EditorMenuItem.note => unawaited(_addNote(viewModel)),
+    EditorMenuItem.link => unawaited(_addLink(viewModel)),
+    EditorMenuItem.recordings => _showRecordings(viewModel),
+    EditorMenuItem.exportPdf => _exportPdf(viewModel),
+    EditorMenuItem.sharePageImage => _sharePageImage(viewModel),
+    EditorMenuItem.feedback => unawaited(context.push(Routes.reportPath)),
   };
 
   /// Does what the tool bar's [shortcut] does: undoes, redoes, or what
@@ -2403,231 +2368,62 @@ class _EditorScreenState extends State<EditorScreen> {
           icon: const Icon(LucideIcons.redo2),
           onPressed: viewModel.canRedo ? viewModel.redo : null,
         ),
-        PopupMenuButton<_MenuItem>(
-          tooltip: 'More options',
-          onSelected: (item) =>
-              _onMenuItem(item, viewModel, place, isPhone: isPhone),
-          itemBuilder: (context) => [
-            const PopupMenuItem(
-              value: _MenuItem.study,
-              child: MenuLabel(LucideIcons.graduationCap, 'Study guide'),
-            ),
-            const PopupMenuItem(
-              value: _MenuItem.studyTimer,
-              child: MenuLabel(LucideIcons.timer, 'Study timer'),
-            ),
-            if (canEdit && searchInMenu)
-              const PopupMenuItem(
-                value: _MenuItem.webSearch,
-                child: MenuLabel(LucideIcons.globe, 'Web search'),
-              ),
-            if (bookmarksInMenu)
-              const PopupMenuItem(
-                value: _MenuItem.bookmarks,
-                child: MenuLabel(LucideIcons.bookmark, 'Bookmarks'),
-              ),
-            ..._sideItems(shared),
-            const PopupMenuDivider(),
-            PopupMenuItem(
-              value: _MenuItem.drawWithFinger,
-              child: MenuLabel(
-                LucideIcons.pointer,
-                'Draw with finger',
-                checked: viewModel.drawWithFinger,
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.autoText,
-              enabled: canEdit,
-              child: MenuLabel(
-                LucideIcons.scanText,
-                'Writing to text',
-                checked: viewModel.textPreferences.auto,
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.zoomBox,
-              enabled: canEdit,
-              child: MenuLabel(
-                LucideIcons.scanSearch,
-                'Zoom box',
-                checked: _zoomBox != null,
-              ),
-            ),
-            const PopupMenuItem(
-              value: _MenuItem.drawingSettings,
-              child: MenuLabel(LucideIcons.settings2, 'Drawing settings'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.toolBar,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.toolCase, 'Toolbar'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.addPage,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.filePlus, 'Add page'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.pageDesigns,
-              enabled: canEdit,
-              child: const MenuLabel(
-                LucideIcons.layoutTemplate,
-                'Page designs',
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.find,
-              enabled: canEdit && context.read<SearchRepository?>() != null,
-              child: const MenuLabel(LucideIcons.search, 'Find in notebook'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.pages,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.layoutGrid, 'All pages'),
-            ),
-            if (_isWide(context))
-              PopupMenuItem(
-                value: _MenuItem.twoPages,
-                child: MenuLabel(
-                  LucideIcons.bookOpen,
-                  'Two pages side by side',
-                  checked: viewModel.twoPages,
-                ),
-              ),
-            PopupMenuItem(
-              value: _MenuItem.deletePage,
-              enabled: canEdit && viewModel.pages.length > 1,
-              child: const MenuLabel(LucideIcons.fileX, 'Delete page'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.paper,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.notebookText, 'Paper'),
-            ),
-            if (viewModel.plannerIsDated)
-              PopupMenuItem(
-                value: _MenuItem.dayPages,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.calendarCog, 'Day pages'),
-              ),
-            if (viewModel.plannerHasTabs)
-              PopupMenuItem(
-                value: _MenuItem.ownTabs,
-                enabled: canEdit,
-                child: const MenuLabel(LucideIcons.panelTop, 'Your tabs'),
-              ),
-            PopupMenuItem(
-              value: _MenuItem.takePhoto,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.camera, 'Take a photo'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.scanPages,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.scanText, 'Scan pages'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.insertImage,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.imagePlus, 'Insert image'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.paste,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.clipboardPaste, 'Paste'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.stickers,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.sticker, 'Stickers'),
-            ),
-            const PopupMenuItem(
-              value: _MenuItem.calculator,
-              child: MenuLabel(LucideIcons.calculator, 'Calculator'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.table,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.table, 'Add a table'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.note,
-              enabled: canEdit,
-              child: const MenuLabel(
-                LucideIcons.stickyNote,
-                'Add a sticky note',
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.contents,
-              enabled: canEdit,
-              child: const MenuLabel(
-                LucideIcons.tableOfContents,
-                'Contents page',
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.link,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.link, 'Add a link'),
-            ),
-            if (_canRead(context))
-              PopupMenuItem(
-                value: _MenuItem.readAloud,
-                enabled: canEdit,
-                child: MenuLabel(
-                  LucideIcons.volume2,
-                  'Read aloud',
-                  checked: _reading != null,
-                ),
-              ),
-            PopupMenuItem(
-              value: _MenuItem.ruler,
-              enabled: canEdit,
-              child: MenuLabel(
-                LucideIcons.ruler,
-                'Ruler',
-                checked: _ruler != null,
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.laser,
-              enabled: canEdit,
-              child: MenuLabel(
-                EditorTool.laser.icon,
-                EditorTool.laser.label,
-                checked: viewModel.tool == EditorTool.laser,
-              ),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.recordings,
-              enabled:
-                  canEdit &&
+        EditorMenu(
+          isThere: (item) => switch (item) {
+            EditorMenuItem.webSearch => canEdit && searchInMenu,
+            EditorMenuItem.bookmarks => bookmarksInMenu,
+            EditorMenuItem.openAnother =>
+              SideBySide.maybeOf(context)?.onOpenAnother != null,
+            EditorMenuItem.showOther => shared?.onShowOther != null,
+            EditorMenuItem.swapSides =>
+              shared != null && shared.onShowOther == null,
+            EditorMenuItem.turnSides => shared?.onTurn != null,
+            EditorMenuItem.closeSide => shared != null,
+            EditorMenuItem.twoPages => _isWide(context),
+            EditorMenuItem.dayPages => viewModel.plannerIsDated,
+            EditorMenuItem.ownTabs => viewModel.plannerHasTabs,
+            EditorMenuItem.readAloud => _canRead(context),
+            _ => true,
+          },
+          canPick: (item) => switch (item) {
+            EditorMenuItem.study ||
+            EditorMenuItem.studyTimer ||
+            EditorMenuItem.webSearch ||
+            EditorMenuItem.bookmarks ||
+            EditorMenuItem.openAnother ||
+            EditorMenuItem.showOther ||
+            EditorMenuItem.swapSides ||
+            EditorMenuItem.turnSides ||
+            EditorMenuItem.closeSide ||
+            EditorMenuItem.twoPages ||
+            EditorMenuItem.drawWithFinger ||
+            EditorMenuItem.drawingSettings ||
+            EditorMenuItem.calculator ||
+            EditorMenuItem.feedback => true,
+            EditorMenuItem.find =>
+              canEdit && context.read<SearchRepository?>() != null,
+            EditorMenuItem.deletePage => canEdit && viewModel.pages.length > 1,
+            EditorMenuItem.recordings =>
+              canEdit &&
                   viewModel.recordings.isNotEmpty &&
                   !viewModel.isRecording,
-              child: const MenuLabel(LucideIcons.audioLines, 'Recordings'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.versions,
-              enabled: canEdit,
-              child: const MenuLabel(LucideIcons.history, 'Version history'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.exportPdf,
-              enabled: canEdit && !viewModel.isExporting,
-              child: const MenuLabel(LucideIcons.fileDown, 'Export PDF'),
-            ),
-            PopupMenuItem(
-              value: _MenuItem.sharePageImage,
-              enabled: canEdit && !viewModel.isExporting,
-              child: const MenuLabel(LucideIcons.share2, 'Share page as image'),
-            ),
-            const PopupMenuItem(
-              value: _MenuItem.feedback,
-              child: MenuLabel(LucideIcons.messageSquareText, 'Send feedback'),
-            ),
-          ],
+            EditorMenuItem.exportPdf ||
+            EditorMenuItem.sharePageImage => canEdit && !viewModel.isExporting,
+            _ => canEdit,
+          },
+          isOn: (item) => switch (item) {
+            EditorMenuItem.twoPages => viewModel.twoPages,
+            EditorMenuItem.drawWithFinger => viewModel.drawWithFinger,
+            EditorMenuItem.autoText => viewModel.textPreferences.auto,
+            EditorMenuItem.zoomBox => _zoomBox != null,
+            EditorMenuItem.ruler => _ruler != null,
+            EditorMenuItem.laser => viewModel.tool == EditorTool.laser,
+            EditorMenuItem.readAloud => _reading != null,
+            _ => null,
+          },
+          isStacked: shared?.isStacked ?? false,
+          onPicked: (item) =>
+              _onMenuItem(item, viewModel, place, isPhone: isPhone),
         ),
       ],
       bottom: canEdit && place == ToolBarPlace.top
@@ -2828,50 +2624,6 @@ class _SideToolBar extends StatelessWidget {
 bool _isWide(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   return size.width > size.height && size.width >= 840;
-}
-
-enum _MenuItem {
-  study,
-  studyTimer,
-  webSearch,
-  bookmarks,
-  openAnother,
-  showOther,
-  swapSides,
-  turnSides,
-  closeSide,
-  versions,
-  pages,
-  twoPages,
-  find,
-  drawWithFinger,
-  autoText,
-  zoomBox,
-  readAloud,
-  calculator,
-  ruler,
-  laser,
-  drawingSettings,
-  toolBar,
-  addPage,
-  pageDesigns,
-  deletePage,
-  paper,
-  dayPages,
-  ownTabs,
-  takePhoto,
-  scanPages,
-  insertImage,
-  paste,
-  stickers,
-  table,
-  note,
-  contents,
-  link,
-  recordings,
-  exportPdf,
-  sharePageImage,
-  feedback,
 }
 
 /// Tells the user to tap ink to pick its color, with a way out.

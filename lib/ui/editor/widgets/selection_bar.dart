@@ -175,7 +175,9 @@ class SelectionBar extends StatelessWidget {
     }
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Saved to your stickers. Find them in the menu.'),
+        content: Text(
+          'Saved to your stickers. Find them in the menu, under Add to page.',
+        ),
       ),
     );
   }

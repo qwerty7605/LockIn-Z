@@ -18,12 +18,7 @@ const _tablet = Size(1280, 800);
 
 /// Picks [place] in the Toolbar sheet, then closes it.
 Future<void> _pick(WidgetTester tester, String place) async {
-  await tester.tap(find.byTooltip('More options'));
-  await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Toolbar'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Toolbar'));
-  await tester.pumpAndSettle();
+  await pickInMenu(tester, 'Toolbar');
   final chip = find.widgetWithText(ChoiceChip, place);
   await tester.tap(chip);
   await tester.pumpAndSettle();
@@ -226,10 +221,7 @@ void main() {
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       await pumpEditor(tester, db, notebook.id, size: size);
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Toolbar'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Toolbar');
 
       await tester.tap(find.byTooltip('Take Pencil off'));
       await tester.pumpAndSettle();
@@ -267,10 +259,7 @@ void main() {
       'come back', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: _tablet);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Toolbar'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Toolbar');
     final handle = find.descendant(
       of: find.widgetWithText(ListTile, 'Eraser'),
       matching: find.byIcon(LucideIcons.gripVertical),

@@ -21,12 +21,7 @@ import '../../helpers/editor.dart';
 const _half = RulerViewModel.halfThickness;
 
 Future<void> _toggle(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('More options'));
-  await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Ruler'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Ruler'));
-  await tester.pumpAndSettle();
+  await pickInMenu(tester, 'Ruler');
 }
 
 RulerViewModel _ruler(WidgetTester tester) =>

@@ -18,6 +18,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../helpers/app.dart';
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 
 void main() {
@@ -85,8 +86,7 @@ void main() {
   }
 
   Future<void> addLink(WidgetTester tester, String where) async {
-    await tap(tester, find.byTooltip('More options'));
-    await tap(tester, find.text('Add a link'));
+    await pickInMenu(tester, 'Add a link');
     await tap(tester, find.text(where));
   }
 

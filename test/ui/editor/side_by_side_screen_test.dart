@@ -30,6 +30,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/app.dart';
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/hostile_notebook.dart';
 import '../../helpers/images.dart';
 import '../../helpers/files.dart';
@@ -109,10 +110,11 @@ Finder _in(String title, Finder finder) =>
 
 /// Taps [item] in the menu of the notebook called [title].
 Future<void> _menu(WidgetTester tester, String title, String item) async {
-  await tester.tap(_in(title, find.byTooltip('More options')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(item));
-  await tester.pumpAndSettle();
+  await pickInMenu(
+    tester,
+    item,
+    button: _in(title, find.byTooltip('More options')),
+  );
   // Lets the database find the other notebooks.
   await readFiles(tester);
   await _settle(tester);
@@ -516,16 +518,11 @@ void main() {
         'it', (tester, db) async {
       final (biology, chemistry) = await _start(tester, db, size: _phone);
       await _open(tester, biology.id, chemistry.id);
-      await tester.tap(_in('Biology', find.byTooltip('More options')));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Find in notebook'),
-        100,
-        scrollable: find.byType(Scrollable).last,
+      await pickInMenu(
+        tester,
+        'Find in notebook',
+        button: _in('Biology', find.byTooltip('More options')),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Find in notebook'));
-      await tester.pumpAndSettle();
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);
       await tester.pumpAndSettle();

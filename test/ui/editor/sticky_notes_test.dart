@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/app.dart';
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 
 void main() {
@@ -55,8 +56,7 @@ void main() {
     db,
   ) async {
     final viewModel = await start(tester, db);
-    await tap(tester, find.byTooltip('More options'));
-    await tap(tester, find.text('Add a sticky note'));
+    await pickInMenu(tester, 'Add a sticky note');
     await tester.enterText(find.byType(TextField), 'Ask about the Krebs cycle');
     await tap(tester, find.text('Add'));
 
