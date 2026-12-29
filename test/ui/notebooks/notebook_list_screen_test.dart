@@ -447,7 +447,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Physics');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Letter'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('"short" bond paper'), findsOne);
+    expect(find.textContaining('the usual size in the US'), findsOne);
     await tester.tap(find.widgetWithText(SwitchListTile, 'On its side'));
     final grid = find.widgetWithText(ChoiceChip, 'Bold grid');
     await tester.ensureVisible(grid);
@@ -484,7 +484,7 @@ void main() {
     bool picked(String label) => tester
         .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
         .selected;
-    expect(picked('Long bond'), isTrue);
+    expect(picked('Folio'), isTrue);
     expect(picked('Handwriting'), isTrue);
     expect(picked('A4'), isFalse);
 

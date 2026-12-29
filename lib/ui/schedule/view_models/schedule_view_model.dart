@@ -15,6 +15,7 @@ import '../../../data/services/picture_decoder.dart';
 import '../../../data/services/picture_gallery.dart';
 import '../../../data/services/wallpapers.dart';
 import '../../../domain/models/class_schedule.dart';
+import '../../../domain/models/month_names.dart';
 import '../../../domain/models/own_schedule_design.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/schedule_designs.dart';
@@ -186,21 +187,16 @@ class ScheduleViewModel extends ChangeNotifier {
     _getReady();
   }
 
-  /// Starts a new schedule, named after the term it's likely for. Its
-  /// picture looks like the one made last.
+  /// Starts a new schedule, named after this month: when terms begin, and
+  /// what they're called, differs by country. Its picture looks like the one
+  /// made last.
   Future<ClassSchedule> create() async {
     _flush();
     final now = _clock();
-    final term = now.month >= 6 && now.month <= 10
-        ? 'First semester'
-        : now.month >= 11 || now.month <= 3
-        ? 'Second semester'
-        : 'Summer';
-    final year = now.month >= 6 ? now.year : now.year - 1;
     final created = await _scheduleRepository.save(
       ClassSchedule(
         id: '',
-        title: '$term $year–${year + 1}',
+        title: '${monthNames[now.month - 1]} ${now.year}',
         look:
             // The line under the title may be about the term before.
             schedules.firstOrNull?.look.copyWith(subtitle: null) ??

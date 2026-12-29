@@ -221,6 +221,12 @@ class PlannerViewModel extends ChangeNotifier {
   /// class on them.
   HolidaySettings get holidays => _holidays;
 
+  /// Whether the menu has the Philippines' holidays: where the phone's clock
+  /// says it's there, and for who had them or was asked before. The phone's
+  /// calendar has those of most countries.
+  bool get hasHolidays =>
+      _holidays.on || _holidays.asked || (_phoneRegion?.isPhilippines ?? false);
+
   /// Whether to ask if the user wants the Philippines' holidays: once, where
   /// the phone's clock says it's there.
   bool get offersHolidays =>

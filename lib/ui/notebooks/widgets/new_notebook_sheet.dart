@@ -34,7 +34,7 @@ extension PageSizeLabels on PageSize {
   String get label => switch (this) {
     PageSize.a4 => 'A4',
     PageSize.letter => 'Letter',
-    PageSize.long => 'Long bond',
+    PageSize.long => 'Folio',
     PageSize.a5 => 'A5',
     PageSize.b5 => 'B5',
     PageSize.square => 'Square',
@@ -43,8 +43,8 @@ extension PageSizeLabels on PageSize {
 
   String get measure => switch (this) {
     PageSize.a4 => '21 × 29.7 cm, the usual size in most countries',
-    PageSize.letter => '8.5 × 11 in, "short" bond paper',
-    PageSize.long => '8.5 × 13 in, "long" bond paper',
+    PageSize.letter => '8.5 × 11 in, the usual size in the US',
+    PageSize.long => '8.5 × 13 in, also called long bond paper',
     PageSize.a5 => '14.8 × 21 cm, half of A4',
     PageSize.b5 => '17.6 × 25 cm, a school notebook',
     PageSize.square => '21 × 21 cm',

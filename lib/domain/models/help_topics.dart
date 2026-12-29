@@ -421,8 +421,8 @@ const helpGroups = [
       HelpTopic(
         'Put your class schedule in the app',
         [
-          'Tap ☰ → *Class schedule*. Take a photo of your study load, or tap '
-              '*Type it in*. Then check the classes it found.',
+          'Tap ☰ → *Class schedule*. Take a photo of the one your school gave '
+              'you, or tap *Type it in*. Then check the classes it found.',
           '*Add classes to your calendar* shows them on their days.',
           '*Picture* makes a picture of your schedule, also for your '
               'wallpaper.',
@@ -444,14 +444,15 @@ const helpGroups = [
         also: 'suspended suspension typhoon holiday vacation cancelled off',
       ),
       HelpTopic(
-        'See Philippine holidays',
+        'See holidays',
         [
-          'In the calendar, tap ⋮ → *Philippine holidays* and turn on *Show '
-              'them in the calendar*.',
-          'Classes are off on them, unless you say you have class.',
+          "In the calendar, tap ⋮, then your {device}'s calendar, and turn it "
+              'on. Google Calendar has the holidays of most countries.',
+          'In the Philippines, ⋮ → *Philippine holidays* also takes your '
+              'classes off on them.',
         ],
         opens: HelpPlace.planner,
-        also: 'holiday no class nonworking regular special eid',
+        also: 'holiday no class nonworking regular special eid country',
       ),
       HelpTopic('Get a planner to write in', [
         'Tap + on the home screen, then *New planner*. It has pages for the '
@@ -539,8 +540,8 @@ const helpGroups = [
             'write with a finger again, tap ⋮ → *Draw with finger*.',
       ], also: 'draw touch stuck cant'),
       HelpTopic('A recording has no sound', [
-        'Another app was using the microphone, such as a call in Messenger. '
-            'Only one app at a time can use it, so end the call first.',
+        'Another app was using the microphone, such as a video call. Only '
+            'one app at a time can use it, so end the call first.',
         "Also check that the microphone isn't turned off in the quick "
             'settings you pull down from the top of the screen.',
       ], also: 'silent voice audio empty microphone quiet'),

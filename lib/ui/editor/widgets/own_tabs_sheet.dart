@@ -77,7 +77,7 @@ class _OwnTabs extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
               child: Text(
-                'Tabs of your own, such as Thesis or Org, go after Year, '
+                'Tabs of your own, such as Thesis or Club, go after Year, '
                 'To-do, Stickers and Notes. Each has pages of its own: tap '
                 'it, then a paper. Up to ${PlannerTab.most}.',
                 style: theme.textTheme.bodyMedium,
@@ -184,7 +184,7 @@ class _TabDialogState extends State<_TabDialog> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
               labelText: 'Name',
-              hintText: 'Thesis, Org, Recipes…',
+              hintText: 'Thesis, Club, Recipes…',
             ),
             onChanged: (_) => setState(() {}),
           ),

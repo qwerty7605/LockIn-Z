@@ -189,10 +189,7 @@ class _Start extends StatelessWidget {
           children: [
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
-            Text(
-              'Reading your study load…',
-              style: theme.textTheme.titleMedium,
-            ),
+            Text('Reading your schedule…', style: theme.textTheme.titleMedium),
           ],
         ),
       );
@@ -219,7 +216,7 @@ class _Start extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Take a photo of your study load or enrolment form. LockIn Z '
+                'Take a photo of the schedule your school gave you. LockIn Z '
                 'reads it on your ${deviceName(context)}, even offline. Then '
                 'check the classes, pick a design, and save the picture.',
                 textAlign: TextAlign.center,
@@ -308,7 +305,7 @@ class _ClassesState extends State<_Classes> {
             maxLength: ClassSchedule.maxTitleLength,
             decoration: const InputDecoration(
               labelText: 'Name',
-              hintText: 'Such as First semester 2026–2027',
+              hintText: 'Such as First semester',
               counterText: '',
             ),
             onChanged: viewModel.setTitle,
@@ -400,8 +397,8 @@ class _ClassesState extends State<_Classes> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24) + _sides,
             child: Text(
-              'Add classes from a photo of your study load, from pasted '
-              'text, or one at a time with +.',
+              "Add classes from a photo of your school's schedule, from "
+              'pasted text, or one at a time with +.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -672,7 +669,7 @@ class _PasteDialogState extends State<_PasteDialog> {
         decoration: const InputDecoration(
           hintText:
               'Copy it from your school\'s website, a class a line, such '
-              'as:\nIT 101  Intro to Computing  MTh 7:30-9 am  CON101A',
+              'as:\nBIO 101  Biology  Mon Wed 9:00-10:30 am  Room 12',
         ),
       ),
     ),

@@ -524,3 +524,6 @@ The owner weighed locking some of the tools from the first day against doing so 
 ## Words for every country (2026-12-29)
 The app is for students everywhere, so words only the Philippines uses are gone from it.
 - **"Study guide", not "Reviewer".** In most countries a reviewer is someone who judges others' work. Other study apps call the same thing, a summary with flashcards and a test, a study guide.
+- **Names that fit any school year.** Terms begin in June, August, September or February, and are called semesters, terms or trimesters. A month and a year are right everywhere, and tell one schedule from the next.
+- **Holidays stay the Philippines' own for now.** Their rules are written in the app, which can't be done for every country. The phone's calendar has them for most countries, and the app shows it.
+- **Prices need no change.** They come from the shop, in the user's own money.

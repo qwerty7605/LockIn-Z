@@ -36,7 +36,7 @@ class WordOptions extends StatelessWidget {
           if (heading.isNotEmpty || look.subtitle != null)
             _Words(
               label: 'Under the title',
-              hint: 'Such as your course and section',
+              hint: 'Such as your name or course',
               words: look.subtitle ?? schedule.title,
               onChanged: (words) => viewModel.setLook(
                 look.copyWith(subtitle: words),

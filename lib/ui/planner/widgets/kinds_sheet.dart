@@ -248,7 +248,7 @@ class _KindDialogState extends State<_KindDialog> {
               onColor: (color) => setState(() => _color = color),
               autofocus: kind == null,
               maxLength: PlanKind.maxLabelLength,
-              hint: 'Long test, Org meeting, Work…',
+              hint: 'Midterm, Club meeting, Work…',
               problem: _problem,
               onChanged: (_) {
                 if (_problem != null) setState(() => _problem = _wrong);
@@ -272,7 +272,7 @@ class _KindDialogState extends State<_KindDialog> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text("No class while it's on"),
-              subtitle: const Text('For holidays and suspended days'),
+              subtitle: const Text('For holidays and other days off'),
               value: _isDayOff,
               onChanged: (value) => setState(() => _isDayOff = value),
             ),

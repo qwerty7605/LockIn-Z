@@ -90,7 +90,7 @@ void main() {
       await tester.tap(find.text('Choose a picture'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Reading your study load…'), findsOneWidget);
+      expect(find.text('Reading your schedule…'), findsOneWidget);
 
       scanner.lines.complete([
         ScannedLine.box('IT-101', 0, 100, 80, 120),
@@ -98,7 +98,7 @@ void main() {
         ScannedLine.box('7:30-9 am MTh CON101A', 700, 100, 980, 120),
       ]);
       for (var i = 0; i < 50; i++) {
-        if (find.text('Reading your study load…').evaluate().isEmpty) break;
+        if (find.text('Reading your schedule…').evaluate().isEmpty) break;
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
@@ -156,7 +156,7 @@ void main() {
       expect(find.text('Intro to Computing · IT 101'), findsOneWidget);
       expect(find.text('Mon, Thu · 7:30 AM–9:00 AM · CON101A'), findsOneWidget);
       final saved = (await tester.runAsync(schedules.schedules))!.single;
-      expect(saved.title, 'First semester 2026–2027');
+      expect(saved.title, 'August 2026');
       expect(saved.classes, hasLength(2));
 
       // The picture, in another look.

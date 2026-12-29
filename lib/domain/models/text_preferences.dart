@@ -10,7 +10,6 @@ class HandwritingLanguage {
 /// 300 that ML Kit reads.
 const handwritingLanguages = [
   HandwritingLanguage('en', 'English'),
-  HandwritingLanguage('fil-Latn', 'Filipino'),
   HandwritingLanguage('ar', 'Arabic'),
   HandwritingLanguage('bn', 'Bangla'),
   HandwritingLanguage('ceb-Latn', 'Cebuano'),
@@ -19,6 +18,7 @@ const handwritingLanguages = [
   HandwritingLanguage('cs', 'Czech'),
   HandwritingLanguage('da', 'Danish'),
   HandwritingLanguage('nl-NL', 'Dutch'),
+  HandwritingLanguage('fil-Latn', 'Filipino'),
   HandwritingLanguage('fi', 'Finnish'),
   HandwritingLanguage('fr', 'French'),
   HandwritingLanguage('de', 'German'),
