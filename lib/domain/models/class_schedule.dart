@@ -40,6 +40,13 @@ class ClassMeeting {
   /// [weekdays] from Monday to Sunday.
   List<int> get days => weekdays.toList()..sort();
 
+  /// The days this and [other] are on at the same time, from Monday to Sunday.
+  /// One may start as the other ends, and either may have no time yet.
+  List<int> daysSharedWith(ClassMeeting other) =>
+      isComplete && other.isComplete && start < other.end && other.start < end
+      ? (weekdays.intersection(other.weekdays).toList()..sort())
+      : const [];
+
   ClassMeeting copyWith({
     Set<int>? weekdays,
     int? start,
@@ -127,6 +134,26 @@ class ScheduleClass {
 
   /// Its name, or its code if it has no name.
   String get title => name.isNotEmpty ? name : code;
+
+  /// When any of [others] is on at the same time as this: which one, and when
+  /// it meets, on only the days it's about. Of this one's own times too.
+  List<(ScheduleClass, ClassMeeting)> clashesWith(
+    Iterable<ScheduleClass> others,
+  ) => [
+    for (final (index, meeting) in meetings.indexed)
+      for (final later in meetings.skip(index + 1))
+        if (meeting.daysSharedWith(later) case final days when days.isNotEmpty)
+          (this, later.copyWith(weekdays: {...days})),
+    for (final other in others)
+      if (other.id != id)
+        for (final theirs in other.meetings)
+          if ({
+                for (final meeting in meetings)
+                  ...meeting.daysSharedWith(theirs),
+              }
+              case final days when days.isNotEmpty)
+            (other, theirs.copyWith(weekdays: days)),
+  ];
 
   ScheduleClass copyWith({
     String? id,

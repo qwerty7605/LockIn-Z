@@ -16,9 +16,9 @@ import '../../core/layout/window_size.dart';
 import '../../core/pick_field.dart';
 import '../../core/screen_title.dart';
 import '../../core/sheet.dart';
-import '../../core/time_text.dart';
 import '../view_models/schedule_view_model.dart';
 import 'class_sheet.dart';
+import 'meeting_text.dart';
 import 'picture_tab.dart';
 
 /// Makes a picture of the user's class schedule from a photo of their
@@ -392,7 +392,11 @@ class _ClassesState extends State<_Classes> {
           ),
         ),
         for (final each in schedule.classes)
-          _ClassTile(each: each, key: ValueKey(each.id)),
+          _ClassTile(
+            each: each,
+            others: schedule.classes,
+            key: ValueKey(each.id),
+          ),
         if (schedule.classes.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24) + _sides,
@@ -521,9 +525,12 @@ class _PlannerCard extends StatelessWidget {
 
 /// A class, its times and room; tapping it opens it to change.
 class _ClassTile extends StatelessWidget {
-  const _ClassTile({super.key, required this.each});
+  const _ClassTile({super.key, required this.each, required this.others});
 
   final ScheduleClass each;
+
+  /// All classes of its schedule.
+  final List<ScheduleClass> others;
 
   @override
   Widget build(BuildContext context) {
@@ -531,8 +538,13 @@ class _ClassTile extends StatelessWidget {
     final unfinished =
         each.meetings.isEmpty ||
         each.meetings.any((meeting) => !meeting.isComplete);
+    final clashes = {
+      for (final (other, _) in each.clashesWith(others))
+        if (other.id != each.id) other.title,
+    };
     final times = [
       for (final meeting in each.meetings) describeMeeting(context, meeting),
+      if (clashes.isNotEmpty) 'Same time as ${clashes.join(', ')}',
     ];
     final title = each.title.isEmpty ? 'Untitled class' : each.title;
     return Card(
@@ -561,23 +573,6 @@ class _ClassTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "Mon, Thu · 7:30–9:00 AM · CON101A", or what's still missing.
-String describeMeeting(BuildContext context, ClassMeeting meeting) {
-  String time(int minute) => minuteText(context, minute);
-  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return [
-    if (meeting.weekdays.isEmpty)
-      'No day'
-    else
-      [for (final day in meeting.days) names[day - 1]].join(', '),
-    if (meeting.end > meeting.start)
-      '${time(meeting.start)}–${time(meeting.end)}'
-    else
-      'No time',
-    if (meeting.room.isNotEmpty) meeting.room,
-  ].join(' · ');
 }
 
 Future<void> _readPhoto(BuildContext context, PhotoSource source) async {
@@ -688,13 +683,21 @@ class _PasteDialogState extends State<_PasteDialog> {
 
 Future<void> _addClass(BuildContext context) async {
   final viewModel = context.read<ScheduleViewModel>();
-  final added = await showClassSheet(context, viewModel.newClass());
+  final added = await showClassSheet(
+    context,
+    viewModel.newClass(),
+    others: viewModel.schedule?.classes ?? const [],
+  );
   if (added case ClassEdit(:final saved?)) await viewModel.saveClass(saved);
 }
 
 Future<void> _editClass(BuildContext context, ScheduleClass each) async {
   final viewModel = context.read<ScheduleViewModel>();
-  final edit = await showClassSheet(context, each);
+  final edit = await showClassSheet(
+    context,
+    each,
+    others: viewModel.schedule?.classes ?? const [],
+  );
   switch (edit) {
     case ClassEdit(deleted: true):
       await viewModel.deleteClass(each.id);

@@ -274,7 +274,11 @@ void main() {
   group('a class', () {
     ClassEdit? edit;
 
-    Future<void> open(WidgetTester tester, ScheduleClass each) async {
+    Future<void> open(
+      WidgetTester tester,
+      ScheduleClass each, {
+      List<ScheduleClass> others = const [],
+    }) async {
       edit = null;
       tester.view
         ..physicalSize = const Size(360, 640)
@@ -284,7 +288,8 @@ void main() {
         MaterialApp(
           home: Builder(
             builder: (context) => TextButton(
-              onPressed: () async => edit = await showClassSheet(context, each),
+              onPressed: () async =>
+                  edit = await showClassSheet(context, each, others: others),
               child: const Text('Open'),
             ),
           ),
@@ -352,6 +357,70 @@ void main() {
       await save(tester);
       final meeting = edit!.saved!.meetings.single;
       expect((meeting.start, meeting.end), (23 * 60 + 58, 24 * 60));
+    });
+
+    testWidgets('at the same time as another is asked about', (tester) async {
+      const math = ScheduleClass(
+        id: 'm',
+        name: 'Math',
+        meetings: [
+          ClassMeeting(weekdays: {1, 3}, start: 480, end: 570, room: '204'),
+        ],
+      );
+      const art = ScheduleClass(
+        id: '',
+        name: 'Art',
+        color: 0xFFD32F2F,
+        meetings: [
+          ClassMeeting(weekdays: {3, 4}, start: 540, end: 600),
+        ],
+      );
+      await open(tester, art, others: [math]);
+      await save(tester);
+      expect(find.text('Two classes at the same time?'), findsOneWidget);
+      // On the day it's about, without the room.
+      expect(
+        find.text('These are on then too:\nMath, Wed · 8:00 AM–9:30 AM'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Change it'));
+      await tester.pumpAndSettle();
+      expect(find.text('New class'), findsOneWidget);
+      expect(edit, isNull);
+
+      // It's fine once it starts as the other ends.
+      await setTime(tester, 'Starts', 9, 30, am: true);
+      await save(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(edit!.saved!.meetings.single.start, 570);
+
+      await open(tester, art, others: [math]);
+      await save(tester);
+      await tester.tap(find.text('Save anyway'));
+      await tester.pumpAndSettle();
+      expect(edit!.saved!.meetings, art.meetings);
+    });
+
+    testWidgets("isn't asked about what the user knows of already", (
+      tester,
+    ) async {
+      const math = ScheduleClass(
+        id: 'm',
+        name: 'Math',
+        meetings: [
+          ClassMeeting(weekdays: {1, 3}, start: 480, end: 570),
+        ],
+      );
+      await open(
+        tester,
+        math.copyWith(id: 'a', name: 'Art'),
+        others: [math],
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Code'), 'ART 1');
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(edit!.saved!.code, 'ART 1');
     });
 
     testWidgets('closed half filled in is asked about', (tester) async {

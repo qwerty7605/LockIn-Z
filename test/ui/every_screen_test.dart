@@ -1346,6 +1346,7 @@ class _Walk {
     await toEnd();
     await see('new class, end');
     await back();
+    await _classesAtOnce();
     await _schedulePicture();
     for (final (name, path) in const [
       ('study time', Routes.statsPath),
@@ -1367,6 +1368,32 @@ class _Walk {
     await _phoneBackups();
     await _friendCodes();
     await _help();
+  }
+
+  /// Another class at the same time as the first.
+  Future<void> _classesAtOnce() async {
+    final viewModel = tester
+        .element(find.byTooltip('Add a class'))
+        .read<ScheduleViewModel>();
+    await viewModel.saveClass(
+      const ScheduleClass(
+        id: '',
+        name: 'Chess',
+        meetings: [
+          ClassMeeting(weekdays: {1}, start: 480, end: 570),
+        ],
+      ),
+    );
+    await wait();
+    await downTo(find.text('Chess'));
+    await see('class schedule, two at the same time');
+    await tap(find.text('Chess'));
+    await tap(find.text('Thu'));
+    await tap(find.text('Save'));
+    await see('two classes at the same time');
+    await tap(find.text('Save anyway'));
+    await viewModel.deleteClass(viewModel.schedule!.classes.last.id);
+    await wait();
   }
 
   /// Help, and a report with all there can be in it.
