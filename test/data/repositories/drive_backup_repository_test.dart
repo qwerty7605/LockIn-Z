@@ -539,6 +539,24 @@ void main() {
     );
   });
 
+  test("keeps no second copy of the settings' photos", () async {
+    await addBiology();
+    await backups.connect();
+    final settings = {
+      ..._settings,
+      'cover_pictures': {'a': 'x' * 100000},
+    };
+    await backups.backUp(settings: settings);
+    expect(drive.appJson('settings.json'), settings);
+    expect(await backups.hasChanges(settings: settings), isFalse);
+    final size = [
+      for (final row in await db.select(db.settings).get()) row.value.length,
+    ].fold(0, (sum, length) => sum + length);
+    expect(size, lessThan(5000));
+    settings['cover_pictures'] = {'a': '${'x' * 99999}y'};
+    expect(await backups.hasChanges(settings: settings), isTrue);
+  });
+
   test(
     'keeps a readable PDF of each notebook, made again when it changes',
     () async {

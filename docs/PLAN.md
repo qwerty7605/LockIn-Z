@@ -439,6 +439,9 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
    - Buttons, ticks and icons at the end of a row, and in the bar at the top, stop where everything else does. Recently deleted and Version history have the middle column of the other pages on tablets.
    - Lists to pick from, such as reminders and subjects, open right over their field, as wide as it is (`ListField`).
    - A tool's options (`OptionsCard`) fill a phone's width with the same room at both sides, and never cover the tools.
+6. A photo on a cover can be moved, brought closer, or shown whole, right after picking it and later. The class schedule's photo uses the same page (`ui/crop`, `PicturePlace`). Branch `feature/place-photos`. Done (2026-12-29)
+   - Cover photos come from the phone's own photo picker, as elsewhere in the app, instead of its files.
+   - A backup with very many photos on covers and schedules can be read back; before, one over 16 MB couldn't.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

@@ -138,6 +138,10 @@ class NotebookFileRepository {
   // A notebook of ink takes a few megabytes; anything near these is no
   // notebook file.
   static const _maxManifestSize = 16 << 20;
+
+  /// The most a backup's settings take. They hold the photos on covers and
+  /// behind schedules too, which SettingsRepository keeps under this.
+  static const maxSettingsSize = 64 << 20;
   static const _maxNotebookSize = 512 << 20;
   static const _maxFontSize = 64 << 20;
 
@@ -334,7 +338,7 @@ class NotebookFileRepository {
   Future<Map<String, Object?>?> readSettings(String path) async {
     final entries = await _readEntries(path, {
       _settings,
-    }, maxSize: _maxManifestSize);
+    }, maxSize: maxSettingsSize);
     final bytes = entries[_settings];
     if (bytes == null) return null;
     return _parse(
@@ -502,7 +506,7 @@ class NotebookFileRepository {
     final here = await _notebooksHere({for (final entry in manifest) entry.id});
     final settings = await _readEntries(path, {
       _settings,
-    }, maxSize: _maxManifestSize);
+    }, maxSize: maxSettingsSize);
     final stickers = await _readStickers(path);
     final elsewhere = {...?(await _readCopies(path))?.keys};
     if (elsewhere.isNotEmpty) {

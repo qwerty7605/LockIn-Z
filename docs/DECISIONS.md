@@ -113,10 +113,10 @@ Looked at how planners do it (MyStudyLife's timetable, exams and deadlines; cale
 Everything stays on the phone: handwriting is read with the same on-device ML Kit as Writing to text, PDF text comes from pdfrx, so searching costs nothing and works offline. Reading handwriting takes a moment per page, so each page's words are kept in a `page_words` table with the page's `updatedAt`, and only pages edited since are read again when search opens. Matching is a plain case-insensitive "contains" (SQLite `LIKE`, with `%` and `_` escaped) rather than SQLite's full-text search: notebooks hold at most a few thousand pages, where that's fast enough, and it finds parts of words too. Results show the first match on each page, at most 100 pages.
 
 ## Labels and covers (2026-12-20)
-Labels and cover looks live in the `library` setting beside folders and pins, so they need no table and travel with it. Cover pictures are copied, shrunk to 720 pixels on the long side as JPEG, into their own `covers` folder rather than the notebook's images, whose clean-up deletes pictures no page shows. Unused cover pictures are deleted when the list opens.
+Labels and cover looks live in the `library` setting beside folders and pins, so they need no table and travel with it. Cover pictures are copied, shrunk to 1080 pixels on the long side as JPEG (720 until they could be brought closer, 2026-12-29), into their own `covers` folder rather than the notebook's images, whose clean-up deletes pictures no page shows. Unused cover pictures are deleted when the list opens.
 
 ## What backups hold (2026-12-20)
-The planner, the focus log and cover pictures (base64 JPEGs, at most 720 pixels) ride in the backed-up settings, so Drive backups and backup files carry them with no new files. Version history doesn't: each notebook keeps up to 60 gzipped copies, and the pictures and recordings old copies show may no longer be in the notebook, so backing it up would multiply the backup's size and still not restore it whole.
+The planner, the focus log and cover pictures (base64 JPEGs, at most 1080 pixels) ride in the backed-up settings, so Drive backups and backup files carry them with no new files. Version history doesn't: each notebook keeps up to 60 gzipped copies, and the pictures and recordings old copies show may no longer be in the notebook, so backing it up would multiply the backup's size and still not restore it whole.
 
 ## Study with friends (2026-12-20)
 The owner picked a name plus a 4-digit number, with requests that must be accepted, over a code alone or Google sign-in: easy to say out loud, and strangers can't add you. It lives in the AI server's Worker, so the app needs no new address, in one SQLite-backed Durable Object (free plan, no account IDs in `wrangler.toml`, unlike D1 or KV). Joining gives a random token the server keeps only as a SHA-256; there are no passwords or emails. Only the name, whether the study timer's focus is running (as the time it ends, so it stops showing by itself), and focus totals are shared, and only with accepted friends. Limits: 200 friends and requests each, 20 new names a day from one network address. The token isn't in backups, as backup files can be shared.
@@ -497,3 +497,13 @@ The ☰ menu had 18 lines, more than a phone shows. Android's own guide: a menu 
 - A backup that failed shows at Settings in the menu, and then at Backup, so moving it hid no warning.
 - Back from these pages goes to Settings, as they're under it in the app's addresses too.
 
+## Placing a photo (2026-12-29)
+The owner's photos were cut on notebook covers. Covers are almost square and photos aren't, so something has to give; other apps let people move and pinch the photo behind a frame that stays put.
+- The place is kept as shares of the picture and a zoom (`PicturePlace`), not as a cut-out copy: cards differ in shape by screen, the photo can be placed again later without losing anything, and it takes a few bytes in backups.
+- The whole photo can show as well, with the cover's color beside it, as that's what the owner asked for first.
+- The page comes right after picking, and nothing is saved until Done, as with profile photos. The schedule's photo uses the same page instead of a slider that only went one way.
+- It can't be brought closer than three times: the copies kept are 1080 pixels, which would look blurred.
+
+## Settings with many photos in a backup (2026-12-29)
+A backup's settings were only read back up to 16 MB, and photos on covers and behind schedules are in them. Someone with over a hundred would have had a backup that couldn't be opened at all. Now 64 MB are read, and the photos put in are kept under 56 MB, leaving out the last ones: a cover without its photo is a small loss, the planner and folders in the same file aren't.
+- What tells whether the settings changed since the last Google Drive backup is a short print of them. It was a second copy, photos and all, in the database.

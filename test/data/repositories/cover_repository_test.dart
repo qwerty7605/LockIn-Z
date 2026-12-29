@@ -8,6 +8,7 @@ import 'package:lockin_z/data/repositories/cover_repository.dart';
 import 'package:lockin_z/data/repositories/small_picture_repository.dart';
 
 import '../../helpers/images.dart';
+import '../../helpers/photos.dart';
 
 void main() {
   test('keeps a small copy of a picture, and deletes unused ones', () async {
@@ -20,12 +21,39 @@ void main() {
 
     final id = await covers.keepPicture(photo.path);
     final kept = img.decodeJpg(store.files.values.single)!;
-    expect((kept.width, kept.height), (CoverRepository.longestSide, 360));
+    expect((kept.width, kept.height), (CoverRepository.longestSide, 540));
 
     await covers.deleteUnused({id});
     expect(store.files, hasLength(1));
     await covers.deleteUnused({});
     expect(store.files, isEmpty);
+  });
+
+  test("keeps a photo the user picks, and leaves none of the picker's "
+      'copies', () async {
+    final folder = await Directory.systemTemp.createTemp('covers');
+    addTearDown(() => folder.delete(recursive: true));
+    final photo = File('${folder.path}/photo.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 40, height: 30)));
+    final store = MemoryImageStore();
+    final picker = FakePhotoPicker(photo: photo.path);
+    final covers = CoverRepository(store, picker: picker);
+
+    final path = await covers.choosePicture();
+    final id = await covers.keepChosen(path!);
+    expect(await covers.read(id), store.files.values.single);
+    expect(picker.forgotten, [photo.path]);
+
+    photo.writeAsStringSync('not a picture');
+    await expectLater(
+      covers.keepChosen(path),
+      throwsA(isA<NotAPictureException>()),
+    );
+    expect(picker.forgotten, [photo.path, photo.path]);
+    expect(store.files, hasLength(1));
+
+    picker.photo = null;
+    expect(await covers.choosePicture(), isNull);
   });
 
   test('keeps from a backup only pictures as it makes them', () async {
@@ -40,7 +68,7 @@ void main() {
     await covers.restore(id, utf8.encode('not a picture'));
     await covers.restore(id, Uint8List(0));
     await covers.restore(id, fakeImage(20, 30));
-    await covers.restore(id, fakeImage(721, 30, format: 'jpeg'));
+    await covers.restore(id, fakeImage(1081, 30, format: 'jpeg'));
     await covers.restore(id, fakeImage(30, 65535, format: 'jpeg'));
     expect(store.files, isEmpty);
 

@@ -17,6 +17,7 @@ import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/library.dart';
 import 'package:lockin_z/domain/models/page_paper.dart';
 import 'package:lockin_z/domain/models/page_look.dart';
+import 'package:lockin_z/domain/models/picture_place.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/reading_preferences.dart';
 import 'package:lockin_z/domain/models/reminder_preferences.dart';
@@ -57,7 +58,11 @@ Future<Map<String, Object?>> goodSettings({
         .withPinned(notebookId, true)
         .withCover(
           notebookId,
-          CoverLook(color: 0xFF3F9A6B, pictureId: hostileId(50)),
+          CoverLook(
+            color: 0xFF3F9A6B,
+            pictureId: hostileId(50),
+            place: const PicturePlace(x: 0.5, y: -0.5, zoom: 2, whole: true),
+          ),
         ),
   );
   await settings.setToolPreferences(
@@ -142,7 +147,10 @@ Future<Map<String, Object?>> goodSettings({
       ],
       look: ScheduleLook(
         design: design.copyWith(backdrop: ScheduleBackdrop.photo, tilt: 2),
-        photo: SchedulePhoto(hostileId(51), x: 0.5, y: -0.5),
+        photo: SchedulePhoto(
+          hostileId(51),
+          place: const PicturePlace(x: 0.5, y: -0.5, zoom: 2),
+        ),
         heading: 'My week',
         subtitle: 'BSBio 2A',
         note: 'You can do this!',

@@ -12,6 +12,7 @@ import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/app.dart';
 import 'package:lockin_z/config/dependencies.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/cover_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
@@ -26,6 +27,7 @@ import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/problem_repository.dart';
 import 'package:lockin_z/data/repositories/schedule_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
+import 'package:lockin_z/data/repositories/schedule_photo_repository.dart';
 import 'package:lockin_z/data/repositories/search_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
@@ -65,10 +67,13 @@ import 'package:lockin_z/ui/core/even.dart';
 import 'package:lockin_z/ui/core/layout/window_size.dart';
 import 'package:lockin_z/ui/core/list_field.dart';
 import 'package:lockin_z/ui/core/sheet.dart';
+import 'package:lockin_z/ui/crop/widgets/place_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_frame.dart';
+import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
+import 'package:lockin_z/ui/schedule/widgets/picture_tab.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -233,6 +238,70 @@ class _HandoutPhoto extends FakePictureDecoder {
   }
 }
 
+/// Saves a photo of a beach at [path], wider than it's high, so covers and
+/// schedules cut its sides: a tent at the left and the sun at the right.
+Future<void> _paintBeach(String path) async {
+  const size = Size(900, 600);
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder)
+    ..drawColor(const Color(0xFF9CCBE8), BlendMode.src)
+    ..drawRect(
+      const Rect.fromLTRB(0, 300, 900, 420),
+      Paint()..color = const Color(0xFF2F7FA8),
+    )
+    ..drawRect(
+      const Rect.fromLTRB(0, 420, 900, 600),
+      Paint()..color = const Color(0xFFEBD9A8),
+    )
+    ..drawCircle(
+      const Offset(740, 130),
+      60,
+      Paint()..color = const Color(0xFFFFE27A),
+    )
+    ..drawPath(
+      Path()..addPolygon(const [
+        Offset(90, 500),
+        Offset(200, 330),
+        Offset(310, 500),
+      ], true),
+      Paint()..color = const Color(0xFFD9597F),
+    );
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(size.width.toInt(), size.height.toInt());
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  File(path).writeAsBytesSync(png!.buffer.asUint8List());
+  image.dispose();
+  picture.dispose();
+}
+
+const _beachId = '00000000-0000-4000-8000-00000000be6c';
+
+/// Covers for which the user always picks the photo at [_path].
+class _BeachCovers extends CoverRepository {
+  _BeachCovers(this._path) : super(MemoryImageStore());
+
+  final String _path;
+
+  @override
+  Future<String?> choosePicture() async => _path;
+
+  @override
+  Future<String> keepChosen(String path) async => _beachId;
+
+  @override
+  Future<String> pathOf(String id) async => _path;
+}
+
+/// The same photo behind schedules.
+class _BeachSchedules extends SchedulePhotoRepository {
+  _BeachSchedules(this._path) : super(MemoryImageStore());
+
+  final String _path;
+
+  @override
+  Future<String> pathOf(String id) async => _path;
+}
+
 /// Goes through the app, noting what doesn't fit.
 class _Walk {
   _Walk(this.tester, this.size, this.name);
@@ -252,6 +321,9 @@ class _Walk {
   late GoRouter _router;
   late String _notes;
   late String _planner;
+
+  /// Where the photo of a beach is.
+  late String _beach;
   final _alarms = FakeAlarms();
   final _reminders = FakeReminders();
   final _opened = FakeOpenedFiles();
@@ -285,6 +357,10 @@ class _Walk {
       ..viewPadding = _barsOf(size);
     addTearDown(tester.view.reset);
     await _fill(db, look);
+    final folder = Directory.systemTemp.createTempSync('beach');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    _beach = '${folder.path}/beach.png';
+    await tester.runAsync(() => _paintBeach(_beach));
     final server = FakeFriendsServer()
       ..me = {'id': 'me', 'name': 'Mia', 'tag': '4821'}
       ..taken.add('mia#CATS')
@@ -338,6 +414,10 @@ class _Walk {
               ),
             ),
             Provider<PhoneBackupRepository>(create: (_) => _backups),
+            Provider<CoverRepository>(create: (_) => _BeachCovers(_beach)),
+            Provider<SchedulePhotoRepository>(
+              create: (_) => _BeachSchedules(_beach),
+            ),
             Provider<SearchRepository>(
               create: (context) => _EndlessScans(
                 db,
@@ -834,20 +914,21 @@ class _Walk {
     }
   }
 
-  /// Scrolls the screen's first list down to [finder], which isn't built
-  /// while it's far off.
-  Future<void> downTo(Finder finder) => tester.scrollUntilVisible(
-    finder,
-    120,
+  /// Scrolls the screen's first list down to [finder], or its [last] one,
+  /// which isn't built while it's far off.
+  Future<void> downTo(Finder finder, {bool last = false}) {
     // Tabs scroll too, sideways.
-    scrollable: find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is Scrollable &&
-              axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
-        )
-        .first,
-  );
+    final lists = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable &&
+          axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+    );
+    return tester.scrollUntilVisible(
+      finder,
+      120,
+      scrollable: last ? lists.last : lists.first,
+    );
+  }
 
   /// Opens [label] from the ⋮ menu of the notebook showing.
   Future<bool> more(String label) async {
@@ -953,6 +1034,7 @@ class _Walk {
       await see('notebook, $label');
       await back();
     }
+    await _coverPhoto();
     await tap(find.byTooltip('More options').first);
     await tap(find.text('Select'));
     await see('select');
@@ -1100,6 +1182,37 @@ class _Walk {
   }
 
   /// The class schedule's picture, with every kind of option for it.
+  /// A photo on a cover, from picking it to how it looks on the home screen.
+  Future<void> _coverPhoto() async {
+    await tap(find.byTooltip('More options').first);
+    await tap(find.text('Change cover'));
+    await tap(find.text('Choose a photo'));
+    await wait();
+    await _open(find.byType(PlaceScreen));
+    await see('move and zoom a cover photo');
+    await tester.drag(find.byType(PlaceScreen), const Offset(-80, 0));
+    await see('move and zoom a cover photo, moved');
+    await tap(find.text('Whole photo'));
+    await see('a whole photo on a cover');
+    await tap(find.text('Fill the cover'));
+    await tap(find.text('Done'));
+    await wait();
+    await see('home, a photo on a cover');
+    await tap(find.byTooltip('More options').first);
+    await tap(find.text('Change cover'));
+    await see('change a cover with a photo');
+    await back();
+  }
+
+  /// Has the photo of a beach ready for what's at [finder] to show.
+  Future<void> _open(Finder finder) async {
+    final context = tester.element(finder);
+    await tester.runAsync(
+      () => precacheImage(FileImage(File(_beach)), context),
+    );
+    await settle();
+  }
+
   Future<void> _schedulePicture() async {
     // Tablets show it beside the classes.
     final tab = find.widgetWithText(Tab, 'Picture');
@@ -1142,6 +1255,26 @@ class _Walk {
     await tap(find.byTooltip('See the whole picture'));
     await see('whole schedule picture');
     await back();
+    final viewModel = tester
+        .element(find.byType(PictureTab))
+        .read<ScheduleViewModel>();
+    final look = viewModel.schedule!.look;
+    viewModel.setLook(
+      look.copyWith(
+        photo: const SchedulePhoto(_beachId),
+        design: look.design.copyWith(backdrop: ScheduleBackdrop.photo),
+      ),
+    );
+    await wait();
+    await tap(find.text('Background'));
+    await see('schedule picture, a photo');
+    await downTo(find.text('Move and zoom'), last: true);
+    await tap(find.text('Move and zoom'));
+    await wait();
+    await see('move and zoom a schedule photo');
+    await back();
+    viewModel.setLook(look);
+    await wait();
   }
 
   Future<void> _otherScreens() async {

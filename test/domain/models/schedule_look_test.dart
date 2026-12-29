@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/class_schedule.dart';
+import 'package:lockin_z/domain/models/picture_place.dart';
 import 'package:lockin_z/domain/models/schedule_designs.dart';
 import 'package:lockin_z/domain/models/schedule_font.dart';
 
@@ -36,7 +37,12 @@ void main() {
       look.copyWith(subtitle: ''),
       look.copyWith(note: 'You can do this!'),
       look.copyWith(freeDay: 'Rest'),
-      look.copyWith(photo: SchedulePhoto(hostileId(1), x: -1, y: 0.25)),
+      look.copyWith(
+        photo: SchedulePhoto(
+          hostileId(1),
+          place: const PicturePlace(x: -1, y: 0.25, zoom: 2),
+        ),
+      ),
       for (final design in [
         for (final colors in [
           colors.copyWith(paper: 0xFF102030),
@@ -133,13 +139,22 @@ void main() {
     expect(look.copyWith(heading: null).designWithWords.heading, isNotEmpty);
   });
 
-  test('a photo stays on the picture however far it is moved', () {
-    final photo = SchedulePhoto(hostileId(1)).movedTo(-7, 3);
-    expect((photo.x, photo.y), (-1, 1));
+  test('a saved photo fills the picture, wherever it says it is', () {
     expect(SchedulePhoto.fromJson({'id': '../../databases/lockin_z'}), isNull);
     expect(
-      SchedulePhoto.fromJson({'id': hostileId(1), 'x': 1e300, 'y': 'up'}),
-      SchedulePhoto(hostileId(1), x: 1),
+      SchedulePhoto.fromJson({
+        'id': hostileId(1),
+        'x': 1e300,
+        'y': 'up',
+        'zoom': -4,
+        'whole': true,
+      }),
+      SchedulePhoto(hostileId(1), place: const PicturePlace(x: 1)),
+    );
+    // From before photos could be brought closer.
+    expect(
+      SchedulePhoto.fromJson({'id': hostileId(1), 'x': -0.5, 'y': 0.25}),
+      SchedulePhoto(hostileId(1), place: const PicturePlace(x: -0.5, y: 0.25)),
     );
   });
 
@@ -150,7 +165,10 @@ void main() {
       subtitle: 'BSIT 2A',
       note: 'You can do this!',
       freeDay: 'Rest',
-      photo: SchedulePhoto(hostileId(1), x: 0.5, y: 0.5),
+      photo: SchedulePhoto(
+        hostileId(1),
+        place: const PicturePlace(x: 0.5, y: 0.5, zoom: 2),
+      ),
     ).toJson();
 
     void check(ScheduleLook look, String what) {
