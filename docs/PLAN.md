@@ -385,7 +385,7 @@ Branch `feature/page-tables`. Done (2026-12-28).
 4. The database is at version 3 (`table_look` in `page_texts` and `sticker_texts`). Older versions of the app open files with tables and show the words.
 
 ## 52. Calculator, 2026-12-28
-Branch `feature/calculator`. Done (2026-12-28). In ☰, a notebook's ⋮, and as a button for the toolbar. Sums with brackets, percents as on phones, powers, roots, angles in degrees or radians, logarithms and factorials (`calculate`, our own reader of sums). It keeps the last 20 until the app closes, and in a notebook puts the sum and its result on the page as text.
+Branch `feature/calculator`. Done (2026-12-28). In ☰, a notebook's ⋮, and as a button for the toolbar. Sums with brackets, percents as on phones, powers, roots, angles in degrees or radians, logarithms and factorials (`calculate`, our own reader of sums). It keeps the last 20 until the app closes, and in a notebook puts the sum and its result on the page as text. In a window of its own since section 63.
 
 ## 53. Styles for typed text, 2026-12-28
 Branch `feature/text-styles`. Done (2026-12-28). The owner asked for what Google Docs has.
@@ -475,6 +475,11 @@ Asked for by the owner. Branch `feature/unfinished-entries`.
 1. Closing the form of a class, a calendar entry or a flashcard with something changed in it asks first: "Close without saving?" So does a tap beside it, pulling it down, Cancel and going back. A form nobody changed just closes. New forms get this with `UnsavedForm` (`ui/core/unsaved_form.dart`).
 2. Saving a class at the same time as another one names the others and asks "Two classes at the same time?" It can be saved anyway, as some schools do that. Classes that were at the same time before aren't asked about again when something else changes.
 3. The list of classes says "Same time as" under each class it's about, also after a photo was read.
+
+## 63. Floating calculator and web search, 2026-12-30
+Asked for by the owner: the calculator was a sheet over the notes, so nobody could write while using it. Branch `feature/floating-windows`.
+1. Both can be a small window over the notes (`ui/core/floating_window.dart`): dragged by its top, made bigger or smaller at its bottom right corner, and never off the screen. Touches beside it go to the page.
+2. The calculator always floats, over every screen of the app (`CalculatorLayer`), until it's closed. It keeps what was typed, and "Put it on the page" goes to the notebook touched last and leaves it open. What was worked out before shows in place of the buttons.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/quick_touches.dart';
+import '../../core/floating_window.dart';
 import 'pen_watch.dart';
 import 'quick_touch_detector.dart';
 
@@ -241,19 +242,52 @@ class PageScrollerState extends State<PageScroller>
     );
   }
 
-  /// The middle of the part of the page at [index] in view, or of the whole
-  /// page when it's out of view. Null until the pages are laid out.
+  /// The middle of the part of the page at [index] in view, beside what
+  /// floats over it, or of the whole page when it's out of view. Null until
+  /// the pages are laid out.
   PagePoint? middleOfPage(int index) {
     if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
     final page = _pageRect(index);
     final inView = page.intersect(Offset.zero & _viewport);
-    final middle = inView.isEmpty ? page.center : inView.center;
+    final middle = inView.isEmpty ? page.center : _besideWindows(inView).center;
     return PagePoint(
       index: index,
       offset: middle - page.topLeft,
       pageSize: page.size,
     );
   }
+
+  /// The biggest part of [area] in this view that no window floats over, or
+  /// all of it if they leave too little.
+  Rect _besideWindows(Rect area) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return area;
+    final corner = box.localToGlobal(Offset.zero);
+    var parts = [area];
+    for (final window in FloatingWindow.onScreen) {
+      final over = window.shift(-corner);
+      parts = [
+        for (final part in parts)
+          if (!part.overlaps(over))
+            part
+          else
+            for (final beside in [
+              Rect.fromLTRB(part.left, part.top, part.right, over.top),
+              Rect.fromLTRB(part.left, over.bottom, part.right, part.bottom),
+              Rect.fromLTRB(part.left, part.top, over.left, part.bottom),
+              Rect.fromLTRB(over.right, part.top, part.right, part.bottom),
+            ])
+              if (beside.width >= _leastBeside && beside.height >= _leastBeside)
+                beside,
+      ];
+    }
+    if (parts.isEmpty) return area;
+    double room(Rect part) => part.width * part.height;
+    return parts.reduce((a, b) => room(b) > room(a) ? b : a);
+  }
+
+  /// The least room beside a window that something is put in.
+  static const _leastBeside = 48.0;
 
   /// The part of the page at [index] in view, as shares of its width and
   /// height. Null when it's out of view.

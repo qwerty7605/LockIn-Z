@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/quick_touches.dart';
+import 'package:lockin_z/domain/models/window_place.dart';
+import 'package:lockin_z/ui/core/floating_window.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/pen_watch.dart';
 import 'package:lockin_z/ui/editor/widgets/quick_touch_detector.dart';
@@ -374,6 +376,78 @@ void main() {
     final last = key.currentState!.middleOfPage(9)!;
     expect(last.offset.dy, closeTo(pageHeight / 2, 1e-9));
     expect(key.currentState!.middleOfPage(10), isNull);
+  });
+
+  testWidgets('finds the middle beside the windows that float over it', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(400, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey<PageScrollerState>();
+    Future<Offset> middle(List<WindowPlace> windows) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Padding(
+            // So the pages don't start where the screen does.
+            padding: const EdgeInsets.only(top: 50),
+            child: Stack(
+              children: [
+                PageScroller(
+                  key: key,
+                  pageAspectRatios: List.filled(10, _a4),
+                  pageKey: ValueKey<int>.new,
+                  panWithOneFinger: true,
+                  pageBuilder: (context, index) => const SizedBox(),
+                ),
+                for (final place in windows)
+                  FloatingWindow(
+                    name: 'test',
+                    place: place,
+                    onPlaced: (_) {},
+                    smallest: const Size(100, 100),
+                    child: const SizedBox(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final state = key.currentState!;
+      final box = state.context.findRenderObject()! as RenderBox;
+      final page = state.partInView(0)!;
+      expect(page.width, 1);
+      final point = state.middleOfPage(0)!;
+      // On the screen: the page is 16 from the left and top.
+      return box.localToGlobal(const Offset(16, 16)) + point.offset;
+    }
+
+    const pageHeight = 368 / _a4;
+    const top = 50 + 16.0;
+    expect(await middle([]), const Offset(200, top + pageHeight / 2));
+
+    // Over its upper half: the middle is under the window.
+    const up = WindowPlace(x: 0, y: 0, width: 300, height: 300);
+    final under = await middle([up]);
+    expect(under.dx, 200);
+    const windowEnd = 50 + 8 + 300.0;
+    expect(under.dy, closeTo((windowEnd + top + pageHeight) / 2, 0.01));
+
+    // Two of them leave room only at the right of one.
+    const down = WindowPlace(x: 0, y: 1, width: 200, height: 420);
+    final beside = await middle([up, down]);
+    for (final window in FloatingWindow.onScreen) {
+      expect(window.contains(beside), isFalse);
+    }
+    expect(FloatingWindow.onScreen, hasLength(2));
+
+    // One that leaves next to nothing doesn't count.
+    const all = WindowPlace(x: 0, y: 0, width: 400, height: 800);
+    expect(await middle([all]), const Offset(200, top + pageHeight / 2));
+
+    await middle([]);
+    expect(FloatingWindow.onScreen, isEmpty);
   });
 
   testWidgets('finds which page a point is on, and where', (tester) async {

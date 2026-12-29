@@ -22,6 +22,8 @@ import 'routing/router.dart';
 import 'routing/routes.dart';
 import 'ui/app_lock/view_models/app_lock_view_model.dart';
 import 'ui/app_lock/widgets/app_lock_gate.dart';
+import 'ui/calculator/view_models/calculator_view_model.dart';
+import 'ui/calculator/widgets/calculator_window.dart';
 import 'ui/core/finger_keyboard.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/core/try_or_tell.dart';
@@ -57,6 +59,11 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
   late final GoRouter _router = createRouter();
   late final AppLifecycleListener _lifecycle;
   late final AppLockViewModel _appLock;
+  late final CalculatorViewModel _calculator;
+
+  /// Whether Back has somewhere to go on the screen shown, rather than out of
+  /// the app.
+  bool _screenGoesBack = false;
   StreamSubscription<Uri>? _widgetLinks;
   StreamSubscription<ReminderPlace>? _reminderTaps;
 
@@ -68,6 +75,8 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
       phoneLock: widget.phoneLock,
       lock: widget.lock,
     );
+    _calculator = CalculatorViewModel(settingsRepository: context.read())
+      ..addListener(_tellAboutBack);
     // Before the router does the same: whoever comes first is asked first.
     WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
@@ -103,12 +112,32 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
   }
 
   /// Has Back leave a locked app, and not the screens under the lock. From
-  /// Android 13 on, AppLock.kt does.
+  /// Android 13 on, AppLock.kt does. Otherwise it closes the calculator, if
+  /// that was touched last.
   @override
   Future<bool> didPopRoute() async {
-    if (!_appLock.isLocked) return false;
+    if (!_appLock.isLocked) return _calculator.goBack();
     await _appLock.leave();
     return true;
+  }
+
+  /// Notes whether the screen shown goes back by itself.
+  bool _onNavigation(NavigationNotification notification) {
+    _screenGoesBack = notification.canHandlePop;
+    _tellAboutBack();
+    return true;
+  }
+
+  /// Has Android ask the app about Back, rather than leave it, while there's
+  /// something here for it to do.
+  void _tellAboutBack() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.detached) return;
+    unawaited(
+      SystemNavigator.setFrameworkHandlesBack(
+        _screenGoesBack || _calculator.isOpen,
+      ),
+    );
   }
 
   /// Goes back to where a photo was taken, if Android closed the app to give
@@ -207,6 +236,7 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
     _lifecycle.dispose();
     _router.dispose();
     _appLock.dispose();
+    _calculator.dispose();
     super.dispose();
   }
 
@@ -221,6 +251,7 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
           ),
         ),
         ChangeNotifierProvider.value(value: _appLock),
+        ChangeNotifierProvider.value(value: _calculator),
         // Plays calm sounds while focus runs, whichever screen shows.
         ChangeNotifierProvider(
           lazy: false,
@@ -270,11 +301,12 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
                   ),
                   child: FingerKeyboard(
                     keyboard: widget.phoneKeyboard,
-                    child: AppLockGate(child: child!),
+                    child: AppLockGate(child: CalculatorLayer(child: child!)),
                   ),
                 ),
               );
             },
+            onNavigationNotification: _onNavigation,
             routerConfig: _router,
           );
         },

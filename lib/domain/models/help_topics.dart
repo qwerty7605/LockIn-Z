@@ -364,9 +364,11 @@ const helpGroups = [
       HelpTopic('Work something out', [
         'Tap ⋮ in a notebook, or ☰, then *Calculator*. *More* has roots, '
             'angles and logarithms.',
+        'It stays over your notes while you write. Drag it by its top, and '
+            'make it bigger or smaller at its bottom right corner.',
         'In a notebook, the button with a page puts the sum and its result '
             'on the page.',
-      ], also: 'calculator math sum percent sin cos tan square root'),
+      ], also: 'calculator math sum percent sin cos tan square root floating'),
       HelpTopic('Focus with the study timer', [
         'Tap ☰ → *Study timer*. It starts with 25 minutes of focus and a '
             'short break. Change both under *Times and rounds*.',

@@ -1705,8 +1705,10 @@ class _Walk {
     await see('sticky note');
     await back();
     await more('Calculator');
-    await tap(find.text('More'));
     await see('calculator');
+    await tap(find.text('More'));
+    await see('calculator, with more buttons');
+    await tap(find.text('Less'));
     await back();
     // The most there is in the top bar and over the pages.
     await more('Study timer');

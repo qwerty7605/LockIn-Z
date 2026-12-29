@@ -535,3 +535,11 @@ From February 15, 2027, Google Play may show an app less, or with a warning, if 
 - **What broke handwriting to text in 2026-12-18's try is understood now.** R8 found a field that is set once, to true, and took it for always true. But ML Kit's random number maker is asked for its seed before that field is set, by the class it's built on, so it refused and the app closed. `android/app/proguard-rules.pro` keeps the fields of such classes. Two more rules keep what is only found by name: the parts of ML Kit that start by themselves, and the alarm's sounds and icon (`res/raw/keep.xml`).
 - **Names in the app's own Kotlin stay**, so that a crash report can be read without a key file. Reports about libraries need the build's `mapping.txt`, which is kept with each build that's given out, not in this repo.
 - **After adding or upgrading an Android library**, try a release build on a phone: a build that works in tests and while developing says nothing about this.
+
+## Floating windows drawn by the app itself (2026-12-30)
+Android has two ways of its own to float something, and neither fits.
+- **Its pop-up windows** float a whole app, not a part of one, and phones differ: some have them, some hide them in settings, and iPhones don't have them.
+- **Drawing over other apps** needs a permission that's off by default and that people are warned about, since it can be used to trick them. Google Play asks what it's for.
+- **So the app draws the windows**, over its own screens. They work the same on every phone and tablet, need no permission, and stop where the app does: they don't float over other apps.
+- **The calculator lets a notebook have the keys** of a real keyboard: it's used next to typing.
+- **What's put on the page goes beside the windows** (`FloatingWindow.onScreen`), in the biggest part of the page they leave free, so nobody looks for it behind one.

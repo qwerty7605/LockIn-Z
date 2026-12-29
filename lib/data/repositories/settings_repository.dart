@@ -23,6 +23,7 @@ import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
 import '../../domain/models/tool_bar_preferences.dart';
 import '../../domain/models/tool_preferences.dart';
+import '../../domain/models/window_place.dart';
 import '../../domain/models/zoom_box.dart';
 import '../database/app_database.dart';
 import 'cover_repository.dart';
@@ -59,6 +60,7 @@ class SettingsRepository {
   static const _toolBar = 'tool_bar';
   static const _zoomBox = 'zoom_box';
   static const _sideBySide = 'side_by_side';
+  static const _calculatorWindow = 'calculator_window';
   static const _text = 'text';
   static const _searchEngine = 'search_engine';
   static const _aiUsage = 'ai_usage';
@@ -294,6 +296,14 @@ class SettingsRepository {
 
   Future<void> setSideBySide(SideBySideSettings value) =>
       _write(_sideBySide, value.toJson());
+
+  /// Where the calculator floats; [or] until the user moves it. It suits this
+  /// screen, so it isn't in backups.
+  Future<WindowPlace> calculatorWindow(WindowPlace or) async =>
+      WindowPlace.fromJson(await _read(_calculatorWindow), or: or);
+
+  Future<void> setCalculatorWindow(WindowPlace value) =>
+      _write(_calculatorWindow, value.toJson());
 
   /// What an open notebook changed of what all of them write with, for one
   /// open beside it: at once, not when it's saved.

@@ -38,6 +38,8 @@ import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/app_lock/view_models/app_lock_view_model.dart';
 import 'package:lockin_z/ui/bin/view_models/bin_view_model.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
+import 'package:lockin_z/ui/calculator/view_models/calculator_view_model.dart';
+import 'package:lockin_z/ui/calculator/widgets/calculator_window.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
@@ -250,6 +252,10 @@ Future<void> _pumpScreen(
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
         ChangeNotifierProvider(
+          create: (context) =>
+              CalculatorViewModel(settingsRepository: context.read()),
+        ),
+        ChangeNotifierProvider(
           create: (context) => PlanRepository(context.read()),
         ),
         ChangeNotifierProvider(
@@ -259,7 +265,10 @@ Future<void> _pumpScreen(
           ),
         ),
       ],
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(
+        builder: (context, child) => CalculatorLayer(child: child!),
+        routerConfig: router,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -397,7 +406,9 @@ void main() {
     await tester.tap(find.text('Calculator'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
-    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byTooltip('Close the calculator'), findsOneWidget);
+    // It isn't in the way of the button at the right.
+    expect(find.byTooltip('Create').hitTestable(), findsOneWidget);
   });
 
   testWidgetsWithDatabase('a tablet shows the parts of the app by name', (

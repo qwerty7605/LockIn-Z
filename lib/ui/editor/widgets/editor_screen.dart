@@ -24,7 +24,7 @@ import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
 import '../../alarms/widgets/alarm_switch.dart';
-import '../../calculator/widgets/calculator_sheet.dart';
+import '../../calculator/view_models/calculator_view_model.dart';
 import '../../core/ask.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
@@ -157,6 +157,10 @@ class _EditorScreenState extends State<EditorScreen> {
   /// Stops a finger that draws when a pen lands.
   late final VoidCallback _cancelFinger;
 
+  /// The calculator over the app, which puts what it works out on the page of
+  /// the notebook touched last.
+  late final _calculator = context.read<CalculatorViewModel?>();
+
   /// How this notebook shares the screen with another one, if it does.
   SharedScreen? _shared;
 
@@ -172,6 +176,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void initState() {
     super.initState();
     final viewModel = context.read<EditorViewModel>();
+    _calculator?.pageTouched(this, _addCalculation);
     _cancelFinger = viewModel.cancelFinger;
     _pens.addListener(_cancelFinger);
     _penFirstUsed = viewModel.onPenFirstUsed.listen((_) => _explainPenMode());
@@ -415,12 +420,18 @@ class _EditorScreenState extends State<EditorScreen> {
     if (said != null) viewModel.editNote(page, note.id, said);
   }
 
-  void _openCalculator(EditorViewModel viewModel) => showCalculator(
-    context,
-    onInsert: (text) {
-      if (mounted) _addText(text, cut: false);
-    },
-  );
+  void _openCalculator() => unawaited(_calculator?.open());
+
+  /// Puts what the calculator worked out on the page in view, and says so if
+  /// another screen covers it.
+  void _addCalculation(String text) {
+    if (!mounted) return;
+    _addText(
+      text,
+      cut: false,
+      tell: !(ModalRoute.of(context)?.isCurrent ?? true),
+    );
+  }
 
   /// Puts a link the user picks on the page in view, as text.
   Future<void> _addLink(EditorViewModel viewModel) async {
@@ -523,6 +534,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    _calculator?.pageClosed(this);
     _pens.removeListener(_cancelFinger);
     unawaited(_finderMatches?.cancel());
     unawaited(_plannerPages.cancel());
@@ -666,7 +678,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _MenuItem.find => _openFind(),
     _MenuItem.zoomBox => _toggleZoomBox(viewModel),
     _MenuItem.readAloud => _toggleReading(viewModel),
-    _MenuItem.calculator => _openCalculator(viewModel),
+    _MenuItem.calculator => _openCalculator(),
     _MenuItem.ruler => _toggleRuler(),
     _MenuItem.laser => viewModel.switchTool(EditorTool.laser),
     _MenuItem.drawWithFinger => viewModel.setDrawWithFinger(
@@ -722,7 +734,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
         ToolBarShortcut.readAloud => _toggleReading(viewModel),
-        ToolBarShortcut.calculator => _openCalculator(viewModel),
+        ToolBarShortcut.calculator => _openCalculator(),
         ToolBarShortcut.ruler => _toggleRuler(),
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
@@ -2053,6 +2065,7 @@ class _EditorScreenState extends State<EditorScreen> {
           },
           child: Listener(
             onPointerDown: (_) {
+              _calculator?.pageTouched(this, _addCalculation);
               _browserTouched = _touchInBrowser;
               _touchInBrowser = false;
               // Keys work on the pages again, after the web page or its
