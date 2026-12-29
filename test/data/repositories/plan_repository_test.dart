@@ -131,9 +131,9 @@ void main() {
       await plans.refresh();
       final seen = <Buying>[];
       plans.addListener(() => seen.add(plans.buying));
-      await buy(basicMonthly);
-      expect(plans.plans.yours!.paid, basicMonthly);
-      expect(plans.plans.yours!.left, 15);
+      await buy(proMonthly);
+      expect(plans.plans.yours!.paid, proMonthly);
+      expect(plans.plans.yours!.left, 20);
       expect(seen, containsAllInOrder([Buying.settingUp, Buying.done]));
       expect(plans.buying, Buying.done);
       plans.seen();
@@ -143,12 +143,12 @@ void main() {
     test('stays when the app is opened again, also without '
         'internet', () async {
       await plans.refresh();
-      await buy(plusYearly);
+      await buy(maxYearly);
       final pass = await plans.pass();
       server.problem = PlanProblem.offline;
       await reopen();
       await plans.refresh();
-      expect(plans.plans.yours!.paid, plusYearly);
+      expect(plans.plans.yours!.paid, maxYearly);
       expect(await plans.pass(), pass);
       expect(plans.canMake, isTrue);
     });
@@ -156,14 +156,14 @@ void main() {
     test('comes instead of the free try, with all its PDFs', () async {
       await plans.getStarted();
       tryout.server.use(3);
-      await buy(basicMonthly);
-      expect(plans.plans.yours!.paid, basicMonthly);
-      expect(plans.plans.yours!.left, 15);
+      await buy(proMonthly);
+      expect(plans.plans.yours!.paid, proMonthly);
+      expect(plans.plans.yours!.left, 20);
     });
 
     test('starts late if it is paid late', () async {
       await plans.refresh();
-      await buy(basicMonthly, becomes: PurchaseState.waiting);
+      await buy(proMonthly, becomes: PurchaseState.waiting);
       expect(plans.buying, Buying.waiting);
       expect(plans.plans.yours, isNull);
     });
@@ -171,9 +171,9 @@ void main() {
     test('says when it could not be paid, and nothing when the user '
         'changed their mind', () async {
       await plans.refresh();
-      await buy(basicMonthly, becomes: PurchaseState.failed);
+      await buy(proMonthly, becomes: PurchaseState.failed);
       expect(plans.buying, Buying.failed);
-      await buy(basicMonthly, becomes: PurchaseState.cancelled);
+      await buy(proMonthly, becomes: PurchaseState.cancelled);
       expect(plans.buying, Buying.nothing);
       expect(server.asked, isNot(contains('claim')));
     });
@@ -183,7 +183,7 @@ void main() {
     test('when the server is away just then', () async {
       await plans.refresh();
       server.problem = PlanProblem.offline;
-      await buy(basicMonthly);
+      await buy(proMonthly);
       expect(plans.buying, Buying.late);
       expect(plans.plans.yours, isNull);
       // What it says stays until it's done.
@@ -192,33 +192,33 @@ void main() {
 
       server.problem = null;
       await plans.tryAgain();
-      expect(plans.plans.yours!.paid, basicMonthly);
+      expect(plans.plans.yours!.paid, proMonthly);
       expect(plans.buying, Buying.done);
     });
 
     test('when the shop is slow to tell the server', () async {
       await plans.refresh();
       server.problem = PlanProblem.shopSilent;
-      await buy(basicMonthly);
+      await buy(proMonthly);
       expect(plans.buying, Buying.late);
       server.problem = null;
       await plans.refresh();
-      expect(plans.plans.yours!.paid, basicMonthly);
+      expect(plans.plans.yours!.paid, proMonthly);
     });
 
     test('when the app is closed before the server knows', () async {
       await plans.refresh();
       server.problem = PlanProblem.offline;
-      await buy(plusMonthly);
+      await buy(maxMonthly);
       server.problem = null;
       await reopen();
-      expect(plans.plans.yours!.paid, plusMonthly);
+      expect(plans.plans.yours!.paid, maxMonthly);
       expect((await settings.studyPlan())!['unsent'], isEmpty);
     });
 
     test('on another phone, where it comes back by itself', () async {
       await plans.refresh();
-      await buy(plusMonthly);
+      await buy(maxMonthly);
       tryout.server.use(10);
       final other = PlanRepository(
         SettingsRepository(db),
@@ -229,8 +229,8 @@ void main() {
       );
       await settings.setStudyPlan(const {});
       await other.refresh();
-      expect(other.plans.yours!.paid, plusMonthly);
-      expect(other.plans.yours!.left, 40);
+      expect(other.plans.yours!.paid, maxMonthly);
+      expect(other.plans.yours!.left, 35);
       expect(other.buying, Buying.nothing);
       other.dispose();
     });
@@ -238,7 +238,7 @@ void main() {
     test('and comes back when the user asks for it', () async {
       await plans.refresh();
       expect(await plans.bringBack(), isFalse);
-      await buy(plusMonthly);
+      await buy(maxMonthly);
       await settings.setStudyPlan(const {});
       tryout.shop.isSilent = true;
       await reopen();
@@ -251,19 +251,19 @@ void main() {
       await expectLater(plans.bringBack(), throwsA(isA<PlanException>()));
       server.problem = null;
       expect(await plans.bringBack(), isTrue);
-      expect(plans.plans.yours!.paid, plusMonthly);
+      expect(plans.plans.yours!.paid, maxMonthly);
     });
 
     test('before a free try is started', () async {
       await plans.refresh();
-      await buy(basicMonthly);
+      await buy(proMonthly);
       // As when ten other phones use the same plan since.
       tryout.server.restore({
         ...tryout.server.toJson()! as Map<String, Object?>,
         'pass': 'ef' * 32,
       });
       expect(await plans.getStarted(), isTrue);
-      expect(plans.plans.yours!.paid, basicMonthly);
+      expect(plans.plans.yours!.paid, proMonthly);
       expect(server.asked.where((what) => what.startsWith('trial')), isEmpty);
     });
   });
@@ -271,7 +271,7 @@ void main() {
   test('a purchase nobody made gives nothing', () async {
     await plans.refresh();
     server.problem = PlanProblem.notBought;
-    await buy(basicMonthly);
+    await buy(proMonthly);
     expect(plans.buying, Buying.refused);
     expect(plans.plans.yours, isNull);
     // It isn't shown again and again.
@@ -283,13 +283,13 @@ void main() {
   group('a refill', () {
     test('adds to a plan that is used up', () async {
       await plans.refresh();
-      await buy(basicMonthly);
-      tryout.server.use(15);
+      await buy(proMonthly);
+      tryout.server.use(20);
       await plans.refresh();
       expect(plans.canMake, isFalse);
       await buy(null);
       final yours = plans.plans.yours!;
-      expect((yours.left, yours.refillLeft), (0, 35));
+      expect((yours.left, yours.refillLeft), (0, 15));
       expect(yours.refillUntil, yours.newOnesAt);
       expect(plans.canMake, isTrue);
       // The shop knows it's counted, so it can be bought once more.
@@ -306,11 +306,11 @@ void main() {
       await plans.refresh();
       server.problem = PlanProblem.offline;
       await buy(null);
-      await buy(basicMonthly);
+      await buy(proMonthly);
       server.problem = null;
       await plans.tryAgain();
       final yours = plans.plans.yours!;
-      expect((yours.paid, yours.refillLeft), (basicMonthly, 35));
+      expect((yours.paid, yours.refillLeft), (proMonthly, 15));
     });
   });
 
@@ -348,14 +348,14 @@ void main() {
     plans = tryout.open(server: server, firstRetry: wait);
     await plans.refresh();
     server.problem = PlanProblem.offline;
-    await buy(basicMonthly);
+    await buy(proMonthly);
     server.asked.clear();
     await Future<void>.delayed(wait * 3);
     expect(server.asked, ['claim']);
     server.problem = null;
     await Future<void>.delayed(wait * 6);
     expect(server.asked, ['claim', 'claim']);
-    expect(plans.plans.yours!.paid, basicMonthly);
+    expect(plans.plans.yours!.paid, proMonthly);
   });
 }
 
@@ -372,7 +372,7 @@ class _NoTrial implements PlanServer {
 
   @override
   Future<PlansOverview> overview({String? pass}) async =>
-      const PlansOverview(isOn: true, pdfs: {StudyPlan.basic: 15});
+      const PlansOverview(isOn: true, pdfs: {StudyPlan.pro: 20});
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

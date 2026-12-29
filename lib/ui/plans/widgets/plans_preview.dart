@@ -70,7 +70,7 @@ class PlansPreviewCard extends StatelessWidget {
     final theme = Theme.of(context);
     final preview = context.watch<PlansPreview>();
     final today = preview.now();
-    final hasPlan = context.watch<PlanRepository>().plans.yours != null;
+    final yours = context.watch<PlanRepository>().plans.yours;
     Future<void> then(VoidCallback change) {
       change();
       return context.read<PlanRepository>().refresh();
@@ -97,7 +97,10 @@ class PlansPreviewCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   for (final (label, change) in [
-                    ('Use 5 PDFs', hasPlan ? () => preview.use(5) : null),
+                    (
+                      'Use 10%',
+                      yours == null ? null : () => preview.use(yours.pdfs / 10),
+                    ),
                     ('Skip a month', preview.skipMonth),
                     ('Start over', preview.startOver),
                   ])
@@ -142,7 +145,7 @@ class _ShopPage extends StatelessWidget {
           )
         : (
             plan == null
-                ? 'More PDFs, for ${offer.price} once'
+                ? 'More pages, for ${offer.price} once'
                 : '${paidPlanText(plan)}, for ${offer.price} '
                       '${plan.period.label}',
             const <(String, Object)>[

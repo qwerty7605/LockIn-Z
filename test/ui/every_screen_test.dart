@@ -1907,7 +1907,7 @@ class _Walk {
 
     await again();
     _planServer.isOffline = true;
-    await buy('Get Basic');
+    await buy('Get Pro');
     await again();
     await see('plans, paid but not set up');
     _planServer.isOffline = false;
@@ -1921,7 +1921,7 @@ class _Walk {
     await tap(find.text('Yearly'));
     await see('plans, by the year');
 
-    _planServer.use(15);
+    _planServer.use(20);
     await again();
     await see('plans, used up');
     await go(Routes.notebooks);
@@ -1933,16 +1933,16 @@ class _Walk {
     }
     await go(Routes.notebooks);
     await go(Routes.plansPath);
-    await buy('Get 35 more for ₱49.00');
+    await buy('Get more for ₱35.00');
     await again();
     await see('plans, refilled');
 
     // Its last payment failed.
     await plans.told(
       MyPlan(
-        plan: StudyPlan.plus,
+        plan: StudyPlan.max,
         period: PlanPeriod.year,
-        pdfs: 50,
+        pdfs: 45,
         left: 21.4,
         until: DateTime.now().add(const Duration(days: 3)),
         renews: true,
@@ -1952,10 +1952,10 @@ class _Walk {
     await see('plans, payment late');
     await plans.told(
       MyPlan(
-        plan: StudyPlan.plus,
+        plan: StudyPlan.max,
         period: PlanPeriod.month,
-        pdfs: 50,
-        left: 50,
+        pdfs: 45,
+        left: 45,
         until: DateTime.now().subtract(const Duration(days: 3)),
         hasEnded: true,
       ),

@@ -33,7 +33,8 @@ void main() {
   test(
     "says how many months a year is cheaper by, in anyone's money",
     () async {
-      for (final (basic, plus, free) in const [
+      for (final (pro, max, free) in const [
+        ((60.0, 390.0), (99.0, 690.0), 5),
         ((50.0, 500.0), (99.0, 990.0), 2),
         // Rounded the way shops do.
         ((0.99, 9.99), (1.99, 19.99), 1),
@@ -43,8 +44,8 @@ void main() {
         ((0.0, 500.0), (99.0, 990.0), 0),
         ((50.0, null), (99.0, 990.0), 0),
       ]) {
-        final viewModel = await open(shop: _PricedShop(basic, plus));
-        expect(viewModel.monthsFree, free, reason: '$basic $plus');
+        final viewModel = await open(shop: _PricedShop(pro, max));
+        expect(viewModel.monthsFree, free, reason: '$pro $max');
       }
     },
   );
@@ -52,20 +53,20 @@ void main() {
   test('says when each plan would start', () async {
     final plans = tryout.open();
     final viewModel = await open(plans: plans);
-    for (final plan in [basicMonthly, basicYearly, plusMonthly, plusYearly]) {
+    for (final plan in [proMonthly, proYearly, maxMonthly, maxYearly]) {
       expect(viewModel.startOf(plan), isNull);
     }
 
-    await tryout.buy(plans, basicYearly);
+    await tryout.buy(plans, proYearly);
     final ends = DateTime.utc(2027, 12, 27, 9);
-    expect(viewModel.startOf(basicMonthly), ends);
-    expect(viewModel.startOf(plusMonthly), isNull);
-    expect(viewModel.startOf(plusYearly), isNull);
+    expect(viewModel.startOf(proMonthly), ends);
+    expect(viewModel.startOf(maxMonthly), isNull);
+    expect(viewModel.startOf(maxYearly), isNull);
 
-    await tryout.buy(plans, plusYearly);
-    expect(viewModel.startOf(basicMonthly), ends);
-    expect(viewModel.startOf(basicYearly), ends);
-    expect(viewModel.startOf(plusMonthly), ends);
+    await tryout.buy(plans, maxYearly);
+    expect(viewModel.startOf(proMonthly), ends);
+    expect(viewModel.startOf(proYearly), ends);
+    expect(viewModel.startOf(maxMonthly), ends);
 
     // Over, so anything starts at once.
     tryout.shop.setGoesOn(false);
@@ -73,7 +74,7 @@ void main() {
     tryout.now = DateTime.utc(2028);
     await viewModel.load();
     expect(viewModel.yours!.hasEnded, isTrue);
-    expect(viewModel.startOf(basicMonthly), isNull);
+    expect(viewModel.startOf(proMonthly), isNull);
   });
 
   test(
@@ -82,7 +83,7 @@ void main() {
       final plans = tryout.open();
       final viewModel = await open(plans: plans);
       expect(viewModel.period, PlanPeriod.month);
-      await tryout.buy(plans, basicYearly);
+      await tryout.buy(plans, proYearly);
       expect(viewModel.period, PlanPeriod.year);
       viewModel.period = PlanPeriod.month;
       expect(viewModel.period, PlanPeriod.month);
@@ -92,7 +93,7 @@ void main() {
   test('buys one thing at a time', () async {
     final shop = _SlowShop();
     final viewModel = await open(shop: shop);
-    final offer = viewModel.offerOf(basicMonthly)!;
+    final offer = viewModel.offerOf(proMonthly)!;
     final first = viewModel.buy(offer);
     expect(viewModel.isBusy, isTrue);
     await viewModel.buy(offer);
@@ -104,16 +105,16 @@ void main() {
 
 /// Sells both plans, for what they cost by the month and by the year.
 class _PricedShop extends NoShop {
-  const _PricedShop(this.basic, this.plus);
+  const _PricedShop(this.pro, this.max);
 
-  final (double, double?) basic;
-  final (double, double?) plus;
+  final (double, double?) pro;
+  final (double, double?) max;
 
   @override
   Future<List<ShopOffer>> offers() async => [
     for (final (plan, (month, year)) in [
-      (StudyPlan.basic, basic),
-      (StudyPlan.plus, plus),
+      (StudyPlan.pro, pro),
+      (StudyPlan.max, max),
     ])
       for (final (period, amount) in [
         (PlanPeriod.month, month),
@@ -131,7 +132,7 @@ class _PricedShop extends NoShop {
 
 /// Takes a while to open its page.
 class _SlowShop extends _PricedShop {
-  _SlowShop() : super((50, 500), (99, 990));
+  _SlowShop() : super((60, 390), (99, 690));
 
   int bought = 0;
 

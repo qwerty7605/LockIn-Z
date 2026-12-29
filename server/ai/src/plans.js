@@ -22,10 +22,10 @@
 export const pdf = 13000;
 
 /** How many PDFs each plan has in a month. */
-export const planPdfs = { basic: 15, plus: 50 };
+export const planPdfs = { pro: 20, max: 45 };
 
 /** How many more a refill has, for a plan that's used up. */
-export const refillPdfs = 35;
+export const refillPdfs = 15;
 
 /** The most FREE_PDFS can give, so a slip there can't cost much. */
 const mostTrialPdfs = 20;

@@ -114,14 +114,25 @@ void main() {
   }, trialPdfs: 0);
 
   testNote('the free try starts with the first thing made', (tester) async {
-    expect(find.text('Free to try: 5 PDFs'), findsOneWidget);
+    expect(find.text('Free to try: up to 250 pages'), findsOneWidget);
     expect(plans.plans.yours, isNull);
     await makeSummary(tester);
     expect(find.text('Energy'), findsOneWidget);
-    expect(find.text('About 4 of 5 free PDFs left'), findsOneWidget);
-    expect(find.text('About 4 of 5 free PDFs left.'), findsOneWidget);
+    expect(find.text('20% of your free try used'), findsOneWidget);
+    expect(find.text('20% of your free try used.'), findsOneWidget);
     expect(find.textContaining('tokens'), findsNothing);
   });
+
+  testNote(
+    'tells how much something just used',
+    (tester) async {
+      await makeSummary(tester);
+      expect(find.text('That used 5%. 20% used this month.'), findsOneWidget);
+      expect(find.text('20% used this month'), findsOneWidget);
+    },
+    plan: proMonthly,
+    used: 3,
+  );
 
   testNote(
     'says on every tab what is left',
@@ -129,14 +140,10 @@ void main() {
       for (final tab in ['Summary', 'Flashcards', 'Quiz']) {
         await tester.tap(find.widgetWithText(Tab, tab));
         await tester.pumpAndSettle();
-        expect(
-          find.text('About 12 of 15 PDFs left this month'),
-          findsOneWidget,
-          reason: tab,
-        );
+        expect(find.text('15% used this month'), findsOneWidget, reason: tab);
       }
     },
-    plan: basicMonthly,
+    plan: proMonthly,
     used: 3,
   );
 
@@ -153,19 +160,19 @@ void main() {
         expect(canTap(tester, make), isFalse, reason: tab);
         expect(
           find.text(
-            "You've used this month's 15 PDFs. You get 15 new ones on Jan 27.",
+            "You've used 100% of this month's plan. It resets on Jan 27.",
           ),
           findsOneWidget,
         );
-        expect(canTap(tester, 'Get 35 more'), isTrue);
+        expect(canTap(tester, 'Get more'), isTrue);
       }
       // What needs no AI is there as ever.
       await tester.tap(find.widgetWithText(Tab, 'Flashcards'));
       await tester.pumpAndSettle();
       expect(canTap(tester, 'Or write your own card'), isTrue);
     },
-    plan: basicMonthly,
-    used: 15,
+    plan: proMonthly,
+    used: 20,
   );
 
   testNote(
@@ -174,13 +181,13 @@ void main() {
       await makeSummary(tester);
       expect(find.text('Energy'), findsOneWidget);
       expect(canTap(tester, 'Make again'), isFalse);
-      expect(find.text('Get 35 more'), findsOneWidget);
+      expect(find.text('Get more'), findsOneWidget);
       // And in the message about what was made.
       expect(
-        find.textContaining("You've used this month's 15 PDFs."),
+        find.textContaining("You've used 100% of this month's plan."),
         findsNWidgets(2),
       );
-      expect(find.textContaining('Less than'), findsNothing);
+      expect(find.textContaining('99%'), findsNothing);
 
       await tester.tap(find.widgetWithText(Tab, 'Flashcards'));
       await tester.pumpAndSettle();
@@ -191,17 +198,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(canTap(tester, 'Make with AI'), isFalse);
       expect(canTap(tester, 'Review'), isTrue);
-      expect(find.text('Get 35 more'), findsOneWidget);
+      expect(find.text('Get more'), findsOneWidget);
     },
-    plan: basicMonthly,
-    used: 14,
+    plan: proMonthly,
+    used: 19,
   );
 
   testNote('the free try leads to the plans once it is used up', (
     tester,
   ) async {
-    expect(find.text("You've used your 5 free PDFs."), findsOneWidget);
-    expect(find.text('Get 35 more'), findsNothing);
+    expect(find.text("You've used 100% of your free try."), findsOneWidget);
+    expect(find.text('Get more'), findsNothing);
     expect(canTap(tester, 'See the plans'), isTrue);
   }, used: 5);
 
@@ -209,33 +216,33 @@ void main() {
     'tells when the server says there is nothing left after all',
     (tester) async {
       // Used up meanwhile, on another phone.
-      tryout.server.use(12);
+      tryout.server.use(17);
       expect(canTap(tester, 'Make summary'), isTrue);
       await makeSummary(tester);
       expect(openAi.requests, isEmpty);
       expect(
-        find.text("You've used all the PDFs you have for now."),
+        find.text("You've used 100% of your plan for now."),
         findsOneWidget,
       );
       expect(canTap(tester, 'Make summary'), isFalse);
-      expect(find.text('Get 35 more'), findsOneWidget);
+      expect(find.text('Get more'), findsOneWidget);
     },
-    plan: basicMonthly,
+    plan: proMonthly,
     used: 3,
   );
 
   testNote(
-    'there are new ones once the month is over',
+    'it starts again once the month is over',
     (tester) async {
       expect(canTap(tester, 'Make summary'), isFalse);
       tryout.now = DateTime.utc(2027, 1, 28);
       await plans.refresh();
       await tester.pumpAndSettle();
       expect(canTap(tester, 'Make summary'), isTrue);
-      expect(find.text('All 15 PDFs left this month'), findsOneWidget);
+      expect(find.text('0% used this month'), findsOneWidget);
     },
-    plan: basicMonthly,
-    used: 15,
+    plan: proMonthly,
+    used: 20,
   );
 
   /// Opens Settings, scrolled to its last row, from the home screen.
@@ -307,15 +314,15 @@ void main() {
     expect(canTap(tester, 'Make summary'), isFalse);
     await tester.tap(find.text('See the plans'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Get Basic'), 100);
+    await tester.scrollUntilVisible(find.text('Get Pro'), 100);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Get Basic'));
+    await tester.tap(find.text('Get Pro'));
     await tester.pumpAndSettle();
     preview.shop.answer(PurchaseState.paid);
     await tester.pumpAndSettle();
     router.pop();
     await tester.pumpAndSettle();
-    expect(find.text('All 15 PDFs left this month'), findsOneWidget);
+    expect(find.text('0% used this month'), findsOneWidget);
     expect(canTap(tester, 'Make summary'), isTrue);
 
     // Plans have the place in Settings of what the AI used.
@@ -326,7 +333,7 @@ void main() {
     expect(find.text('AI usage'), findsNothing);
     await tester.tap(find.text('Plans'));
     await tester.pumpAndSettle();
-    expect(find.text('Your plan: Basic, monthly'), findsOneWidget);
+    expect(find.text('Your plan: Pro, monthly'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();

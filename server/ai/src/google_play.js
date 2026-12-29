@@ -14,7 +14,7 @@ const signInAt = 'https://oauth2.googleapis.com/token';
 const scope = 'https://www.googleapis.com/auth/androidpublisher';
 
 /** What it sells, as it's set up in the Play Console. */
-const plans = ['basic', 'plus'];
+const plans = ['pro', 'max'];
 const periods = ['month', 'year'];
 const refill = 'refill';
 

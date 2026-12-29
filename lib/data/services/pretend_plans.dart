@@ -24,17 +24,17 @@ class PretendShop extends ChangeNotifier implements Shop {
   final DateTime Function() _clock;
 
   static const _pesos = <PaidPlan, int>{
-    (plan: StudyPlan.basic, period: PlanPeriod.month): 50,
-    (plan: StudyPlan.basic, period: PlanPeriod.year): 500,
-    (plan: StudyPlan.plus, period: PlanPeriod.month): 99,
-    (plan: StudyPlan.plus, period: PlanPeriod.year): 990,
+    (plan: StudyPlan.pro, period: PlanPeriod.month): 60,
+    (plan: StudyPlan.pro, period: PlanPeriod.year): 390,
+    (plan: StudyPlan.max, period: PlanPeriod.month): 99,
+    (plan: StudyPlan.max, period: PlanPeriod.year): 690,
   };
 
   static const _refill = ShopOffer(
     id: 'refill',
     plan: null,
-    price: '₱49.00',
-    amount: 49,
+    price: '₱35.00',
+    amount: 35,
   );
 
   final _purchases = StreamController<ShopPurchase>.broadcast();
@@ -299,11 +299,8 @@ class PretendPlanServer implements PlanServer {
   /// How big the free try is. There's none for now.
   final int trialPdfs;
 
-  static const refillPdfs = 35;
-  static const pdfs = {StudyPlan.basic: 15, StudyPlan.plus: 50};
-
-  /// What one PDF costs, in US dollars.
-  static const dollars = 0.013;
+  static const refillPdfs = 15;
+  static const pdfs = {StudyPlan.pro: 20, StudyPlan.max: 45};
 
   /// Whether it can't be reached, to see what the app does then.
   bool isOffline = false;
@@ -518,7 +515,7 @@ class PretendlyPaidAi extends OpenAi {
       effort: effort,
     );
     final cost = answer.tokens.costWith(model) ?? 0;
-    plans.use(cost / PretendPlanServer.dollars);
+    plans.use(cost / dollarsOfPdf);
     return AiAnswer(answer.json, answer.tokens, plan: plans.yours);
   }
 }

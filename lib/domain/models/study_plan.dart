@@ -5,8 +5,8 @@ import 'outside_values.dart';
 /// and what's left of it (see `server/ai/src/plans.js`).
 enum StudyPlan {
   trial('Free try'),
-  basic('Basic'),
-  plus('Plus');
+  pro('Pro'),
+  max('Max');
 
   const StudyPlan(this.label);
 
@@ -39,6 +39,10 @@ typedef PaidPlan = ({StudyPlan plan, PlanPeriod period});
 bool startsAtOnce({required PaidPlan from, required PaidPlan to}) =>
     to.plan.index > from.plan.index ||
     (to.plan == from.plan && to.period.index > from.period.index);
+
+/// What one of the PDFs plans are counted in costs, in US dollars, as in
+/// `server/ai/src/plans.js`.
+const dollarsOfPdf = 0.013;
 
 /// The most PDFs the app believes a plan has.
 const _mostPdfs = 100000.0;

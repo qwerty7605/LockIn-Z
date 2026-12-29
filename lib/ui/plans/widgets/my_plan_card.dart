@@ -7,8 +7,8 @@ import '../../core/try_or_tell.dart';
 import '../view_models/plans_view_model.dart';
 import 'plan_offers.dart';
 
-/// The plan the user has: what's left of it, what comes next, and more PDFs
-/// once it's used up.
+/// The plan the user has: how much of it is used, what comes next, and more
+/// pages once it's used up.
 class MyPlanCard extends StatelessWidget {
   const MyPlanCard({super.key, required this.viewModel, required this.plan});
 
@@ -19,15 +19,8 @@ class MyPlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final paid = plan.paid;
-    final left = plan.left + plan.refillLeft;
-    // A refill is only bought once the rest is used up.
-    final all = plan.refillLeft == 0
-        ? plan.pdfs
-        : viewModel.plans.refillPdfs + (plan.left > 0 ? plan.pdfs : 0);
-    final quiet = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
     final isGoing = paid != null && !plan.hasEnded;
+    final refillUntil = plan.refillUntil;
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -49,22 +42,30 @@ class MyPlanCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (plan.hasEnded || plan.isUsedUp)
+                if (plan.hasEnded)
                   Text(planOverText(context, plan, now: viewModel.now))
                 else ...[
-                  ExcludeSemantics(
-                    child: LinearProgressIndicator(
-                      value: all <= 0 ? 0 : (left / all).clamp(0, 1),
-                      minHeight: 8,
-                      borderRadius: const BorderRadius.all(Radius.circular(4)),
+                  if (plan.refillLeft > 0) ...[
+                    _Meter(
+                      label: 'Refill',
+                      left: plan.refillLeft,
+                      all: viewModel.plans.refillPdfs.toDouble(),
+                      note: refillUntil == null
+                          ? 'Used first.'
+                          : 'Used first. It ends on ${_day(context, refillUntil)}.',
                     ),
+                    const SizedBox(height: 16),
+                  ],
+                  _Meter(
+                    label: plan.isTrial ? 'So far' : 'This month',
+                    left: plan.isUsedUp ? 0 : plan.left,
+                    all: plan.pdfs,
+                    note: _resets(context),
                   ),
-                  const SizedBox(height: 8),
-                  Text(pdfsLeftText(plan)),
                 ],
                 for (final line in _whatComes(context)) ...[
                   const SizedBox(height: 4),
-                  Text(line, style: quiet),
+                  _Quiet(line),
                 ],
                 if (isGoing && plan.isUsedUp) _Refill(viewModel: viewModel),
               ],
@@ -95,41 +96,107 @@ class MyPlanCard extends StatelessWidget {
     );
   }
 
-  /// When the plan has new PDFs, is paid again or ends, line by line.
-  List<String> _whatComes(BuildContext context) {
-    if (plan.isTrial) {
-      return [if (!plan.isUsedUp) 'To try the Reviewer. They never expire.'];
-    }
-    if (plan.hasEnded) return const [];
+  String _day(BuildContext context, DateTime time) =>
+      planDay(context, time, now: viewModel.now);
+
+  /// Whether the user pays again on the day it resets.
+  bool get _paysWhenItResets =>
+      plan.renews && plan.next == null && plan.newOnesAt == plan.until;
+
+  /// When none of it is used again; null if that isn't known to come.
+  String? _resets(BuildContext context) {
+    if (plan.isTrial) return plan.isUsedUp ? null : 'It never expires.';
     final again = plan.newOnesAt;
+    if (again == null || plan.isUnpaid) return null;
+    final when = 'Resets on ${_day(context, again)}';
+    return _paysWhenItResets ? '$when, when you pay again.' : '$when.';
+  }
+
+  /// What becomes of the plan, line by line.
+  List<String> _whatComes(BuildContext context) {
+    const stays = 'Everything you made with it stays.';
+    if (plan.hasEnded) return const [stays];
     final until = plan.until;
+    if (plan.isTrial || until == null) return [if (plan.isUsedUp) stays];
+    final day = _day(context, until);
     final next = plan.next;
-    final refillUntil = plan.refillUntil;
-    final all = pdfsText(plan.pdfs.round());
-    String day(DateTime time) => planDay(context, time, now: viewModel.now);
     return [
-      if (plan.refillLeft > 0 && refillUntil != null)
-        'Your refill is used first. Use it by ${day(refillUntil)}.',
-      if (plan.isUnpaid && until != null)
-        "Your last payment didn't go through. Fix that by ${day(until)}, or "
-            'the plan ends.'
-      else if (until != null) ...[
-        if (again != null && again.isBefore(until) && !plan.isUsedUp)
-          '$all again on ${day(again)}.',
-        if (next != null)
-          'On ${day(until)} it changes to ${paidPlanText(next)}.'
-        else if (plan.renews)
-          again == until && !plan.isUsedUp
-              ? '$all again on ${day(until)}, when you pay again.'
-              : 'You pay again on ${day(until)}.'
-        else
-          "It ends on ${day(until)}. You don't pay again.",
-      ],
+      if (plan.isUnpaid)
+        "Your last payment didn't go through. Fix that by $day, or the plan "
+            'ends.'
+      else if (next != null)
+        'On $day it changes to ${paidPlanText(next)}.'
+      else if (!plan.renews)
+        "It ends on $day. You don't pay again."
+      else if (!_paysWhenItResets)
+        'You pay again on $day.',
+      if (plan.isUsedUp) stays,
     ];
   }
 }
 
-/// More PDFs, for a plan that has none left.
+/// How much of something is used: what it is, how many percent of it, a bar
+/// that fills up, and a note.
+class _Meter extends StatelessWidget {
+  const _Meter({
+    required this.label,
+    required this.left,
+    required this.all,
+    required this.note,
+  });
+
+  final String label;
+  final double left;
+  final double all;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = this.note;
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label)),
+              const SizedBox(width: 12),
+              Text('${capital(usedPercentText(left: left, all: all))} used'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: all <= 0 ? 1 : (1 - left / all).clamp(0, 1),
+              minHeight: 8,
+              borderRadius: const BorderRadius.all(Radius.circular(4)),
+            ),
+          ),
+          if (note != null) ...[const SizedBox(height: 8), _Quiet(note)],
+        ],
+      ),
+    );
+  }
+}
+
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+/// More pages, for a plan that's used up.
 class _Refill extends StatelessWidget {
   const _Refill({required this.viewModel});
 
@@ -151,13 +218,12 @@ class _Refill extends StatelessWidget {
                 ? null
                 : () => buyFrom(context, viewModel, refill),
             icon: const Icon(LucideIcons.plus),
-            label: Text(
-              'Get ${viewModel.plans.refillPdfs} more for ${refill.price}',
-            ),
+            label: Text('Get more for ${refill.price}'),
           ),
           const SizedBox(height: 4),
           Text(
-            'To use by ${planDay(context, until, now: viewModel.now)}. You '
+            'Up to ${pagesText(context, viewModel.plans.refillPdfs, more: true)}'
+            ', to use by ${planDay(context, until, now: viewModel.now)}. You '
             'pay for it once.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(

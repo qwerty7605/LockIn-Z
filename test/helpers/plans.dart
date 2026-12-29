@@ -6,10 +6,10 @@ import 'package:lockin_z/data/services/pretend_plans.dart';
 import 'package:lockin_z/data/services/shop.dart';
 import 'package:lockin_z/domain/models/study_plan.dart';
 
-const basicMonthly = (plan: StudyPlan.basic, period: PlanPeriod.month);
-const basicYearly = (plan: StudyPlan.basic, period: PlanPeriod.year);
-const plusMonthly = (plan: StudyPlan.plus, period: PlanPeriod.month);
-const plusYearly = (plan: StudyPlan.plus, period: PlanPeriod.year);
+const proMonthly = (plan: StudyPlan.pro, period: PlanPeriod.month);
+const proYearly = (plan: StudyPlan.pro, period: PlanPeriod.year);
+const maxMonthly = (plan: StudyPlan.max, period: PlanPeriod.month);
+const maxYearly = (plan: StudyPlan.max, period: PlanPeriod.year);
 
 /// Plans in a pretend shop, counted by a pretend server, on [now]. There's a
 /// free try of [trialPdfs] before them, which the real server has none of

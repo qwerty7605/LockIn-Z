@@ -54,7 +54,7 @@ void main() {
   }
 
   test('a plan bought in it is still there the next time', () async {
-    await buy(plusYearly);
+    await buy(maxYearly);
     preview
       ..use(20)
       ..skipMonth()
@@ -65,13 +65,13 @@ void main() {
     preview.dispose();
 
     await open();
-    expect(plans.plans.yours!.paid, plusYearly);
-    expect(plans.plans.yours!.left, 47);
+    expect(plans.plans.yours!.paid, maxYearly);
+    expect(plans.plans.yours!.left, 42);
     expect(preview.now().difference(day).inMinutes.abs(), lessThan(2));
   });
 
   test('a month later there are new PDFs', () async {
-    await buy(basicMonthly);
+    await buy(proMonthly);
     preview.use(20);
     await plans.refresh();
     expect(plans.canMake, isFalse);
@@ -79,11 +79,11 @@ void main() {
     preview.skipMonth();
     await plans.refresh();
     expect(plans.canMake, isTrue);
-    expect(plans.plans.yours!.left, 15);
+    expect(plans.plans.yours!.left, 20);
   });
 
   test('a plan ended in a later month lasts until that is over', () async {
-    await buy(basicMonthly);
+    await buy(proMonthly);
     final bought = preview.now();
     preview.skipMonth();
     await plans.refresh();
@@ -105,16 +105,16 @@ void main() {
   });
 
   test('ending a plan that changed ends what it changed to', () async {
-    await buy(plusMonthly);
-    await buy(basicMonthly);
-    expect(plans.plans.yours!.next, basicMonthly);
+    await buy(maxMonthly);
+    await buy(proMonthly);
+    expect(plans.plans.yours!.next, proMonthly);
     preview.skipMonth();
     await plans.refresh();
-    expect(plans.plans.yours!.paid, basicMonthly);
+    expect(plans.plans.yours!.paid, proMonthly);
 
     preview.shop.setGoesOn(false);
     await TryPlans.settled();
-    expect(plans.plans.yours!.paid, basicMonthly);
+    expect(plans.plans.yours!.paid, proMonthly);
     expect(plans.plans.yours!.hasEnded, isFalse);
   });
 
@@ -123,7 +123,7 @@ void main() {
     expect(plans.canMake, isFalse);
     expect(await plans.getStarted(), isFalse);
     expect(plans.plans.yours, isNull);
-    await buy(basicMonthly);
+    await buy(proMonthly);
     expect(plans.canMake, isTrue);
   });
 
@@ -137,7 +137,7 @@ void main() {
   });
 
   test('starting over forgets what was bought', () async {
-    await buy(basicMonthly);
+    await buy(proMonthly);
     preview.skipMonth();
 
     preview.startOver();

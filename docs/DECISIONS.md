@@ -396,10 +396,10 @@ The server's address can be found in the app, so anyone can send it requests. A 
 Each limit can be taken away by itself on Cloudflare (`none`). One for everyone together stops the tools for all as soon as a few use them a lot, so it isn't for every stage of the app. What's set is kept there, not here. A hard limit on the key, on OpenAI's website, comes on top: a budget there without it only sends an alert.
 
 ## Plans pay for the study tools (2026-12-27)
-The study tools are the only part of the app that costs money each time it's used, so a plan is to pay for them: Basic with 15 PDFs a month or Plus with 50, by the month or the year, and one refill of 35 more for who uses theirs up. Everything else stays free. How it works on the server: `server/ai/README.md`, "Plans".
+The study tools are the only part of the app that costs money each time it's used, so a plan is to pay for them: Pro with 20 PDFs a month or Max with 45, by the month or the year, and one refill of 15 more for who uses theirs up. Everything else stays free. How it works on the server: `server/ai/README.md`, "Plans".
 - **No free try, for now.** The owner pays for every use from their own allowance, so only who has a plan may use the study tools. The server is shut unless it's told otherwise: forgetting a setting must not cost money. Flashcards people write themselves need no AI, and stay free, and so does everything made before a plan ended.
-- **Counted in PDFs, by what they really cost.** Nobody can picture a token. One PDF is what a summary, 50 flashcards and 50 quiz questions of some 50 pages cost, so a whole book counts as more than a handout. Counting files instead would make the longest ones a loss.
-- **By the month, not the day.** Students cram before exams, and a daily limit would stop them just then. What's left isn't carried over: who needs more for a month takes Plus for it, or the refill.
+- **Counted in PDFs, by what they really cost.** Nobody can picture a token. One PDF is what a summary, 50 flashcards and 50 quiz questions of some 50 pages cost, so a whole book counts as more than a handout. Counting files instead would make the longest ones a loss. The app shows pages and percent instead (see "Limits people can picture").
+- **By the month, not the day.** Students cram before exams, and a daily limit would stop them just then. What's left isn't carried over: who needs more for a month takes Max for it, or the refill.
 - **Few choices.** The refill is only offered once a plan is used up, and is the only button there.
 - **No accounts.** The purchase itself proves who paid, so there's no name, email or password to keep or lose. A new phone gets the plan back from the shop.
 - **The server decides, not the app.** The app only shows what the server says is left, so a changed app gets nothing more.
@@ -450,12 +450,12 @@ They go to our server, not by email. Google Play's rule for AI apps wants them s
 - Another notebook opens in place of this one, with "Go back", rather than on top of it: the same notebook open twice would save over itself.
 
 ## Tables on pages (2026-12-28)
-- A table is typed text with a look (`PageTable`): a line for each row, tabs between cells. Search, copying, the Reviewer, reading aloud, undo, stickers, files and backups read it with nothing of their own to learn, and older versions of the app show its words.
+- A table is typed text with a look (`PageTable`): a line for each row, tabs between cells. Search, copying, the study guide, reading aloud, undo, stickers, files and backups read it with nothing of their own to learn, and older versions of the app show its words.
 - It's filled in on a screen of its own, not on the page: cells on a phone's page are too small to type in.
 - No formulas: it's for notes, not a spreadsheet.
 
 ## Styles for typed text (2026-12-28)
-- What a text says stays plain, and how it looks is kept beside it (`TextLook`): search, the Reviewer, reading aloud and older versions of the app read it as before. Bullets, numbers and checkboxes aren't letters of it, so they never end up in a search or a flashcard.
+- What a text says stays plain, and how it looks is kept beside it (`TextLook`): search, the study guide, reading aloud and older versions of the app read it as before. Bullets, numbers and checkboxes aren't letters of it, so they never end up in a search or a flashcard.
 - Our own code rather than a rich text editor's package: those bring a document format and a page of their own, while ours has to be drawn on a canvas, turned, exported and put in stickers.
 - It's typed in a box over the page rather than on the page itself; the owner left that one out.
 
@@ -507,3 +507,16 @@ The owner's photos were cut on notebook covers. Covers are almost square and pho
 ## Settings with many photos in a backup (2026-12-29)
 A backup's settings were only read back up to 16 MB, and photos on covers and behind schedules are in them. Someone with over a hundred would have had a backup that couldn't be opened at all. Now 64 MB are read, and the photos put in are kept under 56 MB, leaving out the last ones: a cover without its photo is a small loss, the planner and folders in the same file aren't.
 - What tells whether the settings changed since the last Google Drive backup is a short print of them. It was a second copy, photos and all, in the database.
+
+## Limits people can picture (2026-12-29)
+"15 PDFs a month" said too little: people could take it for 15 files of ten pages, and nothing told them that a summary, flashcards and a quiz are all in it. The server still counts as before; only what people read changed.
+- **Pages before paying, percent after.** Before, people ask whether it's enough for them, so both plans say "up to" so many pages (50 for each PDF the server counts), below a list of what can be made, and a table has three examples in percent of each plan. After, they ask how much is left, so it's one percentage and the day it starts again. Other AI apps show it this way too: a bar that fills up, and no counts of anything technical.
+- **Used, not left.** The bar and the number say the same: both go up. 100% is only shown once nothing is left, and "less than 1%" instead of 0% once something was used.
+- **After something is made, it says what that used.** That's how people learn what their own notes use. It's the difference between the two percentages shown, so it always adds up.
+- **Not "unlimited".** Some note apps say so, and others have AI in a plan without a word on limits. A limit nobody is told of is a bad surprise, and the AI is paid for by each use.
+
+## Everything free but the AI, at first (2026-12-29)
+The owner weighed locking some of the tools from the first day against doing so later.
+- **Nothing is locked at launch, and nothing says "free for now".** A new app needs people who try all of it and say what's missing. Only the AI has a plan, as it costs money each time it's used.
+- **Pro and Max.** Both have the same tools, and Max more than twice as much of the AI. "Basic" sounded as if something was left out of it. The name "Plus" is kept for later: a plan for some extra tools, without the AI.
+- **Testers try the AI without paying.** With plans on, the server's variable `FREE_PDFS` gives each phone a free try, so they see the same pages as everyone will.

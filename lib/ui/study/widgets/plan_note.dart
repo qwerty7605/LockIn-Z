@@ -6,9 +6,9 @@ import '../../../routing/routes.dart';
 import '../../core/plan_text.dart';
 import '../view_models/study_view_model.dart';
 
-/// What's left of the user's plan, under the buttons that use it, with the
-/// way to more once that's nothing. Shows nothing while the study tools are
-/// free for everyone.
+/// How much of the user's plan is used, under the buttons that use it, with
+/// the way to more once that's all of it. Shows nothing while the study tools
+/// are free for everyone.
 class PlanNote extends StatelessWidget {
   const PlanNote({super.key, required this.viewModel});
 
@@ -28,8 +28,8 @@ class PlanNote extends StatelessWidget {
           iconAlignment: IconAlignment.end,
           label: Text(
             yours == null
-                ? 'Free to try: ${pdfsText(plans.trialPdfs)}'
-                : pdfsLeftText(yours),
+                ? 'Free to try: up to ${pagesText(context, plans.trialPdfs)}'
+                : planUsedText(plans),
             textAlign: TextAlign.center,
           ),
         ),
@@ -53,9 +53,7 @@ class PlanNote extends StatelessWidget {
             const SizedBox(height: 12),
             FilledButton(
               onPressed: open,
-              child: Text(
-                canRefill ? 'Get ${plans.refillPdfs} more' : 'See the plans',
-              ),
+              child: Text(canRefill ? 'Get more' : 'See the plans'),
             ),
           ],
         ),

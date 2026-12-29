@@ -18,13 +18,13 @@ String aiProblemText(AiException error) => switch (error.problem) {
         'next month.',
   AiProblem.needsPlan => 'The Reviewer needs a plan. Pick one first.',
   AiProblem.planEnded => 'Your plan has ended.',
-  AiProblem.trialUsed => "You've used all your free PDFs.",
-  AiProblem.usedUp => "You've used all the PDFs you have for now.",
+  AiProblem.trialUsed => "You've used 100% of your free try.",
+  AiProblem.usedUp => "You've used 100% of your plan for now.",
   AiProblem.oneAtATime =>
     'Something else is still being made with what you have left. Try again '
         "when that's done.",
   AiProblem.tooManyTrials =>
-    'Too many people here started their free PDFs today. Try again '
+    'Too many people here started their free try today. Try again '
         'tomorrow, or on another internet connection.',
   AiProblem.notesTooLong =>
     'These notes are too long for the AI. Pick fewer pages.',

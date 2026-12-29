@@ -125,7 +125,7 @@ const claim = (proof, more) =>
   send('/v1/plans/claim', { method: 'POST', body: { shop: 'test', proof }, ...more });
 
 /** Sells [plan] for [proof], and gives the pass for it. */
-async function buy(proof = 'proof-1', plan = 'basic', every = 'month', more = {}) {
+async function buy(proof = 'proof-1', plan = 'pro', every = 'month', more = {}) {
   shop.sold.set(proof, {
     plan,
     every,
@@ -190,10 +190,10 @@ test('tells what there is', async () => {
     on: true,
     trial: { pdfs: 5 },
     plans: [
-      { plan: 'basic', pdfs: 15 },
-      { plan: 'plus', pdfs: 50 },
+      { plan: 'pro', pdfs: 20 },
+      { plan: 'max', pdfs: 45 },
     ],
-    refill: { pdfs: 35 },
+    refill: { pdfs: 15 },
     yours: null,
   });
 });
@@ -266,7 +266,7 @@ test('free tries stay within the limits for everyone, and who pays does not', as
   env.AI_DOLLARS_A_MONTH = '0';
   env.AI_DOLLARS_A_DAY = '0';
   const pass = await buy();
-  for (let n = 0; n < planPdfs.basic; n++) assert.equal((await study(pass)).status, 200);
+  for (let n = 0; n < planPdfs.pro; n++) assert.equal((await study(pass)).status, 200);
   assert.equal((await study(pass)).json.error.code, 'used_up');
 });
 
@@ -301,7 +301,7 @@ test('a free try needs a phone', async () => {
 
 test('only what the shop knows of gives a plan', async () => {
   shop.sold.set('waiting', { wait: true });
-  shop.sold.set('over', { plan: 'plus', every: 'month', until: now, renews: false });
+  shop.sold.set('over', { plan: 'max', every: 'month', until: now, renews: false });
 
   const made = await claim('made-up');
   assert.equal(made.status, 402);
@@ -358,18 +358,18 @@ test('a plan works on each phone that shows the purchase, and they share it', as
 
   assert.notEqual(json.pass, first);
   await study(first);
-  assert.equal((await overview(json.pass)).json.yours.left, planPdfs.basic - 1);
+  assert.equal((await overview(json.pass)).json.yours.left, planPdfs.pro - 1);
 
   // One that has a pass for it keeps that.
   const again = await claim('proof-1', { pass: first });
   assert.equal(again.json.pass, undefined);
-  assert.equal(again.json.yours.left, planPdfs.basic - 1);
+  assert.equal(again.json.yours.left, planPdfs.pro - 1);
   // The shop needs to hear only once that it counts.
   assert.deepEqual(shop.told, ['proof-1']);
 });
 
 test('what was paid is not lost when the shop does not answer', async () => {
-  shop.sold.set('proof-1', { plan: 'plus', every: 'month', until: addMonths(now, 1), renews: true });
+  shop.sold.set('proof-1', { plan: 'max', every: 'month', until: addMonths(now, 1), renews: true });
   shop.isOpen = false;
 
   const { status, json } = await claim('proof-1');
@@ -383,13 +383,13 @@ test('what was paid is not lost when the shop does not answer', async () => {
     throw new Error('Closed.');
   };
   const { pass, yours } = (await claim('proof-1')).json;
-  assert.equal(yours.plan, 'plus');
+  assert.equal(yours.plan, 'max');
   assert.deepEqual(shop.told, []);
 
   // The shop hears that it counts the next time it's asked.
   shop.done = done;
   now += 24 * 60 * 60 * 1000;
-  assert.equal((await overview(pass)).json.yours.plan, 'plus');
+  assert.equal((await overview(pass)).json.yours.plan, 'max');
   assert.deepEqual(shop.told, ['proof-1']);
 });
 
@@ -405,7 +405,7 @@ test('a refill the shop could not be told of counts once', async () => {
 
   const { json } = await claim('refill-1', { pass });
 
-  assert.equal(json.yours.refill.left, 35);
+  assert.equal(json.yours.refill.left, 15);
   assert.equal(json.pass, undefined);
   assert.deepEqual(shop.told, ['proof-1', 'refill-1']);
 });
@@ -422,8 +422,8 @@ test('a refill without a plan is left for the shop to give back', async () => {
 
 test('a plan ends when the shop says so, and goes on when it is paid', async () => {
   openAiAnswers();
-  const pass = await buy('proof-1', 'basic', 'month');
-  for (let n = 0; n < 15; n++) await study(pass);
+  const pass = await buy('proof-1', 'pro', 'month');
+  for (let n = 0; n < planPdfs.pro; n++) await study(pass);
   assert.equal((await study(pass)).json.error.code, 'used_up');
 
   // Paid again.
@@ -431,7 +431,7 @@ test('a plan ends when the shop says so, and goes on when it is paid', async () 
   shop.sold.get('proof-1').until = addMonths(now, 1);
   const { status, plan } = await study(pass);
   assert.equal(status, 200);
-  assert.equal(plan.left, 14);
+  assert.equal(plan.left, planPdfs.pro - 1);
 
   // Given back.
   shop.sold.delete('proof-1');
@@ -490,7 +490,7 @@ test('errors take nothing from a plan', async () => {
     assert.equal(json.error.code, 'openai_error');
     assert.doesNotMatch(JSON.stringify(json), /connection lost|sk-/);
   }
-  assert.equal((await overview(pass)).json.yours.left, planPdfs.basic);
+  assert.equal((await overview(pass)).json.yours.left, planPdfs.pro);
 });
 
 test('an answer is counted though the app is gone by then', async () => {
@@ -582,23 +582,23 @@ test('the pretend shop sells what the pretend app says', async () => {
   shops.test = pretendShop;
   now = Date.now();
   const from = new Date(now - 1000).toISOString();
-  const proof = JSON.stringify({ plan: 'plus', every: 'year', from, id: 1 });
+  const proof = JSON.stringify({ plan: 'max', every: 'year', from, id: 1 });
 
   const { json } = await claim(proof);
-  assert.equal(json.yours.plan, 'plus');
+  assert.equal(json.yours.plan, 'max');
   assert.equal(json.yours.every, 'year');
   const refill = await claim(JSON.stringify({ refill: true, id: 2 }), { pass: json.pass });
-  assert.equal(refill.json.yours.refill.left, 35);
-  const basic = JSON.stringify({ plan: 'basic', every: 'month', from, follows: proof, id: 3 });
-  assert.equal((await claim(basic, { pass: json.pass })).json.yours.plan, 'basic');
+  assert.equal(refill.json.yours.refill.left, 15);
+  const pro = JSON.stringify({ plan: 'pro', every: 'month', from, follows: proof, id: 3 });
+  assert.equal((await claim(pro, { pass: json.pass })).json.yours.plan, 'pro');
   // Ended in its third month, which is paid for.
   const day = (months) => new Date(addMonths(now, months)).toISOString();
-  const ended = { plan: 'basic', every: 'month', from: day(-2), renews: false };
+  const ended = { plan: 'pro', every: 'month', from: day(-2), renews: false };
   const { yours } = (await claim(JSON.stringify({ ...ended, paid: 3, id: 4 }))).json;
   assert.equal(yours.renews, false);
   assert.equal(yours.until.slice(0, 7), day(1).slice(0, 7));
   assert.equal((await claim(JSON.stringify({ ...ended, id: 5 }))).status, 402);
-  for (const wrong of ['nonsense', '{}', 'null', JSON.stringify({ plan: 'plus', every: 'day', from })]) {
+  for (const wrong of ['nonsense', '{}', 'null', JSON.stringify({ plan: 'max', every: 'day', from })]) {
     assert.equal((await claim(wrong)).status, 402, wrong);
   }
 });

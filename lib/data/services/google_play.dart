@@ -25,7 +25,7 @@ class GooglePlay implements Shop {
 
   static const _app = 'io.github.qwerty7605.lockin_z';
   static const _refill = 'refill';
-  static const _sold = [StudyPlan.basic, StudyPlan.plus];
+  static const _sold = [StudyPlan.pro, StudyPlan.max];
 
   final InAppPurchasePlatform? _givenPlay;
   final InAppPurchaseAndroidPlatformAddition? _givenMore;

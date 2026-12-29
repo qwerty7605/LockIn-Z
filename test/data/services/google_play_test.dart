@@ -8,10 +8,10 @@ import 'package:lockin_z/data/services/google_play.dart';
 import 'package:lockin_z/data/services/shop.dart';
 import 'package:lockin_z/domain/models/study_plan.dart';
 
-const _basicMonth = (plan: StudyPlan.basic, period: PlanPeriod.month);
-const _basicYear = (plan: StudyPlan.basic, period: PlanPeriod.year);
-const _plusMonth = (plan: StudyPlan.plus, period: PlanPeriod.month);
-const _plusYear = (plan: StudyPlan.plus, period: PlanPeriod.year);
+const _proMonth = (plan: StudyPlan.pro, period: PlanPeriod.month);
+const _proYear = (plan: StudyPlan.pro, period: PlanPeriod.year);
+const _maxMonth = (plan: StudyPlan.max, period: PlanPeriod.month);
+const _maxYear = (plan: StudyPlan.max, period: PlanPeriod.year);
 
 void main() {
   late _Play play;
@@ -40,11 +40,11 @@ void main() {
     expect(
       {for (final offer in offers) offer.plan: (offer.price, offer.amount)},
       {
-        _basicMonth: ('₱50.00', 50),
-        _basicYear: ('₱500.00', 500),
-        _plusMonth: ('₱99.00', 99),
-        _plusYear: ('₱990.00', 990),
-        null: ('₱49.00', 49),
+        _proMonth: ('₱60.00', 60),
+        _proYear: ('₱390.00', 390),
+        _maxMonth: ('₱99.00', 99),
+        _maxYear: ('₱690.00', 690),
+        null: ('₱35.00', 35),
       },
     );
     expect(offers, hasLength(5), reason: 'no special offers, nothing odd');
@@ -82,15 +82,15 @@ void main() {
   });
 
   test('a first plan takes the place of none', () async {
-    await shop.buy(await offerOf(_plusYear));
+    await shop.buy(await offerOf(_maxYear));
 
-    expect(play.bought!.productDetails.id, 'plus');
-    expect(play.bought!.offerToken, 'plus year token');
+    expect(play.bought!.productDetails.id, 'max');
+    expect(play.bought!.offerToken, 'max year token');
     expect(play.bought!.changeSubscriptionParam, isNull);
   });
 
   test('another plan takes the place of the one before', () async {
-    play.past = [_purchase('plus', 'p1'), _purchase('refill', 'r1')];
+    play.past = [_purchase('max', 'p1'), _purchase('refill', 'r1')];
     Future<ReplacementMode?> change(PaidPlan from, PaidPlan to) async {
       play.past = [_purchase(from.plan.name, 'p1')];
       await shop.buy(await offerOf(to), from: from);
@@ -104,20 +104,17 @@ void main() {
 
     const now = ReplacementMode.chargeProratedPrice;
     const later = ReplacementMode.deferred;
-    expect(await change(_basicMonth, _plusMonth), now);
-    expect(await change(_basicYear, _plusMonth), now);
-    expect(await change(_plusMonth, _basicMonth), later);
-    expect(await change(_plusMonth, _basicYear), later);
-    expect(await change(_plusYear, _plusMonth), later);
-    expect(
-      await change(_basicMonth, _basicYear),
-      ReplacementMode.chargeFullPrice,
-    );
+    expect(await change(_proMonth, _maxMonth), now);
+    expect(await change(_proYear, _maxMonth), now);
+    expect(await change(_maxMonth, _proMonth), later);
+    expect(await change(_maxMonth, _proYear), later);
+    expect(await change(_maxYear, _maxMonth), later);
+    expect(await change(_proMonth, _proYear), ReplacementMode.chargeFullPrice);
   });
 
   test('a refill leaves the plan alone', () async {
-    play.past = [_purchase('basic', 'p1')];
-    await shop.buy(await offerOf(null), from: _basicMonth);
+    play.past = [_purchase('pro', 'p1')];
+    await shop.buy(await offerOf(null), from: _proMonth);
 
     expect(play.bought!.productDetails.id, 'refill');
     expect(play.bought!.changeSubscriptionParam, isNull);
@@ -125,7 +122,7 @@ void main() {
 
   test("nothing is bought while Google Play can't say what's paid for "
       'already', () async {
-    final offer = await offerOf(_plusMonth);
+    final offer = await offerOf(_maxMonth);
     play.isSilent = true;
     await expectLater(shop.buy(offer), throwsException);
     expect(play.bought, isNull);
@@ -135,9 +132,9 @@ void main() {
     final told = <ShopPurchase>[];
     shop.purchases.listen(told.add);
     play.stream
-      ..add([_purchase('basic', 'token-1')])
+      ..add([_purchase('pro', 'token-1')])
       ..add([_purchase('refill', 'token-2')])
-      ..add([_purchase('plus', 'token-3', state: PurchaseStatus.pending)])
+      ..add([_purchase('max', 'token-3', state: PurchaseStatus.pending)])
       ..add([_nothing(PurchaseStatus.canceled)])
       ..add([_nothing(PurchaseStatus.error)])
       ..add([_purchase('other', 'token-4')]);
@@ -159,7 +156,7 @@ void main() {
     final told = <ShopPurchase>[];
     shop.purchases.listen(told.add);
     play
-      ..past = [_purchase('basic', 'new')]
+      ..past = [_purchase('pro', 'new')]
       ..stream.add([_nothing(PurchaseStatus.purchased)]);
     await pumpEventQueue();
     expect(told.single.proof, 'plan:new');
@@ -168,15 +165,15 @@ void main() {
     play
       ..isSilent = true
       ..stream.add([_nothing(PurchaseStatus.purchased)])
-      ..stream.add([_purchase('plus', 'next')]);
+      ..stream.add([_purchase('max', 'next')]);
     await pumpEventQueue();
     expect(told.last.proof, 'plan:next');
   });
 
   test('brings back only what was paid for', () async {
     play.past = [
-      _purchase('basic', 'a'),
-      _purchase('plus', 'b', state: PurchaseStatus.pending),
+      _purchase('pro', 'a'),
+      _purchase('max', 'b', state: PurchaseStatus.pending),
       _purchase('other', 'c'),
     ];
     expect([for (final one in await shop.past()) one.proof], ['plan:a']);
@@ -184,9 +181,9 @@ void main() {
 
   test('tells Google Play what arrived', () async {
     play.past = [
-      _purchase('basic', 'a'),
+      _purchase('pro', 'a'),
       _purchase('refill', 'b'),
-      _purchase('plus', 'c', isKnown: true),
+      _purchase('max', 'c', isKnown: true),
     ];
     Future<void> finish(String proof, {bool isRefill = false}) => shop.finish(
       ShopPurchase(PurchaseState.paid, proof: proof, isRefill: isRefill),
@@ -301,19 +298,19 @@ class _Play extends InAppPurchasePlatform {
 
   @override
   Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async {
-    expect(ids, {'basic', 'plus', 'refill'});
+    expect(ids, {'pro', 'max', 'refill'});
     return ProductDetailsResponse(
       productDetails: [
         for (final product in [
-          _subscription('basic', [
-            _base('basic', 'month', 1, offer: 'first-month'),
-            _base('basic', 'month', 50),
-            _base('basic', 'year', 500),
-            _base('basic', 'week', 15),
+          _subscription('pro', [
+            _base('pro', 'month', 1, offer: 'first-month'),
+            _base('pro', 'month', 60),
+            _base('pro', 'year', 390),
+            _base('pro', 'week', 15),
           ]),
-          _subscription('plus', [
-            _base('plus', 'month', 99),
-            _base('plus', 'year', 990),
+          _subscription('max', [
+            _base('max', 'month', 99),
+            _base('max', 'year', 690),
           ]),
           const ProductDetailsWrapper(
             description: '',
@@ -322,8 +319,8 @@ class _Play extends InAppPurchasePlatform {
             productType: ProductType.inapp,
             title: 'refill',
             oneTimePurchaseOfferDetails: OneTimePurchaseOfferDetailsWrapper(
-              formattedPrice: '₱49.00',
-              priceAmountMicros: 49000000,
+              formattedPrice: '₱35.00',
+              priceAmountMicros: 35000000,
               priceCurrencyCode: 'PHP',
             ),
           ),

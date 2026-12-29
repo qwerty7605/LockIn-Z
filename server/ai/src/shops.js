@@ -7,7 +7,7 @@
 //   the phone for the purchase. It throws if the shop can't be asked now.
 //   Otherwise it's one of these:
 //   - a plan: `{plan, every, until, renews, next, unpaid, follows,
-//     isCounted}`. `plan` is `basic` or `plus`, `every` is `month` or
+//     isCounted}`. `plan` is `pro` or `max`, `every` is `month` or
 //     `year`, and `until` is when it ends, or is paid again, in
 //     milliseconds. `renews` says whether it goes on then, and `next`, a
 //     `{plan, every}`, as what, if that's another. `unpaid` is for one that

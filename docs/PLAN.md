@@ -331,9 +331,9 @@ Branch `feature/mark-found-words`. Done (2026-12-27)
 ## 44. Plans for the study tools, 2026-12-27
 Only who has a plan is to use the study tools, with no free try for now. Plans are bought in a shop, which is still to come: Google Play, once the app may be sold there. The plans and why they are as they are: `docs/DECISIONS.md`.
 1. The server counts what a plan has left, and asks the shop whether a purchase is real. What it needs from a shop is one file, `server/ai/src/shops.js`. Branch `feature/plans-server`. Done (2026-12-27)
-2. In the app, ☰ → Plans takes the place of "AI usage" once plans are on: the user's plan with what's left of it and when there's more, both plans by the month or the year at the shop's own prices, what counts as one PDF, and "Bring back my plan" for a new phone. Study shows what's left under its buttons, and leads to Plans once that's nothing. Then the refill is the only button. What's made already stays usable without a plan. The server is only asked where the study tools are, so the menu says "Plans" once Study was opened. Branch `feature/plans`. Done (2026-12-27)
+2. In the app, ☰ → Plans takes the place of "AI usage" once plans are on: the user's plan with how much of it is used and when it starts again, both plans by the month or the year at the shop's own prices, how much things use, and "Bring back my plan" for a new phone. Study shows how much is used under its buttons, and leads to Plans once that's all of it. Then the refill is the only button. What's made already stays usable without a plan. The server is only asked where the study tools are, so the menu says "Plans" once Study was opened. Branch `feature/plans`. Done (2026-12-27)
 3. A plan comes back by itself on a new phone. What was paid for is kept on the phone until the server knows of it, so it isn't lost when the internet goes, the server is away or the app is closed just then.
-4. To see all of it before there's a shop: `flutter build apk --dart-define=PLANS_PREVIEW=true` makes a second app, "LockIn Z Preview", with a shop where nothing is paid, and buttons to use PDFs up or skip a month. It's installed beside the real one, and has its own notes.
+4. To see all of it before there's a shop: `flutter build apk --dart-define=PLANS_PREVIEW=true` makes a second app, "LockIn Z Preview", with a shop where nothing is paid, and buttons to use some up or skip a month. It's installed beside the real one, and has its own notes.
 5. Left for when the app may be sold: Google Play in `shops.js` and `shop.dart`, and a line about plans in Help and in the privacy policy.
 6. No free try, at the owner's word: without a plan the Study buttons are off and lead to Plans. The server is shut for who has none, unless its variable `PLANS` is `off`. A free try can be had again with `FREE_PDFS`. Branch `feature/subscribers-only`. Done (2026-12-27)
 
@@ -407,7 +407,7 @@ Branch `feature/contents-and-replacing`. Done (2026-12-28).
 Branch `feature/google-play`. Built; it can be tried once the app is in the Play Console with its products.
 1. The app buys plans and refills through Google Play Billing (`google_play.dart`). A bigger plan starts at once and a smaller one when what was paid for is over.
 2. The server asks Google itself what was paid for (`server/ai/src/google_play.js`). It needs the key of a service account, a secret on Cloudflare. Without it, what people buy waits in the app.
-3. In the Play Console: the subscriptions `basic` and `plus`, each with the base plans `month` and `year`, and the one-time product `refill`.
+3. In the Play Console: the subscriptions `pro` and `max`, each with the base plans `month` and `year`, and the one-time product `refill`.
 4. What goes to Google Play is signed with the owner's upload key: `LOCKIN_UPLOAD_KEY` names the file that says where it is. All other builds keep the debug key.
 5. Left: buying, changing, ending and a refill with Google's licence testers, who pay nothing.
 
@@ -442,6 +442,11 @@ The owner tried the app on their phone and sent 13 points: less color and clutte
 6. A photo on a cover can be moved, brought closer, or shown whole, right after picking it and later. The class schedule's photo uses the same page (`ui/crop`, `PicturePlace`). Branch `feature/place-photos`. Done (2026-12-29)
    - Cover photos come from the phone's own photo picker, as elsewhere in the app, instead of its files.
    - A backup with very many photos on covers and schedules can be read back; before, one over 16 MB couldn't.
+
+## 58. For users everywhere, 2026-12-29
+Asked for by the owner: usage in percent, and words that people in every country know. Branch `feature/plans-in-percent`.
+1. Plans says what can be made (summaries, flashcards, quizzes) before what it costs, and how much there is in pages: up to 1,000 a month in Pro, 2,250 in Max, 750 in a refill, each with how many handouts that's enough for. A table shows how much of each plan a handout, a PDF of 50 pages and one of 100 use.
+2. Who has a plan sees a bar that fills up, how many percent are used and the day it starts again, with a bar of its own for a refill. The same percentage is under the buttons that use it, and after something is made the app says how much that used.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
