@@ -37,10 +37,7 @@ Future<void> _addPages(AppDatabase db, String notebookId, int count) async {
 
 /// Opens the zoom box from the menu.
 Future<void> _open(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('More options'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Zoom box'));
-  await tester.pumpAndSettle();
+  await pickInMenu(tester, 'Zoom box');
   expect(find.byType(ZoomBox), findsOne);
 }
 

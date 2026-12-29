@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/app.dart';
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/photos.dart';
 
 const _page = PhotoCorners(
@@ -193,12 +194,7 @@ void main() {
     );
     await tester.tap(find.text('Biology'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Scan pages'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Scan pages'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Scan pages');
     picker.photos = ['one.jpg'];
     await tester.tap(find.text('Take photos'));
     await tester.pumpAndSettle();

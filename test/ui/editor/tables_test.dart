@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/app.dart';
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 
 void main() {
@@ -42,8 +43,7 @@ void main() {
     GoRouter.of(tester.element(find.byType(Scaffold).first))
         .go(Routes.notebook(notebook.id));
     await settle(tester);
-    await tap(tester, find.byTooltip('More options'));
-    await tap(tester, find.text('Add a table'));
+    await pickInMenu(tester, 'Add a table');
     return notebook.id;
   }
 

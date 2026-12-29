@@ -16,10 +16,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Drawing settings'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Drawing settings');
     expect(find.text('0.6 seconds'), findsOne);
 
     await tester.drag(find.byType(Slider), const Offset(400, 0));
@@ -41,10 +38,7 @@ void main() {
   testWidgetsWithDatabase('picks what quick touches do', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Drawing settings'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Drawing settings');
 
     Future<void> pick(String touch, String action) async {
       final tile = find.widgetWithText(ListTile, touch);
@@ -74,10 +68,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Drawing settings'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Drawing settings');
     final volume = find.descendant(
       of: find.ancestor(of: find.text('Volume'), matching: find.byType(Row)),
       matching: find.byType(Slider),

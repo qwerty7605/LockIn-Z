@@ -31,10 +31,7 @@ void main() {
     ];
     await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('All pages'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'All pages');
     expect(find.text('3 pages'), findsOneWidget);
     expect(find.byType(PageThumbnail), findsNWidgets(3));
 
@@ -46,10 +43,7 @@ void main() {
     expect(find.text('3 / 3'), findsOneWidget);
 
     // Holding page 1 and dropping it on page 3 moves it to the end.
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('All pages'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'All pages');
     final drag = await tester.startGesture(tester.getCenter(tile(first.id)));
     await tester.pump(const Duration(seconds: 1));
     await drag.moveTo(tester.getCenter(tile('c')));
@@ -118,10 +112,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(loaded(), {0, 1, 2, 3});
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('All pages'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'All pages');
 
     /// Whether every page shown small has its ink.
     void expectInk() {

@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../helpers/app.dart';
 import '../../helpers/database.dart';
+import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 
 void main() {
@@ -60,8 +61,7 @@ void main() {
       'is made anew in its place', (tester, db) async {
     final viewModel = await start(tester, db);
     Future<void> makeContents() async {
-      await tap(tester, find.byTooltip('More options'));
-      await tap(tester, find.text('Contents page'));
+      await pickInMenu(tester, 'Contents page');
     }
 
     await makeContents();
@@ -129,8 +129,7 @@ void main() {
       ..addPage()
       ..addTypedText(viewModel.pages.last, const Offset(50, 100), 'Cells');
     await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('More options'));
-    await tap(tester, find.text('Find in notebook'));
+    await pickInMenu(tester, 'Find in notebook');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.enterText(find.byType(TextField), 'cell');
     await tester.pump(const Duration(milliseconds: 400));

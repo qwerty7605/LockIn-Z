@@ -19,6 +19,7 @@ import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/web_images.dart';
 import 'package:lockin_z/ui/browser/view_models/browser_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
+import 'package:lockin_z/ui/editor/widgets/editor_menu.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -192,4 +193,33 @@ Future<void> openToolOptions(WidgetTester tester, String label) async {
     await tester.pumpAndSettle();
   }
   expect(find.byType(ToolOptionsPanel), findsOneWidget);
+}
+
+/// Opens the ⋮ menu of a notebook, and the part of it that has [item].
+/// [button] says which notebook's, if there are more.
+Future<void> openMenuWith(
+  WidgetTester tester,
+  String item, {
+  Finder? button,
+}) async {
+  await tester.tap(button ?? find.byTooltip('More options'));
+  await tester.pumpAndSettle();
+  for (final each in EditorMenuItem.values) {
+    if (each.label != item || each.part == null) continue;
+    await tester.tap(find.text(each.part!.label));
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Picks [item] in the ⋮ menu of a notebook, as [openMenuWith] opens it.
+Future<void> pickInMenu(
+  WidgetTester tester,
+  String item, {
+  Finder? button,
+}) async {
+  await openMenuWith(tester, item, button: button);
+  await tester.ensureVisible(find.text(item));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
 }

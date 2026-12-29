@@ -545,3 +545,9 @@ Android has two ways of its own to float something, and neither fits.
 - **The calculator lets a notebook have the keys** of a real keyboard: it's used next to typing.
 - **What's put on the page goes beside the windows** (`FloatingWindow.onScreen`), in the biggest part of the page they leave free, so nobody looks for it behind one.
 - **A website is in one place at a time** (`OnePlace`). While a screen slides away its website would be in two places, which Android refuses: the window stayed blank. The pretend website in the tests refuses it too.
+
+## A long menu gets parts, opened in place (2026-12-30)
+A notebook's ⋮ menu had more than 30 lines, and people read a list like that from the top each time.
+- **What's opened most stays in the menu**, and the rest is behind four lines that say what kind of thing is there. A part opens where the menu is, with a line back. That's how Android's own menus open theirs on phones, where a second menu beside the first has no room.
+- **One level only.** A part never has parts.
+- **Nothing was taken out**, and a tool that's used all the time can still be put on the toolbar.

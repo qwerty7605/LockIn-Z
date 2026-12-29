@@ -271,10 +271,7 @@ void main() {
     );
     await pumpEditor(tester, db, planner.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Day pages'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Day pages');
     await tester.tap(find.widgetWithText(FilterChip, 'Notes'));
     await tester.tap(find.widgetWithText(FilterChip, 'Mood'));
     await tester.pumpAndSettle();
@@ -321,10 +318,7 @@ void main() {
       );
       await pumpEditor(tester, db, planner.id);
       Future<void> openTabs() async {
-        await tester.tap(find.byTooltip('More options'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Your tabs'));
-        await tester.pumpAndSettle();
+        await pickInMenu(tester, 'Your tabs');
       }
 
       await openTabs();
@@ -399,8 +393,7 @@ void main() {
     );
     await pumpEditor(tester, db, planner.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Day pages');
 
     expect(find.text('Day pages'), findsOneWidget);
     expect(find.text('Your tabs'), findsNothing);
@@ -495,13 +488,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    // At the bottom of a long menu.
-    await tester.ensureVisible(find.text('Export PDF'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Export PDF'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Export PDF');
 
     final file = _share.shared.single.files!.single;
     expect(file.path, '/exports/Biology.pdf');
@@ -513,13 +500,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    // At the bottom of a long menu.
-    await tester.ensureVisible(find.text('Share page as image'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Share page as image'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Share page as image');
 
     final file = _share.shared.single.files!.single;
     expect(file.path, '/exports/Biology page 1.png');
@@ -588,12 +569,7 @@ void main() {
     await recording.stop();
     await pumpEditor(tester, db, notebook.id, recordingParts: parts);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Recordings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Recordings'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Recordings');
     await tester.tap(find.text('1:30'));
     await tester.pumpAndSettle();
 
@@ -641,12 +617,7 @@ void main() {
     final parts = FakeRecordingParts();
     await (await parts.repository(db).startRecording(notebook.id)).stop();
     await pumpEditor(tester, db, notebook.id, recordingParts: parts);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Recordings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Recordings'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Recordings');
 
     await tester.tap(find.byTooltip('Delete recording'));
     await tester.pumpAndSettle();
@@ -953,10 +924,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Draw with finger'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Draw with finger');
     await tester.dragFrom(_onPage(tester), const Offset(80, 40));
     await tester.pumpAndSettle();
 
@@ -1449,8 +1417,7 @@ void main() {
     final picker = pickFiles([XFile(capture.path)]);
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Insert image');
     await tester.tap(find.text('Insert image'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -1540,8 +1507,7 @@ void main() {
       ..image = (path: capture.path, name: 'Capture.png');
     await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Paste');
     await tester.tap(find.text('Paste'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -1689,10 +1655,7 @@ void main() {
       final clipboard = FakePhoneClipboard()..text = 'The cell makes ATP.';
       await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
 
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Paste'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Paste');
 
       final text = await db.select(db.pageTexts).getSingle();
       expect(text.content, 'The cell makes ATP.');
@@ -1738,10 +1701,7 @@ void main() {
       straightener: straightener,
     );
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Take a photo'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Take a photo');
     expect(find.text('Straighten'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
@@ -1768,10 +1728,7 @@ void main() {
     final camera = FakePhotoPicker();
     await pumpEditor(tester, db, notebook.id, photoPicker: camera);
     Future<void> takePhoto() async {
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Take a photo'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Take a photo');
     }
 
     await takePhoto();
@@ -1818,8 +1775,7 @@ void main() {
     pickFiles([XFile(capture.path)]);
     final straightener = FakePhotoStraightener(page: _handout);
     await pumpEditor(tester, db, notebook.id, straightener: straightener);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Insert image');
     await tester.tap(find.text('Insert image'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -1857,8 +1813,7 @@ void main() {
       ..writeAsBytesSync(fakeImage(200, 100));
     pickFiles([XFile(capture.path)]);
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Insert image');
     await tester.tap(find.text('Insert image'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -1899,8 +1854,7 @@ void main() {
       ..writeAsBytesSync(fakeImage(200, 100));
     pickFiles([XFile(capture.path)]);
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Insert image');
     await tester.tap(find.text('Insert image'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -1933,8 +1887,7 @@ void main() {
     pickFiles([XFile(capture.path)]);
     final stickerStore = MemoryImageStore();
     await pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Insert image');
     await tester.tap(find.text('Insert image'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -1943,7 +1896,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Saved to your stickers. Find them in the menu.'),
+      find.text(
+        'Saved to your stickers. Find them in the menu, under Add to page.',
+      ),
       findsOneWidget,
     );
     final saved = await StickerRepository(db, stickerStore).stickers();
@@ -1958,10 +1913,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Stickers'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Stickers');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Labels'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Important'));
@@ -1973,10 +1925,7 @@ void main() {
       StrokeTool.highlighterLine,
     );
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Stickers'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Stickers');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Marks'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Star'));
@@ -2020,10 +1969,7 @@ void main() {
     );
     await pumpEditor(tester, db, notebook.id, stickerStore: stickerStore);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Stickers'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Stickers');
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is CustomPaint && widget.painter is StickerPainter,
@@ -2047,10 +1993,7 @@ void main() {
     final clipboard = FakePhoneClipboard();
     await pumpEditor(tester, db, notebook.id, phoneClipboard: clipboard);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Paste'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Paste');
 
     expect(
       find.text('Nothing to paste. Copy text or a picture first.'),
@@ -2082,8 +2025,7 @@ void main() {
     pickFiles([XFile(notes.path)]);
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await openMenuWith(tester, 'Insert image');
     await tester.tap(find.text('Insert image'));
     await readFiles(tester);
     await tester.pumpAndSettle();
@@ -2106,10 +2048,7 @@ void main() {
         .paper;
     expect(shownPaper(), const PagePaper());
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Paper'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Paper');
     await tester.tap(find.text('Lined'));
     await tester.pump();
     await tester.ensureVisible(find.text('Wide'));
@@ -2178,18 +2117,12 @@ void main() {
     await pumpEditor(tester, db, notebook.id);
     expect(find.text('1 / 1'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Add page'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Add page');
 
     expect(find.text('2 / 2'), findsOneWidget);
     expect(await db.select(db.pages).get(), hasLength(2));
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete page'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Delete page');
     expect(find.text('Delete page 2?'), findsOneWidget);
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
@@ -2206,10 +2139,7 @@ void main() {
     await pumpEditor(tester, db, notebook.id);
 
     Future<void> openDesigns() async {
-      await tester.tap(find.byTooltip('More options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Page designs'));
-      await tester.pumpAndSettle();
+      await pickInMenu(tester, 'Page designs');
     }
 
     await openDesigns();

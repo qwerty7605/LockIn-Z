@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/help_topic.dart';
 import 'package:lockin_z/domain/models/help_topics.dart';
+import 'package:lockin_z/ui/editor/widgets/editor_menu.dart';
 
 final _topics = [for (final group in helpGroups) ...group.topics];
 
@@ -41,6 +42,28 @@ void main() {
     };
 
     expect(missing, isEmpty);
+  });
+
+  test("says which part of a notebook's menu something is in", () {
+    final parts = {
+      for (final item in EditorMenuItem.values) item.label: item.part?.label,
+    };
+    final wrong = [
+      for (final topic in _topics)
+        for (final step in topic.steps)
+          for (final path in RegExp(
+            r'⋮ → \*([^*]+)\*(?: → \*([^*]+)\*)?',
+          ).allMatches(step))
+            if (parts[path[1]] != null ||
+                (parts[path[2]] ?? path[1]) != path[1])
+              path[0],
+    ];
+
+    expect(wrong, isEmpty);
+    expect(
+      _topics.expand((topic) => topic.steps).join(),
+      contains('⋮ → *Pages* → *Paper*'),
+    );
   });
 
   test('calls the parts it opens what the menu and Settings call them', () {

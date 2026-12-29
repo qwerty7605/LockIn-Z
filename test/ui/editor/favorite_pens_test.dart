@@ -51,10 +51,7 @@ void main() {
     );
 
     // Deleted from the Toolbar sheet.
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Toolbar'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Toolbar');
     final delete = _tooltipStarting('Delete Pen');
     await tester.ensureVisible(delete);
     await tester.pumpAndSettle();
@@ -78,10 +75,7 @@ void main() {
         final sizes = _tooltipStarting('Size ');
         expect(sizes, shown ? findsWidgets : findsNothing);
 
-        await tester.tap(find.byTooltip('More options'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Toolbar'));
-        await tester.pumpAndSettle();
+        await pickInMenu(tester, 'Toolbar');
         await tester.tap(find.text('Colors and sizes on the toolbar'));
         await tester.pumpAndSettle();
         Navigator.of(tester.element(find.text('Buttons'))).pop();

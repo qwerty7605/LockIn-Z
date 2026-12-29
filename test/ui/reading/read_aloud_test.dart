@@ -21,12 +21,7 @@ void main() {
     expect(voice.said, isEmpty);
     expect(find.byType(ReadingBar), findsNothing);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Read aloud'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Read aloud'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Read aloud');
     expect(voice.said.single.text, 'First page.');
     expect(find.text('First page.'), findsOneWidget);
 
@@ -77,12 +72,7 @@ void main() {
     final notebook = await notebookWith(db, '…');
     final voice = FakeVoice();
     await pumpEditor(tester, db, notebook.id, voice: voice);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Read aloud'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Read aloud'));
-    await tester.pumpAndSettle();
+    await pickInMenu(tester, 'Read aloud');
     expect(find.textContaining('nothing here to read'), findsOneWidget);
     expect(find.byType(ReadingBar), findsNothing);
   });

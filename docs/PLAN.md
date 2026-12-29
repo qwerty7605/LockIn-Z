@@ -485,6 +485,12 @@ Asked for by the owner: the calculator was a sheet over the notes, so nobody cou
 5. Where the windows are and how big is kept on the device, and isn't in backups: another device has another screen.
 6. Sums, words and pictures land on the page beside the windows, and a text added after another goes under it.
 
+## 64. A notebook's menu that can be read at a glance, 2026-12-30
+Asked for by the owner: ⋮ in a notebook had grown to more than 30 lines. Branch `feature/shorter-notebook-menu`.
+1. It has 13 or so now. What's opened most stays in it (study guide, study timer, finding, another notebook, calculator, reading aloud, recordings, versions, feedback), and the rest is in four parts: Add to page, Pages, Writing and drawing, Share. A part opens in the menu's place, under its name, which leads back.
+2. Everything in it and which part it's in: `EditorMenuItem` (`ui/editor/widgets/editor_menu.dart`). New things go in a part. `MenuInParts` can do the same for any other menu that gets too long. The sections above this one, and the older ones below, name what was right in ⋮ then.
+3. Help says where each thing is now, and a test fails if it doesn't.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
