@@ -34,6 +34,9 @@ class StudyViewModel extends ChangeNotifier with CardReview {
     });
     _cards = studyRepository.cardChanges.listen((_) => _reloadCards());
     _load();
+    // The first time, the phone takes a second or two to answer this, in
+    // which a button that asks it seems to do nothing.
+    if (canUseAi) hasUnreadHandwriting().ignore();
   }
 
   @override
