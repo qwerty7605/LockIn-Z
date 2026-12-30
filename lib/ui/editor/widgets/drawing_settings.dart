@@ -33,7 +33,7 @@ extension QuickTouchActionLabels on QuickTouchAction {
     QuickTouchAction.nextPage => 'Next page',
     QuickTouchAction.previousPage => 'Page before',
     QuickTouchAction.allPages => 'All pages',
-    QuickTouchAction.zoomBox => 'Zoom box',
+    QuickTouchAction.zoomBox => 'Zoom window',
   };
 }
 
@@ -63,7 +63,7 @@ class DrawingSettings extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
-            title: const Text('Writing to text'),
+            title: const Text('Handwriting to text'),
             subtitle: Text(
               viewModel.textPreferences.auto
                   ? 'On: what you write becomes typed text by itself.'
@@ -212,7 +212,7 @@ class DrawingSettings extends StatelessWidget {
           const Divider(indent: 24, endIndent: 24),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-            child: Text('Quick touches', style: texts.bodyLarge),
+            child: Text('Gestures', style: texts.bodyLarge),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),

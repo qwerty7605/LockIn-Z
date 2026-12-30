@@ -5,7 +5,7 @@ enum HelpPlace {
   planner('Calendar'),
   schedule('Class schedule'),
   flashcards('Flashcards'),
-  studyTime('Time studied'),
+  studyTime('Statistics'),
   friends('Study with friends'),
   recentlyDeleted('Recently deleted'),
   look('Appearance'),

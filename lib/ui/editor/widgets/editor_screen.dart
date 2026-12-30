@@ -2112,7 +2112,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     : Center(
                         child: FilledButton.icon(
                           icon: const Icon(LucideIcons.scanSearch),
-                          label: const Text('Bring the zoom box here'),
+                          label: const Text('Bring the zoom window here'),
                           onPressed: () => _bringZoomBox(zoomBox, viewModel),
                         ),
                       ),

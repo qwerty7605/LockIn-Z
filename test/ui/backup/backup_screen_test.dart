@@ -147,11 +147,11 @@ void main() {
     expect(isOn(), isTrue);
     expect(find.text('Not backed up yet'), findsOneWidget);
 
-    await _tap(tester, 'Back up by itself');
+    await _tap(tester, 'Automatic backup');
     expect(isOn(), isFalse);
     expect((await backups.status()).isOn, isFalse);
 
-    await _tap(tester, 'Back up by itself');
+    await _tap(tester, 'Automatic backup');
     expect(isOn(), isTrue);
   });
 
@@ -268,7 +268,7 @@ void main() {
 
   testWidgetsWithDatabase('opens the other screens', (tester, db) async {
     await _pumpScreen(tester, db, FakePhoneBackups());
-    await _tap(tester, 'Bring notebooks back');
+    await _tap(tester, 'Restore notebooks');
     expect(find.text('Bring back screen'), findsOneWidget);
 
     await _pumpScreen(tester, db, FakePhoneBackups());
@@ -321,8 +321,8 @@ void main() {
     (tester, db) async {
       await _pumpScreen(tester, db, FakePhoneBackups()..isAvailable = false);
 
-      expect(find.text('Back up by itself'), findsNothing);
-      expect(find.text('Bring notebooks back'), findsNothing);
+      expect(find.text('Automatic backup'), findsNothing);
+      expect(find.text('Restore notebooks'), findsNothing);
       expect(find.text('Google Drive'), findsOneWidget);
       expect(find.text('Make a backup file'), findsOneWidget);
     },

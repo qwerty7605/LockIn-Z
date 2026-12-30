@@ -132,7 +132,7 @@ class _ZoomFrameOnPageState extends State<ZoomFrameOnPage>
                 onPointerUp: _onPointerGone,
                 onPointerCancel: _onPointerGone,
                 child: Semantics(
-                  label: 'What the zoom box shows. Drag to move it.',
+                  label: 'What the zoom window shows. Drag to move it.',
                   child: Padding(
                     padding: const EdgeInsets.all(_reach - 3),
                     // A light line around it shows on dark paper too.

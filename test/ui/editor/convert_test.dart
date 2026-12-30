@@ -112,7 +112,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Pen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Writing to text'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Handwriting to text'));
     await tester.pumpAndSettle();
     // Its language isn't here yet, so the settings opened.
     await tester.tap(find.text('Download English'));

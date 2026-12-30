@@ -205,7 +205,7 @@ class _NewNotebookSheetState extends State<_NewNotebookSheet> {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('On its side'),
+                      title: const Text('Landscape'),
                       subtitle: const Text('Wider than it is tall'),
                       value: _start.sideways && !square,
                       onChanged: square

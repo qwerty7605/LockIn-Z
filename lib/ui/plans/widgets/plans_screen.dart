@@ -360,7 +360,7 @@ class _BringBackState extends State<_BringBack> {
   Widget build(BuildContext context) => ListTile(
     contentPadding: EdgeInsets.zero,
     leading: const Icon(LucideIcons.smartphone),
-    title: const Text('Bring back my plan'),
+    title: const Text('Restore purchases'),
     subtitle: const Text(
       'For a new phone or tablet, or after installing the app again.',
     ),

@@ -82,7 +82,7 @@ void main() {
     await open(tester);
     expect(find.textContaining('free for everyone now'), findsOneWidget);
     expect(find.textContaining('₱'), findsNothing);
-    expect(find.text('Bring back my plan'), findsNothing);
+    expect(find.text('Restore purchases'), findsNothing);
   });
 
   testPlans('shows both plans, with what they cost and how often', (
@@ -424,7 +424,7 @@ void main() {
 
   testPlans('brings back a plan from another phone', (tester) async {
     await open(tester);
-    await tester.tap(find.text('Bring back my plan'));
+    await tester.tap(find.text('Restore purchases'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No plan found.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
@@ -435,7 +435,7 @@ void main() {
     await other.shop.buy(await other.offer(maxYearly));
     other.shop.answer(PurchaseState.paid);
     tryout.shop.restore(other.shop.toJson());
-    await tester.tap(find.text('Bring back my plan'));
+    await tester.tap(find.text('Restore purchases'));
     await tester.pumpAndSettle();
     expect(find.text('Your plan is back.'), findsOneWidget);
     expect(find.text('Your plan: Max, yearly'), findsOneWidget);

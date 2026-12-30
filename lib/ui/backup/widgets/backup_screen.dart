@@ -97,7 +97,7 @@ class BackupScreen extends StatelessWidget {
       SwitchListTile(
         value: status.isOn,
         onChanged: viewModel.setOn,
-        title: const Text('Back up by itself'),
+        title: const Text('Automatic backup'),
         subtitle: Text(
           'Saves your notebooks, calendar, stickers and settings in '
           "Documents/LockIn Z on this $device, and keeps the last few days. "
@@ -150,7 +150,7 @@ class BackupScreen extends StatelessWidget {
             children: [
               const Text(
                 'You deleted their copies, or there was no room. A backup '
-                "from there can't bring them back.",
+                "from there can't restore them.",
               ),
               OutlinedButton(
                 onPressed: viewModel.isBackingUp
@@ -163,7 +163,7 @@ class BackupScreen extends StatelessWidget {
         ),
       ListTile(
         leading: const Icon(LucideIcons.archiveRestore),
-        title: const Text('Bring notebooks back'),
+        title: const Text('Restore notebooks'),
         subtitle: const Text(
           'From any of the last days, or from before the app was deleted.',
         ),

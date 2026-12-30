@@ -31,9 +31,9 @@ class _PageDesignsSheet extends StatelessWidget {
   Future<void> _save(BuildContext context) async {
     final name = await showNotebookNameDialog(
       context,
-      title: 'Save as a design',
+      title: 'Save as a template',
       confirmLabel: 'Save',
-      hint: 'Design',
+      hint: 'Template',
       maxLength: PageDesign.longestName,
     );
     if (name == null) return;
@@ -44,10 +44,10 @@ class _PageDesignsSheet extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('No room for another design'),
+        title: const Text('No room for another template'),
         content: const Text(
-          'There is room for ${PageDesign.most} designs. Delete one to save '
-          'this page.',
+          'There is room for ${PageDesign.most} templates. Delete one to '
+          'save this page.',
         ),
         actions: [
           TextButton(
@@ -68,10 +68,10 @@ class _PageDesignsSheet extends StatelessWidget {
   Future<void> _rename(BuildContext context, PageDesign design) async {
     final name = await showNotebookNameDialog(
       context,
-      title: 'Rename design',
+      title: 'Rename template',
       confirmLabel: 'Rename',
       initialName: design.name,
-      hint: 'Design',
+      hint: 'Template',
       maxLength: PageDesign.longestName,
     );
     if (name != null) await viewModel.renameDesign(design.id, name);
@@ -80,7 +80,7 @@ class _PageDesignsSheet extends StatelessWidget {
   Future<void> _delete(BuildContext context, PageDesign design) async {
     final sure = await ask(
       context,
-      title: 'Delete the design "${design.name}"?',
+      title: 'Delete the template "${design.name}"?',
       text: 'Pages made from it stay as they are.',
       yes: 'Delete',
     );
@@ -97,7 +97,7 @@ class _PageDesignsSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Page designs', style: texts.titleLarge),
+          Text('Templates', style: texts.titleLarge),
           const SizedBox(height: 4),
           Text(
             'Save a page you made, like a layout you drew, and add pages '
@@ -110,13 +110,13 @@ class _PageDesignsSheet extends StatelessWidget {
             child: FilledButton.tonalIcon(
               onPressed: viewModel.canSaveDesign ? () => _save(context) : null,
               icon: const Icon(LucideIcons.bookmarkPlus),
-              label: const Text('Save this page as a design'),
+              label: const Text('Save this page as a template'),
             ),
           ),
           if (!viewModel.canSaveDesign) ...[
             const SizedBox(height: 4),
             Text(
-              "A PDF's page can't be saved as a design.",
+              "A PDF's page can't be saved as a template.",
               style: texts.bodySmall,
             ),
           ],
@@ -125,7 +125,7 @@ class _PageDesignsSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Text(
-                'No designs yet.',
+                'No templates yet.',
                 textAlign: TextAlign.center,
                 style: texts.bodyLarge,
               ),

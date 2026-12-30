@@ -96,7 +96,7 @@ void main() {
   });
 
   testPreview('they open from the end of the screen too', (tester) async {
-    await tester.scrollUntilVisible(find.text('Bring back my plan'), 200);
+    await tester.scrollUntilVisible(find.text('Restore purchases'), 200);
     await tester.pumpAndSettle();
     expect(find.byType(PlansPreviewCard), findsNothing);
     await tap(tester, 'Get Max');
@@ -107,7 +107,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.scrollUntilVisible(find.text('Bring back my plan'), 200);
+    await tester.scrollUntilVisible(find.text('Restore purchases'), 200);
     await tester.pumpAndSettle();
     await tap(tester, 'Get Max');
     await tap(tester, 'Pay');

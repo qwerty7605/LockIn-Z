@@ -18,7 +18,7 @@ Future<bool> askAboutEarlierBackup(
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: const Text('Bring your notebooks back?'),
+      title: const Text('Restore your notebooks?'),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -41,7 +41,7 @@ Future<bool> askAboutEarlierBackup(
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Bring them back'),
+          child: const Text('Restore'),
         ),
       ],
     ),
@@ -73,7 +73,7 @@ Future<FilesElsewhere?> askAboutFilesElsewhere(
       '${count == 1 ? "A PDF, picture or recording isn't" : "$count PDFs, "
                 "pictures and recordings aren't"} in this file: the app keeps '
       'them beside it, in the "LockIn Z" folder. If you have that folder, '
-      'bring your notebooks back from there.',
+      'restore your notebooks from there.',
     ),
     actions: [
       TextButton(

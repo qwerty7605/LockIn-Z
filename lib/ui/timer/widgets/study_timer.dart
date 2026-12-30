@@ -189,7 +189,7 @@ class _TimerSheet extends StatelessWidget {
                   TextButton.icon(
                     onPressed: () => open(Routes.focusPath),
                     icon: const Icon(LucideIcons.maximize),
-                    label: const Text('Focus view'),
+                    label: const Text('Full screen'),
                   ),
                 ],
               ),
@@ -259,7 +259,7 @@ class _TimerSheet extends StatelessWidget {
             ),
             const _Line(),
             _Fold(
-              title: 'Times and rounds',
+              title: 'Timer settings',
               summary:
                   '${timer.focus.inMinutes} min focus, '
                   '${timer.shortBreak.inMinutes} min break',
@@ -301,7 +301,7 @@ class _TimerSheet extends StatelessWidget {
                   onChanged: (value) => viewModel.setLengths(rounds: value),
                 ),
                 SwitchListTile(
-                  title: const Text('Start the next part by itself'),
+                  title: const Text('Auto-start next session'),
                   subtitle: const Text(
                     'Breaks and focus follow each other until the long break.',
                   ),

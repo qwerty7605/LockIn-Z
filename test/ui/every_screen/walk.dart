@@ -1239,9 +1239,9 @@ class _Walk {
     await go(Routes.notebooks);
     await go(Routes.plannerPath);
 
-    await open('Kinds and colors');
+    await open('Categories');
     await see('kinds');
-    await tap(find.text('New kind'));
+    await tap(find.text('New category'));
     await see('new kind');
     await back();
     await back();
@@ -1412,7 +1412,7 @@ class _Walk {
       ('friends', Routes.friendsPath),
       ('look', Routes.lookPath),
       ('backup, nothing yet', Routes.backupPath),
-      ('bring notebooks back, no folder', Routes.phoneRestorePath),
+      ('restore notebooks, no folder', Routes.phoneRestorePath),
       ('drive backup', Routes.driveBackupPath),
       ('ai usage', Routes.aiPath),
       ('recently deleted', Routes.binPath),
@@ -1582,21 +1582,21 @@ class _Walk {
     await toEnd();
     await see('backup, end');
     await go(Routes.phoneRestorePath);
-    await see('bring notebooks back');
+    await see('restore notebooks');
     await tap(find.text('Change'));
     await see('other backups');
     await toEnd();
     await see('other backups, end');
     await back();
     await toEnd();
-    await see('bring notebooks back, end');
+    await see('restore notebooks, end');
     final context = tester.element(find.byType(Scaffold).first);
     if (!context.mounted) return;
     askAboutEarlierBackup(
       context,
       EarlierBackup(savedAt: DateTime(2025, 9, 24), canRead: false),
     ).ignore();
-    await see('bring your notebooks back?');
+    await see('restore your notebooks?');
     await back();
     if (!context.mounted) return;
     askAboutFilesElsewhere(context, 12).ignore();
@@ -1607,7 +1607,7 @@ class _Walk {
     });
     await go(Routes.notebooks);
     await go(Routes.phoneRestorePath);
-    await see('bring notebooks back, damaged');
+    await see('restore notebooks, damaged');
   }
 
   Future<void> _friendCodes() async {
@@ -1635,9 +1635,9 @@ class _Walk {
     await go(Routes.notebooks);
     await tap(find.byTooltip('Study timer'));
     await see('study timer');
-    await tap(find.text('Times and rounds'));
+    await tap(find.text('Timer settings'));
     await see('study timer, times');
-    await tap(find.text('Times and rounds'));
+    await tap(find.text('Timer settings'));
     await tap(find.text('Sounds'));
     await toEnd();
     await see('study timer, sounds');
@@ -1647,8 +1647,8 @@ class _Walk {
     await back();
     await back();
     await go(Routes.focusPath);
-    await see('focus view');
-    await tap(find.text('Calm sound'));
+    await see('full screen timer');
+    await tap(find.text('Background sound'));
     await see('calm sounds');
     await back();
   }
@@ -1688,7 +1688,7 @@ class _Walk {
     await back();
     for (final label in [
       'Paper',
-      'Page designs',
+      'Templates',
       'Add a table',
       'Stickers',
       'All pages',
@@ -1787,12 +1787,12 @@ class _Walk {
     await tap(find.byTooltip('Add tools'));
     await tap(find.text('Standard'));
     await back();
-    if (await useTool('Zoom box')) {
-      await see('Zoom box');
+    if (await useTool('Zoom window')) {
+      await see('Zoom window');
       final box = tester.getRect(find.byType(ZoomBox));
       await tester.dragFrom(box.center, const Offset(60, 10));
       await settle();
-      await see('Zoom box, written in');
+      await see('Zoom window, written in');
       // At the page's end, while its top is in view.
       final frame = find.descendant(
         of: find.byType(ZoomFrameOnPage),
@@ -1804,12 +1804,12 @@ class _Walk {
       }
       tester.state<PageScrollerState>(find.byType(PageScroller)).showPage(0);
       await settle();
-      await see('Zoom box, elsewhere');
-      await tap(find.text('Bring the zoom box here'));
-      await tap(find.byTooltip('Zoom box settings'));
-      await see('Zoom box settings');
+      await see('Zoom window, elsewhere');
+      await tap(find.text('Bring the zoom window here'));
+      await tap(find.byTooltip('Zoom window settings'));
+      await see('Zoom window settings');
       await back();
-      await tap(find.byTooltip('Close the zoom box'));
+      await tap(find.byTooltip('Close the zoom window'));
     }
     if (await more('Take a photo')) {
       await see('straighten a photo');
@@ -1921,7 +1921,7 @@ class _Walk {
   /// Two notebooks that share the screen, each with all of its tools.
   Future<void> _twoNotebooks() async {
     await go(Routes.notebook(_notes));
-    if (await more('Open another notebook')) {
+    if (await more('Split screen')) {
       await wait();
       await see('open another notebook');
       await back();
@@ -1956,10 +1956,10 @@ class _Walk {
       await tap(find.byTooltip('Close player'));
     }
     // Its button stayed on the toolbar.
-    if (await tap(find.byTooltip('Zoom box'))) {
+    if (await tap(find.byTooltip('Zoom window'))) {
       await wait();
-      await see('two notebooks, zoom box');
-      await tap(find.byTooltip('Close the zoom box'));
+      await see('two notebooks, zoom window');
+      await tap(find.byTooltip('Close the zoom window'));
     }
     if (await more('Find in notebook')) {
       await see('two notebooks, finding');
@@ -2011,7 +2011,7 @@ class _Walk {
     await tap(find.byTooltip('Cancel'));
     await tap(find.byTooltip('Close'));
     await see('throw the pages away?');
-    await tap(find.text('Throw away'));
+    await tap(find.text('Discard'));
 
     await go(Routes.scanPath);
     _camera.chosen = ['IMG_1.jpg'];

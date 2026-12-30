@@ -399,7 +399,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, db);
     // A phone keeps the parts of the app in the menu.
-    expect(find.text('Time studied'), findsNothing);
+    expect(find.text('Statistics'), findsNothing);
 
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
@@ -408,7 +408,7 @@ void main() {
       'Calendar',
       'Study timer',
       'Calculator',
-      'Time studied',
+      'Statistics',
       'Study with friends',
       'Recently deleted',
       'Settings',
@@ -442,7 +442,7 @@ void main() {
     await _pumpScreen(tester, db, size: _tablet);
 
     expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Time studied'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Statistics'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Friends'), findsOneWidget);
     expect(find.byTooltip('Menu'), findsOneWidget);
   });
@@ -483,7 +483,7 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'Letter'));
     await tester.pumpAndSettle();
     expect(find.textContaining('the usual size in the US'), findsOne);
-    await tester.tap(find.widgetWithText(SwitchListTile, 'On its side'));
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Landscape'));
     final grid = find.widgetWithText(ChoiceChip, 'Bold grid');
     await tester.ensureVisible(grid);
     await tester.pumpAndSettle();
@@ -1191,13 +1191,13 @@ void main() {
         ..earlier = EarlierBackup(savedAt: DateTime.now(), canRead: true);
       await _pumpScreen(tester, db, phoneBackups: phoneBackups);
 
-      expect(find.text('Bring your notebooks back?'), findsOneWidget);
+      expect(find.text('Restore your notebooks?'), findsOneWidget);
       expect(
         find.textContaining('still has your backup from today, '),
         findsOneWidget,
       );
       expect(find.textContaining('Use this folder'), findsNothing);
-      await tester.tap(find.text('Bring them back'));
+      await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
 
       expect(find.text('Bring back here'), findsOneWidget);
@@ -1219,7 +1219,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('tap "Use this folder"'), findsOneWidget);
-      await tester.tap(find.text('Bring them back'));
+      await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
 
       expect(find.text('Bring back 1'), findsOneWidget);

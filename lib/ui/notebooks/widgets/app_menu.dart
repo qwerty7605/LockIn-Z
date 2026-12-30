@@ -79,7 +79,7 @@ class AppMenu extends StatelessWidget {
             item(LucideIcons.timer, 'Study timer', showStudyTimer),
             item(
               LucideIcons.chartColumn,
-              'Time studied',
+              'Statistics',
               (context) => context.go(Routes.statsPath),
             ),
             item(

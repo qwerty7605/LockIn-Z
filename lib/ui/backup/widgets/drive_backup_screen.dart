@@ -259,7 +259,7 @@ class _ModeChoice extends StatelessWidget {
             value: DriveBackupMode.automatic,
             title: Text('Automatically on Wi-Fi'),
             subtitle: Text(
-              'Backs up changes by itself, but never on mobile data.',
+              'Backs up changes automatically, but never on mobile data.',
             ),
           ),
         ],

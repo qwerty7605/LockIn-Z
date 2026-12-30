@@ -224,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Throw the page away?'), findsOneWidget);
+    expect(find.text('Discard the page?'), findsOneWidget);
     await tester.tap(find.text('Keep it'));
     await tester.pumpAndSettle();
     expect(find.byType(ScanScreen), findsOneWidget);
@@ -233,7 +233,7 @@ void main() {
     // Back asks too.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Throw away'));
+    await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(find.byType(ScanScreen), findsNothing);
     expect(store.list, isNull);
