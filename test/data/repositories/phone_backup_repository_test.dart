@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/phone_backup_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
@@ -16,10 +18,12 @@ import 'package:lockin_z/domain/models/restored_backup.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/ui/notebooks/practice_notebook.dart';
 import 'package:path/path.dart' as p;
 
 import '../../helpers/backup_phone.dart';
 import '../../helpers/fonts.dart';
+import '../../helpers/handwriting.dart';
 import '../../helpers/hostile_notebook.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
@@ -360,6 +364,29 @@ void main() {
       expect(backup.contents.notebooks.single.title, 'Biology');
     });
 
+    test('leaves out the notebook to try things in, until something is '
+        'written in it', () async {
+      final practice = PracticeNotebook(phone.notebooks, phone.settings);
+      final id = await practice.idToOpen();
+
+      expect(await phone.backUp(), isFalse);
+      expect(phone.backupNames, isEmpty);
+
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      await (phone.db.update(
+        phone.db.notebooks,
+      )..where((row) => row.id.equals(id))).write(
+        NotebooksCompanion(
+          createdAt: Value(yesterday),
+          updatedAt: Value(yesterday),
+        ),
+      );
+      expect(await phone.backUp(), isFalse);
+      await writeByHand(phone.db, id);
+      expect(await phone.backUp(), isTrue);
+      expect(phone.backupNames, [_today]);
+    });
+
     test('has notebooks in Recently deleted, and says so', () async {
       await phone.addEverything();
       await phone.delete(biology);
@@ -504,6 +531,16 @@ void main() {
       final third = install();
       await third.addNotebook('Chemistry');
       expect(await third.backups.takeEarlier(), isNull, reason: 'in use');
+    });
+
+    test('is offered to those who only have the notebook to try things '
+        'in', () async {
+      await phone.addNotebook('Biology');
+      await phone.backUp();
+
+      final again = install();
+      await PracticeNotebook(again.notebooks, again.settings).idToOpen();
+      expect(await again.backups.takeEarlier(), isNotNull);
     });
 
     test('is found by its name where Android hides it', () async {

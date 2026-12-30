@@ -74,6 +74,7 @@ import '../data/services/study_sound_player.dart';
 import '../data/services/text_scanner.dart';
 import '../data/services/wallpapers.dart';
 import '../ui/editor/notebook_pdf.dart';
+import '../ui/notebooks/practice_notebook.dart';
 
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
@@ -226,6 +227,9 @@ List<SingleChildWidget> appProviders(
       ),
     ),
     Provider<NotebookPdf>.value(value: notebookPdf),
+    Provider<PracticeNotebook>(
+      create: (context) => PracticeNotebook(context.read(), context.read()),
+    ),
     Provider<HandwritingRepository>(
       create: (_) => const HandwritingRepository(),
     ),
