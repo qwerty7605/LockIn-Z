@@ -40,7 +40,7 @@ class FakeFriendsServer {
 
   Map<String, Object?> me = {'id': 'me', 'name': '', 'tag': '4821'};
 
-  /// Names and codes others have, such as `mia#PH1`.
+  /// Names and codes others have, such as `mia#K27`.
   final taken = <String>{};
 
   /// When true, it gives everyone a number, like servers from before codes

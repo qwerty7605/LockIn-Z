@@ -593,7 +593,7 @@ void main() {
     // A touch on the page only closes it.
     await _draw(
       tester,
-      middle + const Offset(-60, 260),
+      middle + const Offset(-60, -200),
       const Offset(60, 0),
       kind: PointerDeviceKind.touch,
     );
@@ -602,7 +602,7 @@ void main() {
     expect(await _strokes(db, notebook.id), isEmpty);
     await _draw(
       tester,
-      middle + const Offset(-60, 260),
+      middle + const Offset(-60, -200),
       const Offset(60, 0),
       kind: PointerDeviceKind.touch,
     );

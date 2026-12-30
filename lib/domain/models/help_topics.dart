@@ -46,9 +46,8 @@ const helpGroups = [
             'scanned pages and handwriting.',
         'In an open notebook, use ⋮ → *Find in notebook*. What it finds is '
             'marked in yellow, and the arrows go from one to the next.',
-        'Handwriting needs a download, once: in a notebook, tap + at the end '
-            'of the toolbar, then *Settings* → *Writing to text*, and turn it '
-            'on. You can turn it off again afterwards.',
+        'Your handwriting needs a small download, once: when a search says '
+            "that handwriting isn't searched yet, tap *Search it*.",
       ], also: 'search look words lost missing'),
       HelpTopic('Give a notebook a label, a cover or a pin', [
         'Tap ⋮ on its card, then *Labels*, *Change cover* or *Pin to '
@@ -58,11 +57,12 @@ const helpGroups = [
             'change that later: *Change cover* → *Move and zoom the photo*.',
       ], also: 'color tag photo picture rename favorite top order'),
       HelpTopic('Send notes to someone', [
-        'As a PDF: open the notebook, then ⋮ → *Share* → *Export PDF*. One '
-            'page as a picture: ⋮ → *Share* → *Share page as image*.',
-        'So they can write in it too: tap ⋮ on its card, then *Share*. They '
-            'open that file with LockIn Z, or with + → *Open notebook '
-            'file*.',
+        'Tap ⋮ on its card, then *Share*. *As a PDF* is for anyone: they can '
+            'open it and print it. With *As a notebook* they can go on '
+            'writing in it: they open that file with LockIn Z, or with + → '
+            '*Open notebook file*.',
+        'One page as a picture: open the notebook, then ⋮ → *Share* → *Share '
+            'page as image*.',
       ], also: 'share export print classmate submit give file lockinz'),
       HelpTopic(
         'Bring back a deleted notebook',
@@ -326,8 +326,9 @@ const helpGroups = [
     'Adding pages, paper, photos, stickers, two notebooks at once',
     [
       HelpTopic('Add, move or delete pages', [
-        'Tap the page number at the top right, such as 1 / 5. *Add page* puts '
-            "one after the page you're on.",
+        'Tap *Add page* below the last page. To put one in between, tap the '
+            'page number at the top right, such as 1 / 5: *Add page* there '
+            "puts one after the page you're on.",
         '*All pages* there shows them all. Hold a page and drag it to move '
             'it, or tap *Pick pages* to delete some.',
         '*Go to page* takes you to the page you type the number of.',
@@ -391,7 +392,8 @@ const helpGroups = [
       HelpTopic('Get a summary, flashcards or a quiz from your notes', [
         'Open the notebook, then tap ⋮ → *Study tools* → *Study guide*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
-            'photos of printed pages. It needs internet.',
+            'photos of printed pages. It needs internet. For handwriting the '
+            'app asks for a small download first, once.',
         "Your notes' words are sent to OpenAI for this. Photos themselves are "
             'never sent.',
         'It can make mistakes, so check what matters in your notes.',
@@ -443,7 +445,7 @@ const helpGroups = [
       HelpTopic(
         'See how long you studied',
         [
-          'Tap ☰ → *Study time*: by week, month or year, and by subject.',
+          'Tap ☰ → *Time studied*: by week, month or year, and by subject.',
           'It counts the focus of the study timer. Add your subjects there.',
         ],
         opens: HelpPlace.studyTime,
@@ -494,7 +496,8 @@ const helpGroups = [
         [
           'Tap ☰ → *Class schedule*. Take a photo of the one your school gave '
               'you, or tap *Type it in*. Then check the classes it found.',
-          '*Add classes to your calendar* shows them on their days.',
+          '*Add classes to your calendar* shows them on their days. When you '
+              'change a class in the schedule, it changes there too.',
           '*Picture* makes a picture of your schedule, also for your '
               'wallpaper.',
         ],

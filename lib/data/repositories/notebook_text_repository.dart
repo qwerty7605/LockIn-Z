@@ -216,6 +216,22 @@ class NotebookTextRepository {
     }
   }
 
+  /// Whether [notebookId] has handwriting that can't be read yet, as its
+  /// language isn't on the phone. False if the phone can't tell: it wouldn't
+  /// download it either.
+  Future<bool> hasUnreadHandwriting(String notebookId) async {
+    final hasSome = await _pageRepository.hasStrokesOf(
+      notebookId,
+      HandwritingRepository.writingTools,
+    );
+    if (!hasSome) return false;
+    try {
+      return !(await handwritingLanguage()).canRead;
+    } on Exception {
+      return false;
+    }
+  }
+
   /// The language handwriting is read in, and whether it's on the phone.
   Future<HandwritingLanguage> handwritingLanguage() async {
     final language = (await _settingsRepository.textPreferences()).language;

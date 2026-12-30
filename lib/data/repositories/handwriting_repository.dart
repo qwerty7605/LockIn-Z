@@ -18,17 +18,19 @@ class HandwritingRepository {
   /// How many characters before a line help to read it.
   static const _contextLength = 20;
 
-  /// Whether [stroke] is handwriting, not highlighting, tape or a shape.
-  static bool isWriting(Stroke stroke) => switch (stroke.tool) {
-    StrokeTool.pen ||
-    StrokeTool.pencil ||
-    StrokeTool.brush ||
-    StrokeTool.fineliner ||
-    StrokeTool.fountain ||
-    StrokeTool.calligraphy ||
-    StrokeTool.marker => true,
-    _ => false,
+  /// The tools people write with, unlike highlighting, tape or a shape.
+  static const writingTools = {
+    StrokeTool.pen,
+    StrokeTool.pencil,
+    StrokeTool.brush,
+    StrokeTool.fineliner,
+    StrokeTool.fountain,
+    StrokeTool.calligraphy,
+    StrokeTool.marker,
   };
+
+  /// Whether [stroke] is handwriting.
+  static bool isWriting(Stroke stroke) => writingTools.contains(stroke.tool);
 
   /// Whether [language] is on the device, ready to read.
   Future<bool> isReady(String language) => _reader.isReady(language);

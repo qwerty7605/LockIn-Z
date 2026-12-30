@@ -2,7 +2,7 @@ import 'outside_text.dart';
 import 'outside_values.dart';
 
 /// Someone on study with friends: a name, and a code that tells them from
-/// others with that name, like Mia#PH1.
+/// others with that name, like Mia#K27.
 class FriendName {
   const FriendName({required this.id, required this.name, required this.tag});
 
@@ -12,7 +12,7 @@ class FriendName {
   /// The code: 3 to 5 capital letters or digits.
   final String tag;
 
-  /// What friends add them by, like `Mia#PH1`.
+  /// What friends add them by, like `Mia#K27`.
   String get handle => '$name#$tag';
 
   /// Whether the code is a number, as the server gives who picks none.

@@ -13,6 +13,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/plan_text.dart';
 import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
 
@@ -81,12 +82,24 @@ enum StudyMaking {
 typedef _Asked = ({String focus, int? amount});
 
 /// Asks what the AI should focus on, then has it make [making]. Nothing
-/// happens if the sheet is closed.
+/// happens if the sheet is closed. Handwriting that can't be read yet is asked
+/// about before, while nothing is used up.
 Future<void> askThenMake(
   BuildContext context,
   StudyViewModel viewModel,
   StudyMaking making,
 ) async {
+  if (await viewModel.hasUnreadHandwriting()) {
+    if (!context.mounted) return;
+    final canRead = await showHandwritingSheet(
+      context,
+      why: 'Some of these notes are written by hand. To read them,',
+      without: 'Leave them out',
+    );
+    if (canRead == null) return;
+    viewModel.leavesHandwritingOut = !canRead;
+  }
+  if (!context.mounted) return;
   final asked = await showSheet<_Asked>(
     context,
     builder: (context) => _FocusSheet(viewModel: viewModel, making: making),

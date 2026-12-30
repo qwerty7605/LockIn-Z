@@ -41,6 +41,7 @@ import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/calculator/view_models/calculator_view_model.dart';
 import 'package:lockin_z/ui/calculator/widgets/calculator_window.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
+import 'package:lockin_z/ui/editor/notebook_pdf.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
 import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
@@ -98,6 +99,8 @@ Future<void> _pumpScreen(
   FakePhoneBackups? phoneBackups,
   DateTime Function()? clock,
   FakeScannedPdf? scannedPdf,
+  FakeHandwritingReader? handwriting,
+  FakePdfWriter? pdfWriter,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
@@ -159,6 +162,14 @@ Future<void> _pumpScreen(
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
             clock: clock,
             designRepository: PageDesignRepository(db),
+            notebookPdf: pdfWriter == null
+                ? null
+                : NotebookPdf(
+                    PageRepository(db),
+                    ImageRepository(db, MemoryImageStore()),
+                    fakeFonts(),
+                    PdfRepository(db, pdfStore, writer: pdfWriter),
+                  ),
             searchRepository: scannedPdf != null
                 ? searchRepository(db, scannedPdf)
                 : SearchRepository(
@@ -173,7 +184,7 @@ Future<void> _pumpScreen(
                         reader: FakePdfReader(),
                       ),
                       handwritingRepository: HandwritingRepository(
-                        reader: FakeHandwritingReader(),
+                        reader: handwriting ?? FakeHandwritingReader(),
                       ),
                       settingsRepository: SettingsRepository(db),
                     ),
@@ -251,6 +262,11 @@ Future<void> _pumpScreen(
       providers: [
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        Provider(
+          create: (_) => HandwritingRepository(
+            reader: handwriting ?? FakeHandwritingReader(),
+          ),
+        ),
         ChangeNotifierProvider(
           create: (context) =>
               CalculatorViewModel(settingsRepository: context.read()),
@@ -375,7 +391,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, db);
     // A phone keeps the parts of the app in the menu.
-    expect(find.text('Study time'), findsNothing);
+    expect(find.text('Time studied'), findsNothing);
 
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
@@ -384,7 +400,7 @@ void main() {
       'Calendar',
       'Study timer',
       'Calculator',
-      'Study time',
+      'Time studied',
       'Study with friends',
       'Recently deleted',
       'Settings',
@@ -418,7 +434,7 @@ void main() {
     await _pumpScreen(tester, db, size: _tablet);
 
     expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Study time'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Time studied'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Friends'), findsOneWidget);
     expect(find.byTooltip('Menu'), findsOneWidget);
   });
@@ -602,7 +618,16 @@ void main() {
     final archive = FakeNotebookArchive();
     await _pumpScreen(tester, db, archive: archive);
 
+    // Closing the question shares nothing.
     await _chooseFromMenu(tester, 'Share');
+    expect(find.text('Share this notebook'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_share.shared, isEmpty);
+
+    await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
 
     final params = _share.shared.single;
     final file = params.files!.single;
@@ -615,6 +640,44 @@ void main() {
     expect(archive.written.keys, ['/exports/Biology.lockinz']);
   });
 
+  testWidgetsWithDatabase('shares a notebook as a PDF anyone can open', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    final writer = FakePdfWriter();
+    await _pumpScreen(tester, db, archive: archive, pdfWriter: writer);
+
+    await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a PDF'));
+    await tester.pumpAndSettle();
+
+    final file = _share.shared.single.files!.single;
+    expect(file.mimeType, 'application/pdf');
+    expect(file.path, writer.writes.single.path);
+    expect(file.path, endsWith('Biology.pdf'));
+    expect(writer.writes.single.pages, hasLength(1));
+    expect(archive.written, isEmpty);
+    expect(await NotebookRepository(db).hasNotebook(notebook.id), isTrue);
+  });
+
+  testWidgetsWithDatabase("says so when the PDF can't be made", (
+    tester,
+    db,
+  ) async {
+    await NotebookRepository(db).createNotebook('Biology');
+    await _pumpScreen(tester, db);
+
+    await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a PDF'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Couldn't make the PDF."), findsOneWidget);
+    expect(_share.shared, isEmpty);
+    expect(tester.takeException(), isStateError);
+  });
+
   testWidgetsWithDatabase('says so when the notebook file can\'t be made', (
     tester,
     db,
@@ -624,6 +687,8 @@ void main() {
     await _pumpScreen(tester, db, archive: archive);
 
     await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
 
     expect(find.text("Couldn't make the notebook file."), findsOneWidget);
     expect(_share.shared, isEmpty);
@@ -1937,6 +2002,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Physics · page 2'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgetsWithDatabase('search offers to search handwriting too', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Physics');
+    await writeByHand(db, notebook.id);
+    final reader = FakeHandwritingReader()..ready.clear();
+    await _pumpScreen(tester, db, handwriting: reader);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    // Under what's found.
+    await tester.enterText(find.byType(TextField), 'physics');
+    await _waitForNoteSearch(tester);
+    expect(find.text("Handwriting isn't searched yet."), findsOneWidget);
+    // And when nothing is.
+    await tester.enterText(find.byType(TextField), 'force');
+    await _waitForNoteSearch(tester);
+    expect(find.text('Nothing found'), findsOneWidget);
+    expect(find.text("Handwriting isn't searched yet."), findsOneWidget);
+
+    await tester.tap(find.text('Search it'));
+    await tester.pumpAndSettle();
+    reader.answers.add('Force is mass times speed-up');
+    await tester.tap(find.text('Download'));
+    await _waitForNoteSearch(tester);
+    expect(find.text('Physics · page 1'), findsOneWidget);
+    expect(find.text("Handwriting isn't searched yet."), findsNothing);
   });
 
   testWidgetsWithDatabase('scrolling through what was found puts the keyboard '

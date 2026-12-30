@@ -95,6 +95,7 @@ StudyRepository studyRepository(
   PictureWordsRepository? pictureWords,
   FakeScannedPdf? scannedPdf,
   PlanRepository? plans,
+  FakeHandwritingReader? handwriting,
   DateTime Function()? clock,
 }) => StudyRepository(
   db,
@@ -109,7 +110,7 @@ StudyRepository studyRepository(
         scannedPdf?.pdfs ??
         PdfRepository(db, MemoryPdfStore(), reader: FakePdfReader()),
     handwritingRepository: HandwritingRepository(
-      reader: FakeHandwritingReader(),
+      reader: handwriting ?? FakeHandwritingReader(),
     ),
     settingsRepository: SettingsRepository(db),
     pictureWordsRepository: pictureWords,
@@ -234,6 +235,7 @@ Future<void> pumpStudy(
   FakeScannedPdf? scannedPdf,
   PlanRepository? plans,
   FakeVoice? voice,
+  FakeHandwritingReader? handwriting,
   bool showsCosts = false,
 }) async {
   final planRepository = plans ?? PlanRepository(SettingsRepository(db));
@@ -248,11 +250,17 @@ Future<void> pumpStudy(
     pictureWords: pictureWords,
     scannedPdf: scannedPdf,
     plans: planRepository,
+    handwriting: handwriting,
   );
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ...flashcardReminderProviders(db, study),
+        Provider(
+          create: (_) => HandwritingRepository(
+            reader: handwriting ?? FakeHandwritingReader(),
+          ),
+        ),
         if (voice != null) Provider<PhoneVoice>.value(value: voice),
       ],
       child: MaterialApp(

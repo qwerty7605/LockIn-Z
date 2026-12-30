@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
@@ -131,6 +132,27 @@ void main() {
     expect(text.text, 'Page 1\nTyped');
     expect(text.handwritingUnread, isTrue);
     expect(handwriting.lines, isEmpty);
+  });
+
+  test('tells when handwriting needs its language first', () async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    Future<bool> isUnread() => notebookText.hasUnreadHandwriting(notebook.id);
+
+    handwriting.ready.clear();
+    expect(await isUnread(), isFalse);
+    // The language isn't even looked for without any handwriting.
+    expect(handwriting.asked, 0);
+
+    await writeByHand(db, notebook.id);
+    expect(await isUnread(), isTrue);
+
+    // A phone that can't tell wouldn't download it either.
+    handwriting.wait = Future.error(PlatformException(code: 'none'))..ignore();
+    expect(await isUnread(), isFalse);
+    handwriting.wait = null;
+
+    handwriting.ready.add('en');
+    expect(await isUnread(), isFalse);
   });
 
   test("puts a PDF page's text before what's written on it", () async {

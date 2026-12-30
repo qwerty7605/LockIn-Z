@@ -39,6 +39,7 @@ class PageScroller extends StatefulWidget {
     this.overlayBuilder,
     this.coveredTop = 0,
     this.cornerRoom = 0,
+    this.end,
   });
 
   /// Each page's width over its height.
@@ -93,6 +94,10 @@ class PageScroller extends StatefulWidget {
   /// to get their corners out from under what floats in one of the view's.
   final double cornerRoom;
 
+  /// What comes after the last page, such as a button to add one: in the
+  /// middle of the view, [PageScrollerState.endHeight] high at any zoom.
+  final Widget? end;
+
   @override
   State<PageScroller> createState() => PageScrollerState();
 }
@@ -123,6 +128,9 @@ class PageScrollerState extends State<PageScroller>
 
   /// Space between pages at normal zoom, in logical pixels.
   static const gap = 8.0;
+
+  /// How high what comes after the last page is, in logical pixels.
+  static const endHeight = 64.0;
 
   /// The narrowest pages get, side by side, to fit a low view.
   static const _minSpreadWidth = 100.0;
@@ -471,7 +479,7 @@ class PageScrollerState extends State<PageScroller>
   /// Keeps the pages in view, and centers them when they're smaller than it.
   Offset _clamp(Offset offset) {
     final width = _viewport.width * _zoom;
-    final height = _columnHeight * _zoom;
+    final height = _columnHeight * _zoom + (widget.end == null ? 0 : endHeight);
     final room = _viewport.height - _covered;
     return Offset(
       width <= _viewport.width
@@ -860,6 +868,16 @@ class PageScrollerState extends State<PageScroller>
               child: Stack(
                 children: [
                   ...pages,
+                  if (widget.end case final end?
+                      when _tops.isNotEmpty &&
+                          _columnHeight * _zoom - _offset.dy < _viewport.height)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: _columnHeight * _zoom - _offset.dy,
+                      height: endHeight,
+                      child: Center(child: end),
+                    ),
                   if (widget.overlayBuilder case final overlayBuilder?)
                     Positioned.fill(
                       child: overlayBuilder(

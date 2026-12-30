@@ -226,7 +226,7 @@ class ClassSchedule {
     this.title = '',
     this.classes = const [],
     this.look = const ScheduleLook(),
-    this.plannerItemIds = const [],
+    this.plannerItems = const {},
     this.firstDay,
     this.lastDay,
     this.remindBefore,
@@ -240,8 +240,14 @@ class ClassSchedule {
   final List<ScheduleClass> classes;
   final ScheduleLook look;
 
-  /// The planner entries made from it, so they can be taken out again.
-  final List<String> plannerItemIds;
+  /// The planner entries made from it, by the ID of their class, in the order
+  /// of the times it meets, so they can follow it when it changes. Those of
+  /// schedules from before the app kept their class are all under
+  /// [unknownClass].
+  final Map<String, List<String>> plannerItems;
+
+  /// What [plannerItems] has the entries under whose class isn't known.
+  static const unknownClass = '';
 
   /// The first and last days of classes and the reminder, picked when it
   /// went into the planner.
@@ -255,7 +261,12 @@ class ClassSchedule {
   static const maxTitleLength = 60;
   static const maxClasses = 30;
 
-  bool get isInPlanner => plannerItemIds.isNotEmpty;
+  bool get isInPlanner => plannerItems.isNotEmpty;
+
+  /// All the planner entries made from it.
+  List<String> get plannerItemIds => [
+    for (final ids in plannerItems.values) ...ids,
+  ];
 
   /// Its meetings that can be shown, with their class.
   Iterable<(ScheduleClass, ClassMeeting)> get meetings sync* {
@@ -293,7 +304,7 @@ class ClassSchedule {
     String? title,
     List<ScheduleClass>? classes,
     ScheduleLook? look,
-    List<String>? plannerItemIds,
+    Map<String, List<String>>? plannerItems,
     Object? firstDay = _keep,
     Object? lastDay = _keep,
     Object? remindBefore = _keep,
@@ -303,7 +314,7 @@ class ClassSchedule {
     title: title ?? this.title,
     classes: classes ?? this.classes,
     look: look ?? this.look,
-    plannerItemIds: plannerItemIds ?? this.plannerItemIds,
+    plannerItems: plannerItems ?? this.plannerItems,
     firstDay: firstDay == _keep ? this.firstDay : firstDay as DateTime?,
     lastDay: lastDay == _keep ? this.lastDay : lastDay as DateTime?,
     remindBefore: remindBefore == _keep
@@ -319,7 +330,7 @@ class ClassSchedule {
     'title': title,
     'classes': [for (final each in classes) each.toJson()],
     'look': look.toJson(),
-    if (plannerItemIds.isNotEmpty) 'planner': plannerItemIds,
+    if (plannerItems.isNotEmpty) 'planner': plannerItems,
     if (firstDay case final day?) 'firstDay': _dateKey(day),
     if (lastDay case final day?) 'lastDay': _dateKey(day),
     if (remindBefore case final before?) 'remind': before.inMinutes,
@@ -336,22 +347,40 @@ class ClassSchedule {
     return date == null ? null : DateTime(date.year, date.month, date.day);
   }
 
+  static Map<String, List<String>> _plannerItemsFrom(
+    Object? json,
+    List<ScheduleClass> classes,
+  ) {
+    List<String> idsIn(Object? json, int most) => [
+      if (json case final List<Object?> ids)
+        for (final id in ids.take(most))
+          if (id is String && id.isNotEmpty) id,
+    ];
+    if (json is Map<String, Object?>) {
+      return {
+        for (final id in [unknownClass, for (final each in classes) each.id])
+          if (json.containsKey(id))
+            id: idsIn(json[id], ScheduleClass.maxMeetings),
+      };
+    }
+    // As it was before the app kept which class each is from.
+    final ids = idsIn(json, maxClasses * ScheduleClass.maxMeetings);
+    return {if (ids.isNotEmpty) unknownClass: ids};
+  }
+
   static ClassSchedule? fromJson(Object? json) {
     if (json case {'id': final String id} when id.isNotEmpty) {
+      final classes = [
+        if (json['classes'] case final List<Object?> classes)
+          for (final each in classes.take(maxClasses))
+            ?ScheduleClass.fromJson(each),
+      ];
       return ClassSchedule(
         id: id,
         title: cleanText(json['title'], maxTitleLength),
-        classes: [
-          if (json['classes'] case final List<Object?> classes)
-            for (final each in classes.take(maxClasses))
-              ?ScheduleClass.fromJson(each),
-        ],
+        classes: classes,
         look: ScheduleLook.fromJson(json['look']),
-        plannerItemIds: [
-          if (json['planner'] case final List<Object?> ids)
-            for (final id in ids)
-              if (id is String && id.isNotEmpty) id,
-        ],
+        plannerItems: _plannerItemsFrom(json['planner'], classes),
         firstDay: _dateOf(json['firstDay']),
         lastDay: _dateOf(json['lastDay']),
         remindBefore: switch (json['remind']) {
@@ -372,6 +401,7 @@ class ClassSchedule {
       other.title == title &&
       listEquals(other.classes, classes) &&
       other.look == look &&
+      listEquals([...other.plannerItems.keys], [...plannerItems.keys]) &&
       listEquals(other.plannerItemIds, plannerItemIds) &&
       other.firstDay == firstDay &&
       other.lastDay == lastDay &&

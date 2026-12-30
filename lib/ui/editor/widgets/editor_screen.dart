@@ -35,6 +35,7 @@ import '../../core/measured.dart';
 import '../../core/picture_files.dart';
 import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
 import '../../reading/view_models/pages_reading.dart';
 import '../../reading/view_models/reading_view_model.dart';
@@ -58,6 +59,7 @@ import '../view_models/ruler_view_model.dart';
 import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
+import 'add_page_button.dart';
 import 'compass.dart';
 import 'drawing_settings.dart';
 import 'drawing_tool_parts.dart';
@@ -691,12 +693,16 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _openStudy(EditorViewModel viewModel) async {
+    await context.push(Routes.studyPath(viewModel.notebookId));
+    // The language of the handwriting may have been picked there.
+    if (mounted) await viewModel.reloadTextPreferences();
+  }
+
   /// Does what [item] in one of the notebook's menus does.
   void _onMenuItem(EditorMenuItem item, EditorViewModel viewModel) =>
       switch (item) {
-        EditorMenuItem.study => unawaited(
-          context.push(Routes.studyPath(viewModel.notebookId)),
-        ),
+        EditorMenuItem.study => unawaited(_openStudy(viewModel)),
         EditorMenuItem.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
@@ -711,7 +717,7 @@ class _EditorScreenState extends State<EditorScreen> {
         EditorMenuItem.pages => _openPageOverview(),
         EditorMenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
         EditorMenuItem.find => _openFind(),
-        EditorMenuItem.readAloud => _toggleReading(viewModel),
+        EditorMenuItem.readAloud => unawaited(_toggleReading(viewModel)),
         EditorMenuItem.calculator => _openCalculator(),
         EditorMenuItem.goToPage => unawaited(_goToPage(viewModel)),
         EditorMenuItem.addPage => _addPage(viewModel),
@@ -763,7 +769,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
-        ToolBarShortcut.readAloud => _toggleReading(viewModel),
+        ToolBarShortcut.readAloud => unawaited(_toggleReading(viewModel)),
         ToolBarShortcut.calculator => _openCalculator(),
         ToolBarShortcut.ruler => _toggleDrawingTool(RulerViewModel.new),
         ToolBarShortcut.protractor => _toggleDrawingTool(
@@ -775,9 +781,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
-        ToolBarShortcut.study => unawaited(
-          context.push(Routes.studyPath(viewModel.notebookId)),
-        ),
+        ToolBarShortcut.study => unawaited(_openStudy(viewModel)),
         ToolBarShortcut.note => unawaited(_addNote(viewModel)),
         ToolBarShortcut.table => unawaited(_addTable(viewModel)),
         ToolBarShortcut.link => unawaited(_addLink(viewModel)),
@@ -1556,8 +1560,8 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
-  void _addPage(EditorViewModel viewModel) {
-    final index = viewModel.addPage();
+  void _addPage(EditorViewModel viewModel, {bool last = false}) {
+    final index = viewModel.addPage(last: last);
     // Scroll once the new page is laid out.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scroller.currentState?.showPage(index),
@@ -1617,6 +1621,17 @@ class _EditorScreenState extends State<EditorScreen> {
       _finderMatches = null;
       _findBarHeight = 0;
     });
+  }
+
+  /// Asks for what it takes to search handwriting too, then does.
+  Future<void> _searchHandwriting(EditorViewModel viewModel) async {
+    final canRead = await showHandwritingSheet(
+      context,
+      why: 'To search what you wrote by hand,',
+    );
+    if (canRead != true || !mounted) return;
+    await viewModel.reloadTextPreferences();
+    await _finder?.findAgain();
   }
 
   /// Opens the zoom box where the user is, or closes it.
@@ -1853,6 +1868,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 coveredTop: _findBarHeight,
                 // The page number's, which would hide a corner for good.
                 cornerRoom: kMinInteractiveDimension,
+                // A planner has a page for every day already.
+                end: viewModel.isPlanner
+                    ? null
+                    : AddPageButton(
+                        pens: _pens,
+                        onPressed: () => _addPage(viewModel, last: true),
+                      ),
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
                 overlayBuilder: _zoomBox == null && _drawingTool == null
@@ -1976,6 +1998,8 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: finder,
                   child: FindBar(
                     onReplace: (find) => unawaited(_replace(viewModel, find)),
+                    onReadHandwriting: () =>
+                        unawaited(_searchHandwriting(viewModel)),
                     onClose: _closeFind,
                   ),
                 ),
@@ -2145,6 +2169,12 @@ class _EditorScreenState extends State<EditorScreen> {
     void copy() => unawaited(copySelection(context, viewModel));
     void cut() => unawaited(copySelection(context, viewModel, cut: true));
 
+    final backCloses =
+        showBrowser ||
+        _finder != null ||
+        viewModel.pickingColor ||
+        viewModel.hasSelection;
+
     return _EditorKeys(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyX, control: true): cut,
@@ -2178,17 +2208,28 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Focus(
         focusNode: _focus,
         autofocus: true,
-        // Back goes back on web search beside or over the pages, when it was
-        // touched last. Over them, it closes it in the end.
+        // The phone's Back first closes what's open here: a tool's options,
+        // a selection, the find bar. On web search beside or over the pages,
+        // when it was touched last, it goes back; over them, it closes it in
+        // the end.
         child: PopScope(
-          canPop: !showBrowser,
+          canPop: !backCloses,
           onPopInvokedWithResult: (didPop, _) {
-            if (didPop) return;
+            // Or the notebook beside this one has something to close.
+            if (didPop || !backCloses) return;
             final browser = context.read<BrowserViewModel>();
-            if (_browserTouched && browser.canGoBack) {
+            if (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
+              Navigator.of(context).pop();
+            } else if (showBrowser && _browserTouched && browser.canGoBack) {
               browser.goBack();
-            } else if (_browserTouched && browserFloats) {
+            } else if (showBrowser && _browserTouched && browserFloats) {
               _closeBrowser();
+            } else if (viewModel.pickingColor) {
+              viewModel.cancelPickingColor();
+            } else if (viewModel.hasSelection) {
+              viewModel.clearSelection();
+            } else if (_finder != null) {
+              _closeFind();
             } else {
               Navigator.of(context).pop();
             }
@@ -2269,8 +2310,9 @@ class _EditorScreenState extends State<EditorScreen> {
       (context.read<PhoneVoice?>()?.isAvailable ?? false) &&
       context.read<NotebookTextRepository?>() != null;
 
-  /// Reads the pages aloud from the one in view on, or stops.
-  void _toggleReading(EditorViewModel viewModel) {
+  /// Reads the pages aloud from the one in view on, or stops. Handwriting that
+  /// can't be read yet is asked about first.
+  Future<void> _toggleReading(EditorViewModel viewModel) async {
     if (_reading != null) return _stopReading();
     if (!_canRead(context) || viewModel.pages.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -2281,13 +2323,26 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       return;
     }
+    final texts = context.read<NotebookTextRepository>();
+    await viewModel.saved;
+    if (await texts.hasUnreadHandwriting(viewModel.notebookId)) {
+      if (!mounted) return;
+      final canRead = await showHandwritingSheet(
+        context,
+        why: 'Some of these notes are written by hand. To read them,',
+        without: 'Leave them out',
+      );
+      if (canRead == null) return;
+      await viewModel.reloadTextPreferences();
+    }
+    if (!mounted || _reading != null) return;
     final from = viewModel.currentPage;
     var at = from;
     final reading = ReadingViewModel(
       voice: context.read(),
       settings: context.read(),
       source: PagesReading(
-        texts: context.read(),
+        texts: texts,
         notebookId: viewModel.notebookId,
         pageIds: () => [for (final page in viewModel.pages) page.pageId],
         save: () => viewModel.saved,
@@ -2437,6 +2492,16 @@ class _EditorScreenState extends State<EditorScreen> {
     return (onCurrent, (next, on(next, onNext)));
   }
 
+  /// Leaves the notebook at once, whatever is open on it.
+  void _leave() {
+    final navigator = Navigator.of(context);
+    // Each of these closes something, such as a tool's options.
+    while (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
+      navigator.pop();
+    }
+    navigator.pop();
+  }
+
   Widget _scaffold(
     BuildContext context,
     EditorViewModel viewModel,
@@ -2498,6 +2563,8 @@ class _EditorScreenState extends State<EditorScreen> {
               icon: const Icon(LucideIcons.x),
               onPressed: shared?.onClose,
             )
+          : (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+          ? BackButton(onPressed: _leave)
           : null,
       toolbarHeight: nameIsAbove ? kMinInteractiveDimension : null,
       scrolledUnderElevation: nameIsAbove ? 0 : null,

@@ -33,6 +33,7 @@ import '../../../domain/models/note_match.dart';
 import '../../../domain/models/phone_backup.dart';
 import '../../../domain/models/picture_place.dart';
 import '../../core/scan_reading.dart';
+import '../../editor/notebook_pdf.dart';
 
 /// The folder each of some notebooks and folders is in, by their IDs; null
 /// for the home screen.
@@ -62,6 +63,7 @@ class NotebookListViewModel extends ChangeNotifier {
     this._schedulePhotoRepository,
     this._scanRepository,
     this._designRepository,
+    this._notebookPdf,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -141,6 +143,9 @@ class NotebookListViewModel extends ChangeNotifier {
   final CoverRepository? _coverRepository;
   final SchedulePhotoRepository? _schedulePhotoRepository;
   final ScanRepository? _scanRepository;
+
+  /// Makes PDFs to share; none in some tests.
+  final NotebookPdf? _notebookPdf;
   final PageDesignRepository? _designRepository;
 
   /// Where each cover picture is kept, by picture ID, once known.
@@ -876,18 +881,30 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Writes notebook [id] to a notebook file to share, and returns the
   /// file's path. Recordings cut off by a crash are finished first, so
   /// they go with it. Returns null while another file is being made.
-  Future<String?> exportNotebook(String id) async {
+  Future<String?> exportNotebook(String id) => _exporting(() async {
+    try {
+      await _recordingRepository.finishCutOff(id);
+    } catch (error, stackTrace) {
+      // The finished recordings still go with it.
+      _report(error, stackTrace);
+    }
+    return _notebookFileRepository.exportNotebook(id);
+  });
+
+  /// Writes [notebook] to a PDF to share, and returns its path. Returns null
+  /// while another file is being made.
+  Future<String?> exportPdf(Notebook notebook) => _exporting(() {
+    final pdf = _notebookPdf;
+    if (pdf == null) throw StateError('No PDFs here');
+    return pdf.write(notebook.id, title: notebook.title);
+  });
+
+  Future<String?> _exporting(Future<String> Function() make) async {
     if (_isExporting) return null;
     _isExporting = true;
     notifyListeners();
     try {
-      try {
-        await _recordingRepository.finishCutOff(id);
-      } catch (error, stackTrace) {
-        // The finished recordings still go with it.
-        _report(error, stackTrace);
-      }
-      return await _notebookFileRepository.exportNotebook(id);
+      return await make();
     } finally {
       _isExporting = false;
       if (!_isDisposed) notifyListeners();

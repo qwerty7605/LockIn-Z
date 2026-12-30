@@ -28,6 +28,7 @@ import '../../domain/models/zoom_box.dart';
 import '../database/app_database.dart';
 import 'cover_repository.dart';
 import 'planner_repository.dart';
+import '../services/phone_region.dart';
 import 'page_design_repository.dart';
 import 'schedule_photo_repository.dart';
 import 'schedule_repository.dart';
@@ -269,9 +270,11 @@ class SettingsRepository {
   Future<void> setColorPreferences(ColorPreferences value) =>
       _write(_colors, value.toJson());
 
-  /// The language handwriting is read in, and the font new text gets.
-  Future<TextPreferences> textPreferences() async =>
-      TextPreferences.fromJson(await _read(_text));
+  /// The language handwriting is read in, the phone's until the user picks
+  /// another, and the font new text gets.
+  Future<TextPreferences> textPreferences() async => TextPreferences.fromJson(
+    await _read(_text) ?? {'language': const PhoneRegion().handwritingLanguage},
+  );
 
   Future<void> setTextPreferences(TextPreferences value) =>
       _write(_text, value.toJson());

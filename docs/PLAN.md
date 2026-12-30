@@ -544,6 +544,15 @@ Asked for by the owner. Branch `feature/ready-made-toolbars`.
 3. On either of two toolbars, it brings only what the other one hasn't, and leaves that one as it is.
 4. Drawing has the colors and sizes with it, also on a phone, until another one takes its place. What doesn't work on the device is left out.
 
+## 72. The whole app as a new user, 2026-12-30
+Asked for by the owner: going through the app from its first opening, and fixing what's broken, slow or confusing. Nothing broke or was slow. Branch `fix/new-user-round`.
+1. *Add page* is also below the last page, where people are when a page is full (`AddPageButton`). It copies the last page's paper.
+2. The phone's Back closes what's open first: a tool's options, the browser, a selection, the search (`BackCloses`). It used to leave the notebook. The arrow at the top still leaves at once.
+3. Changing a class changes it in the calendar and its alarm too (`ScheduleRepository`). What the user changed in the calendar, such as an entry's note, stays.
+4. Handwriting asks for its download where it's needed: before a study guide, when searching, and before reading aloud (`showHandwritingSheet`). It used to be left out without a word, with the download hidden in a tool's settings. The language starts as the phone's.
+5. *Share* on a notebook's card asks what to share it as: a PDF for anyone, or a file to go on writing in with this app.
+6. Notebooks without a name are numbered. Stickers opens on the app's own ones while there are none of the user's. "Study time" is called "Time studied", since it was next to "Study timer", and says where its times come from while there are none. No word breaks in two under + any more.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

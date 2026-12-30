@@ -9,10 +9,18 @@ import '../view_models/find_view_model.dart';
 /// A bar to find words on a notebook's pages and go from one place that has
 /// them to the next.
 class FindBar extends StatefulWidget {
-  const FindBar({super.key, required this.onReplace, required this.onClose});
+  const FindBar({
+    super.key,
+    required this.onReplace,
+    required this.onReadHandwriting,
+    required this.onClose,
+  });
 
   /// Asks what to put in place of the words looked for.
   final ValueChanged<String> onReplace;
+
+  /// Asks for what it takes to search handwriting too.
+  final VoidCallback onReadHandwriting;
 
   final VoidCallback onClose;
 
@@ -58,13 +66,16 @@ class _FindBarState extends State<FindBar> {
     final String status;
     if (viewModel.query.trim().isEmpty) {
       status = '';
-    } else if (viewModel.isReading && viewModel.matches.isEmpty) {
+    } else if (viewModel.isLooking && viewModel.matches.isEmpty) {
       status = 'Looking…';
     } else if (current == null) {
       status = 'Not found';
     } else {
       status = '${viewModel.index + 1} of ${viewModel.matches.length}';
     }
+    // Told only when that may be why nothing is found.
+    final leavesOut =
+        current == null && viewModel.handwritingUnread && !viewModel.isLooking;
     final scans = viewModel.readingScans;
     final bar = Material(
       elevation: 3,
@@ -150,17 +161,21 @@ class _FindBarState extends State<FindBar> {
                               style: theme.textTheme.bodySmall,
                             ),
                           )
-                        : viewModel.handwritingUnread && !viewModel.isReading
+                        : leavesOut
                         ? Padding(
                             padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
                             child: Text(
-                              "Some handwriting isn't searched. To download its "
-                              'language, tap + on the toolbar, then Settings.',
+                              "Handwriting isn't searched yet.",
                               style: theme.textTheme.bodySmall,
                             ),
                           )
                         : const SizedBox.shrink(),
                   ),
+                  if (leavesOut)
+                    TextButton(
+                      onPressed: widget.onReadHandwriting,
+                      child: const Text('Search it'),
+                    ),
                   TextButton(
                     onPressed: () => widget.onReplace(_words.text),
                     child: const Text('Replace'),

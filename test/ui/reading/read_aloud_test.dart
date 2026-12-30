@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../helpers/ai.dart';
 import '../../helpers/database.dart';
 import '../../helpers/editor.dart';
+import '../../helpers/handwriting.dart';
 import '../../helpers/study.dart';
 import '../../helpers/voice.dart';
 
@@ -63,6 +64,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReadingBar), findsNothing);
     expect(voice.isTaken, isFalse);
+  });
+
+  testWidgetsWithDatabase("handwriting that can't be read yet is asked about "
+      'first', (tester, db) async {
+    final notebook = await notebookWith(db, 'Typed.');
+    await writeByHand(db, notebook.id);
+    final reader = FakeHandwritingReader()..ready.clear();
+    final voice = FakeVoice();
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      voice: voice,
+      handwriting: reader,
+    );
+
+    await pickInMenu(tester, 'Read aloud');
+    expect(find.text('Read your handwriting'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadingBar), findsNothing);
+
+    await pickInMenu(tester, 'Read aloud');
+    await tester.tap(find.text('Leave them out'));
+    await tester.pumpAndSettle();
+    expect(voice.said.single.text, 'Typed.');
+    await tester.tap(find.byTooltip('Stop reading'));
+    await tester.pumpAndSettle();
+
+    await pickInMenu(tester, 'Read aloud');
+    reader.answers.add('By hand.');
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+    expect(voice.said.last.text, startsWith('Typed.'));
+    voice.tell(VoiceEvent.done);
+    await tester.pumpAndSettle();
+    expect(voice.said.last.text, 'By hand.');
+    await tester.tap(find.byTooltip('Stop reading'));
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('an empty notebook says there’s nothing to read', (

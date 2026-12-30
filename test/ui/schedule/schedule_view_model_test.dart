@@ -253,9 +253,28 @@ void main() {
     expect(alarms.ringing.first.title, 'Class: Intro to Computing');
     expect(reminders.scheduled, isEmpty);
 
-    await viewModel.updatePlanner();
+    // It rings at the class's new time, also when the class came along
+    // later, and not for one that's gone.
+    final computing = viewModel.schedule!.classes.single;
+    await viewModel.saveClass(
+      computing.copyWith(
+        meetings: [
+          const ClassMeeting(weekdays: {2}, start: 600, end: 660),
+        ],
+      ),
+    );
     expect(viewModel.schedule!.alarm, isTrue);
-    expect(alarms.ringing, isNotEmpty);
+    expect(alarms.ringing.first.at.toLocal(), DateTime(2026, 8, 11, 9, 30));
+    await viewModel.readText('PE 1\tDance\tF 1:00-2:00 pm\n');
+    expect(alarms.ringing.map((alarm) => alarm.title).toSet(), {
+      'Class: Intro to Computing',
+      'Class: Dance',
+    });
+    await viewModel.deleteClass(computing.id);
+    await pumpEventQueue();
+    expect(alarms.ringing.map((alarm) => alarm.title).toSet(), {
+      'Class: Dance',
+    });
 
     await viewModel.setAlarm(false);
     expect(alarms.ringing, isEmpty);

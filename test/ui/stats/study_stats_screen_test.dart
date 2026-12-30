@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/subject.dart';
-import 'package:lockin_z/data/repositories/subject_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/study_sound_repository.dart';
+import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/ui/stats/view_models/study_stats_view_model.dart';
 import 'package:lockin_z/ui/stats/widgets/study_stats_screen.dart';
@@ -9,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/reminders.dart';
+import '../../helpers/study_sounds.dart';
 
 void main() {
   testWidgetsWithDatabase('shows study time by week, month and year', (
@@ -71,6 +75,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2026'), findsOneWidget);
     expect(find.textContaining('Total 2 h'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('says where the times come from while there are '
+      'none', (tester, db) async {
+    final settings = SettingsRepository(db);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider.value(value: settings),
+          Provider(create: (_) => SubjectRepository(db)),
+          Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider(create: (_) => StudySoundRepository(FakeStudySoundPlayer())),
+          ChangeNotifierProvider(
+            create: (_) => StudyStatsViewModel(settingsRepository: settings),
+          ),
+        ],
+        child: const MaterialApp(home: StudyStatsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No time studied yet'), findsOneWidget);
+    expect(find.byType(StudyBars), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Study timer'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // The times take its place by themselves.
+    await settings.changeStudyTimer(
+      (_) => const StudyTimer(focusLog: {'2026-12-14': 60}),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No time studied yet'), findsNothing);
+    expect(find.byType(StudyBars), findsOneWidget);
   });
 
   testWidgetsWithDatabase('shows the time studied on each subject', (

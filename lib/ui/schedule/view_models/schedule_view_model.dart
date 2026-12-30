@@ -254,6 +254,8 @@ class ScheduleViewModel extends ChangeNotifier {
       for (var i = 0; i < fresh.length; i++)
         fresh[i].copyWith(color: colors[i % colors.length]),
     ];
+    // What waited to be saved is in it.
+    _saveTimer?.cancel();
     final saved = await _scheduleRepository.save(
       schedule.copyWith(
         classes: [
@@ -262,8 +264,7 @@ class ScheduleViewModel extends ChangeNotifier {
         ].take(ClassSchedule.maxClasses).toList(),
       ),
     );
-    _pending.remove(saved.id);
-    _replace(saved);
+    await _saved(saved);
     return (found: found.length, added: fresh.length);
   }
 
@@ -292,6 +293,8 @@ class ScheduleViewModel extends ChangeNotifier {
   /// empty.
   Future<void> saveClass(ScheduleClass changed) async {
     final schedule = this.schedule ?? await create();
+    // What waited to be saved is in it.
+    _saveTimer?.cancel();
     final classes = [...schedule.classes];
     final index = classes.indexWhere(
       (each) => each.id == changed.id && changed.id.isNotEmpty,
@@ -305,8 +308,7 @@ class ScheduleViewModel extends ChangeNotifier {
     final saved = await _scheduleRepository.save(
       schedule.copyWith(classes: classes),
     );
-    _pending.remove(saved.id);
-    _replace(saved);
+    await _saved(saved);
   }
 
   Future<void> deleteClass(String id) async {
@@ -682,20 +684,6 @@ class ScheduleViewModel extends ChangeNotifier {
     await _syncReminders();
   }
 
-  /// Puts the schedule shown in the planner again, after changes, with
-  /// the days and reminder picked before.
-  Future<int> updatePlanner() async {
-    final schedule = this.schedule;
-    final (first, last) = suggestedDays;
-    if (schedule == null) return 0;
-    return addToPlanner(
-      firstDay: first,
-      lastDay: last,
-      remindBefore: schedule.remindBefore,
-      alarm: schedule.alarm,
-    );
-  }
-
   /// Takes the schedule shown's classes out of the planner.
   Future<void> removeFromPlanner() async {
     _flush();
@@ -744,14 +732,31 @@ class ScheduleViewModel extends ChangeNotifier {
     final changes = [..._pending.values];
     for (final changed in changes) {
       unawaited(
-        _scheduleRepository.save(changed).then((saved) {
-          // Unless it changed again meanwhile.
-          if (identical(_pending[saved.id], changed)) {
-            _pending.remove(saved.id);
-          }
-          _replace(saved);
-        }, onError: _report),
+        _scheduleRepository
+            .save(changed)
+            // Unless it changed again meanwhile.
+            .then(
+              (saved) => _saved(
+                saved,
+                isLatest: identical(_pending[saved.id], changed),
+              ),
+              onError: _report,
+            ),
       );
+    }
+  }
+
+  /// Shows [saved], unless it changed since then and it isn't the latest any
+  /// more. When its classes are in the planner and changed, they did there
+  /// too, and their reminders follow.
+  Future<void> _saved(ClassSchedule saved, {bool isLatest = true}) async {
+    final before = _schedules.where((each) => each.id == saved.id).firstOrNull;
+    if (isLatest) _pending.remove(saved.id);
+    _replace(saved);
+    if (before != null &&
+        before.isInPlanner &&
+        !listEquals(before.classes, saved.classes)) {
+      await _syncReminders();
     }
   }
 

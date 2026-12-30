@@ -118,6 +118,11 @@ class StudyRepository {
   Future<int> aboutNotes(String notebookId) =>
       _notebookTextRepository.aboutTokens(notebookId);
 
+  /// Whether [notebookId] has handwriting the AI wouldn't get yet: see
+  /// [NotebookTextRepository.hasUnreadHandwriting].
+  Future<bool> hasUnreadHandwriting(String notebookId) =>
+      _notebookTextRepository.hasUnreadHandwriting(notebookId);
+
   /// The latest summary of [notebookId]; null if there's none.
   Future<NotebookSummary?> summary(String notebookId) async {
     final row = await (_db.select(

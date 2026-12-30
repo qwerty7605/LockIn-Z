@@ -21,6 +21,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/sheet.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
@@ -154,9 +155,13 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               icon: LucideIcons.searchX,
               title: 'Nothing found',
               subtitle: viewModel.handwritingUnread
-                  ? "Some handwriting isn't searched yet. To download its "
-                        'language, open a notebook, tap + on the toolbar, '
-                        'then Settings.'
+                  ? "Handwriting isn't searched yet."
+                  : null,
+              action: viewModel.handwritingUnread
+                  ? TextButton(
+                      onPressed: () => _searchHandwriting(context, viewModel),
+                      child: const Text('Search it'),
+                    )
                   : null,
             )
           : _LibraryGrid(
@@ -276,7 +281,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                     ),
                     _PlaceButton(
                       icon: LucideIcons.chartColumn,
-                      label: 'Study time',
+                      label: 'Time studied',
                       onPressed: () => context.go(Routes.statsPath),
                     ),
                     _PlaceButton(
@@ -931,29 +936,59 @@ List<Widget> _noteMatchSlivers(
       SliverPadding(
         padding: EdgeInsets.fromLTRB(side, 8, side, 0),
         sliver: SliverToBoxAdapter(
-          child: Text(
-            "Some handwriting isn't searched yet. To download its language, "
-            'open a notebook, tap + on the toolbar, then Settings.',
-            style: theme.textTheme.bodySmall,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  "Handwriting isn't searched yet.",
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _searchHandwriting(context, viewModel),
+                child: const Text('Search it'),
+              ),
+            ],
           ),
         ),
       ),
   ];
 }
 
+/// Asks for what it takes to search handwriting too, then does.
+Future<void> _searchHandwriting(
+  BuildContext context,
+  NotebookListViewModel viewModel,
+) async {
+  final canRead = await showHandwritingSheet(
+    context,
+    why: 'To search what you wrote by hand,',
+  );
+  if (canRead == true) await viewModel.startSearching();
+}
+
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.title, this.subtitle});
+  const _Message({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+  });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+
+  /// A button under them.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final covers = CoverColors.of(context);
     return Center(
-      child: Padding(
+      // The keyboard leaves little room on a phone on its side.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -988,6 +1023,10 @@ class _Message extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+            ],
+            if (action case final action?) ...[
+              const SizedBox(height: 8),
+              action,
             ],
           ],
         ),
@@ -1322,23 +1361,33 @@ Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
   );
 }
 
+/// Asks what to share [notebook] as, then offers it to other apps.
 Future<void> _shareNotebook(
   BuildContext context,
   Notebook notebook,
   Rect origin,
 ) async {
   final viewModel = context.read<NotebookListViewModel>();
+  final asPdf = await showSheet<bool>(context, builder: _shareChoices);
+  if (asPdf == null || !context.mounted) return;
   final path = await tryOrTell(
     context,
-    () => viewModel.exportNotebook(notebook.id),
-    "Couldn't make the notebook file.",
+    () => asPdf
+        ? viewModel.exportPdf(notebook)
+        : viewModel.exportNotebook(notebook.id),
+    asPdf ? "Couldn't make the PDF." : "Couldn't make the notebook file.",
   );
   if (path == null || !context.mounted) return;
   await tryOrTell(
     context,
     () => SharePlus.instance.share(
       ShareParams(
-        files: [XFile(path, mimeType: NotebookFile.mimeType)],
+        files: [
+          XFile(
+            path,
+            mimeType: asPdf ? 'application/pdf' : NotebookFile.mimeType,
+          ),
+        ],
         subject: notebook.title,
         sharePositionOrigin: origin,
       ),
@@ -1346,6 +1395,35 @@ Future<void> _shareNotebook(
     "Couldn't share the notebook.",
   );
 }
+
+/// What a notebook can be shared as: true for a PDF, false for a file only
+/// this app opens.
+Widget _shareChoices(BuildContext context) => SafeArea(
+  child: SingleChildScrollView(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetTitle('Share this notebook'),
+        ListTile(
+          leading: const Icon(LucideIcons.fileText),
+          title: const Text('As a PDF'),
+          subtitle: const Text('Anyone can open it or print it.'),
+          onTap: () => Navigator.pop(context, true),
+        ),
+        ListTile(
+          leading: const Icon(LucideIcons.notebookPen),
+          title: const Text('As a notebook'),
+          subtitle: const Text(
+            'To go on writing in it. They need LockIn Z to open it.',
+          ),
+          onTap: () => Navigator.pop(context, false),
+        ),
+      ],
+    ),
+  ),
+);
 
 Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();

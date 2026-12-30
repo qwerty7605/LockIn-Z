@@ -313,7 +313,7 @@ String friendsProblemText(FriendsProblem problem) => switch (problem) {
   FriendsProblem.offline => "Can't reach the server. Check the internet.",
   FriendsProblem.badName => 'A name is 1 to 24 letters, without #.',
   FriendsProblem.nameFull => 'That name is taken. Try another.',
-  FriendsProblem.badCode => 'A code is 3 to 5 letters or numbers, like PH1.',
+  FriendsProblem.badCode => 'A code is 3 to 5 letters or numbers, like K27.',
   FriendsProblem.codeTaken =>
     'Someone already has that name and code. Try another code.',
   FriendsProblem.noOne =>

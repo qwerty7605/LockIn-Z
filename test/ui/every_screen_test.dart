@@ -421,19 +421,26 @@ class _Walk {
             Provider<SchedulePhotoRepository>(
               create: (_) => _BeachSchedules(_beach),
             ),
+            // Its language isn't downloaded yet.
+            Provider<HandwritingRepository>(
+              create: (_) => HandwritingRepository(
+                reader: FakeHandwritingReader()..ready.clear(),
+              ),
+            ),
+            Provider<NotebookTextRepository>(
+              create: (context) => NotebookTextRepository(
+                pageRepository: context.read(),
+                pdfRepository: context.read(),
+                handwritingRepository: context.read(),
+                settingsRepository: context.read(),
+              ),
+            ),
             Provider<SearchRepository>(
               create: (context) => _EndlessScans(
                 db,
                 notebookRepository: context.read(),
                 pageRepository: context.read(),
-                notebookTextRepository: NotebookTextRepository(
-                  pageRepository: context.read(),
-                  pdfRepository: context.read(),
-                  handwritingRepository: HandwritingRepository(
-                    reader: FakeHandwritingReader(),
-                  ),
-                  settingsRepository: context.read(),
-                ),
+                notebookTextRepository: context.read(),
               ),
             ),
             Provider<PhotoRepository>(
@@ -1094,7 +1101,13 @@ class _Walk {
     await tap(find.text('Unlock'));
     await back();
     await go(Routes.notebooks);
-    for (final label in ['Move to', 'Labels', 'Change cover', 'Rename']) {
+    for (final label in [
+      'Move to',
+      'Labels',
+      'Change cover',
+      'Share',
+      'Rename',
+    ]) {
       await tap(find.byTooltip('More options').first);
       if (label == 'Move to') await see('notebook options');
       await tap(find.text(label));
@@ -1114,6 +1127,9 @@ class _Walk {
       await readFiles(tester);
       await see('search for $words');
     }
+    await tap(find.text('Search it'));
+    await see('download to read handwriting');
+    await back();
     await tap(find.byTooltip('Back'));
     _opened.open(sentFile('/board.jpg', FileKind.picture));
     await see('a picture from another app');

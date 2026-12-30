@@ -222,7 +222,7 @@ class _JoinState extends State<_Join> with SendsName {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Pick a name and a code, like Mia#PH1. Friends add you with '
+                'Pick a name and a code, like Mia#K27. Friends add you with '
                 'both, and you accept. Then you see who is studying now and '
                 'everyone\'s study time from the study timer.',
                 textAlign: TextAlign.center,

@@ -456,20 +456,19 @@ class _PlannerCard extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Row(
-                children: [
-                  const Icon(LucideIcons.calendarCheck),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      first != null && last != null
-                          ? 'In your calendar, '
-                                '${localizations.formatMediumDate(first)} to '
-                                '${localizations.formatMediumDate(last)}'
-                          : 'In your calendar',
-                    ),
-                  ),
-                ],
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(LucideIcons.calendarCheck),
+                title: Text(
+                  first != null && last != null
+                      ? 'In your calendar, '
+                            '${localizations.formatMediumDate(first)} to '
+                            '${localizations.formatMediumDate(last)}'
+                      : 'In your calendar',
+                ),
+                subtitle: const Text(
+                  'When you change a class here, it changes there too.',
+                ),
               ),
             ),
             Padding(
@@ -505,14 +504,6 @@ class _PlannerCard extends StatelessWidget {
                 TextButton(
                   onPressed: () => _addToPlanner(context, viewModel),
                   child: const Text('Change'),
-                ),
-                TextButton(
-                  onPressed: () => _tryOrTell(context, () async {
-                    final count = await viewModel.updatePlanner();
-                    return 'Updated the calendar: $count '
-                        '${count == 1 ? 'class time' : 'class times'}.';
-                  }, "Couldn't update the calendar."),
-                  child: const Text('Update'),
                 ),
               ],
             ),
@@ -711,6 +702,7 @@ Future<void> _addToPlanner(
   BuildContext context,
   ScheduleViewModel viewModel,
 ) async {
+  final wasIn = viewModel.schedule?.isInPlanner ?? false;
   final ring = await viewModel.newOnesRing();
   if (!context.mounted) return;
   final choice = await showSheet<_PlannerChoice>(
@@ -726,9 +718,10 @@ Future<void> _addToPlanner(
       alarm: choice.alarm,
       makeSubjects: choice.makeSubjects,
     );
+    if (wasIn) return 'Changed your classes in the calendar.';
     return 'Added $count ${count == 1 ? 'class time' : 'class times'} to '
         'your calendar, every week.';
-  }, "Couldn't add the classes to the calendar.");
+  }, "Couldn't ${wasIn ? 'change' : 'add'} the classes in the calendar.");
   if (choice.alarm && context.mounted) await askToRing(context);
 }
 
@@ -880,7 +873,7 @@ class _PlannerSheetState extends State<_PlannerSheet> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Add them to my subjects'),
-            subtitle: const Text('For the study timer and Study time'),
+            subtitle: const Text('For the study timer and Time studied'),
             value: _makeSubjects,
             onChanged: (value) => setState(() => _makeSubjects = value),
           ),

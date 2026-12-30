@@ -223,7 +223,14 @@ void main() {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       await pumpEditor(tester, db, notebook.id, size: size);
       await openToolBarSheet(tester);
-      await tapInToolBarSheet(tester, find.text('Add page'));
+      await tapInToolBarSheet(
+        tester,
+        // Not the button below the last page.
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Add page'),
+        ),
+      );
       await tester.tap(find.text('Arrange'));
       await tester.pumpAndSettle();
       await tapInToolBarSheet(tester, find.byTooltip('Take Pencil off'));

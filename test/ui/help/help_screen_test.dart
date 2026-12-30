@@ -57,11 +57,7 @@ void main() {
   testWidgetsWithDatabase('the menu leads to help, and that to telling a '
       'problem', (tester, db) async {
     await pumpApp(tester, db);
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Help and feedback'), 100);
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Help and feedback'));
+    await openPart(tester, 'Help and feedback');
     expect(find.byType(HelpScreen), findsOneWidget);
 
     await tester.scrollUntilVisible(

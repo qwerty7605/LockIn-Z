@@ -335,6 +335,19 @@ class PageRepository {
     return (strokes: row.read<int>('strokes'), photos: row.read<int>('photos'));
   }
 
+  /// Whether anything on the notebook's pages was drawn with one of [tools],
+  /// without reading it.
+  Future<bool> hasStrokesOf(String notebookId, Set<StrokeTool> tools) async {
+    final query = _db.selectOnly(_db.strokes)
+      ..addColumns([_db.strokes.id])
+      ..where(
+        _db.strokes.pageId.isInQuery(_pageIdsOf(notebookId)) &
+            _db.strokes.tool.isInValues(tools),
+      )
+      ..limit(1);
+    return await query.getSingleOrNull() != null;
+  }
+
   /// The notebook's pages, in order, each with what's on it. They're read
   /// one by one, as all of a big notebook's at once would fill the memory.
   Stream<(NotebookPage, PageContent)> readNotebook(String notebookId) async* {

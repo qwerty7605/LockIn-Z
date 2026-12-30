@@ -139,7 +139,7 @@ void main() {
     await tester.enterText(_field('Your code'), 'p1');
     await _start(tester);
     expect(
-      find.text('A code is 3 to 5 letters or numbers, like PH1.'),
+      find.text('A code is 3 to 5 letters or numbers, like K27.'),
       findsOneWidget,
     );
     expect(server.paths, isEmpty);
