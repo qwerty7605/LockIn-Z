@@ -582,6 +582,7 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **The download for handwriting is asked for when something needs it**, with what it's for. At the first start it would be one more question before anything is written, and 20 MB for people who only type.
 - **The study guide asks before the AI reads anything**, since making it again would take from the user's plan. Leaving handwriting out is one tap.
 - **Share asks one question.** The file for this app is what a friend who has it wants, and is useless to everyone else.
+- **What someone deleted comes back without a question.** The question for a notebook that's already here only confuses about one in Recently deleted, which nobody sees. It makes room for the backup's copy, unless it was changed later: then it stays where it is, so nothing is lost.
 - **A bar that scrolls says so**, with an end that fades. The buttons could also be made smaller until all fit, but they are as narrow as a finger can hit.
 
 ## Ready-made toolbars (2026-12-30)

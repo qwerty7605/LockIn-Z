@@ -107,7 +107,7 @@ class RestoreScaffold<P extends Object> extends StatelessWidget {
           : 'Restoring ${min(viewModel.done + 1, total)} of $total…';
     }
     return switch (viewModel.selectedCount) {
-      0 => 'Restore settings',
+      0 => viewModel.withSettings ? 'Restore settings' : 'Restore',
       1 => 'Restore 1 notebook',
       final count => 'Restore $count notebooks',
     };
@@ -192,6 +192,11 @@ class _Choices extends StatelessWidget {
   static String _status(NotebookFileEntry notebook, String device) {
     final here = notebook.existing;
     if (here == null) return 'Not on this $device';
+    if (notebook.isDeletedHere) {
+      return here.updatedAt.isAfter(notebook.updatedAt)
+          ? 'A newer copy is in Recently deleted'
+          : 'In Recently deleted on this $device';
+    }
     return switch (notebook.updatedAt.compareTo(here.updatedAt)) {
       > 0 => 'Newer than the copy here',
       < 0 => 'Older than the copy here',

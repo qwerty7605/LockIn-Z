@@ -729,3 +729,4 @@ Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows 
 The rest of going through the app as a new user: stickers, tables, links, the ruler and compass, the study guide, two notebooks at once and bringing back a backup. Branch `fix/found-by-hand`.
 1. Under +, the sentence that says what a tap does stays in sight. A tap on *Take a photo* there puts its button on the toolbar, which wasn't clear once the sentence had scrolled away.
 2. A tool just added to a full toolbar comes into view, and an end of the bar with more behind it fades (`SideScroll`). It looked as if the compass hadn't been added.
+3. A notebook in Recently deleted comes back from a backup or a file under its own name, without the question for notebooks that are "already here" (`NotebookHere`).

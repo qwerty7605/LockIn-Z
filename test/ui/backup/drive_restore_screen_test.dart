@@ -234,7 +234,8 @@ void main() {
     expect(find.textContaining('Same as the copy here'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isFalse);
     expect(_ticked(tester, 'Calendar, folders and settings'), isFalse);
-    expect(find.text('Restore settings'), findsOneWidget);
+    // Nothing is picked.
+    expect(find.text('Restore'), findsOneWidget);
 
     await _tap(tester, 'Biology');
     await _tap(tester, 'Restore 1 notebook');

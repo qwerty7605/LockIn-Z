@@ -9,6 +9,57 @@ import '../services/pdf_store.dart';
 import '../services/picture_files.dart';
 import '../services/recording_store.dart';
 
+/// A notebook that's here when the same one comes from a file or a backup.
+class NotebookHere {
+  const NotebookHere(this.notebook, {required this.isDeleted});
+
+  final Notebook notebook;
+
+  /// Whether it's in Recently deleted.
+  final bool isDeleted;
+
+  /// Those of [ids] that are in [db], by ID.
+  static Future<Map<String, NotebookHere>> among(
+    AppDatabase db,
+    Set<String> ids,
+  ) async {
+    if (ids.isEmpty) return const {};
+    final rows = await (db.select(
+      db.notebooks,
+    )..where((row) => row.id.isIn(ids))).get();
+    final deleted = {
+      for (final row in await (db.select(
+        db.binnedNotebooks,
+      )..where((row) => row.notebookId.isIn(ids))).get())
+        row.notebookId,
+    };
+    return {
+      for (final row in rows)
+        row.id: NotebookHere(
+          Notebook(
+            id: row.id,
+            title: row.title,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+          ),
+          isDeleted: deleted.contains(row.id),
+        ),
+    };
+  }
+
+  /// Whether it stays beside the one that comes, last changed at
+  /// [updatedAt], rather than making room for it: if the user said
+  /// [keepBoth]. They aren't asked about one they deleted. That only stays,
+  /// in Recently deleted, if it's newer, as something would be lost.
+  bool staysBeside(DateTime updatedAt, {required bool keepBoth}) =>
+      isDeleted ? notebook.updatedAt.isAfter(updatedAt) : keepBoth;
+
+  /// What the one that comes is called when this one stays, for which
+  /// [title] is taken. Nobody sees one in Recently deleted beside it.
+  String titleBeside(String title, Set<String> titles) =>
+      isDeleted ? title : NotebookData.copyTitle(title, titles);
+}
+
 /// Brings notebooks from a backup into the app one at a time, each with its
 /// PDFs, images and recordings, wherever the backup has them.
 class NotebookRestorer {
@@ -35,7 +86,8 @@ class NotebookRestorer {
   /// Saves the notebook in [data] and returns it, with how many of its files
   /// the backup didn't have. If it's here already, it's replaced, or kept
   /// along with the backup's if [keepBoth]: that one gets new IDs and a
-  /// number after its title. [titles] has the titles taken, and gets this
+  /// number after its title. In Recently deleted, see
+  /// [NotebookHere.staysBeside]. [titles] has the titles taken, and gets this
   /// one.
   ///
   /// Files that aren't here yet are put in [staging] by [fetch], which is
@@ -50,13 +102,14 @@ class NotebookRestorer {
     required Future<bool> Function(String id, String target) fetch,
     Future<void> Function(NotebookRow notebook)? alsoSave,
   }) async {
-    final here = await (_db.select(
-      _db.notebooks,
-    )..where((row) => row.id.equals(data.notebook.id))).getSingleOrNull();
-    if (keepBoth && here != null) {
+    final id = data.notebook.id;
+    final here = (await NotebookHere.among(_db, {id}))[id];
+    final stays =
+        here?.staysBeside(data.notebook.updatedAt, keepBoth: keepBoth) ?? false;
+    if (stays) {
       data = data.copy(
         newId: _newId,
-        title: NotebookData.copyTitle(data.notebook.title, titles),
+        title: here!.titleBeside(data.notebook.title, titles),
       );
     }
 
@@ -105,10 +158,10 @@ class NotebookRestorer {
 
     final notebook = data.notebook;
     await _db.transaction(() async {
-      if (here != null && !keepBoth) {
+      if (here != null && !stays) {
         await (_db.delete(
           _db.notebooks,
-        )..where((row) => row.id.equals(here.id))).go();
+        )..where((row) => row.id.equals(id))).go();
       }
       await data.insert(_db, withAudio: {...keptAudio, ...audio.keys});
       await alsoSave?.call(notebook);

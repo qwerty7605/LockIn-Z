@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/stroke_points_converter.dart';
 import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/font_store.dart';
@@ -693,6 +694,63 @@ void main() {
         [_id(6)],
       );
       expect(await db.select(db.notebooks).get(), hasLength(2));
+    });
+
+    group('a notebook in Recently deleted here', () {
+      setUp(() async {
+        await addBiology();
+        await NotebookRepository(db).moveToBin(_id(1));
+      });
+
+      Future<List<String>> shown() async => [
+        for (final notebook in await NotebookRepository(
+          db,
+        ).watchNotebooks().first)
+          notebook.title,
+      ];
+
+      test('comes back without asking, under its own name', () async {
+        final path = await notebookFiles.exportNotebook(_id(1));
+
+        final summary = await notebookFiles.readSummary(path);
+        expect(summary.notebooks.single.isDeletedHere, isTrue);
+        expect(summary.existing, isEmpty);
+        final [back] = await notebookFiles.importFile(
+          path,
+          // Said of others in the same file.
+          existing: ExistingNotebooks.keepBoth,
+        );
+
+        expect((back.id, back.title), (_id(1), 'Biology'));
+        expect(await shown(), contains('Biology'));
+        expect(await db.select(db.binnedNotebooks).get(), isEmpty);
+      });
+
+      test('stays there when it is newer than the one that comes', () async {
+        final path = await notebookFiles.exportNotebook(_id(1));
+        final [before] = await (db.select(
+          db.notebooks,
+        )..where((row) => row.id.equals(_id(1)))).get();
+        await (db.update(
+          db.notebooks,
+        )..where((row) => row.id.equals(_id(1)))).write(
+          NotebooksCompanion(
+            updatedAt: Value(before.updatedAt.add(const Duration(days: 1))),
+          ),
+        );
+
+        final [copy] = await notebookFiles.importFile(
+          path,
+          existing: ExistingNotebooks.replace,
+        );
+
+        // Nobody sees the one in Recently deleted beside it.
+        expect(copy.title, 'Biology');
+        expect(copy.id, isNot(_id(1)));
+        final [binned] = await db.select(db.binnedNotebooks).get();
+        expect(binned.notebookId, _id(1));
+        expect(await contents(_id(1)), isNotEmpty);
+      });
     });
 
     test('keeps both: the copy gets new IDs and a number', () async {
