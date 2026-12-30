@@ -117,7 +117,7 @@ void main() {
     expect(tester.getSemantics(_tile('Ruler')), isSemantics(isSelected: false));
     final before = tester.getRect(_tile('Ruler'));
 
-    await tester.tap(find.text('Ruler'));
+    await tester.tap(inToolBarSheet(find.text('Ruler')));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(_tile('Ruler')), isSemantics(isSelected: true));
     // Nothing moves or changes size.
@@ -207,7 +207,7 @@ void main() {
         size: isSide ? _phone.flipped : _phone,
       );
       final fades = find.byType(ShaderMask);
-      expect(fades, isSide ? findsOneWidget : findsNothing);
+      expect(fades, findsOneWidget);
 
       await openToolBarSheet(tester);
       for (final tool in ['Ruler', 'Protractor', 'Compass']) {
@@ -420,7 +420,7 @@ void main() {
       'Colors and sizes on the toolbar',
     );
     expect(tester.widget<SwitchListTile>(colorsHere).value, isTrue);
-    await tester.tap(find.text('Add tools'));
+    await tester.tap(inToolBarSheet(find.text('Add tools')));
     await tester.pumpAndSettle();
     await _tap(tester, 'Math');
     expect(colors(), isNull);

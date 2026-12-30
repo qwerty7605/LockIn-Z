@@ -208,6 +208,21 @@ void main() {
     );
   });
 
+  test('icons have their names until they are hidden', () {
+    const none = ToolPreferences();
+    expect(none.iconNames, isTrue);
+    expect(none.toJson().containsKey('iconNames'), isFalse);
+
+    ToolPreferences restored(ToolPreferences preferences) =>
+        ToolPreferences.fromJson(jsonDecode(jsonEncode(preferences.toJson())));
+    final hidden = none.withIconNames(false);
+    expect(restored(hidden).iconNames, isFalse);
+    expect(restored(hidden.withIconNames(true)).iconNames, isTrue);
+    // Other changes leave it as it is.
+    expect(hidden.withWritingSound(true).iconNames, isFalse);
+    expect(ToolPreferences.fromJson({'iconNames': 'no'}).iconNames, isTrue);
+  });
+
   test('what the ruler measures in is left to where the phone is, until '
       'picked', () {
     const none = ToolPreferences();

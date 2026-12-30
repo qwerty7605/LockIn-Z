@@ -422,7 +422,7 @@ void main() {
     expect(await _strokes(db, notebook.id), hasLength(2));
     expect(tester.getTopLeft(find.byType(PageCanvas).first), page);
     // Neither was taken for a tap of two fingers, which undoes.
-    expect(find.text('Undo'), findsNothing);
+    expect(textBesideNames('Undo'), findsNothing);
   });
 
   testWidgetsWithDatabase('its height is dragged, and stays', (

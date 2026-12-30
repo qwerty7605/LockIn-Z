@@ -1025,16 +1025,16 @@ void main() {
     }
 
     await tap(2);
-    expect(find.text('Undo'), findsOne, reason: 'says what it did');
+    expect(textBesideNames('Undo'), findsOne, reason: 'says what it did');
     await tester.pumpAndSettle();
     expect(await _strokeCount(db), 0);
 
     await tap(3);
-    expect(find.text('Redo'), findsOne);
+    expect(textBesideNames('Redo'), findsOne);
     await tester.pumpAndSettle();
     expect(await _strokeCount(db), 1);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Redo'), findsNothing);
+    expect(textBesideNames('Redo'), findsNothing);
   });
 
   testWidgetsWithDatabase('undo and redo buttons', (tester, db) async {
@@ -1216,10 +1216,10 @@ void main() {
     expect(tools.pinnedSizesOf(EditorTool.eraser), [16, 30, 40]);
   });
 
-  testWidgetsWithDatabase('phones fit the hand and every tool', (
-    tester,
-    db,
-  ) async {
+  testWidgetsWithDatabase('phones fit the hand and every tool when they have '
+      'no names', (tester, db) async {
+    await SettingsRepository(db)
+        .setToolPreferences(const ToolPreferences(iconNames: false));
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     final buttons = find.descendant(
       of: find.byType(CompactToolBar),
@@ -1295,10 +1295,8 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('Lasso'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Lasso'));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, 'Lasso');
+    await tapOnToolBar(tester, 'Lasso');
 
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.byType(Slider), findsNothing);
@@ -1313,8 +1311,7 @@ void main() {
     final center = _onPage(tester);
     await tester.dragFrom(center - const Offset(40, 0), const Offset(80, 0));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Lasso'));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, 'Lasso');
 
     final lasso = await tester.startGesture(center + const Offset(-60, -30));
     for (final corner in const [
@@ -1375,8 +1372,7 @@ void main() {
     final page = tester.getRect(find.byType(PageCanvas).first);
     final scale = page.width / NotebookPage.a4Width;
     Offset onPage(double x, double y) => page.topLeft + Offset(x, y) * scale;
-    await tester.tap(find.byTooltip('Lasso'));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, 'Lasso');
 
     final lasso = await tester.startGesture(onPage(40, 40));
     for (final corner in [onPage(160, 40), onPage(160, 140), onPage(40, 140)]) {
@@ -1519,8 +1515,7 @@ void main() {
       final center = _onPage(tester);
       await tester.dragFrom(center - const Offset(40, 0), const Offset(80, 0));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Lasso'));
-      await tester.pumpAndSettle();
+      await tapOnToolBar(tester, 'Lasso');
       final lasso = await tester.startGesture(center + const Offset(-60, -30));
       for (final corner in const [
         Offset(60, -30),
@@ -1578,8 +1573,7 @@ void main() {
       await tester.tap(find.byTooltip('Pencil'));
       await tester.pumpAndSettle();
       expect(find.text('Paste'), findsNothing);
-      await tester.tap(find.byTooltip('Lasso'));
-      await tester.pumpAndSettle();
+      await tapOnToolBar(tester, 'Lasso');
       expect(find.text('Paste'), findsOneWidget);
       await tester.tap(find.byTooltip("Don't paste"));
       await tester.pumpAndSettle();
@@ -2268,8 +2262,7 @@ void main() {
       final start = _onPage(tester);
       await tester.dragFrom(start, const Offset(80, 0));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Lasso'));
-      await tester.pumpAndSettle();
+      await tapOnToolBar(tester, 'Lasso');
       final lasso = await tester.startGesture(start + const Offset(-20, -30));
       for (final corner in const [
         Offset(100, -30),

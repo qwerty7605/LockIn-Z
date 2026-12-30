@@ -70,6 +70,7 @@ import 'package:lockin_z/ui/core/list_field.dart';
 import 'package:lockin_z/ui/core/sheet.dart';
 import 'package:lockin_z/ui/crop/widgets/place_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_menu.dart';
+import 'package:lockin_z/ui/editor/widgets/named_button.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
@@ -85,6 +86,7 @@ import '../helpers/alarms.dart';
 import '../helpers/app_files.dart';
 import '../helpers/database.dart';
 import '../helpers/drive.dart';
+import '../helpers/editor.dart' show inToolBarSheet;
 import '../helpers/files.dart';
 import '../helpers/fonts.dart';
 import '../helpers/friends.dart';
@@ -911,21 +913,36 @@ class _Walk {
   }
 
   Future<bool> tap(Finder finder) async {
-    final shown = finder.hitTestable();
-    if (shown.evaluate().isEmpty && finder.evaluate().isNotEmpty) {
-      await Scrollable.ensureVisible(
-        finder.evaluate().first,
-        alignment: 0.5,
-      ).timeout(Duration.zero, onTimeout: () {});
-      await settle();
+    if (_buttons(finder).hitTestable().evaluate().isEmpty) {
+      if (_buttons(finder).evaluate().firstOrNull case final button?) {
+        await Scrollable.ensureVisible(
+          button,
+          alignment: 0.5,
+        ).timeout(Duration.zero, onTimeout: () {});
+        await settle();
+      }
     }
-    if (finder.hitTestable().evaluate().isEmpty) {
+    final shown = _buttons(finder).hitTestable();
+    if (shown.evaluate().isEmpty) {
       problems.add('$_where: nothing to tap for $finder');
       return false;
     }
-    await tester.tap(finder.hitTestable().first);
+    await tester.tap(shown.first);
     await settle();
     return true;
+  }
+
+  /// What [finder] finds now, but for the names under a notebook's icons, such
+  /// as the "More" of its menu while a calculator with a "More" of its own is
+  /// open. Icons are found by what they say when they're held.
+  Finder _buttons(Finder finder) {
+    final found = finder.evaluate().toSet();
+    return find.byElementPredicate(
+      (element) =>
+          found.contains(element) &&
+          (element.widget is! Text ||
+              element.findAncestorWidgetOfExactType<NamedIcon>() == null),
+    );
   }
 
   Future<void> go(String path) async {
@@ -1003,8 +1020,8 @@ class _Walk {
   Future<bool> useTool(String tool) async {
     if (find.byTooltip(tool).evaluate().isEmpty) {
       await tap(find.byTooltip('Add tools'));
-      await downTo(find.text(tool), last: true);
-      await tap(find.text(tool));
+      await downTo(inToolBarSheet(find.text(tool)), last: true);
+      await tap(inToolBarSheet(find.text(tool)));
       await back();
     }
     return tap(find.byTooltip(tool));
@@ -1444,8 +1461,12 @@ class _Walk {
     await see('help, end');
     await go(Routes.notebooks);
     await go(Routes.helpPath);
+    await downTo(find.text('Pages and pictures'));
     await tap(find.text('Pages and pictures'));
     await see('help, a group');
+    // From the top again, where the search is.
+    await go(Routes.notebooks);
+    await go(Routes.helpPath);
     await tester.enterText(find.byType(TextField), 'my alarm did not ring');
     await see('help, found');
     await tap(find.text('An alarm or reminder came late, or not at all'));
@@ -1695,8 +1716,8 @@ class _Walk {
     await see('second toolbar, empty');
     await tap(find.widgetWithText(TextButton, 'Add tools'));
     for (final tool in const ['Pencil', 'Laser pointer', 'Ruler']) {
-      await downTo(find.text(tool), last: true);
-      await tap(find.text(tool));
+      await downTo(inToolBarSheet(find.text(tool)), last: true);
+      await tap(inToolBarSheet(find.text(tool)));
     }
     await see('second toolbar, adding');
     await tap(find.text('Arrange'));

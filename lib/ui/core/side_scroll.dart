@@ -14,6 +14,7 @@ class SideScroll extends StatefulWidget {
     this.padding = EdgeInsets.zero,
     this.start = 0,
     this.showsNew = false,
+    this.current,
     required this.children,
   });
 
@@ -26,6 +27,10 @@ class SideScroll extends StatefulWidget {
   /// Whether a child added later comes into view, if it has a key. When there
   /// are several at once, it goes back to its beginning.
   final bool showsNew;
+
+  /// The key of the child that matters most now, such as the picked one. It
+  /// starts in view, and comes into view when it's another.
+  final Key? current;
   final List<Widget> children;
 
   @override
@@ -44,22 +49,38 @@ class _SideScrollState extends State<SideScroll> {
   bool _moreAfter = false;
 
   @override
-  void didUpdateWidget(SideScroll old) {
-    super.didUpdateWidget(old);
-    if (!widget.showsNew) return;
-    final before = {for (final child in old.children) child.key};
-    final added = [
-      for (final child in widget.children)
-        if (child.key case final key? when !before.contains(key)) key,
-    ];
-    if (added.isEmpty) return;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => added.length == 1 ? _show(added.single) : _scrollTo(0),
-    );
+  void initState() {
+    super.initState();
+    if (widget.current case final current?) {
+      _afterLayout(() => _show(current, glides: false));
+    }
   }
 
+  @override
+  void didUpdateWidget(SideScroll old) {
+    super.didUpdateWidget(old);
+    final before = {for (final child in old.children) child.key};
+    final added = [
+      if (widget.showsNew)
+        for (final child in widget.children)
+          if (child.key case final key? when !before.contains(key)) key,
+    ];
+    final current = widget.current;
+    if (added.length == 1) {
+      _afterLayout(() => _show(added.single));
+    } else if (added.isNotEmpty) {
+      _afterLayout(() => _scrollTo(0));
+    } else if (current != null && current != old.current) {
+      _afterLayout(() => _show(current));
+    }
+  }
+
+  void _afterLayout(VoidCallback scroll) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => scroll());
+
   /// Scrolls to the child with [key], clear of the fade, if it's out of sight.
-  void _show(Key key) {
+  /// It [glides] there, or is there at once.
+  void _show(Key key, {bool glides = true}) {
     RenderObject? child;
     _line.currentContext?.visitChildElements((element) {
       if (element.widget.key == key) child = element.renderObject;
@@ -68,15 +89,19 @@ class _SideScrollState extends State<SideScroll> {
       final viewport = RenderAbstractViewport.of(child);
       final atMost = viewport.getOffsetToReveal(child, 0).offset - _fade;
       final atLeast = viewport.getOffsetToReveal(child, 1).offset + _fade;
-      _scrollTo(math.min(math.max(_scroll.offset, atLeast), atMost));
+      _scrollTo(
+        math.min(math.max(_scroll.offset, atLeast), atMost),
+        glides: glides,
+      );
     }
   }
 
-  void _scrollTo(double offset) {
+  void _scrollTo(double offset, {bool glides = true}) {
     if (!mounted || !_scroll.hasClients) return;
     final position = _scroll.position;
     final to = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
     if (to == position.pixels) return;
+    if (!glides) return position.jumpTo(to);
     unawaited(
       _scroll.animateTo(
         to,

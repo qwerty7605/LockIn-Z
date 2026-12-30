@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/floating_pill.dart';
 import '../../core/menu_in_parts.dart';
 import '../../core/menu_label.dart';
+import 'named_button.dart';
 
 /// A part of what the menus of a notebook have.
 enum EditorMenuPart {
@@ -150,6 +151,10 @@ class EditorMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuButton<EditorMenuItem>(
     tooltip: 'More options',
+    icon: IconNames.shownIn(context)
+        ? NamedIcon(name: 'More', icon: Icon(Icons.adaptive.more))
+        : null,
+    style: IconNames.shownIn(context) ? NamedButton.style : null,
     constraints: MenuInParts.width,
     onSelected: actions.onPicked,
     itemBuilder: (context) {

@@ -60,8 +60,7 @@ void main() {
     expect(await PageRepository(db).getStrokes(page.id), isEmpty);
 
     // Its button stays when there's another tool to go on with.
-    await tester.tap(find.byTooltip('Pen'));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, 'Pen');
     expect(viewModel.tool, EditorTool.pen);
     expect(button, findsOne);
   });

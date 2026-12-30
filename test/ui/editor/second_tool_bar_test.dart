@@ -161,7 +161,7 @@ void main() {
     await tester.pumpAndSettle();
     SemanticsNode tile(String label) => tester.getSemantics(
       find.ancestor(
-        of: find.text(label),
+        of: inToolBarSheet(find.text(label)),
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Semantics && (widget.properties.button ?? false),
@@ -303,8 +303,7 @@ void main() {
         hasSecond: true,
       ),
     );
-    await tester.tap(find.byTooltip('Laser pointer'));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, 'Laser pointer');
     expect(find.byTooltip('Laser pointer'), findsOne);
     expect(_on(WhichToolBar.second, 'Laser pointer'), findsOne);
   });

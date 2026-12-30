@@ -22,6 +22,7 @@ import 'package:lockin_z/ui/browser/view_models/browser_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_menu.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_screen.dart';
+import 'package:lockin_z/ui/editor/widgets/named_button.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -191,14 +192,32 @@ Future<void> pumpEditor(
   await tester.pumpAndSettle();
 }
 
+/// Where the notebook's screen has [text], other than as the name under an
+/// icon of its bars.
+Finder textBesideNames(String text) => find.byElementPredicate(
+  (element) =>
+      element.widget is Text &&
+      (element.widget as Text).data == text &&
+      element.findAncestorWidgetOfExactType<NamedIcon>() == null,
+  description: '"$text" that is not under an icon',
+);
+
+/// Taps [label] on the toolbar, slid into sight first: phones don't show all
+/// of the tools at once.
+Future<void> tapOnToolBar(WidgetTester tester, String label) async {
+  final button = find.byTooltip(label);
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 /// Opens the options of the tool [label]: a tap picks a tool, and a tap on
 /// it once it's picked opens them.
 Future<void> openToolOptions(WidgetTester tester, String label) async {
-  await tester.tap(find.byTooltip(label));
-  await tester.pumpAndSettle();
+  await tapOnToolBar(tester, label);
   if (find.byType(ToolOptionsPanel).evaluate().isEmpty) {
-    await tester.tap(find.byTooltip(label));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, label);
   }
   expect(find.byType(ToolOptionsPanel), findsOneWidget);
 }
@@ -216,19 +235,24 @@ Future<void> openToolBarSheet(
   await tester.pumpAndSettle();
 }
 
+/// What of [what] is in the sheet that [openToolBarSheet] opened, and not on
+/// the toolbar.
+Finder inToolBarSheet(Finder what) =>
+    find.descendant(of: find.byType(BottomSheet), matching: what);
+
 /// Scrolls the sheet that [openToolBarSheet] opened to [what].
 Future<void> showInToolBarSheet(WidgetTester tester, Finder what) async {
   final list = find.byType(Scrollable).last;
   tester.state<ScrollableState>(list).position.jumpTo(0);
   await tester.pump();
-  await tester.scrollUntilVisible(what, 100, scrollable: list);
+  await tester.scrollUntilVisible(inToolBarSheet(what), 100, scrollable: list);
   await tester.pumpAndSettle();
 }
 
 /// Taps [what] in the sheet that [openToolBarSheet] opened, wherever it is.
 Future<void> tapInToolBarSheet(WidgetTester tester, Finder what) async {
   await showInToolBarSheet(tester, what);
-  await tester.tap(what);
+  await tester.tap(inToolBarSheet(what));
   await tester.pumpAndSettle();
 }
 

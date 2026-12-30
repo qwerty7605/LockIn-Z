@@ -458,6 +458,15 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
               ),
             ),
           SwitchListTile(
+            title: const Text('Names under the icons'),
+            subtitle: const Text(
+              "Also at the top of the notebook. Without them there's room for "
+              'more icons.',
+            ),
+            value: viewModel.iconNames,
+            onChanged: viewModel.setIconNames,
+          ),
+          SwitchListTile(
             title: const Text('Colors and sizes on the toolbar'),
             subtitle: const Text(
               "The picked tool's colors and saved sizes, after its "

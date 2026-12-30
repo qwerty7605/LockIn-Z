@@ -159,6 +159,7 @@ class ToolPreferences {
     this.favorites = const [],
     this.quickTouches = const QuickTouches(),
     this.rulerUnit,
+    this.iconNames = true,
   });
 
   static const defaultWritingSoundVolume = 0.7;
@@ -231,6 +232,7 @@ class ToolPreferences {
       },
       holdForShapes: json['holdForShapes'] != false,
       snapHighlights: json['snapHighlights'] != false,
+      iconNames: json['iconNames'] != false,
       penButton: switch (json['penButton']) {
         'none' => null,
         final String name =>
@@ -331,6 +333,11 @@ class ToolPreferences {
   /// Whether [pen]'s tool is picked and set just as [pen] is.
   bool isUsing(FavoritePen pen) =>
       tool == pen.tool && favoriteOf(pen.tool, pen.id).sameAs(pen);
+
+  /// Whether a notebook's icons have their names under them.
+  final bool iconNames;
+
+  ToolPreferences withIconNames(bool shown) => _copy(iconNames: shown);
 
   /// Whether writing makes the sound of its tool on paper, and how loud,
   /// from 0 to 1.
@@ -520,6 +527,7 @@ class ToolPreferences {
     List<FavoritePen>? favorites,
     QuickTouches? quickTouches,
     RulerUnit? rulerUnit,
+    bool? iconNames,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -541,6 +549,7 @@ class ToolPreferences {
     favorites: favorites ?? this.favorites,
     quickTouches: quickTouches ?? this.quickTouches,
     rulerUnit: rulerUnit ?? this.rulerUnit,
+    iconNames: iconNames ?? this.iconNames,
   );
 
   Map<String, Object> toJson() => {
@@ -578,5 +587,6 @@ class ToolPreferences {
       'favorites': [for (final pen in favorites) pen.toJson()],
     if (!quickTouches.isDefault) 'quickTouches': quickTouches.toJson(),
     'rulerUnit': ?rulerUnit?.name,
+    if (!iconNames) 'iconNames': false,
   };
 }

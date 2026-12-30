@@ -58,6 +58,8 @@ void main() {
 
       // Every tool is still there.
       expect(find.byTooltip('Scroll with finger').hitTestable(), findsOne);
+      await tester.ensureVisible(find.byTooltip('Lasso'));
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Lasso').hitTestable(), findsOne);
     });
 
@@ -113,6 +115,8 @@ void main() {
 
     expect(_bar(tester).width, greaterThan(_bar(tester).height));
     expect(_bar(tester).right, lessThanOrEqualTo(_phone.width));
+    await tester.ensureVisible(find.byTooltip('Text'));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('Text').hitTestable(), findsOne);
   });
 
@@ -175,12 +179,7 @@ void main() {
       await _pick(tester, place);
       for (final tool in const ['Pen', 'Shapes']) {
         final why = '$tool, $place';
-        await tester.tap(find.byTooltip(tool));
-        await tester.pumpAndSettle();
-        if (find.byType(ToolOptionsPanel).evaluate().isEmpty) {
-          await tester.tap(find.byTooltip(tool));
-          await tester.pumpAndSettle();
-        }
+        await openToolOptions(tester, tool);
         final bar = _bar(tester);
         expect(options().left, card().left, reason: why);
         expect(options().right, card().right, reason: why);
@@ -308,7 +307,7 @@ void main() {
     double left(String tool) => tester.getRect(find.byTooltip(tool)).left;
     expect(left('Eraser'), lessThan(left('Pen')));
 
-    await tester.tap(find.text('Add tools'));
+    await tester.tap(inToolBarSheet(find.text('Add tools')));
     await tester.pumpAndSettle();
     await tapInToolBarSheet(tester, find.text('Standard'));
     await tester.tap(find.text('Replace'));
