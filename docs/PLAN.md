@@ -547,6 +547,7 @@ Asked for by the owner. Branch `feature/ready-made-toolbars`.
 ## 72. The whole app as a new user, 2026-12-30
 Asked for by the owner: going through the app from its first opening, and fixing what's broken, slow or confusing. Nothing broke or was slow. Branch `fix/new-user-round`.
 1. *Add page* is also below the last page, where people are when a page is full (`AddPageButton`). It copies the last page's paper.
+2. The phone's Back closes what's open first: a tool's options, the browser, a selection, the search (`BackCloses`). It used to leave the notebook. The arrow at the top still leaves at once.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

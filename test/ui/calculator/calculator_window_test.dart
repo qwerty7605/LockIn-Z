@@ -322,11 +322,16 @@ void main() {
     );
     expect(FloatingWindow.onScreen.single.overlaps(shown), isFalse);
 
-    // Back closes it first, as it was touched last, and then the notebook.
+    // Back closes it first, as it was touched last, then lets go of what it
+    // wrote, and then closes the notebook.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(close, findsNothing);
+    expect(editor.hasSelection, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byType(PageCanvas), findsWidgets);
+    expect(editor.hasSelection, isFalse);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(PageCanvas), findsNothing);

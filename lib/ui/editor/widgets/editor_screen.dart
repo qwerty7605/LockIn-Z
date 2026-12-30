@@ -2153,6 +2153,12 @@ class _EditorScreenState extends State<EditorScreen> {
     void copy() => unawaited(copySelection(context, viewModel));
     void cut() => unawaited(copySelection(context, viewModel, cut: true));
 
+    final backCloses =
+        showBrowser ||
+        _finder != null ||
+        viewModel.pickingColor ||
+        viewModel.hasSelection;
+
     return _EditorKeys(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyX, control: true): cut,
@@ -2186,17 +2192,28 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Focus(
         focusNode: _focus,
         autofocus: true,
-        // Back goes back on web search beside or over the pages, when it was
-        // touched last. Over them, it closes it in the end.
+        // The phone's Back first closes what's open here: a tool's options,
+        // a selection, the find bar. On web search beside or over the pages,
+        // when it was touched last, it goes back; over them, it closes it in
+        // the end.
         child: PopScope(
-          canPop: !showBrowser,
+          canPop: !backCloses,
           onPopInvokedWithResult: (didPop, _) {
-            if (didPop) return;
+            // Or the notebook beside this one has something to close.
+            if (didPop || !backCloses) return;
             final browser = context.read<BrowserViewModel>();
-            if (_browserTouched && browser.canGoBack) {
+            if (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
+              Navigator.of(context).pop();
+            } else if (showBrowser && _browserTouched && browser.canGoBack) {
               browser.goBack();
-            } else if (_browserTouched && browserFloats) {
+            } else if (showBrowser && _browserTouched && browserFloats) {
               _closeBrowser();
+            } else if (viewModel.pickingColor) {
+              viewModel.cancelPickingColor();
+            } else if (viewModel.hasSelection) {
+              viewModel.clearSelection();
+            } else if (_finder != null) {
+              _closeFind();
             } else {
               Navigator.of(context).pop();
             }
@@ -2445,6 +2462,16 @@ class _EditorScreenState extends State<EditorScreen> {
     return (onCurrent, (next, on(next, onNext)));
   }
 
+  /// Leaves the notebook at once, whatever is open on it.
+  void _leave() {
+    final navigator = Navigator.of(context);
+    // Each of these closes something, such as a tool's options.
+    while (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
+      navigator.pop();
+    }
+    navigator.pop();
+  }
+
   Widget _scaffold(
     BuildContext context,
     EditorViewModel viewModel,
@@ -2506,6 +2533,8 @@ class _EditorScreenState extends State<EditorScreen> {
               icon: const Icon(LucideIcons.x),
               onPressed: shared?.onClose,
             )
+          : (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+          ? BackButton(onPressed: _leave)
           : null,
       toolbarHeight: nameIsAbove ? kMinInteractiveDimension : null,
       scrolledUnderElevation: nameIsAbove ? 0 : null,

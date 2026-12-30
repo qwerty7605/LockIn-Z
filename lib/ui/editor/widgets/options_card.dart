@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/back_closes.dart';
 import '../../core/layout/window_size.dart';
 
 /// Where a tool's options open, beside its button.
@@ -18,7 +19,7 @@ enum ToolOptionsSide {
 
 /// A card with [child], a tool's options, for the overlay of the
 /// [RawMenuAnchor] around the tool's button. It scrolls where they're longer
-/// than there's room for, and a touch elsewhere closes it.
+/// than there's room for, and a touch elsewhere closes it, as does Back.
 class OptionsCard extends StatefulWidget {
   const OptionsCard({
     super.key,
@@ -59,17 +60,20 @@ class _OptionsCardState extends State<OptionsCard> {
       child: TapRegion(
         groupId: widget.menu.tapRegionGroupId,
         onTapOutside: (_) => widget.onClose(),
-        child: Material(
-          color: Theme.of(context).colorScheme.surfaceContainer,
-          elevation: 3,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: Scrollbar(
-            controller: _scroll,
-            thumbVisibility: true,
-            child: SingleChildScrollView(
+        child: BackCloses(
+          onBack: widget.onClose,
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            elevation: 3,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Scrollbar(
               controller: _scroll,
-              child: widget.child,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                child: widget.child,
+              ),
             ),
           ),
         ),

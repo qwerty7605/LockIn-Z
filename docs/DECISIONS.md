@@ -570,6 +570,7 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 
 ## What a new user trips over (2026-12-30)
 - **A button below the last page, not a page that adds itself.** Scrolling past the end to look for something would leave empty pages behind.
+- **Back closes one thing at a time, the arrow leaves.** That's what Android's Back does everywhere, while the arrow says where it goes.
 
 ## Ready-made toolbars (2026-12-30)
 - **They're in +, over the tools**, where people are when they wonder what to put on the bar. Asked at the first start, it would only be in the way.
