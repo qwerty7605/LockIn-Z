@@ -100,7 +100,7 @@ class _AutoTextSheetState extends State<_AutoTextSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SheetTitle('Writing to text'),
+            const SheetTitle('Handwriting to text'),
             SwitchListTile(
               title: const Text('Turn my writing into text'),
               subtitle: const Text(

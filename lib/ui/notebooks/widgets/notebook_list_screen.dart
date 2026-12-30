@@ -362,7 +362,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                     ),
                     _PlaceButton(
                       icon: LucideIcons.chartColumn,
-                      label: 'Time studied',
+                      label: 'Statistics',
                       onPressed: () => context.go(Routes.statsPath),
                     ),
                     _PlaceButton(

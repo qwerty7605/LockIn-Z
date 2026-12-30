@@ -35,11 +35,11 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24) + rowMargins(context),
         children: [
-          const SectionHeading('How it looks'),
+          const SectionHeading('General'),
           _Row(
             icon: LucideIcons.palette,
             title: 'Appearance',
-            about: 'The main color, light or dark, and bigger words',
+            about: 'Theme color, light or dark, and text size',
             onTap: () => context.go(Routes.lookPath),
           ),
           _Row(

@@ -971,9 +971,9 @@ void main() {
     await settle(tester);
     expect(find.text('Class schedule'), findsOneWidget);
     expect(find.text("Your phone's calendar"), findsOneWidget);
-    await tester.tap(find.text('Kinds and colors'));
+    await tester.tap(find.text('Categories'));
     await settle(tester);
-    expect(find.text('New kind'), findsOneWidget);
+    expect(find.text('New category'), findsOneWidget);
   });
 
   testWidgetsWithDatabase(
@@ -1285,7 +1285,7 @@ void main() {
       // Nothing that day would be off.
       expect(find.widgetWithText(TextButton, 'No class'), findsNothing);
 
-      await openFromMenu(tester, 'Kinds and colors');
+      await openFromMenu(tester, 'Categories');
       expect(find.text("Off when there's no class"), findsOneWidget);
       await tester.tap(find.widgetWithText(ListTile, 'Exam'));
       await tester.pumpAndSettle();
@@ -1459,8 +1459,8 @@ void main() {
     db,
   ) async {
     await pumpPlanner(tester, db);
-    await openFromMenu(tester, 'Kinds and colors');
-    expect(find.text('Kinds and colors'), findsOneWidget);
+    await openFromMenu(tester, 'Categories');
+    expect(find.text('Categories'), findsOneWidget);
 
     // Exam becomes Long test.
     await tester.tap(find.text('Exam'));
@@ -1469,7 +1469,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     // A kind of the user's own, ticked off when done.
-    await tester.tap(find.text('New kind'));
+    await tester.tap(find.text('New category'));
     await tester.pumpAndSettle();
     // Not one with a name there is.
     await tester.enterText(find.byType(TextField), 'long test');

@@ -64,7 +64,7 @@ class LookScreen extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 32) + rowMargins(context),
         children: [
           beside([
-            heading('Main color'),
+            heading('Theme color'),
             Text(
               "Buttons and what's picked take this color. Words stay plain, "
               'easy to read, and notebooks keep the covers you gave them.',
@@ -97,7 +97,7 @@ class LookScreen extends StatelessWidget {
                     final color = await showColorChoice(
                       context,
                       initial: look.color ?? 0xFF6E4F80,
-                      title: 'Main color',
+                      title: 'Theme color',
                     );
                     if (color != null) await viewModel.setColor(color);
                   },
@@ -129,7 +129,7 @@ class LookScreen extends StatelessWidget {
                 RadioListTile(
                   contentPadding: rowFromChoice,
                   value: DarkLook.withPhone,
-                  title: Text('Like the ${deviceName(context)}'),
+                  title: const Text('System default'),
                   subtitle: Text('Dark while the ${deviceName(context)} is'),
                   secondary: Icon(deviceIcon(context)),
                 ),
@@ -138,7 +138,7 @@ class LookScreen extends StatelessWidget {
           ),
           beside([
             Text('Pages keep their own paper color.', style: quiet),
-            heading('Word size'),
+            heading('Text size'),
             Row(
               children: [
                 const Icon(LucideIcons.aLargeSmall, size: 18),

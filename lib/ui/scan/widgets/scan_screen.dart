@@ -105,7 +105,7 @@ class ScanScreen extends StatelessWidget {
     final throwAway = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(one ? 'Throw the page away?' : 'Throw the pages away?'),
+        title: Text(one ? 'Discard the page?' : 'Discard the pages?'),
         content: Text(
           one
               ? "It isn't in a notebook yet. Its photo will be deleted from "
@@ -116,7 +116,7 @@ class ScanScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Throw away'),
+            child: const Text('Discard'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, false),

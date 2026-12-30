@@ -38,7 +38,7 @@ Future<void> _addPages(AppDatabase db, String notebookId, int count) async {
 
 /// Opens the zoom box from the toolbar.
 Future<void> _open(WidgetTester tester) async {
-  await tapTool(tester, 'Zoom box');
+  await tapTool(tester, 'Zoom window');
   expect(find.byType(ZoomBox), findsOne);
 }
 
@@ -284,7 +284,7 @@ void main() {
     await _addPages(db, notebook.id, 5);
     await pumpEditor(tester, db, notebook.id);
     await _open(tester);
-    final here = find.text('Bring the zoom box here');
+    final here = find.text('Bring the zoom window here');
     expect(here, findsNothing);
 
     tester.state<PageScrollerState>(find.byType(PageScroller)).showPage(3);
@@ -444,7 +444,7 @@ void main() {
     final higher = tester.getSize(find.byType(ZoomBox)).height;
     expect(higher - before, closeTo(100, 1));
 
-    await tester.tap(find.byTooltip('Close the zoom box'));
+    await tester.tap(find.byTooltip('Close the zoom window'));
     await tester.pumpAndSettle();
     expect(find.byType(ZoomBox), findsNothing);
     expect(find.byType(ZoomFrameOnPage), findsNothing);
@@ -459,7 +459,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
     await _open(tester);
-    await tester.tap(find.byTooltip('Zoom box settings'));
+    await tester.tap(find.byTooltip('Zoom window settings'));
     await tester.pumpAndSettle();
     expect(find.text('0.7 seconds'), findsOne);
     expect(find.text('9 mm'), findsOne);
@@ -505,7 +505,7 @@ void main() {
 
     final button = find.descendant(
       of: find.byType(CompactToolBar),
-      matching: find.byTooltip('Zoom box'),
+      matching: find.byTooltip('Zoom window'),
     );
     await tester.tap(button);
     await tester.pumpAndSettle();

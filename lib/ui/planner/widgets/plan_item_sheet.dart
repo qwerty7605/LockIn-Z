@@ -325,7 +325,7 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
         ),
       if (widget.editKinds case final editKinds?)
         IconButton(
-          tooltip: 'Edit kinds',
+          tooltip: 'Edit categories',
           onPressed: () => _editKinds(editKinds),
           icon: const Icon(LucideIcons.pencil, size: 20),
         ),

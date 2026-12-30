@@ -103,7 +103,7 @@ void main() {
       ),
     );
     expect(step.text.toPlainText(), isNot(contains('*')));
-    expect(step.text.toPlainText(), contains('Zoom box'));
+    expect(step.text.toPlainText(), contains('Zoom window'));
     var bold = '';
     step.text.visitChildren((span) {
       if (span is TextSpan && span.style?.fontWeight == FontWeight.w600) {
@@ -111,7 +111,7 @@ void main() {
       }
       return true;
     });
-    expect(bold, contains('Zoom box'));
+    expect(bold, contains('Zoom window'));
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -217,11 +217,11 @@ void main() {
     addTearDown(tester.view.reset);
     await open(tester, db);
     await search(tester, 'storage full');
-    expect(find.text('Make room on your tablet'), findsOneWidget);
+    expect(find.text('Free up space on your tablet'), findsOneWidget);
 
     tester.view.physicalSize = const Size(400, 800);
     await tester.pumpAndSettle();
-    expect(find.text('Make room on your phone'), findsOneWidget);
+    expect(find.text('Free up space on your phone'), findsOneWidget);
     expect(find.textContaining('{device}'), findsNothing);
   });
 

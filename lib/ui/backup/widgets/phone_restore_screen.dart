@@ -26,12 +26,12 @@ class PhoneRestoreScreen extends StatelessWidget {
           'This backup was made by a newer version of LockIn Z. Update the '
               'app to open it.',
         PhoneRestoreProblem.full =>
-          "There's too little room on this $device. Make some room, then try "
-              'again.',
+          "There's too little room on this $device. Free up some space, then "
+              'try again.',
         PhoneRestoreProblem.cannotPick =>
           'This $device has no screen for picking a folder.',
         PhoneRestoreProblem.failed =>
-          "Couldn't bring your notebooks back. Try again.",
+          "Couldn't restore your notebooks. Try again.",
       };
 
   @override
@@ -40,7 +40,7 @@ class PhoneRestoreScreen extends StatelessWidget {
     final device = deviceName(context);
     final backup = viewModel.backup;
     return RestoreScaffold<PhoneRestoreProblem>(
-      title: 'Bring notebooks back',
+      title: 'Restore notebooks',
       viewModel: viewModel,
       icon: LucideIcons.archiveRestore,
       problemIcon: LucideIcons.circleAlert,

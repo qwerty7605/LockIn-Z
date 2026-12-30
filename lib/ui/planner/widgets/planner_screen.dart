@@ -140,7 +140,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
         open: () => unawaited(context.push(Routes.schedulePath)),
       ),
       (
-        name: 'Kinds and colors',
+        name: 'Categories',
         icon: LucideIcons.palette,
         open: () => unawaited(showKindsSheet(context, viewModel)),
       ),

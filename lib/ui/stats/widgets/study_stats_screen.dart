@@ -21,7 +21,7 @@ class StudyStatsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const ScreenTitle('Time studied'),
+        title: const ScreenTitle('Statistics'),
         actions: [
           TextButton.icon(
             onPressed: () => context.push(Routes.friendsPath),

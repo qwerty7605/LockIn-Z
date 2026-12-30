@@ -96,7 +96,7 @@ class _FocusScreenState extends State<FocusScreen> {
               Row(
                 children: [
                   IconButton(
-                    tooltip: 'Leave focus view',
+                    tooltip: 'Exit full screen',
                     icon: const Icon(LucideIcons.x),
                     onPressed: () => Navigator.maybePop(context),
                   ),
@@ -110,7 +110,7 @@ class _FocusScreenState extends State<FocusScreen> {
                     ),
                     label: Text(
                       timer.calm == CalmSound.none
-                          ? 'Calm sound'
+                          ? 'Background sound'
                           : timer.calm.label,
                     ),
                   ),

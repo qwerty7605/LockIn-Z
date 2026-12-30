@@ -32,8 +32,8 @@ void main() {
   test('names only buttons and menus that are in the app', () {
     final inApp = _wordsInApp();
     // The check itself works.
-    expect(inApp, containsAll(['Zoom box', 'Open another notebook']));
-    expect(inApp, isNot(contains('Zoom boxes')));
+    expect(inApp, containsAll(['Zoom window', 'Split screen']));
+    expect(inApp, isNot(contains('Zoom windows')));
 
     final missing = {
       for (final topic in _topics)
@@ -133,7 +133,7 @@ void main() {
       ('bin', 'Bring back a deleted notebook'),
       ('dark mode', 'Change how the app looks'),
       ('write smaller', 'Write small on a phone'),
-      ('zoom box', 'Write small on a phone'),
+      ('zoom window', 'Write small on a phone'),
       ('split screen', 'Open two notebooks at once'),
       (
         'my alarm did not ring',

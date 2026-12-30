@@ -103,7 +103,7 @@ class _Use extends StatelessWidget {
           ),
         ),
         if (offersVersions || offersDeleted || offersShared) ...[
-          const SectionHeading('Make room'),
+          const SectionHeading('Free up space'),
           if (offersVersions)
             _Offer(
               icon: LucideIcons.history,
@@ -205,7 +205,7 @@ Future<void> _tell(BuildContext context, Future<int?> freed) async {
       content: Text(switch (bytes) {
         null => "Couldn't delete them.",
         < 1000 => 'Deleted.',
-        _ => 'Deleted. That made ${sizeText(bytes)} of room.',
+        _ => 'Deleted. That freed up ${sizeText(bytes)}.',
       }),
     ),
   );

@@ -147,7 +147,7 @@ void main() {
     expect(find.text('Recordings'), findsOneWidget);
     expect(find.text('PDFs'), findsNothing);
     // Nothing that could go, and no copies elsewhere.
-    expect(find.text('Make room'), findsNothing);
+    expect(find.text('Free up space'), findsNothing);
     expect(find.textContaining('Documents folder'), findsNothing);
     expect(find.text('Mostly recordings'), findsOneWidget);
     expect(find.text('Mostly writing and typing'), findsOneWidget);
@@ -210,7 +210,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await db.select(db.notebookVersions).get(), isEmpty);
-    expect(find.text('Make room'), findsNothing);
+    expect(find.text('Free up space'), findsNothing);
     // The picture only the old version had went with it.
     expect(images.files, isEmpty);
   });
@@ -271,7 +271,7 @@ void main() {
 
     expect(files.shared, 0);
     expect(find.text('Files made to share'), findsNothing);
-    expect(find.text('Deleted. That made 38 MB of room.'), findsOneWidget);
+    expect(find.text('Deleted. That freed up 38 MB.'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('says when it could not measure', (tester, db) async {
