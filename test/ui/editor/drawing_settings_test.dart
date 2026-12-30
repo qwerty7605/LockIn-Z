@@ -16,11 +16,13 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await pickInMenu(tester, 'Drawing settings');
+    await openDrawingSettings(tester);
     expect(find.text('0.6 seconds'), findsOne);
 
     await tester.drag(find.byType(Slider), const Offset(400, 0));
-    await tester.tap(find.widgetWithText(FilterChip, 'Highlighter'));
+    final highlighter = find.widgetWithText(FilterChip, 'Highlighter');
+    await tester.ensureVisible(highlighter);
+    await tester.tap(highlighter);
     await tester.pumpAndSettle();
 
     expect(find.text('2.0 seconds'), findsOne);
@@ -28,9 +30,12 @@ void main() {
     expect(saved.holdTime, ToolPreferences.maxHoldTime);
     expect(saved.straight, {EditorTool.tape, EditorTool.highlighter});
 
-    await tester.tap(
-      find.widgetWithText(SwitchListTile, 'Hold for a perfect shape'),
+    final hold = find.widgetWithText(
+      SwitchListTile,
+      'Hold for a perfect shape',
     );
+    await tester.ensureVisible(hold);
+    await tester.tap(hold);
     await tester.pumpAndSettle();
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
   });
@@ -38,7 +43,7 @@ void main() {
   testWidgetsWithDatabase('picks what quick touches do', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await pickInMenu(tester, 'Drawing settings');
+    await openDrawingSettings(tester);
 
     Future<void> pick(String touch, String action) async {
       final tile = find.widgetWithText(ListTile, touch);
@@ -68,7 +73,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await pickInMenu(tester, 'Drawing settings');
+    await openDrawingSettings(tester);
     final volume = find.descendant(
       of: find.ancestor(of: find.text('Volume'), matching: find.byType(Row)),
       matching: find.byType(Slider),

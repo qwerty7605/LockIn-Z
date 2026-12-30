@@ -6,8 +6,8 @@ import 'tool_preferences.dart';
 enum ToolBarPlace { top, bottom, left, right, floating }
 
 /// Things that can have a button on the tool bar, besides the tools: most
-/// are in the ⋮ menu. Stored by name, so values can be added but never
-/// renamed.
+/// are in one of the notebook's menus too. Stored by name, so values can be
+/// added but never renamed.
 enum ToolBarShortcut {
   undo,
   redo,

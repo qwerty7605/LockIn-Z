@@ -13,9 +13,7 @@ import 'package:provider/provider.dart';
 import '../../helpers/database.dart';
 import '../../helpers/editor.dart';
 
-Future<void> _toggle(WidgetTester tester) async {
-  await pickInMenu(tester, 'Laser pointer');
-}
+Future<void> _toggle(WidgetTester tester) => tapTool(tester, 'Laser pointer');
 
 Future<void> _line(WidgetTester tester, Offset from, Offset by) async {
   final finger = await tester.startGesture(from);
@@ -61,8 +59,26 @@ void main() {
     final page = (await PageRepository(db).getPages(notebook.id)).single;
     expect(await PageRepository(db).getStrokes(page.id), isEmpty);
 
-    // Off again: back to the pen, and off the bar.
-    await _toggle(tester);
+    // Its button stays when there's another tool to go on with.
+    await tester.tap(find.byTooltip('Pen'));
+    await tester.pumpAndSettle();
+    expect(viewModel.tool, EditorTool.pen);
+    expect(button, findsOne);
+  });
+
+  testWidgetsWithDatabase('without a button it has one while it is used, as '
+      "with the pen's own button", (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    final viewModel = tester
+        .element(find.byType(PageCanvas))
+        .read<EditorViewModel>();
+    expect(button, findsNothing);
+    viewModel.switchTool(EditorTool.laser);
+    await tester.pumpAndSettle();
+    expect(button, findsOne);
+    viewModel.switchTool(EditorTool.laser);
+    await tester.pumpAndSettle();
     expect(viewModel.tool, EditorTool.pen);
     expect(button, findsNothing);
   });

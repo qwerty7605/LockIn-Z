@@ -107,9 +107,8 @@ class _TimerButtonState extends State<_TimerButton> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => showStudyTimer(context),
-                // Room for a finger around it.
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                  padding: FloatingPill.touchArea,
                   child: FloatingPill(
                     icon: Icon(
                       icon,

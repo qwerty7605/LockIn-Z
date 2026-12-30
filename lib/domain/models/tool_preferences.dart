@@ -96,8 +96,7 @@ enum EditorTool {
   final int? defaultColor;
 
   /// Whether it has a button on the tool bar until the user says otherwise.
-  /// The laser is for showing others something, which most don't do daily:
-  /// it's in the ⋮ menu.
+  /// The laser is for showing others something, which most don't do daily.
   bool get startsOnBar => this != laser;
 
   /// Whether the tool has a size to pick.

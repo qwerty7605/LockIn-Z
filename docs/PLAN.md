@@ -486,6 +486,8 @@ Asked for by the owner: the calculator was a sheet over the notes, so nobody cou
 6. Sums, words and pictures land on the page beside the windows, and a text added after another goes under it.
 
 ## 64. A notebook's menu that can be read at a glance, 2026-12-30
+Shorter still since section 68.
+
 Asked for by the owner: ⋮ in a notebook had grown to more than 30 lines. Branch `feature/shorter-notebook-menu`.
 1. It has 13 or so now. What's opened most stays in it (study guide, study timer, finding, another notebook, calculator, reading aloud, recordings, versions, feedback), and the rest is in four parts: Add to page, Pages, Writing and drawing, Share. A part opens in the menu's place, under its name, which leads back.
 2. Everything in it and which part it's in: `EditorMenuItem` (`ui/editor/widgets/editor_menu.dart`). New things go in a part. `MenuInParts` can do the same for any other menu that gets too long. The sections above this one, and the older ones below, name what was right in ⋮ then.
@@ -514,6 +516,13 @@ Asked for by the owner: with many tools, one toolbar gets crowded. Branch `featu
 3. Switched off, its tools go to the end of the first one, so none is lost. Switched on again, it gets them back.
 4. The first keeps a tool to write with. The hand is only there, and the laser too while it's on neither.
 5. Remembered on this device only, as before. What was saved before there were two is the first one.
+
+## 68. Eight lines in a notebook's menu, 2026-12-30
+Asked for by the owner. Branch `feature/notebook-menu-eight-lines`.
+1. ⋮ has 8 lines on a phone now: finding, another notebook, "Study tools" (study guide, study timer, calculator, reading aloud), "Add to page", "Share", recordings, versions and feedback.
+2. The page number over the pages is a button. Its menu has everything about pages: `EditorMenuPart.pages`, shown by `PageNumber`. New there: "Go to page".
+3. Tools to write and draw with are on the toolbar only, put there with +: also the ruler, the zoom box and the laser. How they work (writing to text, writing sound, perfect shapes, straight lines, the pen's button, quick touches) is in + → "Settings", which was "Drawing settings" in ⋮.
+4. The first page can be pulled down below the page number and the last one up, so that it never hides a corner to write in (`PageScroller.cornerRoom`).
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

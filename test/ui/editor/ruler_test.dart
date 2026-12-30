@@ -22,9 +22,7 @@ import '../../helpers/editor.dart';
 
 const _half = RulerViewModel.halfThickness;
 
-Future<void> _toggle(WidgetTester tester) async {
-  await pickInMenu(tester, 'Ruler');
-}
+Future<void> _toggle(WidgetTester tester) => tapTool(tester, 'Ruler');
 
 RulerViewModel _ruler(WidgetTester tester) =>
     tester.widget<RulerOverPages>(find.byType(RulerOverPages)).ruler;

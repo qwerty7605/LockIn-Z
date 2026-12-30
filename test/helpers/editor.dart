@@ -230,23 +230,53 @@ Future<void> closeToolBarSheet(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Opens the ⋮ menu of a notebook, and the part of it that has [item].
-/// [button] says which notebook's, if there are more.
+/// Opens the settings for writing and drawing.
+Future<void> openDrawingSettings(WidgetTester tester) async {
+  await openToolBarSheet(tester);
+  await tester.tap(find.text('Settings'));
+  await tester.pumpAndSettle();
+}
+
+/// Taps the button of [tool] on the toolbar, which first gets one with + if it
+/// has none.
+Future<void> tapTool(WidgetTester tester, String tool) async {
+  final button = find.byTooltip(tool);
+  if (button.evaluate().isEmpty) {
+    await openToolBarSheet(tester);
+    await tapInToolBarSheet(tester, find.text(tool));
+    await closeToolBarSheet(tester);
+  }
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+/// Opens the menu of a notebook that has [item]: that of the page number, or
+/// ⋮ and the part of it where [item] is. [button] is the ⋮ of the notebook
+/// meant, if there are two.
 Future<void> openMenuWith(
   WidgetTester tester,
   String item, {
   Finder? button,
 }) async {
+  final part = [
+    for (final each in EditorMenuItem.values)
+      if (each.label == item) each.part,
+  ].firstOrNull;
+  if (part == EditorMenuPart.pages) {
+    await tester.tap(find.byTooltip(part!.label));
+    await tester.pumpAndSettle();
+    return;
+  }
   await tester.tap(button ?? find.byTooltip('More options'));
   await tester.pumpAndSettle();
-  for (final each in EditorMenuItem.values) {
-    if (each.label != item || each.part == null) continue;
-    await tester.tap(find.text(each.part!.label));
-    await tester.pumpAndSettle();
-  }
+  if (part == null) return;
+  await tester.tap(find.text(part.label));
+  await tester.pumpAndSettle();
 }
 
-/// Picks [item] in the ⋮ menu of a notebook, as [openMenuWith] opens it.
+/// Picks [item] in one of a notebook's menus, as [openMenuWith] opens it.
 Future<void> pickInMenu(
   WidgetTester tester,
   String item, {

@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A small rounded label that floats over the pages, such as the page number.
@@ -7,7 +8,11 @@ class FloatingPill extends StatelessWidget {
     this.icon,
     required this.text,
     required this.spoken,
+    this.opensMenu = false,
   });
+
+  /// Around one that can be tapped, which is as high as a finger needs then.
+  static const touchArea = EdgeInsets.only(left: 8, top: 12, bottom: 12);
 
   /// Before [text], about as tall as it.
   final Widget? icon;
@@ -15,6 +20,9 @@ class FloatingPill extends StatelessWidget {
 
   /// What a screen reader says.
   final String spoken;
+
+  /// Whether a tap on it opens a menu, which an arrow after [text] shows.
+  final bool opensMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +48,14 @@ class FloatingPill extends StatelessWidget {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+              if (opensMenu) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  LucideIcons.chevronDown,
+                  size: 14,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
             ],
           ),
         ),
