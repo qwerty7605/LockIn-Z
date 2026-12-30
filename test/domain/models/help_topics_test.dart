@@ -48,15 +48,18 @@ void main() {
     final parts = {
       for (final item in EditorMenuItem.values) item.label: item.part?.label,
     };
+    final names = {for (final part in EditorMenuPart.values) part.label};
+    bool isThere(String? first, String? second) => names.contains(first)
+        ? parts[second] == first
+        // Other menus have a ⋮ too, without parts.
+        : parts[first] == null && parts[second] == null;
     final wrong = [
       for (final topic in _topics)
         for (final step in topic.steps)
           for (final path in RegExp(
             r'⋮ → \*([^*]+)\*(?: → \*([^*]+)\*)?',
           ).allMatches(step))
-            if (parts[path[1]] != null ||
-                (parts[path[2]] ?? path[1]) != path[1])
-              path[0],
+            if (!isThere(path[1], path[2])) path[0],
     ];
 
     expect(wrong, isEmpty);

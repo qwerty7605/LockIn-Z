@@ -50,15 +50,21 @@ void main() {
       EditorTool.pen.defaultColor,
     );
 
-    // Deleted from the Toolbar sheet.
-    await pickInMenu(tester, 'Toolbar');
-    final delete = _tooltipStarting('Delete Pen');
-    await tester.ensureVisible(delete);
+    // Taken off the toolbar it's still a favorite, to put back there.
+    await openToolBarSheet(tester);
+    final tile = find.text('Pen, black, size 2');
+    await tapInToolBarSheet(tester, tile);
+    expect(favorite, findsNothing);
+    expect((await _savedTools(tester, db)).favorites, hasLength(1));
+    await tester.tap(tile);
     await tester.pumpAndSettle();
-    await tester.tap(delete);
+    expect(favorite, findsOneWidget);
+
+    // Deleted where the toolbar is arranged.
+    await tester.tap(find.text('Arrange'));
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Buttons'))).pop();
-    await tester.pumpAndSettle();
+    await tapInToolBarSheet(tester, _tooltipStarting('Delete Pen'));
+    await closeToolBarSheet(tester);
     expect(favorite, findsNothing);
     expect((await _savedTools(tester, db)).favorites, isEmpty);
   });
@@ -75,11 +81,10 @@ void main() {
         final sizes = _tooltipStarting('Size ');
         expect(sizes, shown ? findsWidgets : findsNothing);
 
-        await pickInMenu(tester, 'Toolbar');
+        await openToolBarSheet(tester, arrange: true);
         await tester.tap(find.text('Colors and sizes on the toolbar'));
         await tester.pumpAndSettle();
-        Navigator.of(tester.element(find.text('Buttons'))).pop();
-        await tester.pumpAndSettle();
+        await closeToolBarSheet(tester);
 
         expect(sizes, shown ? findsNothing : findsWidgets);
       },

@@ -68,7 +68,6 @@ enum EditorMenuItem {
     LucideIcons.settings2,
     EditorMenuPart.writing,
   ),
-  toolBar('Toolbar', LucideIcons.toolCase, EditorMenuPart.writing),
 
   exportPdf('Export PDF', LucideIcons.fileDown, EditorMenuPart.share),
   sharePageImage(

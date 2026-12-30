@@ -1595,7 +1595,6 @@ class _Walk {
     await tap(find.byTooltip('Pen'));
     for (final label in [
       'Drawing settings',
-      'Toolbar',
       'Paper',
       'Page designs',
       'Add a table',
@@ -1620,6 +1619,15 @@ class _Walk {
       await back();
       await go(Routes.notebook(_notes));
     }
+    await tap(find.byTooltip('Add tools'));
+    await see('add tools');
+    await toEnd();
+    await see('add tools, end');
+    await tap(find.text('Arrange'));
+    await see('arrange the toolbar');
+    await toEnd();
+    await see('arrange the toolbar, end');
+    await back();
     await tap(find.byTooltip('Bookmarks'));
     await see('bookmarks');
     await back();

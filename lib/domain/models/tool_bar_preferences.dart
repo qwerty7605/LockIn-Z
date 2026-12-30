@@ -39,6 +39,17 @@ enum ToolBarShortcut {
 
   /// Opens the calculator.
   calculator,
+
+  /// Opens the study guide.
+  study,
+
+  /// These put something on the page.
+  note,
+  table,
+  link,
+
+  /// Opens the pages saved as designs.
+  pageDesigns,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.

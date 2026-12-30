@@ -195,6 +195,41 @@ Future<void> openToolOptions(WidgetTester tester, String label) async {
   expect(find.byType(ToolOptionsPanel), findsOneWidget);
 }
 
+/// Opens what can go on the toolbar, or the page beside that, where it's
+/// arranged.
+Future<void> openToolBarSheet(
+  WidgetTester tester, {
+  bool arrange = false,
+}) async {
+  await tester.tap(find.byTooltip('Add tools'));
+  await tester.pumpAndSettle();
+  if (!arrange) return;
+  await tester.tap(find.text('Arrange'));
+  await tester.pumpAndSettle();
+}
+
+/// Scrolls the sheet that [openToolBarSheet] opened to [what].
+Future<void> showInToolBarSheet(WidgetTester tester, Finder what) async {
+  final list = find.byType(Scrollable).last;
+  tester.state<ScrollableState>(list).position.jumpTo(0);
+  await tester.pump();
+  await tester.scrollUntilVisible(what, 100, scrollable: list);
+  await tester.pumpAndSettle();
+}
+
+/// Taps [what] in the sheet that [openToolBarSheet] opened, wherever it is.
+Future<void> tapInToolBarSheet(WidgetTester tester, Finder what) async {
+  await showInToolBarSheet(tester, what);
+  await tester.tap(what);
+  await tester.pumpAndSettle();
+}
+
+/// Closes the sheet that [openToolBarSheet] opened.
+Future<void> closeToolBarSheet(WidgetTester tester) async {
+  Navigator.of(tester.element(find.text('Arrange'))).pop();
+  await tester.pumpAndSettle();
+}
+
 /// Opens the ⋮ menu of a notebook, and the part of it that has [item].
 /// [button] says which notebook's, if there are more.
 Future<void> openMenuWith(
