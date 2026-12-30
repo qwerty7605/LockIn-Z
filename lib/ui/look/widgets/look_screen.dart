@@ -59,7 +59,7 @@ class LookScreen extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     return Scaffold(
-      appBar: AppBar(title: const ScreenTitle('Colors and words')),
+      appBar: AppBar(title: const ScreenTitle('Appearance')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32) + rowMargins(context),
         children: [
