@@ -107,7 +107,8 @@ class _FocusScreenState extends State<FocusScreen> {
                       child: TextButton.icon(
                         onPressed: () => _chooseSound(context),
                         icon: Icon(
-                          timer.calm == CalmSound.none
+                          timer.calm == CalmSound.none ||
+                                  viewModel.isSoundPaused
                               ? LucideIcons.volumeX
                               : LucideIcons.volume2,
                         ),

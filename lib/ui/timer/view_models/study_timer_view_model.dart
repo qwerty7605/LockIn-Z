@@ -31,6 +31,9 @@ class StudyTimerViewModel extends ChangeNotifier {
       _ownSounds = sounds;
       notifyListeners();
     }, onError: _report);
+    _soundSubscription = _soundRepository?.changes.listen(
+      (_) => notifyListeners(),
+    );
     _subscription = _settingsRepository.watchStudyTimer().listen((timer) {
       _timer = timer;
       _isLoading = false;
@@ -49,6 +52,7 @@ class StudyTimerViewModel extends ChangeNotifier {
   List<Subject> _subjects = const [];
   StreamSubscription<List<OwnSound>>? _soundsSubscription;
   List<OwnSound> _ownSounds = const [];
+  StreamSubscription<void>? _soundSubscription;
   bool _isAddingSound = false;
   String? _soundProblem;
   final _finished = StreamController<TimerPhase>.broadcast();
@@ -134,15 +138,21 @@ class StudyTimerViewModel extends ChangeNotifier {
   }
 
   /// Picks the calm sound to focus with. When focus isn't running, it
-  /// plays for a few seconds, to hear it.
+  /// plays for a few seconds, to hear it. Picking the same one again goes on
+  /// with it if it [isSoundPaused].
   Future<void> setCalm(BackgroundSound calm) {
     _soundProblem = null;
     final timer = _timer.finishedAt(_clock());
     if (!(timer.isRunning && timer.phase == TimerPhase.focus)) {
       _soundRepository?.tryCalm(calm, timer.calmVolume);
+    } else if (calm == timer.calm) {
+      _soundRepository?.playAgain();
     }
     return _change((timer) => timer.withChoices(calm: calm));
   }
+
+  /// Whether the sound is paused, as headphones came off.
+  bool get isSoundPaused => _soundRepository?.isPaused ?? false;
 
   /// The sound files the user added, oldest first.
   List<OwnSound> get ownSounds => _ownSounds;
@@ -274,6 +284,7 @@ class StudyTimerViewModel extends ChangeNotifier {
     _subscription.cancel();
     _subjectsSubscription?.cancel();
     _soundsSubscription?.cancel();
+    _soundSubscription?.cancel();
     _finished.close();
     super.dispose();
   }

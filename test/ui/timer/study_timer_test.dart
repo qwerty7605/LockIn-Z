@@ -5,6 +5,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/study_sound_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
+import 'package:lockin_z/ui/timer/view_models/study_sounds_view_model.dart';
 import 'package:lockin_z/ui/timer/widgets/study_timer.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -288,6 +289,64 @@ void main() {
     // Focus isn't running, so the rain was only a taste.
     await tester.pump(StudySoundRepository.previewLength);
     expect(player.events.last, 'stop');
+  });
+
+  testWidgetsWithDatabase('says that headphones coming off paused the sound, '
+      'which goes on when tapped', (tester, db) async {
+    final settings = SettingsRepository(db);
+    final player = FakeStudySoundPlayer();
+    final sounds = StudySoundRepository(player);
+    await settings.changeStudyTimer(
+      (timer) => timer
+          .withChoices(calm: CalmSound.rain)
+          .started(DateTime.now().toUtc()),
+    );
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider.value(value: settings),
+          Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider.value(value: sounds),
+          // Plays the sound, as in the app.
+          ChangeNotifierProvider(
+            lazy: false,
+            create: (_) => StudySoundsViewModel(
+              settingsRepository: settings,
+              soundRepository: sounds,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(player.events, ['play rain 0.5']);
+    await tester.tap(find.byType(ActionChip));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sounds'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sounds'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('rain while you focus'), findsOneWidget);
+
+    player.headphones.add(null);
+    await tester.pumpAndSettle();
+    expect(player.events.last, 'stop at once');
+    expect(find.textContaining('rain paused'), findsOneWidget);
+    final why = find.textContaining('your headphones came off');
+    expect(why, findsOneWidget);
+
+    await tester.ensureVisible(find.text('Rain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rain'));
+    await tester.pumpAndSettle();
+    expect(player.events.last, 'play rain 0.5');
+    expect(why, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('adds a sound file of the user, plays it and '

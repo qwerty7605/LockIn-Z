@@ -6,6 +6,7 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 
 import '../../domain/models/study_timer.dart';
 import 'calm_sounds.dart';
+import 'headphones.dart';
 import 'sound_engine.dart';
 import 'sound_file_player.dart';
 import 'sound_store.dart';
@@ -36,8 +37,12 @@ abstract interface class StudySoundPlayer {
   /// Makes the sound that [playCalm] plays [volume] loud.
   void setCalmVolume(double volume);
 
-  /// Fades the sound that [playCalm] plays out.
-  Future<void> stopCalm();
+  /// Fades the sound that [playCalm] plays out, or silences it [atOnce].
+  Future<void> stopCalm({bool atOnce = false});
+
+  /// Says when headphones come off, just before the sound would go on from
+  /// the loudspeaker.
+  Stream<void> get headphonesOff;
 
   /// Whether this phone can play the file kept of [sound].
   Future<bool> canPlay(OwnSound sound);
@@ -88,7 +93,7 @@ class DeviceStudySoundPlayer implements StudySoundPlayer {
         playing.fade(_calmVolume, const Duration(milliseconds: 300));
         return;
       }
-      _fadeOutCalm();
+      _endCalm(_longFade);
       if (sound is OwnSound) _closeSoon(_afterFade);
       final playing = switch (sound) {
         final CalmSound sound => await _loop(sound),
@@ -118,10 +123,13 @@ class DeviceStudySoundPlayer implements StudySoundPlayer {
   }
 
   @override
-  Future<void> stopCalm() => _then(() async {
-    _fadeOutCalm();
+  Future<void> stopCalm({bool atOnce = false}) => _then(() async {
+    _endCalm(atOnce ? _shortFade : _longFade);
     _closeSoon(_afterFade);
   });
+
+  @override
+  Stream<void> get headphonesOff => const Headphones().cameOff;
 
   @override
   Future<bool> canPlay(OwnSound sound) async =>
@@ -151,13 +159,15 @@ class DeviceStudySoundPlayer implements StudySoundPlayer {
     await _letGo();
   });
 
+  /// Too short to hear, but it keeps the end of a sound from clicking.
   static const _shortFade = Duration(milliseconds: 40);
+  static const _longFade = Duration(milliseconds: 900);
 
   /// When a sound that's fading out is over for sure.
   static const _afterFade = Duration(seconds: 3);
 
-  void _fadeOutCalm() {
-    _calm?.end(const Duration(milliseconds: 900));
+  void _endCalm(Duration fade) {
+    _calm?.end(fade);
     _calm = null;
     _calmSound = null;
   }

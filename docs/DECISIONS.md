@@ -159,6 +159,7 @@ Like the writing sound, the alarm and calm sounds are made in Dart from filtered
 ## The user's own sounds beside them (2026-12-31)
 - **Played by `just_audio`, the phone's own player**, not by SoLoud like the app's sounds: it knows M4A, which voice recorders make, and reads a long file bit by bit instead of holding it in the memory. It has no fading, so the app turns its volume up and down in small steps.
 - **It plays beside other apps' sounds and doesn't pause them**, as the app's own calm sounds do.
+- **Quiet when headphones come off**, as Android and Apple ask of apps that play music: everyone around would hear it otherwise. It stays quiet when the user leaves the app and comes back, until they tap the sound or focus starts anew. `Headphones.kt` listens for it ourselves, because `audio_session` only hears of it while it has the phone's sound to itself, which would pause what other apps play.
 - **The files stay on the device.** Nothing else about the timer but the time studied is in the backups, and a few songs would make a backup many times bigger.
 
 ## One accent color on plain grays, light and dark (2026-12-24)

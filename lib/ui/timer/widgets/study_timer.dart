@@ -317,7 +317,8 @@ class _TimerSheet extends StatelessWidget {
               summary: [
                 alarmName(context, timer.alarm),
                 if (timer.calm != CalmSound.none)
-                  '${calmName(timer.calm)} while you focus',
+                  '${calmName(timer.calm)} '
+                      '${viewModel.isSoundPaused ? 'paused' : 'while you focus'}',
               ].join(', '),
               children: [
                 Padding(

@@ -603,6 +603,7 @@ Asked for by the owner: not only the five sounds that are there. Branch `feature
 2. The app keeps a copy of its own, so the file can be moved or deleted. It's called what the file was, and ✕ deletes the copy after asking.
 3. A long one goes on where it stopped, as long as the app is open, instead of starting anew with every session.
 4. MP3, M4A, AAC, WAV, OGG, FLAC, AMR and WebM, up to 200 MB. Anything else is refused, with what to try instead.
+5. When headphones come off or run out, the background sound stops at once, the app's own ones too, as music apps do (`Headphones.kt`). The timer goes on, and says why it's quiet. Tapping the sound plays it again, and so does the next focus session.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

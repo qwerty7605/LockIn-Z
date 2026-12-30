@@ -271,8 +271,11 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
           ProblemText(problem)
         else
           Text(
-            'It plays while focus runs and the app is open, and stops for '
-            'breaks. Picking one plays a little of it.',
+            viewModel.isSoundPaused
+                ? 'Paused because your headphones came off. Tap the sound to '
+                      'play it again.'
+                : 'It plays while focus runs and the app is open, and stops '
+                      'for breaks. Picking one plays a little of it.',
             style: theme.textTheme.bodySmall,
           ),
       ],

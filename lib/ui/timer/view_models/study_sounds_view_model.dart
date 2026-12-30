@@ -55,8 +55,9 @@ class StudySoundsViewModel extends ChangeNotifier {
     final focusing = timer.isRunning && timer.phase == TimerPhase.focus;
     final before = playing;
     _soundRepository.setCalm(
-      focusing && _inFront ? timer.calm : CalmSound.none,
+      focusing ? timer.calm : CalmSound.none,
       timer.calmVolume,
+      isAway: !_inFront,
     );
     if (timer.endsAt case final endsAt? when _inFront) {
       // Looks again when the part ends: a break needs quiet.

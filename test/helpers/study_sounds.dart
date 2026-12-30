@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,9 @@ class FakeStudySoundPlayer implements StudySoundPlayer {
   /// Whether the phone can play the user's files.
   bool playsFiles = true;
 
+  /// The headphones: an event takes them off.
+  final headphones = StreamController<void>.broadcast(sync: true);
+
   @override
   Future<void> playCalm(BackgroundSound sound, double volume) async =>
       events.add(
@@ -25,7 +29,11 @@ class FakeStudySoundPlayer implements StudySoundPlayer {
   void setCalmVolume(double volume) => events.add('volume $volume');
 
   @override
-  Future<void> stopCalm() async => events.add('stop');
+  Future<void> stopCalm({bool atOnce = false}) async =>
+      events.add(atOnce ? 'stop at once' : 'stop');
+
+  @override
+  Stream<void> get headphonesOff => headphones.stream;
 
   @override
   Future<bool> canPlay(OwnSound sound) async => playsFiles;
