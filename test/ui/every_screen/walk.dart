@@ -2155,6 +2155,15 @@ class _Walk {
     await tap(find.text('Make quiz'));
     await see('study, what a quiz uses');
     await back();
+    // With more pages than one, it asks which.
+    await go(Routes.notebooks);
+    await go(Routes.studyPath(_planner));
+    await tap(find.text('Quiz'));
+    await tap(find.text('Make quiz'));
+    await see('study, which pages');
+    await tester.enterText(find.widgetWithText(TextField, 'From page'), '0');
+    await see('study, no such page');
+    await back();
 
     _planServer.use(20);
     await again();

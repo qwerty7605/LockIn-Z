@@ -72,16 +72,24 @@ class NotebookTextRepository {
   /// reads at once, for about a cent with gpt-6-luna.
   static const maxLength = 300000;
 
-  /// The words on [notebookId]'s pages, page by page, up to [maxLength].
-  /// Each page's PDF text comes first, then its typed text, handwriting and
-  /// the words in its pictures from the top down. Handwriting is read in the
-  /// language picked for it, if that's on the phone.
+  /// The words on [notebookId]'s pages, or only on those of [range], page by
+  /// page, up to [maxLength]. Each page's PDF text comes first, then its typed
+  /// text, handwriting and the words in its pictures from the top down.
+  /// Handwriting is read in the language picked for it, if that's on the
+  /// phone.
   ///
   /// Scanned pages of PDFs are read too, which takes a while the first time;
   /// see [OnScan].
-  Future<NotebookText> read(String notebookId, {OnScan? onScan}) async {
+  Future<NotebookText> read(
+    String notebookId, {
+    PageRange? range,
+    OnScan? onScan,
+  }) async {
     final reader = await handwritingLanguage();
-    final pageCount = (await _pageRepository.getPages(notebookId)).length;
+    final numbers = [
+      for (final page in await _pageRepository.getPages(notebookId))
+        if (range?.has(page.position + 1) ?? true) page.position + 1,
+    ];
     var handwritingUnread = false;
     var hasPictures = false;
     final pdfTexts = <String, List<String>>{};
@@ -90,7 +98,7 @@ class NotebookTextRepository {
     final pagesRead = <NotesPage>[];
     var length = 0;
     try {
-      final pages = _pageRepository.readNotebook(notebookId);
+      final pages = _pageRepository.readNotebook(notebookId, range: range);
       await for (final (page, content) in pages) {
         final number = page.position + 1;
         final words = await pageWords(
@@ -99,7 +107,12 @@ class NotebookTextRepository {
           pdfTexts: pdfTexts,
           content: content,
           scans: scans,
-          onScan: () => onScan?.call((page: number, pages: pageCount)) ?? true,
+          onScan: () =>
+              onScan?.call((
+                page: numbers.indexOf(number) + 1,
+                pages: numbers.length,
+              )) ??
+              true,
         );
         handwritingUnread |= words.handwritingUnread;
         hasPictures |= content.images.isNotEmpty || page.pdf != null;
@@ -145,50 +158,47 @@ class NotebookTextRepository {
     );
   }
 
+  /// How many pages [notebookId] has, and whether any are a PDF's.
+  Future<({int count, bool hasPdf})> pagesOf(String notebookId) async {
+    final pages = await _pageRepository.getPages(notebookId);
+    return (count: pages.length, hasPdf: pages.any((page) => page.pdf != null));
+  }
+
   /// How many letters a page of print has, about.
   static const _usualPage = 1700;
 
-  /// About how many tokens [read] will give the AI of [notebookId], to tell
-  /// before it does. That's quick: handwriting, photos and scanned pages are
-  /// only guessed at, as reading them can take minutes.
-  Future<int> aboutTokens(String notebookId) async {
-    var letters = 0;
-    var bytes = 0;
-    void add(int more) {
-      letters += more;
-      bytes += more;
-    }
-
-    void addText(String text) {
-      letters += text.length;
-      bytes += utf8.encode(text).length;
-    }
-
+  /// About how much [read] will give the AI of each of [notebookId]'s pages,
+  /// to tell before it does. That's quick: handwriting, photos and scanned
+  /// pages are only guessed at, as reading them can take minutes.
+  Future<NotesSize> sizeOf(String notebookId) async {
     final typed = await _pageRepository.getTextsByPage(notebookId);
-    for (final text in typed.values.expand((texts) => texts)) {
-      addText(text.content);
-    }
-    // Written by hand, most letters take a stroke.
-    final (:strokes, :photos) = await _pageRepository.countInk(notebookId);
-    add(strokes + photos * _usualPage);
+    final ink = await _pageRepository.countInk(notebookId);
     final pdfTexts = <String, List<String>>{};
+    final sizes = <({int letters, int bytes})>[];
     for (final page in await _pageRepository.getPages(notebookId)) {
-      final pdf = page.pdf;
-      if (pdf == null) continue;
-      final texts = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
-      if (pdf.index >= texts.length) continue;
-      final text = texts[pdf.index];
-      // One that says next to nothing is most likely a scan.
-      if (text.length < 20) {
-        add(_usualPage);
-      } else {
-        addText(text);
+      // Written by hand, most letters take a stroke.
+      final (:strokes, :photos) = ink[page.id] ?? (strokes: 0, photos: 0);
+      var guessed = strokes + photos * _usualPage;
+      final texts = [...?typed[page.id]?.map((text) => text.content)];
+      if (page.pdf case final pdf?) {
+        final all = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
+        final text = pdf.index < all.length ? all[pdf.index] : null;
+        // One that says next to nothing is most likely a scan.
+        if (text != null && text.length < 20) {
+          guessed += _usualPage;
+        } else if (text != null) {
+          texts.add(text);
+        }
       }
+      sizes.add((
+        letters: texts.fold(guessed, (sum, text) => sum + text.length),
+        bytes: texts.fold(
+          guessed,
+          (sum, text) => sum + utf8.encode(text).length,
+        ),
+      ));
     }
-    if (letters > maxLength) bytes = bytes * maxLength ~/ letters;
-    // In most languages a token is some four bytes: four letters of English,
-    // two of Russian or Arabic, and between one and two of Chinese or Hindi.
-    return bytes ~/ 4;
+    return NotesSize(sizes, atOnce: maxLength);
   }
 
   /// The words on the page [pageId] of [notebookId], to read aloud. [pdfTexts]

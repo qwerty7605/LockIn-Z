@@ -22,10 +22,13 @@ typedef _Part = ({int first, int last, int share});
 
 /// Thrown when a notebook has no words for the AI to study.
 class NothingToStudyException implements Exception {
-  const NothingToStudyException(this.notebookText);
+  const NothingToStudyException(this.notebookText, {this.pages});
 
   /// What was read, to say why there was nothing.
   final NotebookText notebookText;
+
+  /// The only pages that were read; null if all were.
+  final PageRange? pages;
 }
 
 /// What the AI made, what it used, and what it read.
@@ -113,10 +116,14 @@ class StudyRepository {
         'Student: ${jsonEncode(asked)}';
   }
 
-  /// About how many tokens the AI reads of [notebookId]'s notes: see
-  /// [NotebookTextRepository.aboutTokens].
-  Future<int> aboutNotes(String notebookId) =>
-      _notebookTextRepository.aboutTokens(notebookId);
+  /// How many pages [notebookId] has, and whether any are a PDF's.
+  Future<({int count, bool hasPdf})> pagesOf(String notebookId) =>
+      _notebookTextRepository.pagesOf(notebookId);
+
+  /// About how much there is for the AI to read on [notebookId]'s pages: see
+  /// [NotebookTextRepository.sizeOf].
+  Future<NotesSize> sizeOfNotes(String notebookId) =>
+      _notebookTextRepository.sizeOf(notebookId);
 
   /// Whether [notebookId] has handwriting the AI wouldn't get yet: see
   /// [NotebookTextRepository.hasUnreadHandwriting].
@@ -137,15 +144,17 @@ class StudyRepository {
   }
 
   /// Has the AI summarize [notebookId]'s notes, and keeps the summary in
-  /// place of the one before. Throws [NothingToStudyException] if the
-  /// notebook has no words, or [AiException] if the AI can't answer.
-  /// Reading scanned pages takes a while; see [OnScan].
+  /// place of the one before. Of the notes, only [pages] are read and sent if
+  /// there are any. Throws [NothingToStudyException] if they have no words, or
+  /// [AiException] if the AI can't answer. Reading scanned pages takes a
+  /// while; see [OnScan].
   Future<Made<NotebookSummary>> makeSummary(
     String notebookId, {
     String? focus,
+    PageRange? pages,
     OnScan? onScan,
   }) async {
-    final notes = await _notes(notebookId, onScan);
+    final notes = await _notes(notebookId, pages, onScan);
     final answer = await _aiRepository.ask(
       instructions: _aboutNotes,
       text: notes.text,
@@ -255,16 +264,17 @@ class StudyRepository {
 
   /// Has the AI make [count] flashcards of [notebookId]'s notes (at most
   /// [maxFlashcardsAtOnce]), unlike the ones it has, and adds them, no more
-  /// than [count] even if it made more. Throws [NothingToStudyException] or
-  /// [AiException] like [makeSummary].
+  /// than [count] even if it made more. [pages] and what it throws are as for
+  /// [makeSummary].
   Future<Made<List<Flashcard>>> makeFlashcards(
     String notebookId, {
     String? focus,
+    PageRange? pages,
     int count = flashcardsAtOnce,
     OnScan? onScan,
   }) async {
     final asked = count.clamp(1, maxFlashcardsAtOnce);
-    final notes = await _notes(notebookId, onScan);
+    final notes = await _notes(notebookId, pages, onScan);
     final existing = await flashcards(notebookId);
     final fronts = [for (final card in existing) '- ${card.front}'];
     final unlike = fronts.isEmpty
@@ -497,15 +507,16 @@ class StudyRepository {
 
   /// Has the AI write a multiple-choice quiz of up to [count] questions on
   /// [notebookId]'s notes (at most [maxQuizLength]), and keeps it in place
-  /// of the one before. Throws like [makeSummary].
+  /// of the one before. [pages] and what it throws are as for [makeSummary].
   Future<Made<Quiz>> makeQuiz(
     String notebookId, {
     String? focus,
+    PageRange? pages,
     int count = quizLength,
     OnScan? onScan,
   }) async {
     final asked = count.clamp(1, maxQuizLength);
-    final notes = await _notes(notebookId, onScan);
+    final notes = await _notes(notebookId, pages, onScan);
     final parts = _parts(notes, asked, focus);
     final answer = await _aiRepository.ask(
       instructions: _aboutNotes,
@@ -752,12 +763,17 @@ class StudyRepository {
     '',
   );
 
-  Future<NotebookText> _notes(String notebookId, OnScan? onScan) async {
+  Future<NotebookText> _notes(
+    String notebookId,
+    PageRange? pages,
+    OnScan? onScan,
+  ) async {
     final notes = await _notebookTextRepository.read(
       notebookId,
+      range: pages,
       onScan: onScan,
     );
-    if (notes.isEmpty) throw NothingToStudyException(notes);
+    if (notes.isEmpty) throw NothingToStudyException(notes, pages: pages);
     return notes;
   }
 

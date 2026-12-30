@@ -423,10 +423,14 @@ const helpGroups = [
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet. For handwriting the '
             'app asks for a small download first, once.',
+        'For only a part, such as one chapter, type its pages under *From '
+            'page* and *To page*. Nothing else is sent, and it uses less of '
+            "your plan. Count as the app does, such as 500 / 755: a book's "
+            'printed page numbers can differ.',
         "Your notes' words are sent to OpenAI for this. Photos themselves are "
             'never sent.',
         'It can make mistakes, so check what matters in your notes.',
-      ], also: 'ai chatgpt exam test reviewer questions make generate'),
+      ], also: 'ai chatgpt exam test reviewer questions make generate range'),
       HelpTopic('Get, change or end a plan', [
         'Making summaries, flashcards and quizzes with AI needs a plan. '
             'Everything else in the app is free.',

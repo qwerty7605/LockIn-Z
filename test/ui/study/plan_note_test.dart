@@ -39,12 +39,14 @@ void main() {
     ),
   );
 
-  /// The Study screen of a notebook with [notes], for who has [plan], of which
-  /// [used] are used, and a refill after that if [refill].
+  /// The Study screen of a notebook with [notes], and [morePages] with theirs,
+  /// for who has [plan], of which [used] are used, and a refill after that if
+  /// [refill].
   void testNote(
     String description,
     Future<void> Function(WidgetTester tester) body, {
     String notes = 'Mitochondria make ATP.',
+    List<String> morePages = const [],
     PaidPlan? plan,
     double used = 0,
     bool refill = false,
@@ -61,7 +63,7 @@ void main() {
     tryout.server.use(used);
     if (refill) await tryout.buy(plans, null);
     openAi = summaries(1);
-    final notebook = await notebookWith(db, notes);
+    final notebook = await notebookWithPages(db, [notes, ...morePages]);
     await pumpStudy(
       tester,
       db,
@@ -149,6 +151,32 @@ void main() {
         expect(tester.getRect(find.text('Make it')), button);
       },
       notes: long,
+      plan: proMonthly,
+    );
+
+    testNote(
+      'and only counts the pages asked for',
+      (tester) async {
+        await tester.tap(find.text('Make summary'));
+        await tester.pumpAndSettle();
+        expect(says('about 4% of this month'), findsOneWidget);
+        final button = tester.getRect(find.text('Make it'));
+
+        await tester.enterText(find.widgetWithText(TextField, 'To page'), '1');
+        await tester.pumpAndSettle();
+        expect(says('about 2% of this month'), findsOneWidget);
+        expect(tester.getRect(find.text('Make it')), button);
+
+        // Nothing is said of pages there aren't.
+        await tester.enterText(find.widgetWithText(TextField, 'To page'), '');
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Making this uses').hitTestable(),
+          findsNothing,
+        );
+      },
+      notes: long,
+      morePages: [long, long],
       plan: proMonthly,
     );
 
