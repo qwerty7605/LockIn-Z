@@ -239,7 +239,7 @@ void main() {
     await pumpApp(tester, db);
     ThemeData theme() => Theme.of(tester.element(find.byType(Scaffold).last));
 
-    await openSetting(tester, 'Colors and words');
+    await openSetting(tester, 'Appearance');
     expect(theme().colorScheme.primary, const Color(0xFF6E4F80));
 
     await tester.tap(find.bySemanticsLabel('Blue'));

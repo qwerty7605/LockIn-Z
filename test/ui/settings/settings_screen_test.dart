@@ -47,7 +47,7 @@ void main() {
   ) async {
     usePhone(tester);
     await pumpApp(tester, db, showAiCosts: true);
-    for (final page in ['Colors and words', 'Backup', 'AI usage']) {
+    for (final page in ['Appearance', 'Backup', 'AI usage']) {
       await openSetting(tester, page);
       expect(title(page), findsOneWidget, reason: page);
       await goBack(tester);

@@ -38,7 +38,7 @@ class SettingsScreen extends StatelessWidget {
           const SectionHeading('How it looks'),
           _Row(
             icon: LucideIcons.palette,
-            title: 'Colors and words',
+            title: 'Appearance',
             about: 'The main color, light or dark, and bigger words',
             onTap: () => context.go(Routes.lookPath),
           ),

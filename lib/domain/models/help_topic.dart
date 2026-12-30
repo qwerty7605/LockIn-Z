@@ -8,7 +8,7 @@ enum HelpPlace {
   studyTime('Time studied'),
   friends('Study with friends'),
   recentlyDeleted('Recently deleted'),
-  look('Colors and words'),
+  look('Appearance'),
   backup('Backup'),
   storage('Storage'),
 

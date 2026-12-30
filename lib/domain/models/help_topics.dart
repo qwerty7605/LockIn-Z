@@ -99,8 +99,8 @@ const helpGroups = [
       HelpTopic(
         'Change how the app looks',
         [
-          'Tap ☰ → *Settings* → *Colors and words*: the main color, light or '
-              'dark, and how big the words are.',
+          'Tap ☰ → *Settings* → *Appearance*: the main color, light or dark, '
+              'and how big the words are.',
         ],
         opens: HelpPlace.look,
         also: 'dark mode night theme letters font size bigger',
