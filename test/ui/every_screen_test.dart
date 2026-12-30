@@ -1628,6 +1628,30 @@ class _Walk {
     await toEnd();
     await see('arrange the toolbar, end');
     await back();
+    // With a second one, first empty and then with tools.
+    final second = find.widgetWithText(SwitchListTile, 'Second toolbar');
+    await tap(find.byTooltip('Add tools'));
+    await tap(find.text('Arrange'));
+    await downTo(second, last: true);
+    await tap(second);
+    await back();
+    await see('second toolbar, empty');
+    await tap(find.widgetWithText(TextButton, 'Add tools'));
+    for (final tool in const ['Pencil', 'Ruler', 'Laser pointer']) {
+      await downTo(find.text(tool), last: true);
+      await tap(find.text(tool));
+    }
+    await see('second toolbar, adding');
+    await tap(find.text('Arrange'));
+    await see('second toolbar, arranging');
+    await toEnd();
+    await see('second toolbar, arranging, end');
+    await back();
+    await see('second toolbar');
+    await tap(find.byTooltip('Add tools to the second toolbar'));
+    await tap(find.text('Arrange'));
+    await downTo(second, last: true);
+    await tap(second);
     await tap(find.byTooltip('Bookmarks'));
     await see('bookmarks');
     await back();

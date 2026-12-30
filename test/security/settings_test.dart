@@ -60,7 +60,7 @@ void main() {
       await settings.toolPreferences();
       await settings.colorPreferences();
       await settings.textPreferences();
-      await settings.toolBarPreferences();
+      await settings.toolBars();
       await settings.zoomBox();
       await settings.sideBySide();
       await settings.notebookStart();

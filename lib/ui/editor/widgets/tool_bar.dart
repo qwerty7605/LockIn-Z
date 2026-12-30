@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/rendered_stroke.dart';
 import '../../core/color_choice.dart';
@@ -129,13 +130,14 @@ String favoritePenName(FavoritePen pen) =>
     '${pen.tool.label}, ${everydayColorName(pen.color).toLowerCase()}, size '
     '${ToolSizeSlider.formatSize(pen.size)}';
 
-/// The tool bar's buttons after the hand, as the user put them.
+/// The buttons of the tool bar [which], as the user put them.
 List<Widget> _buttons(
   EditorViewModel viewModel,
+  WhichToolBar which,
   ToolOptionsSide optionsSide,
   ToolBarActions actions,
 ) => [
-  for (final button in viewModel.toolBar.buttons)
+  for (final button in viewModel.toolBars.at(which).buttons)
     if (button.tool case final tool?)
       ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide)
     else if (button.shortcut case final shortcut?)
@@ -144,10 +146,10 @@ List<Widget> _buttons(
       FavoritePenButton(viewModel: viewModel, pen: pen),
   // Picked from the menu: shown while it's in use, so it's clear why lines
   // fade, and how to get its options.
-  if (viewModel.tool == EditorTool.laser &&
-      !viewModel.toolBar.buttons.contains(
-        const ToolBarButton.tool(EditorTool.laser),
-      ))
+  if (which == WhichToolBar.first &&
+      viewModel.tool == EditorTool.laser &&
+      viewModel.toolBars.placeOf(const ToolBarButton.tool(EditorTool.laser)) ==
+          null)
     ToolButton(
       viewModel: viewModel,
       tool: EditorTool.laser,
@@ -333,43 +335,40 @@ FavoritePen? _favorite(EditorViewModel viewModel, String? id) {
 /// along the sides.
 const toolBarThickness = 56.0;
 
-/// The hand and the tools in one row, along the top or bottom of tablets.
-/// A tool's color, size and other options open beside it when it's tapped
-/// again.
-class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
+/// A tool bar in one row, along the top or bottom of tablets. A tool's color,
+/// size and other options open beside it when it's tapped again.
+class WideToolBar extends StatelessWidget {
   const WideToolBar({
     super.key,
     required this.viewModel,
+    required this.which,
     required this.actions,
   });
 
   final EditorViewModel viewModel;
+  final WhichToolBar which;
   final ToolBarActions actions;
 
   @override
-  Size get preferredSize => const Size.fromHeight(toolBarThickness);
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: _BarLine(
-      margin: 16,
-      divider: 17,
-      buttons: _buttons(viewModel, ToolOptionsSide.below, actions),
-      quickPicks: viewModel.toolBar.quickPicks ?? true
-          ? _quickPicks(viewModel)
-          : const [],
-      viewModel: viewModel,
-      onAdd: actions.addTools,
-    ),
+  Widget build(BuildContext context) => _BarLine(
+    margin: 16,
+    divider: 17,
+    buttons: _buttons(viewModel, which, ToolOptionsSide.below, actions),
+    quickPicks: viewModel.toolBars.at(which).quickPicks ?? true
+        ? _quickPicks(viewModel)
+        : const [],
+    viewModel: viewModel,
+    which: which,
+    onAdd: actions.addTools,
   );
 }
 
-/// The hand and the tools, for phones, for the sides of the screen, and for
-/// floating.
-class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
+/// A tool bar for phones, for the sides of the screen, and for floating.
+class CompactToolBar extends StatelessWidget {
   const CompactToolBar({
     super.key,
     required this.viewModel,
+    required this.which,
     required this.actions,
     this.axis = Axis.horizontal,
     this.optionsSide = ToolOptionsSide.below,
@@ -377,6 +376,7 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final EditorViewModel viewModel;
+  final WhichToolBar which;
   final ToolBarActions actions;
   final Axis axis;
 
@@ -387,31 +387,30 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? handle;
 
   @override
-  Size get preferredSize => const Size.fromHeight(toolBarThickness);
-
-  @override
   Widget build(BuildContext context) => _BarLine(
     axis: axis,
     margin: 4,
     divider: 7,
     handle: handle,
-    buttons: _buttons(viewModel, optionsSide, actions),
-    quickPicks: viewModel.toolBar.quickPicks ?? false
+    buttons: _buttons(viewModel, which, optionsSide, actions),
+    quickPicks: viewModel.toolBars.at(which).quickPicks ?? false
         ? _quickPicks(viewModel)
         : const [],
     viewModel: viewModel,
+    which: which,
     onAdd: actions.addTools,
   );
 }
 
-/// What's on a tool bar, in one line: the hand, the buttons, the colors and
-/// sizes, and the button that adds tools. They share the length of the bar,
-/// so every one fits on narrow phones too; where even that is too long, such
-/// as beside the pages of a phone on its side, those between the ends
-/// scroll.
+/// What's on a tool bar, in one line: the hand if it's the first, the
+/// buttons, the colors and sizes, and the button that adds tools. They share
+/// the length of the bar, so every one fits on narrow phones too; where even
+/// that is too long, such as beside the pages of a phone on its side, those
+/// between the ends scroll.
 class _BarLine extends StatelessWidget {
   const _BarLine({
     required this.viewModel,
+    required this.which,
     required this.buttons,
     required this.quickPicks,
     required this.onAdd,
@@ -422,6 +421,7 @@ class _BarLine extends StatelessWidget {
   });
 
   final EditorViewModel viewModel;
+  final WhichToolBar which;
   final List<Widget> buttons;
   final List<Widget> quickPicks;
   final VoidCallback onAdd;
@@ -444,18 +444,26 @@ class _BarLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vertical = axis == Axis.vertical;
+    final isFirst = which == WhichToolBar.first;
+    // With a line after each.
+    final parts = [
+      if (isFirst) [(HandButton(viewModel: viewModel), _button)],
+      [for (final button in buttons) (button, _button)],
+      [for (final pick in quickPicks) (pick, _quickPick)],
+    ].where((part) => part.isNotEmpty).toList();
+    final all = parts
+        .expand((part) => part)
+        .fold(_button, (length, each) => length + each.$2);
+    final addLabel = isFirst ? 'Add tools' : 'Add tools to the second toolbar';
     final bar = LayoutBuilder(
       builder: (context, constraints) {
         final room =
             (vertical ? constraints.maxHeight : constraints.maxWidth) -
             2 * margin -
-            (quickPicks.isEmpty ? 2 : 3) * divider -
+            parts.length * divider -
             (handle == null ? 0 : _handle);
-        // The hand and the button that adds tools are always there.
-        final all =
-            (buttons.length + 2) * _button + quickPicks.length * _quickPick;
         final share = (room / all).clamp(_leastButton / _button, 1.0);
-        Widget slot(Widget child, [double length = _button]) => SizedBox(
+        Widget slot(Widget child, double length) => SizedBox(
           width: vertical ? _button : length * share,
           height: vertical ? length * share : _button,
           child: child,
@@ -478,33 +486,46 @@ class _BarLine extends StatelessWidget {
                   height: vertical ? _handle : _button,
                   child: handle,
                 ),
-              Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: axis,
-                  child: Flex(
-                    direction: axis,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      slot(HandButton(viewModel: viewModel)),
-                      line,
-                      ...buttons.map(slot),
-                      if (quickPicks.isNotEmpty) ...[
-                        line,
-                        for (final pick in quickPicks) slot(pick, _quickPick),
+              if (parts.isNotEmpty) ...[
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: axis,
+                    child: Flex(
+                      direction: axis,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (i, part) in parts.indexed) ...[
+                          if (i > 0) line,
+                          for (final (child, length) in part)
+                            slot(child, length),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              line,
-              slot(
-                _ToolBarButton(
-                  label: 'Add tools',
-                  icon: LucideIcons.plus,
-                  picked: false,
-                  onPressed: onAdd,
+                line,
+              ],
+              // An empty bar says what it's for, where there's room.
+              if (parts.isEmpty && !vertical)
+                Tooltip(
+                  message: addLabel,
+                  excludeFromSemantics: true,
+                  child: TextButton.icon(
+                    onPressed: onAdd,
+                    icon: const Icon(LucideIcons.plus),
+                    label: const Text('Add tools'),
+                  ),
+                )
+              else
+                slot(
+                  _ToolBarButton(
+                    label: addLabel,
+                    icon: LucideIcons.plus,
+                    picked: false,
+                    onPressed: onAdd,
+                  ),
+                  _button,
                 ),
-              ),
             ],
           ),
         );

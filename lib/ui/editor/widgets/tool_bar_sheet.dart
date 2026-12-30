@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../core/choice_bar.dart';
 import '../../core/color_choice.dart';
@@ -31,7 +32,7 @@ extension on ToolBarPlace {
   };
 }
 
-/// Everything that can go on the tool bar, by what it's for.
+/// Everything that can go on a tool bar, by what it's for.
 const _groups = <String, List<ToolBarButton>>{
   'Writing and drawing': [
     ToolBarButton.tool(EditorTool.pen),
@@ -81,15 +82,17 @@ const _groups = <String, List<ToolBarButton>>{
 /// The two pages of the sheet.
 enum _Page { add, arrange }
 
-/// Opens what can go on the tool bar, to put there or take off with a tap.
-/// Its second page has where the bar is, [place] being where it is now, and
-/// the order of what's on it. [wideBar] is whether the screen has room for a
-/// long bar along its top or bottom, as tablets do, and [canAdd] whether a
+/// Opens what can go on the tool bar [which], to put there or take off with a
+/// tap. Its second page has where the bar is, the order of what's on it, and
+/// whether there's a second bar. The first one is at [usualPlace] until the
+/// user picks another. [wideBar] is whether the screen has room for a long
+/// bar along its top or bottom, as tablets do, and [canAdd] whether a
 /// shortcut works on this device. Changes show at once.
 Future<void> showToolBarSheet(
   BuildContext context,
   EditorViewModel viewModel, {
-  required ToolBarPlace place,
+  required WhichToolBar which,
+  required ToolBarPlace usualPlace,
   required bool wideBar,
   required bool Function(ToolBarShortcut shortcut) canAdd,
 }) => showSheet<void>(
@@ -100,8 +103,8 @@ Future<void> showToolBarSheet(
     listenable: viewModel,
     builder: (context, _) => _ToolBarSheet(
       viewModel: viewModel,
-      // Until the user picks a place, it's the one the screen picked.
-      place: viewModel.toolBar.place ?? place,
+      which: which,
+      place: viewModel.toolBars.places(usualPlace)[which] ?? usualPlace,
       wideBar: wideBar,
       canAdd: canAdd,
     ),
@@ -111,12 +114,14 @@ Future<void> showToolBarSheet(
 class _ToolBarSheet extends StatefulWidget {
   const _ToolBarSheet({
     required this.viewModel,
+    required this.which,
     required this.place,
     required this.wideBar,
     required this.canAdd,
   });
 
   final EditorViewModel viewModel;
+  final WhichToolBar which;
   final ToolBarPlace place;
   final bool wideBar;
   final bool Function(ToolBarShortcut shortcut) canAdd;
@@ -135,23 +140,38 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
     return null;
   }
 
+  ToolBarPreferences get _bar => widget.viewModel.toolBars.at(widget.which);
+
   /// The bar's buttons, but for favorites deleted elsewhere, as by
   /// restoring a backup.
   List<ToolBarButton> get _buttons => [
-    for (final button in widget.viewModel.toolBar.buttons)
+    for (final button in _bar.buttons)
       if (button.favorite == null || _pen(button) != null) button,
   ];
 
-  /// Whether [button] can't be taken off: the bar keeps a tool, so the pages
-  /// can be written on.
-  bool _isLastTool(ToolBarButton button) =>
-      button.tool != null &&
-      !_buttons.any((other) => other.tool != null && other != button);
+  void _setButtons(List<ToolBarButton> buttons) =>
+      widget.viewModel.setToolBarButtons(widget.which, buttons);
 
-  void _take(ToolBarButton button) => widget.viewModel.setToolBarButtons([
-    for (final other in _buttons)
-      if (other != button) other,
-  ]);
+  /// Puts [button] on this bar or takes it off. Null if it has to stay where
+  /// it is, as the first bar's last tool to write with.
+  VoidCallback? _onTap(ToolBarButton button) {
+    final on = _buttons;
+    final next = on.contains(button)
+        ? [
+            for (final other in on)
+              if (other != button) other,
+          ]
+        : [...on, button];
+    return widget.viewModel.toolBars.withButtons(widget.which, next) == null
+        ? null
+        : () => _setButtons(next);
+  }
+
+  void _switchSecond(bool on) {
+    // This one is about to go.
+    if (widget.which == WhichToolBar.second) Navigator.pop(context);
+    widget.viewModel.setSecondToolBar(on);
+  }
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -163,7 +183,12 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SheetTitle('Toolbar'),
+        SheetTitle(switch (widget.which) {
+          WhichToolBar.second => 'Second toolbar',
+          WhichToolBar.first when widget.viewModel.toolBars.hasSecond =>
+            'First toolbar',
+          WhichToolBar.first => 'Toolbar',
+        }),
         Padding(
           padding: const EdgeInsets.fromLTRB(sheetMargin, 4, sheetMargin, 8),
           child: ChoiceBar(
@@ -188,7 +213,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
   Widget _addPage(BuildContext context) {
     final theme = Theme.of(context);
     final viewModel = widget.viewModel;
-    final on = _buttons;
+    final bars = viewModel.toolBars;
     final groups = {
       for (final MapEntry(key: name, value: buttons) in _groups.entries)
         name: [
@@ -220,7 +245,10 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
           ),
           children: [
             Text(
-              'Tap a tool to put it on the toolbar, or to take it off.',
+              bars.hasSecond
+                  ? 'Tap a tool to put it on this toolbar, or to take it off. '
+                        'The number says which toolbar it is on now.'
+                  : 'Tap a tool to put it on the toolbar, or to take it off.',
               style: theme.textTheme.bodyMedium,
             ),
             for (final MapEntry(key: name, value: buttons) in groups.entries)
@@ -239,13 +267,15 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                         child: _ToolTile(
                           icon: _icon(button),
                           label: _label(button),
-                          isOn: on.contains(button),
-                          onTap: !on.contains(button)
-                              ? () =>
-                                    viewModel.setToolBarButtons([...on, button])
-                              : _isLastTool(button)
+                          isOn: bars.placeOf(button) == widget.which,
+                          number: !bars.hasSecond
                               ? null
-                              : () => _take(button),
+                              : switch (bars.placeOf(button)) {
+                                  WhichToolBar.first => 1,
+                                  WhichToolBar.second => 2,
+                                  null => null,
+                                },
+                          onTap: _onTap(button),
                         ),
                       ),
                   ],
@@ -285,7 +315,8 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                     label: Text(option.label),
                     selected: option == place,
                     onSelected: (_) => viewModel.setToolBar(
-                      viewModel.toolBar.copyWith(place: option),
+                      widget.which,
+                      _bar.copyWith(place: option),
                     ),
                   ),
               ],
@@ -312,22 +343,34 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
               'buttons, to change with one tap.',
             ),
             value:
-                viewModel.toolBar.quickPicks ??
+                _bar.quickPicks ??
                 (widget.wideBar &&
                     (place == ToolBarPlace.top ||
                         place == ToolBarPlace.bottom)),
             onChanged: (on) => viewModel.setToolBar(
-              viewModel.toolBar.copyWith(quickPicks: on),
+              widget.which,
+              _bar.copyWith(quickPicks: on),
             ),
+          ),
+          SwitchListTile(
+            title: const Text('Second toolbar'),
+            subtitle: const Text(
+              'Room for more tools. Each toolbar has its own + to fill it.',
+            ),
+            value: viewModel.toolBars.hasSecond,
+            onChanged: _switchSecond,
           ),
           heading('Buttons'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
-            child: Text(
-              'After the hand, in this order. Drag one by its handle to '
-              'move it.',
-              style: theme.textTheme.bodyMedium,
-            ),
+            child: Text(switch (widget.which) {
+              _ when buttons.isEmpty => 'None yet. "Add tools" has them all.',
+              WhichToolBar.first =>
+                'After the hand, in this order. Drag one by its handle to '
+                    'move it.',
+              WhichToolBar.second =>
+                'In this order. Drag one by its handle to move it.',
+            }, style: theme.textTheme.bodyMedium),
           ),
         ],
       ),
@@ -335,7 +378,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
       onReorderItem: (from, to) {
         final moved = [...buttons];
         moved.insert(to, moved.removeAt(from));
-        viewModel.setToolBarButtons(moved);
+        _setButtons(moved);
       },
       itemBuilder: (context, i) {
         final button = buttons[i];
@@ -352,7 +395,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                 tooltip:
                     'Take ${button.favorite == null ? label : 'this favorite'} '
                     'off',
-                onPressed: _isLastTool(button) ? null : () => _take(button),
+                onPressed: _onTap(button),
                 icon: const Icon(LucideIcons.circleMinus),
               ),
               ReorderableDragStartListener(
@@ -394,23 +437,23 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                 ),
               ),
           ],
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed:
-                    _listEquals(buttons, ToolBarPreferences.standardButtons)
-                    ? null
-                    : () => viewModel.setToolBarButtons(
-                        ToolBarPreferences.standardButtons,
-                      ),
-                icon: const Icon(LucideIcons.rotateCcw),
-                label: const Text('Back to the usual buttons'),
+          if (widget.which == WhichToolBar.first) ...[
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed:
+                      _listEquals(buttons, ToolBarPreferences.standardButtons)
+                      ? null
+                      : () => _setButtons(ToolBarPreferences.standardButtons),
+                  icon: const Icon(LucideIcons.rotateCcw),
+                  label: const Text('Back to the usual buttons'),
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -476,19 +519,22 @@ class _TileSize {
   static const _least = 70.0;
 }
 
-/// A tool to put on the bar or take off, with a tick while it's there. It
-/// stays as big either way.
+/// A tool to put on the bar or take off, with a tick while it's there. With
+/// two bars it has the [number] of the one it's on instead. It stays as big
+/// either way.
 class _ToolTile extends StatelessWidget {
   const _ToolTile({
     required this.icon,
     required this.label,
     required this.isOn,
+    required this.number,
     required this.onTap,
   });
 
   final Widget icon;
   final String label;
   final bool isOn;
+  final int? number;
   final VoidCallback? onTap;
 
   /// Beside the words.
@@ -506,11 +552,13 @@ class _ToolTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Semantics(
       container: true,
       button: true,
       selected: isOn,
+      hint: number != null && !isOn ? 'On the other toolbar' : null,
       child: Material(
         color: isOn ? colors.secondaryContainer : Colors.transparent,
         shape: RoundedRectangleBorder(
@@ -546,7 +594,15 @@ class _ToolTile extends StatelessWidget {
                   ),
                 ),
               ),
-              if (isOn)
+              if (number case final number?)
+                Positioned(
+                  top: 4,
+                  right: 8,
+                  child: ExcludeSemantics(
+                    child: Text('$number', style: theme.textTheme.labelMedium),
+                  ),
+                )
+              else if (isOn)
                 Positioned(
                   top: 6,
                   right: 6,

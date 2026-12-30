@@ -4,6 +4,7 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/ui/editor/widgets/floating_tool_bar.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
@@ -93,7 +94,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_bar(tester).left, greaterThanOrEqualTo(pages.left));
       expect(_bar(tester).bottom, lessThanOrEqualTo(pages.bottom));
-      final saved = await SettingsRepository(db).toolBarPreferences();
+      final saved = (await SettingsRepository(db).toolBars()).first;
       expect((saved.x, saved.y), (0, 1));
     });
   }
@@ -120,8 +121,10 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await SettingsRepository(db).setToolBarPreferences(
-      const ToolBarPreferences(place: ToolBarPlace.floating, x: 0, y: 0),
+    await SettingsRepository(db).setToolBars(
+      const ToolBars(
+        first: ToolBarPreferences(place: ToolBarPlace.floating, x: 0, y: 0),
+      ),
     );
 
     await pumpEditor(tester, db, notebook.id, size: _phone);
@@ -240,7 +243,7 @@ void main() {
       );
       expect(await PageRepository(db).getPages(notebook.id), hasLength(2));
       // Kept for next time.
-      final saved = await SettingsRepository(db).toolBarPreferences();
+      final saved = (await SettingsRepository(db).toolBars()).first;
       expect(saved.hiddenTools, [EditorTool.pencil, EditorTool.laser]);
       expect(
         saved.buttons.last,
@@ -282,6 +285,7 @@ void main() {
       of: find.widgetWithText(ListTile, 'Eraser'),
       matching: find.byIcon(LucideIcons.gripVertical),
     );
+    await showInToolBarSheet(tester, handle);
     final row = tester.getRect(find.widgetWithText(ListTile, 'Eraser')).height;
 
     // Up above the pen, the first.

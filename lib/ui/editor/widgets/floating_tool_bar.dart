@@ -1,6 +1,8 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../view_models/editor_view_model.dart';
 import 'tool_bar.dart';
 
@@ -10,10 +12,12 @@ class FloatingToolBar extends StatefulWidget {
   const FloatingToolBar({
     super.key,
     required this.viewModel,
+    required this.which,
     required this.actions,
   });
 
   final EditorViewModel viewModel;
+  final WhichToolBar which;
   final ToolBarActions actions;
 
   @override
@@ -28,8 +32,9 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
   /// to come back.
   Offset? _dragged;
 
-  Offset get _saved =>
-      Offset(widget.viewModel.toolBar.x, widget.viewModel.toolBar.y);
+  ToolBarPreferences get _toolBar => widget.viewModel.toolBars.at(widget.which);
+
+  Offset get _saved => Offset(_toolBar.x, _toolBar.y);
 
   void _drag(Offset delta) {
     final area = (context.findRenderObject()! as RenderBox).size;
@@ -47,9 +52,9 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
   void _drop() {
     final dragged = _dragged;
     if (dragged == null) return;
-    final viewModel = widget.viewModel;
-    viewModel.setToolBar(
-      viewModel.toolBar.copyWith(x: dragged.dx, y: dragged.dy),
+    widget.viewModel.setToolBar(
+      widget.which,
+      _toolBar.copyWith(x: dragged.dx, y: dragged.dy),
     );
     setState(() => _dragged = null);
   }
@@ -57,7 +62,11 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
   @override
   Widget build(BuildContext context) {
     final viewModel = widget.viewModel;
-    final vertical = viewModel.toolBar.vertical;
+    final vertical = _toolBar.vertical;
+    final label = switch (widget.which) {
+      WhichToolBar.first => 'Move toolbar',
+      WhichToolBar.second => 'Move the second toolbar',
+    };
     final at = _dragged ?? _saved;
     final colors = Theme.of(context).colorScheme;
     return Align(
@@ -75,19 +84,21 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
           clipBehavior: Clip.antiAlias,
           child: CompactToolBar(
             viewModel: viewModel,
+            which: widget.which,
             actions: widget.actions,
             axis: vertical ? Axis.vertical : Axis.horizontal,
             handle: Tooltip(
-              message: 'Move toolbar',
+              message: label,
               child: Semantics(
                 container: true,
                 button: true,
-                label: 'Move toolbar',
+                label: label,
                 hint: 'Tap to turn it',
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => viewModel.setToolBar(
-                    viewModel.toolBar.copyWith(vertical: !vertical),
+                    widget.which,
+                    _toolBar.copyWith(vertical: !vertical),
                   ),
                   onPanUpdate: (details) => _drag(details.delta),
                   onPanEnd: (_) => _drop(),

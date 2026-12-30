@@ -272,6 +272,14 @@ const helpGroups = [
         ],
         also: 'buttons move top bottom floating customize shortcut plus set up',
       ),
+      HelpTopic('Use two toolbars', [
+        'Tap + at the end of the toolbar, then *Arrange*, and switch on '
+            '*Second toolbar*.',
+        'It has a + of its own: tap that to fill it. 1 or 2 on a tool is the '
+            'toolbar it is on. A tap moves it from the other one to this one.',
+        '*Arrange* also has where each of them is. Switched off, the tools of '
+            'the second go back to the first.',
+      ], also: 'split more tools room another bar'),
       HelpTopic('Use the button on your pen', [
         'Tap ⋮ → *Writing and drawing* → *Drawing settings*, then *Pen '
             'button*: pick the tool you get while you hold it.',

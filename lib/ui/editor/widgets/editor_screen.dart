@@ -21,6 +21,7 @@ import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/side_by_side.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../../routing/routes.dart';
 import '../../alarms/widgets/alarm_switch.dart';
@@ -712,10 +713,12 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.pageDesigns => _openPageDesigns(viewModel),
       };
 
-  /// What the tool bar needs from here, being at [place].
+  /// What the tool bar [which] needs from here. The first one is at
+  /// [usualPlace] until the user picks another.
   ToolBarActions _toolBarActions(
     EditorViewModel viewModel,
-    ToolBarPlace place, {
+    WhichToolBar which, {
+    required ToolBarPlace usualPlace,
     required bool isPhone,
   }) => ToolBarActions(
     run: (shortcut) => _runShortcut(shortcut, viewModel),
@@ -728,7 +731,8 @@ class _EditorScreenState extends State<EditorScreen> {
     addTools: () => showToolBarSheet(
       context,
       viewModel,
-      place: place,
+      which: which,
+      usualPlace: usualPlace,
       wideBar: !isPhone,
       canAdd: (shortcut) => switch (shortcut) {
         ToolBarShortcut.readAloud => _canRead(context),
@@ -1716,11 +1720,20 @@ class _EditorScreenState extends State<EditorScreen> {
     // The device's, so they don't jump as another notebook takes more room.
     final screen =
         SideBySide.maybeOf(context)?.screen ?? WindowSize.of(context);
-    final place =
-        viewModel.toolBar.place ??
-        (screen == WindowSize.compact ? ToolBarPlace.bottom : ToolBarPlace.top);
-
-    final toolBarActions = _toolBarActions(viewModel, place, isPhone: isPhone);
+    final usualPlace = screen == WindowSize.compact
+        ? ToolBarPlace.bottom
+        : ToolBarPlace.top;
+    final places = viewModel.toolBars.places(usualPlace);
+    List<WhichToolBar> barsAt(ToolBarPlace place) => [
+      for (final MapEntry(key: which, value: at) in places.entries)
+        if (at == place) which,
+    ];
+    ToolBarActions actionsOf(WhichToolBar which) => _toolBarActions(
+      viewModel,
+      which,
+      usualPlace: usualPlace,
+      isPhone: isPhone,
+    );
 
     final Widget body;
     var canEdit = false;
@@ -1880,11 +1893,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
-          if (place == ToolBarPlace.floating)
+          for (final which in barsAt(ToolBarPlace.floating))
             Positioned.fill(
               child: FloatingToolBar(
+                key: ValueKey(which),
                 viewModel: viewModel,
-                actions: toolBarActions,
+                which: which,
+                actions: actionsOf(which),
               ),
             ),
           if (viewModel.imagesDraggedOver)
@@ -1956,19 +1971,20 @@ class _EditorScreenState extends State<EditorScreen> {
             Positioned.fill(child: _browserWindow()),
         ],
       );
-      final onLeft = place == ToolBarPlace.left;
-      final onRight = place == ToolBarPlace.right;
-      final sideBar = _SideToolBar(
-        viewModel: viewModel,
-        onLeft: onLeft,
-        actions: toolBarActions,
-      );
+      final onLeft = barsAt(ToolBarPlace.left);
+      final onRight = barsAt(ToolBarPlace.right);
+      Widget sideBars(List<WhichToolBar> bars, {required bool left}) =>
+          _SideToolBars(
+            viewModel: viewModel,
+            onLeft: left,
+            actions: {for (final which in bars) which: actionsOf(which)},
+          );
       body = LayoutBuilder(
         builder: (context, constraints) {
           // Room for the pages and web search.
           final room =
               constraints.maxWidth -
-              (onLeft || onRight ? toolBarThickness : 0) -
+              (onLeft.length + onRight.length) * toolBarThickness -
               _PanelHandle.width;
           double widthFor(double share) => clampDouble(
             room * share,
@@ -1980,16 +1996,16 @@ class _EditorScreenState extends State<EditorScreen> {
             // Left is left in right-to-left languages too.
             textDirection: TextDirection.ltr,
             children: [
-              if (onLeft) sideBar,
+              if (onLeft.isNotEmpty) sideBars(onLeft, left: true),
               Expanded(
                 child: SafeArea(
                   top: false,
-                  left: !onLeft,
-                  right: !onRight && !browserBeside,
+                  left: onLeft.isEmpty,
+                  right: onRight.isEmpty && !browserBeside,
                   child: overPages,
                 ),
               ),
-              if (onRight) sideBar,
+              if (onRight.isNotEmpty) sideBars(onRight, left: false),
               if (browserBeside) ...[
                 _PanelHandle(
                   // From the width now, not when last laid out, as a finger
@@ -2107,8 +2123,8 @@ class _EditorScreenState extends State<EditorScreen> {
               body,
               canEdit,
               isPhone,
-              place,
-              toolBarActions,
+              barsAt,
+              actionsOf,
               showBrowser,
             ),
           ),
@@ -2317,14 +2333,35 @@ class _EditorScreenState extends State<EditorScreen> {
     Widget body,
     bool canEdit,
     bool isPhone,
-    ToolBarPlace place,
-    ToolBarActions toolBarActions,
+    List<WhichToolBar> Function(ToolBarPlace place) barsAt,
+    ToolBarActions Function(WhichToolBar which) actionsOf,
     bool showBrowser,
   ) {
     final notebook = viewModel.notebook;
-    final PreferredSizeWidget levelBar = isPhone
-        ? CompactToolBar(viewModel: viewModel, actions: toolBarActions)
-        : WideToolBar(viewModel: viewModel, actions: toolBarActions);
+    // One above the other.
+    Widget levelBars(List<WhichToolBar> bars) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final which in bars)
+          SizedBox(
+            height: toolBarThickness,
+            child: Center(
+              child: isPhone
+                  ? CompactToolBar(
+                      viewModel: viewModel,
+                      which: which,
+                      actions: actionsOf(which),
+                    )
+                  : WideToolBar(
+                      viewModel: viewModel,
+                      which: which,
+                      actions: actionsOf(which),
+                    ),
+            ),
+          ),
+      ],
+    );
+    final above = canEdit ? barsAt(ToolBarPlace.top) : const <WhichToolBar>[];
     final shared = _shared;
     // Between the phone's own bars, which are at its sides when it's held
     // that way.
@@ -2474,36 +2511,33 @@ class _EditorScreenState extends State<EditorScreen> {
           onPicked: (item) => _onMenuItem(item, viewModel),
         ),
       ],
-      bottom: canEdit && place == ToolBarPlace.top
-          ? PreferredSize(
-              preferredSize: levelBar.preferredSize,
-              child: Center(child: levelBar),
-            )
-          : null,
+      bottom: above.isEmpty
+          ? null
+          : PreferredSize(
+              preferredSize: Size.fromHeight(above.length * toolBarThickness),
+              child: levelBars(above),
+            ),
     );
     final topBar = nameIsAbove
         ? nameAboveBar(context, name: name, bar: bar)
         : bar;
-    final toolsBelow = place == ToolBarPlace.bottom;
+    final toolsBelow = barsAt(ToolBarPlace.bottom);
     final zoomBox = canEdit ? _zoomBox : null;
     // Whatever is last keeps clear of the system's own bar.
     final below = [
       if (viewModel.isListening)
         MediaQuery.removePadding(
           context: context,
-          removeBottom: toolsBelow || zoomBox != null,
+          removeBottom: toolsBelow.isNotEmpty || zoomBox != null,
           child: PlayerBar(viewModel: viewModel),
         ),
-      if (toolsBelow)
+      if (toolsBelow.isNotEmpty)
         Material(
           color: Theme.of(context).colorScheme.surfaceContainer,
           child: SafeArea(
             top: false,
             bottom: zoomBox == null,
-            child: SizedBox(
-              height: levelBar.preferredSize.height,
-              child: Center(child: levelBar),
-            ),
+            child: levelBars(toolsBelow),
           ),
         ),
     ];
@@ -2630,8 +2664,8 @@ class _PanelHandle extends StatelessWidget {
 }
 
 /// The tools along the left or right side of the pages.
-class _SideToolBar extends StatelessWidget {
-  const _SideToolBar({
+class _SideToolBars extends StatelessWidget {
+  const _SideToolBars({
     required this.viewModel,
     required this.onLeft,
     required this.actions,
@@ -2639,7 +2673,9 @@ class _SideToolBar extends StatelessWidget {
 
   final EditorViewModel viewModel;
   final bool onLeft;
-  final ToolBarActions actions;
+
+  /// What each of them needs, from left to right.
+  final Map<WhichToolBar, ToolBarActions> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -2649,18 +2685,26 @@ class _SideToolBar extends StatelessWidget {
         top: false,
         left: onLeft,
         right: !onLeft,
-        child: SizedBox(
-          width: toolBarThickness,
-          child: Center(
-            child: CompactToolBar(
-              viewModel: viewModel,
-              actions: actions,
-              axis: Axis.vertical,
-              optionsSide: onLeft
-                  ? ToolOptionsSide.right
-                  : ToolOptionsSide.left,
-            ),
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.ltr,
+          children: [
+            for (final MapEntry(key: which, value: actions) in actions.entries)
+              SizedBox(
+                width: toolBarThickness,
+                child: Center(
+                  child: CompactToolBar(
+                    viewModel: viewModel,
+                    which: which,
+                    actions: actions,
+                    axis: Axis.vertical,
+                    optionsSide: onLeft
+                        ? ToolOptionsSide.right
+                        : ToolOptionsSide.left,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

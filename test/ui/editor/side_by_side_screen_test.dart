@@ -16,6 +16,7 @@ import 'package:lockin_z/domain/models/notebook.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/side_by_side.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
@@ -241,12 +242,14 @@ void main() {
 
     testWidgetsWithDatabase('open from the toolbar on a phone, for those who '
         'put a button there', (tester, db) async {
-      await SettingsRepository(db).setToolBarPreferences(
-        const ToolBarPreferences(
-          buttons: [
-            ToolBarButton.tool(EditorTool.pen),
-            ToolBarButton.shortcut(ToolBarShortcut.openAnother),
-          ],
+      await SettingsRepository(db).setToolBars(
+        const ToolBars(
+          first: ToolBarPreferences(
+            buttons: [
+              ToolBarButton.tool(EditorTool.pen),
+              ToolBarButton.shortcut(ToolBarShortcut.openAnother),
+            ],
+          ),
         ),
       );
       final (biology, _) = await _start(tester, db, size: _phone);
@@ -568,12 +571,23 @@ void main() {
       left
         ..setSizeOf(EditorTool.pen, 7)
         ..setColorOf(EditorTool.pen, 0xFF00AA00);
-      right.setToolBar(right.toolBar.copyWith(place: ToolBarPlace.bottom));
+      right
+        ..setToolBar(
+          WhichToolBar.first,
+          right.toolBars.first.copyWith(place: ToolBarPlace.bottom),
+        )
+        ..setSecondToolBar(true)
+        ..setToolBarButtons(WhichToolBar.second, const [
+          ToolBarButton.shortcut(ToolBarShortcut.ruler),
+        ]);
       await tester.pumpAndSettle();
       expect(right.sizeOf(EditorTool.pen), 7);
       expect(right.colorOf(EditorTool.pen), 0xFF00AA00);
       expect(right.tool, EditorTool.pen);
-      expect(left.toolBar.place, ToolBarPlace.bottom);
+      expect(left.toolBars.first.place, ToolBarPlace.bottom);
+      // The second one is there for both.
+      expect(_in('Biology', find.byTooltip('Ruler')), findsOne);
+      expect(_in('Chemistry', find.byTooltip('Ruler')), findsOne);
       expect(left.tool, EditorTool.highlighter);
 
       // What was changed on the left is still there after a change on the
