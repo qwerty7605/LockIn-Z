@@ -724,3 +724,8 @@ Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows 
 - All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Summaries, flashcards and quizzes go along with their notebook.
 - The one exception is `server/ai`, which hides the OpenAI key (Part 6) and, since 2026-12-20, keeps Study with friends' names, study time and friend lists (section 11): sharing between users, which Drive can't do. It holds small data only, never notes, PDFs or recordings. Expected scale: under 1,000 users.
 - Hosting options then: Supabase (Postgres, auth, Flutter SDK; the free tier pauses after 7 idle days), Cloudflare Workers with D1, Vercel (the free plan is non-commercial only), AWS Lambda with Bref (reuses Laravel). Serverless hosts have no permanent disk: files go to object storage, data to a database, secrets to environment variables.
+
+## 74. What using every part by hand brought up, 2026-12-30
+The rest of going through the app as a new user: stickers, tables, links, the ruler and compass, the study guide, two notebooks at once and bringing back a backup. Branch `fix/found-by-hand`.
+1. Under +, the sentence that says what a tap does stays in sight. A tap on *Take a photo* there puts its button on the toolbar, which wasn't clear once the sentence had scrolled away.
+2. A tool just added to a full toolbar comes into view, and an end of the bar with more behind it fades (`SideScroll`). It looked as if the compass hadn't been added.

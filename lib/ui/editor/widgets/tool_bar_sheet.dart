@@ -282,6 +282,8 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
     ),
   );
 
+  /// How high the first page is at least for its text to stay in sight.
+  static const _roomForText = 320.0;
   static const _mostHeight = 860.0;
   static const _mostOfScreen = 0.85;
 
@@ -338,7 +340,17 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
             ),
           ],
         ];
-        return ListView(
+        final tapping = Text(
+          bars.hasSecond
+              ? 'Tap a tool to put it on this toolbar, or to take it off. '
+                    'The number says which toolbar it is on now.'
+              : 'Tap a tool to put it on the toolbar, or to take it off.',
+          style: theme.textTheme.bodyMedium,
+        );
+        // It stays in sight, as a tap on *Take a photo* takes one everywhere
+        // else. Only on a phone on its side it would leave no room for tools.
+        final staysInSight = constraints.maxHeight >= _roomForText;
+        final tiles = ListView(
           padding: EdgeInsets.fromLTRB(
             sheetMargin,
             4,
@@ -346,6 +358,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
             16 + coveredBottom(context),
           ),
           children: [
+            if (!staysInSight) ...[tapping, const SizedBox(height: 16)],
             ...group('Ready-made toolbars', above: 0, [
               for (final set in sets)
                 _ToolTile(
@@ -355,16 +368,9 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                   onTap: set == setNow ? null : () => _useReadyMade(set),
                 ),
             ]),
-            if (sets.isNotEmpty) const SizedBox(height: 16),
-            Text(
-              bars.hasSecond
-                  ? 'Tap a tool to put it on this toolbar, or to take it off. '
-                        'The number says which toolbar it is on now.'
-                  : 'Tap a tool to put it on the toolbar, or to take it off.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            for (final MapEntry(key: name, value: buttons) in groups.entries)
-              ...group(name, [
+            for (final (i, MapEntry(key: name, value: buttons))
+                in groups.entries.indexed)
+              ...group(name, above: i == 0 && sets.isEmpty ? 0 : 16, [
                 for (final button in buttons)
                   _ToolTile(
                     icon: _icon(button),
@@ -380,6 +386,22 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                     onTap: _onTap(button),
                   ),
               ]),
+          ],
+        );
+        if (!staysInSight) return tiles;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                sheetMargin,
+                0,
+                sheetMargin,
+                12,
+              ),
+              child: tapping,
+            ),
+            Expanded(child: tiles),
           ],
         );
       },

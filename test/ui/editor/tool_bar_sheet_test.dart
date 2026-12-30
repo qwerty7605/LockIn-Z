@@ -172,6 +172,70 @@ void main() {
     expect(find.text('Open another notebook'), findsNothing);
   });
 
+  testWidgetsWithDatabase("it says what a tap does where that isn't what the "
+      'button does', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: _phone);
+    await openToolBarSheet(tester);
+
+    await _show(tester, 'Take a photo');
+
+    expect(_inSheet('Take a photo').hitTestable(), findsOneWidget);
+    expect(
+      find
+          .text('Tap a tool to put it on the toolbar, or to take it off.')
+          .hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  for (final place in [ToolBarPlace.bottom, ToolBarPlace.left]) {
+    testWidgetsWithDatabase('a tool just added comes into view on a full '
+        'toolbar, which shows where it has more, on the ${place.name}', (
+      tester,
+      db,
+    ) async {
+      await SettingsRepository(db)
+          .setToolBars(ToolBars(first: ToolBarPreferences(place: place)));
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      final isSide = place == ToolBarPlace.left;
+      // On its side, a phone has less room along its sides.
+      await pumpEditor(
+        tester,
+        db,
+        notebook.id,
+        size: isSide ? _phone.flipped : _phone,
+      );
+      final fades = find.byType(ShaderMask);
+      expect(fades, isSide ? findsOneWidget : findsNothing);
+
+      await openToolBarSheet(tester);
+      for (final tool in ['Ruler', 'Protractor', 'Compass']) {
+        await _tap(tester, tool);
+      }
+      await closeToolBarSheet(tester);
+
+      expect(find.byTooltip('Compass').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Pen').hitTestable(), findsNothing);
+      expect(fades, findsOneWidget);
+
+      // Back to where it starts.
+      await tester.drag(
+        find.byTooltip('Ruler'),
+        isSide ? const Offset(0, 600) : const Offset(600, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Pen').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Compass').hitTestable(), findsNothing);
+
+      await openToolBarSheet(tester);
+      await _tap(tester, 'Compass');
+      await _tap(tester, 'Compass');
+      await closeToolBarSheet(tester);
+      expect(find.byTooltip('Compass').hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgetsWithDatabase('the toolbar keeps a tool to write with', (
     tester,
     db,

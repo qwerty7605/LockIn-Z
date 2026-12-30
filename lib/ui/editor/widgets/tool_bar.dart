@@ -12,6 +12,7 @@ import '../../core/color_choice.dart';
 import '../../core/color_labels.dart';
 import '../../core/even.dart';
 import '../../core/readable_color.dart';
+import '../../core/side_scroll.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
@@ -143,11 +144,25 @@ List<Widget> _buttons(
 ) => [
   for (final button in viewModel.toolBars.at(which).buttons)
     if (button.tool case final tool?)
-      ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide)
+      ToolButton(
+        key: ValueKey(button.id),
+        viewModel: viewModel,
+        tool: tool,
+        optionsSide: optionsSide,
+      )
     else if (button.shortcut case final shortcut?)
-      ShortcutButton(viewModel: viewModel, shortcut: shortcut, actions: actions)
+      ShortcutButton(
+        key: ValueKey(button.id),
+        viewModel: viewModel,
+        shortcut: shortcut,
+        actions: actions,
+      )
     else if (_favorite(viewModel, button.favorite) case final pen?)
-      FavoritePenButton(viewModel: viewModel, pen: pen),
+      FavoritePenButton(
+        key: ValueKey(button.id),
+        viewModel: viewModel,
+        pen: pen,
+      ),
   // Picked from the menu: shown while it's in use, so it's clear why lines
   // fade, and how to get its options.
   if (which == WhichToolBar.first &&
@@ -155,6 +170,7 @@ List<Widget> _buttons(
       viewModel.toolBars.placeOf(const ToolBarButton.tool(EditorTool.laser)) ==
           null)
     ToolButton(
+      key: ValueKey(EditorTool.laser.name),
       viewModel: viewModel,
       tool: EditorTool.laser,
       optionsSide: optionsSide,
@@ -410,7 +426,7 @@ class CompactToolBar extends StatelessWidget {
 /// buttons, the colors and sizes, and the button that adds tools. They share
 /// the length of the bar, so every one fits on narrow phones too; where even
 /// that is too long, such as beside the pages of a phone on its side, those
-/// between the ends scroll.
+/// between the ends scroll, to a button that was just added too.
 class _BarLine extends StatelessWidget {
   const _BarLine({
     required this.viewModel,
@@ -468,6 +484,7 @@ class _BarLine extends StatelessWidget {
             (handle == null ? 0 : _handle);
         final share = (room / all).clamp(_leastButton / _button, 1.0);
         Widget slot(Widget child, double length) => SizedBox(
+          key: child.key,
           width: vertical ? _button : length * share,
           height: vertical ? length * share : _button,
           child: child,
@@ -492,19 +509,15 @@ class _BarLine extends StatelessWidget {
                 ),
               if (parts.isNotEmpty) ...[
                 Flexible(
-                  child: SingleChildScrollView(
-                    scrollDirection: axis,
-                    child: Flex(
-                      direction: axis,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final (i, part) in parts.indexed) ...[
-                          if (i > 0) line,
-                          for (final (child, length) in part)
-                            slot(child, length),
-                        ],
+                  child: SideScroll(
+                    axis: axis,
+                    showsNew: true,
+                    children: [
+                      for (final (i, part) in parts.indexed) ...[
+                        if (i > 0) line,
+                        for (final (child, length) in part) slot(child, length),
                       ],
-                    ),
+                    ],
                   ),
                 ),
                 line,
