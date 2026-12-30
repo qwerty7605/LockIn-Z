@@ -22,6 +22,11 @@ List<StrokePoint> shapePoints(
   return [for (final point in points) StrokePoint(x: point.dx, y: point.dy)];
 }
 
+/// Whether [kind] runs from one point to another, such as an arrow, rather
+/// than filling the box between them.
+bool runsAlong(ShapeKind kind) =>
+    _along(kind, Offset.zero, const Offset(100, 0), 1) != null;
+
 /// A box whose sides differ by less than this share is meant to be a square.
 const _nearlySquare = 0.08;
 

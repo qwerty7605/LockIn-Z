@@ -346,7 +346,7 @@ Branch `feature/safe-updates`. Done (2026-12-27). For when people have the app f
 ## 46. A ruler and a laser pointer, 2026-12-27
 Branch `feature/ruler-and-laser`. Done (2026-12-27). Both are off until picked in ⋮, and can get a button on the toolbar.
 1. Laser pointer: a tool whose lines stay as long as there are new ones, then fade. They're only on the screen (`LaserMarks`): never saved, undone, exported or in versions. Its button is on the toolbar while it's picked, its color can be picked, and the app never starts with it. The pen's side button can switch to it.
-2. Ruler: one finger moves it and two turn it, going to 0, 45, 90 and 135 degrees by itself when near; tapping the number turns it to the next of those. It stays in place on the screen while the pages scroll. Lines of the pen, pencil, brush, highlighter, tape and the line shape that start on it or within 20 pixels of an edge run along that edge (`RuledLine`). Its marks are centimeters on the page, counted from its middle, at any zoom. Not in the zoom box.
+2. Ruler: one finger moves it and two turn it. It stays in place on the screen while the pages scroll. Its marks are centimeters on the page, counted from its middle, at any zoom. Not in the zoom box. How it turns and how lines follow it: section 65.
 
 ## 47. Reading aloud, 2026-12-27
 Branch `feature/read-aloud`. Done (2026-12-27). Android only for now; iOS needs its own `PhoneVoice`. Nothing is read until the user asks.
@@ -490,6 +490,14 @@ Asked for by the owner: ⋮ in a notebook had grown to more than 30 lines. Branc
 1. It has 13 or so now. What's opened most stays in it (study guide, study timer, finding, another notebook, calculator, reading aloud, recordings, versions, feedback), and the rest is in four parts: Add to page, Pages, Writing and drawing, Share. A part opens in the menu's place, under its name, which leads back.
 2. Everything in it and which part it's in: `EditorMenuItem` (`ui/editor/widgets/editor_menu.dart`). New things go in a part. `MenuInParts` can do the same for any other menu that gets too long. The sections above this one, and the older ones below, name what was right in ⋮ then.
 3. Help says where each thing is now, and a test fails if it doesn't.
+
+## 65. A ruler that works like a real one, 2026-12-30
+Asked for by the owner: lines went through it unless they started at its edge, and its number only turned it to four angles. Branch `feature/ruler-like-a-real-one`.
+1. Nothing is drawn through it. The pens, highlighter, tape and the shapes that run between two points stop at its edge and go on along it, wherever the hand goes (`RulerEdge`). Other shapes are kept beside it. The eraser, lasso, text and laser work under it.
+2. A line that starts on it, or within 20 pixels of an edge (32 for a finger), runs along that edge. The longer it follows the edge, the further the hand can stray before the line leaves, and it leaves without a jump.
+3. It turns to every whole degree and never jumps to one by itself. Two fingers turn it, or the card its number opens: a dial with a mark for each degree, − and + (held, they go on), and 0°, 45°, 90° and 135°. Those four can be felt when it gets there.
+4. A pen's hand doesn't move it, and it lies still while something is drawn beside it. When a finger draws, its marks along both edges are for drawing and its middle is for moving it.
+5. Lines along it go on on the next page.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

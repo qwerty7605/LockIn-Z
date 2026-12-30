@@ -46,6 +46,7 @@ import '../../straighten/widgets/straighten_screen.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../ink/ink_pointer.dart';
+import '../ink/ruler_edge.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
@@ -156,7 +157,7 @@ class _EditorScreenState extends State<EditorScreen> {
   late final PenWatch _pens =
       context.getInheritedWidgetOfExactType<SideBySide>()?.pens ?? PenWatch();
 
-  /// Stops a finger that draws when a pen lands.
+  /// Stops a finger that draws, or that holds the ruler, when a pen lands.
   late final VoidCallback _cancelFinger;
 
   /// The calculator over the app, which puts what it works out on the page of
@@ -179,7 +180,10 @@ class _EditorScreenState extends State<EditorScreen> {
     super.initState();
     final viewModel = context.read<EditorViewModel>();
     _calculator?.pageTouched(this, _addCalculation);
-    _cancelFinger = viewModel.cancelFinger;
+    _cancelFinger = () {
+      viewModel.cancelFinger();
+      if (_pens.lastAt case final at?) _ruler?.penLanded(at);
+    };
     _pens.addListener(_cancelFinger);
     _penFirstUsed = viewModel.onPenFirstUsed.listen((_) => _explainPenMode());
     _imagesDropped = viewModel.onImagesDropped.listen(
@@ -1744,6 +1748,12 @@ class _EditorScreenState extends State<EditorScreen> {
                                 ruler: ruler,
                                 view: view,
                                 pointSize: _pointSize(viewModel, pageRect),
+                                pens: _pens,
+                                fingersDraw: viewModel.drawWithFinger,
+                                isDrawnAlong: () => viewModel.drawsByRuler,
+                                stopFinger: viewModel.cancelFinger,
+                                onAngleOpen: (open) =>
+                                    viewModel.setToolOptionsOpen(ruler, open),
                                 onClose: _toggleRuler,
                               ),
                             ),
@@ -2202,19 +2212,17 @@ class _EditorScreenState extends State<EditorScreen> {
         // Fingers on it move it.
         if (ruler?.holds(pointer.pointer) ?? false) return;
         ruler?.wasTouchedLast = false;
-        final at = _scroller.currentState?.pageRect(
-          viewModel.pages.indexOf(page),
-        );
-        viewModel.pointerDown(
-          page,
-          pointer,
-          ruler: at == null ? null : ruler?.on(at, page.width),
-        );
+        viewModel.pointerDown(page, pointer, ruler: _rulerOn(page, viewModel));
       },
       onPointerMove: (pointer, at) {
         final (onPage, carried) = _follow(viewModel, page, pointer, at);
         if (carried case (final next, final onNext)) {
-          viewModel.pointerCrossed(onPage, next, onNext);
+          viewModel.pointerCrossed(
+            onPage,
+            next,
+            onNext,
+            ruler: _rulerOn(next, viewModel),
+          );
         } else {
           viewModel.pointerMove(onPage);
         }
@@ -2224,6 +2232,13 @@ class _EditorScreenState extends State<EditorScreen> {
       onPointerCancel: viewModel.pointerCancel,
     ),
   );
+
+  /// Where the ruler lies on [page], if it's out.
+  RulerOnPage? _rulerOn(PageInk page, EditorViewModel viewModel) =>
+      switch (_scroller.currentState?.pageRect(viewModel.pages.indexOf(page))) {
+        final at? => _ruler?.on(at, page.width),
+        null => null,
+      };
 
   /// [pointer], which touched [touched], as it is on the page its gesture
   /// is on now; and when it has moved onto another page and the gesture
@@ -2254,11 +2269,16 @@ class _EditorScreenState extends State<EditorScreen> {
             null => pointer,
           };
     if (!viewModel.carriesAcross(pointer.pointer)) return (onCurrent, null);
-    final under = scroller.pointAt(at);
+    // The page the ink is on, which the ruler may keep from where the finger
+    // or pen is.
+    final drawn = viewModel.besideRuler(onCurrent);
+    final moved = Offset(drawn.x - onCurrent.x, drawn.y - onCurrent.y);
+    final under = scroller.pointAt(at + moved / onCurrent.pixel);
     if (under == null || under.index >= pages.length) return (onCurrent, null);
     final next = pages[under.index];
     if (next == current) return (onCurrent, null);
-    return (onCurrent, (next, on(next, under)));
+    final onNext = scroller.pointOnPage(under.index, at) ?? under;
+    return (onCurrent, (next, on(next, onNext)));
   }
 
   Widget _scaffold(

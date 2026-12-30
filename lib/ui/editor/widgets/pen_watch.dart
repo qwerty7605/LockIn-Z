@@ -19,6 +19,9 @@ class PenWatch extends ChangeNotifier {
   /// Whether a pen touches the screen.
   bool get isDown => _down.isNotEmpty;
 
+  /// When a pen last touched it, as events have it.
+  Duration? get lastAt => _lastAt;
+
   /// Whether fingers that touch at [time], as events have it, are a hand
   /// that rests.
   bool restsAt(Duration time) {

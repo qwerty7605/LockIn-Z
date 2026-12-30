@@ -138,12 +138,14 @@ const helpGroups = [
             'itself.',
       ], also: 'tiny neat magnify zoom handwriting'),
       HelpTopic('Draw straight with the ruler', [
-        'Tap ⋮ → *Writing and drawing* → *Ruler*. Start a line near its edge, '
-            'and it runs straight along it. The marks are centimeters on the '
-            'page.',
-        'Drag the ruler with one finger to move it, and turn it with two. '
-            'Tapping the number turns it to the next of 0°, 45°, 90° and '
-            '135°.',
+        'Tap ⋮ → *Writing and drawing* → *Ruler*. Nothing you draw goes '
+            'through it: lines that come to it run straight along its edge. '
+            'The marks are centimeters on the page.',
+        'Drag the ruler with one finger to move it, and turn it with two, to '
+            'any degree. For an exact angle, tap the number on it and slide '
+            'the dial, one degree at a time.',
+        'If you draw with your finger, start beside the ruler or on its '
+            'marks. A finger on its middle moves it.',
         'Tap the × on it to put it away. ⋮ → *Writing and drawing* → *Toolbar* '
             'puts its button on the toolbar.',
       ], also: 'straight line measure angle degrees centimeters protractor'),

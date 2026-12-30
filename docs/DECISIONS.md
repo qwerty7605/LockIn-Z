@@ -551,3 +551,9 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **What's opened most stays in the menu**, and the rest is behind four lines that say what kind of thing is there. A part opens where the menu is, with a line back. That's how Android's own menus open theirs on phones, where a second menu beside the first has no room.
 - **One level only.** A part never has parts.
 - **Nothing was taken out**, and a tool that's used all the time can still be put on the toolbar.
+
+## A ruler that nothing goes through (2026-12-30)
+- **Ink stops at its edge on both sides**, as with a ruler on paper. The rulers that come with Windows and iPads do this, so it's what people expect. Before, only lines that began near an edge followed it.
+- **It never jumps to an angle by itself.** Where other apps do that, people ask how to turn it off, since 44° can't be set. The usual angles are one tap away instead, and can be felt.
+- **A dial besides two fingers**, for a single degree, for people who can't use two fingers, and for a mouse.
+- **The side a line is on never changes.** It's settled where the line starts, so a fast stroke right across the ruler can't come out on its other side.
