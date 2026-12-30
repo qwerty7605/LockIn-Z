@@ -41,6 +41,7 @@ import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/calculator/view_models/calculator_view_model.dart';
 import 'package:lockin_z/ui/calculator/widgets/calculator_window.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
+import 'package:lockin_z/ui/editor/notebook_pdf.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
 import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
@@ -99,6 +100,7 @@ Future<void> _pumpScreen(
   DateTime Function()? clock,
   FakeScannedPdf? scannedPdf,
   FakeHandwritingReader? handwriting,
+  FakePdfWriter? pdfWriter,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
@@ -160,6 +162,14 @@ Future<void> _pumpScreen(
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
             clock: clock,
             designRepository: PageDesignRepository(db),
+            notebookPdf: pdfWriter == null
+                ? null
+                : NotebookPdf(
+                    PageRepository(db),
+                    ImageRepository(db, MemoryImageStore()),
+                    fakeFonts(),
+                    PdfRepository(db, pdfStore, writer: pdfWriter),
+                  ),
             searchRepository: scannedPdf != null
                 ? searchRepository(db, scannedPdf)
                 : SearchRepository(
@@ -608,7 +618,16 @@ void main() {
     final archive = FakeNotebookArchive();
     await _pumpScreen(tester, db, archive: archive);
 
+    // Closing the question shares nothing.
     await _chooseFromMenu(tester, 'Share');
+    expect(find.text('Share this notebook'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_share.shared, isEmpty);
+
+    await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
 
     final params = _share.shared.single;
     final file = params.files!.single;
@@ -621,6 +640,44 @@ void main() {
     expect(archive.written.keys, ['/exports/Biology.lockinz']);
   });
 
+  testWidgetsWithDatabase('shares a notebook as a PDF anyone can open', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    final writer = FakePdfWriter();
+    await _pumpScreen(tester, db, archive: archive, pdfWriter: writer);
+
+    await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a PDF'));
+    await tester.pumpAndSettle();
+
+    final file = _share.shared.single.files!.single;
+    expect(file.mimeType, 'application/pdf');
+    expect(file.path, writer.writes.single.path);
+    expect(file.path, endsWith('Biology.pdf'));
+    expect(writer.writes.single.pages, hasLength(1));
+    expect(archive.written, isEmpty);
+    expect(await NotebookRepository(db).hasNotebook(notebook.id), isTrue);
+  });
+
+  testWidgetsWithDatabase("says so when the PDF can't be made", (
+    tester,
+    db,
+  ) async {
+    await NotebookRepository(db).createNotebook('Biology');
+    await _pumpScreen(tester, db);
+
+    await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a PDF'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Couldn't make the PDF."), findsOneWidget);
+    expect(_share.shared, isEmpty);
+    expect(tester.takeException(), isStateError);
+  });
+
   testWidgetsWithDatabase('says so when the notebook file can\'t be made', (
     tester,
     db,
@@ -630,6 +687,8 @@ void main() {
     await _pumpScreen(tester, db, archive: archive);
 
     await _chooseFromMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
 
     expect(find.text("Couldn't make the notebook file."), findsOneWidget);
     expect(_share.shared, isEmpty);

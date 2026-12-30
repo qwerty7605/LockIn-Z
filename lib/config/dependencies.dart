@@ -128,6 +128,12 @@ List<SingleChildWidget> appProviders(
   final stickers = stickerStore ?? ImageStore.stickers();
   final fonts = fontStore ?? FontStore();
   final folder = phoneFolder ?? PhoneFolder();
+  final notebookPdf = NotebookPdf(
+    PageRepository(database),
+    ImageRepository(database, images, decoder: pictureDecoder),
+    FontRepository(fonts),
+    PdfRepository(database, pdfs),
+  );
   return [
     Provider<NotebookRepository>(create: (_) => NotebookRepository(database)),
     Provider<PageRepository>(create: (_) => PageRepository(database)),
@@ -216,14 +222,10 @@ List<SingleChildWidget> appProviders(
         imageStore: images,
         stickerStore: stickers,
         fontStore: fonts,
-        notesPdf: (id, title) => NotebookPdf(
-          PageRepository(database),
-          ImageRepository(database, images, decoder: pictureDecoder),
-          FontRepository(fonts),
-          PdfRepository(database, pdfs),
-        ).write(id, title: title),
+        notesPdf: (id, title) => notebookPdf.write(id, title: title),
       ),
     ),
+    Provider<NotebookPdf>.value(value: notebookPdf),
     Provider<HandwritingRepository>(
       create: (_) => const HandwritingRepository(),
     ),

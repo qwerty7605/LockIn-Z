@@ -130,6 +130,7 @@ GoRouter createRouter() => GoRouter(
           schedulePhotoRepository: context.read(),
           designRepository: context.read(),
           scanRepository: context.read(),
+          notebookPdf: context.read(),
         ),
         child: const NotebookListScreen(),
       ),

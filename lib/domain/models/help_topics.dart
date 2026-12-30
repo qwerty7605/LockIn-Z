@@ -57,11 +57,12 @@ const helpGroups = [
             'change that later: *Change cover* → *Move and zoom the photo*.',
       ], also: 'color tag photo picture rename favorite top order'),
       HelpTopic('Send notes to someone', [
-        'As a PDF: open the notebook, then ⋮ → *Share* → *Export PDF*. One '
-            'page as a picture: ⋮ → *Share* → *Share page as image*.',
-        'So they can write in it too: tap ⋮ on its card, then *Share*. They '
-            'open that file with LockIn Z, or with + → *Open notebook '
-            'file*.',
+        'Tap ⋮ on its card, then *Share*. *As a PDF* is for anyone: they can '
+            'open it and print it. With *As a notebook* they can go on '
+            'writing in it: they open that file with LockIn Z, or with + → '
+            '*Open notebook file*.',
+        'One page as a picture: open the notebook, then ⋮ → *Share* → *Share '
+            'page as image*.',
       ], also: 'share export print classmate submit give file lockinz'),
       HelpTopic(
         'Bring back a deleted notebook',

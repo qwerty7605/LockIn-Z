@@ -1361,23 +1361,33 @@ Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
   );
 }
 
+/// Asks what to share [notebook] as, then offers it to other apps.
 Future<void> _shareNotebook(
   BuildContext context,
   Notebook notebook,
   Rect origin,
 ) async {
   final viewModel = context.read<NotebookListViewModel>();
+  final asPdf = await showSheet<bool>(context, builder: _shareChoices);
+  if (asPdf == null || !context.mounted) return;
   final path = await tryOrTell(
     context,
-    () => viewModel.exportNotebook(notebook.id),
-    "Couldn't make the notebook file.",
+    () => asPdf
+        ? viewModel.exportPdf(notebook)
+        : viewModel.exportNotebook(notebook.id),
+    asPdf ? "Couldn't make the PDF." : "Couldn't make the notebook file.",
   );
   if (path == null || !context.mounted) return;
   await tryOrTell(
     context,
     () => SharePlus.instance.share(
       ShareParams(
-        files: [XFile(path, mimeType: NotebookFile.mimeType)],
+        files: [
+          XFile(
+            path,
+            mimeType: asPdf ? 'application/pdf' : NotebookFile.mimeType,
+          ),
+        ],
         subject: notebook.title,
         sharePositionOrigin: origin,
       ),
@@ -1385,6 +1395,35 @@ Future<void> _shareNotebook(
     "Couldn't share the notebook.",
   );
 }
+
+/// What a notebook can be shared as: true for a PDF, false for a file only
+/// this app opens.
+Widget _shareChoices(BuildContext context) => SafeArea(
+  child: SingleChildScrollView(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetTitle('Share this notebook'),
+        ListTile(
+          leading: const Icon(LucideIcons.fileText),
+          title: const Text('As a PDF'),
+          subtitle: const Text('Anyone can open it or print it.'),
+          onTap: () => Navigator.pop(context, true),
+        ),
+        ListTile(
+          leading: const Icon(LucideIcons.notebookPen),
+          title: const Text('As a notebook'),
+          subtitle: const Text(
+            'To go on writing in it. They need LockIn Z to open it.',
+          ),
+          onTap: () => Navigator.pop(context, false),
+        ),
+      ],
+    ),
+  ),
+);
 
 Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();

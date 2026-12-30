@@ -574,6 +574,7 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **Entries in the calendar follow the class they came from.** They're one thing to the user. Only what they changed there by hand stays as they left it.
 - **The download for handwriting is asked for when something needs it**, with what it's for. At the first start it would be one more question before anything is written, and 20 MB for people who only type.
 - **The study guide asks before the AI reads anything**, since making it again would take from the user's plan. Leaving handwriting out is one tap.
+- **Share asks one question.** The file for this app is what a friend who has it wants, and is useless to everyone else.
 
 ## Ready-made toolbars (2026-12-30)
 - **They're in +, over the tools**, where people are when they wonder what to put on the bar. Asked at the first start, it would only be in the way.

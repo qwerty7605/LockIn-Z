@@ -1101,7 +1101,13 @@ class _Walk {
     await tap(find.text('Unlock'));
     await back();
     await go(Routes.notebooks);
-    for (final label in ['Move to', 'Labels', 'Change cover', 'Rename']) {
+    for (final label in [
+      'Move to',
+      'Labels',
+      'Change cover',
+      'Share',
+      'Rename',
+    ]) {
       await tap(find.byTooltip('More options').first);
       if (label == 'Move to') await see('notebook options');
       await tap(find.text(label));
