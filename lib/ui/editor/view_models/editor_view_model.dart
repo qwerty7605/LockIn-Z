@@ -65,9 +65,9 @@ import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
+import '../ink/guide.dart';
 import '../ink/ink_pointer.dart';
 import '../ink/laser_marks.dart';
-import '../ink/ruler_edge.dart';
 import '../ink/lasso.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
@@ -3592,26 +3592,26 @@ class EditorViewModel extends ChangeNotifier {
 
   /// A pointer touched [page], or [inZoomBox] what that shows of it. There
   /// fingers write until a pen is used, also while the hand is picked, which
-  /// is to scroll the pages. Nothing is drawn through the [ruler] on the
-  /// page, and lines beside it run along its edge.
+  /// is to scroll the pages. What's drawn keeps to [along], a tool that lies
+  /// on the page, such as the ruler.
   void pointerDown(
     PageInk page,
     InkPointer pointer, {
     bool inZoomBox = false,
-    RulerOnPage? ruler,
+    ToolOnPage? along,
   }) => _pointerDown(
     page,
     pointer,
     inZoomBox: inZoomBox,
-    edge: ruler == null ? null : () => _edgeOf(ruler, pointer),
+    guide: along == null ? null : () => _guideOf(along, pointer),
   );
 
-  /// As [pointerDown], beside the [edge] of the ruler there, if it's out.
+  /// As [pointerDown], kept to a tool on the page by [guide], if one is out.
   void _pointerDown(
     PageInk page,
     InkPointer pointer, {
     bool inZoomBox = false,
-    ValueGetter<RulerEdge?>? edge,
+    ValueGetter<Guide?>? guide,
   }) {
     final finger = pointer.kind == PointerDeviceKind.touch;
     if (finger) _fingersDown[pointer.pointer] = inZoomBox;
@@ -3655,7 +3655,7 @@ class EditorViewModel extends ChangeNotifier {
         if (gesture.isPen) return;
         _cancelGesture();
       }
-      _startGesture(page, pointer, edge);
+      _startGesture(page, pointer, guide);
       return;
     }
     if (gesture != null) {
@@ -3667,7 +3667,7 @@ class EditorViewModel extends ChangeNotifier {
       _startSelectionDrag(page, pointer);
       return;
     }
-    _startGesture(page, pointer, edge);
+    _startGesture(page, pointer, guide);
   }
 
   /// Stops what a finger is doing: a pen landed, maybe in a notebook open
@@ -3798,7 +3798,10 @@ class EditorViewModel extends ChangeNotifier {
     }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
-    if (_edge case final edge?) pointer = edge.follow(pointer);
+    if (_guide case final guide?) {
+      pointer = guide.follow(pointer);
+      _addBends(gesture, guide);
+    }
     switch (gesture) {
       case _StrokeDraft(neat: _?):
         _dragNeat(gesture, pointer);
@@ -3808,9 +3811,9 @@ class EditorViewModel extends ChangeNotifier {
         _watchForHold(gesture, pointer);
         _moveWritingSound(gesture, pointer);
       case _ShapeDraft():
-        _dragShape(gesture, Offset(pointer.x, pointer.y), _edge);
+        _dragShape(gesture, Offset(pointer.x, pointer.y), _guide);
         _showShape(gesture);
-        _measureLine(gesture, _edge);
+        _measureLine(gesture, _guide);
       case _Erase():
         _eraseTo(gesture, pointer);
       case _LassoDraft():
@@ -3855,19 +3858,22 @@ class EditorViewModel extends ChangeNotifier {
 
   /// [pointer] moved off its gesture's page onto [next], where it is
   /// [onNext]: the gesture ends at the edge of its page, as if lifted
-  /// there, and the same goes on on [next], on the same side of the [ruler]
-  /// that lies there too.
+  /// there, and the same goes on on [next], along the same tool, which lies
+  /// there as [along].
   void pointerCrossed(
     InkPointer pointer,
     PageInk next,
     InkPointer onNext, {
-    RulerOnPage? ruler,
+    ToolOnPage? along,
   }) {
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     final page = gesture.page;
-    final edge = _edge;
-    if (edge != null) pointer = edge.follow(pointer);
+    final guide = _guide;
+    if (guide != null) {
+      pointer = guide.follow(pointer);
+      _addBends(gesture, guide);
+    }
     var end = Offset(pointer.x, pointer.y);
     if (gesture case _StrokeDraft(:final points)) {
       // Points between the pages are off this one: the stroke ends where
@@ -3892,13 +3898,13 @@ class EditorViewModel extends ChangeNotifier {
         end.dy.clamp(0, page.height),
         1 / pointer.pixel,
       ),
-      followed: edge,
+      followed: guide,
     );
     _tapeTap = null;
     _pointerDown(
       next,
       onNext,
-      edge: edge == null || ruler == null ? null : () => edge.on(ruler),
+      guide: guide == null || along == null ? null : () => guide.on(along),
     );
     // Not a tap on tape where it came onto the page.
     _tapeTap = null;
@@ -3929,8 +3935,8 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   /// The gesture of [pointer], if it has one, ends there. It's where the
-  /// ruler lets it be if it [followed] the edge already.
-  void _pointerUp(InkPointer pointer, {RulerEdge? followed}) {
+  /// tool on the page lets it be if it [followed] that already.
+  void _pointerUp(InkPointer pointer, {Guide? followed}) {
     if (_tapeTap case final tap? when tap.pointer == pointer.pointer) {
       _tapeTap = null;
       if (pointer.timeStamp - tap.time <= _tapTime) {
@@ -3998,13 +4004,16 @@ class EditorViewModel extends ChangeNotifier {
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
     _holdTimer?.cancel();
-    final edge = _edge;
-    if (edge != null && followed == null) pointer = edge.follow(pointer);
-    final alongRuler = edge?.touched ?? false;
+    final guide = _guide;
+    if (guide != null && followed == null) {
+      pointer = guide.follow(pointer);
+      _addBends(gesture, guide);
+    }
+    final alongTool = guide?.touched ?? false;
     if (gesture case final _StrokeDraft draft when draft.neat == null) {
       _measureStroke(draft, pointer);
     }
-    _edge = null;
+    _guide = null;
     switch (gesture) {
       case _StrokeDraft():
         drawnAlong.value = null;
@@ -4018,7 +4027,7 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         final stroke = _strokeFrom(gesture);
         if (_isSpeckOfTape(stroke)) return;
-        final snapped = gesture.neat == null && !alongRuler
+        final snapped = gesture.neat == null && !alongTool
             ? _snapToText(gesture.page, stroke)
             : null;
         final change = PageChange(addedStrokes: snapped ?? [stroke]);
@@ -4034,8 +4043,8 @@ class EditorViewModel extends ChangeNotifier {
           notifyListeners();
         }
       case _ShapeDraft():
-        _dragShape(gesture, Offset(pointer.x, pointer.y), edge);
-        _measureLine(gesture, edge);
+        _dragShape(gesture, Offset(pointer.x, pointer.y), guide);
+        _measureLine(gesture, guide);
         drawnAlong.value = null;
         gesture.page.active.value = const [];
         // A tap isn't a shape.
@@ -4043,7 +4052,7 @@ class EditorViewModel extends ChangeNotifier {
         final shape = _shapeFrom(gesture);
         if (_isSpeckOfTape(shape)) return;
         final change = PageChange(
-          addedStrokes: gesture.kind == ShapeKind.line && !alongRuler
+          addedStrokes: gesture.kind == ShapeKind.line && !alongTool
               ? _snapToText(gesture.page, shape) ?? [shape]
               : [shape],
         );
@@ -4226,53 +4235,64 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  /// What's being drawn along the ruler now, or null.
+  /// What's being drawn along a tool on the page now, such as the ruler, or
+  /// null.
   final drawnAlong = ValueNotifier<DrawnAlong?>(null);
 
   void _measureStroke(_StrokeDraft draft, InkPointer pointer) =>
-      _tellLength(draft.page, Offset(pointer.x, pointer.y), _edge?.length);
+      _tellMeasured(draft.page, Offset(pointer.x, pointer.y), _guide?.drawn);
 
-  void _measureLine(_ShapeDraft draft, RulerEdge? edge) => _tellLength(
+  void _measureLine(_ShapeDraft draft, Guide? guide) => _tellMeasured(
     draft.page,
     draft.to,
-    runsAlong(draft.kind) ? edge?.lengthBetween(draft.from, draft.to) : null,
+    runsAlong(draft.kind) ? guide?.between(draft.from, draft.to) : null,
   );
 
-  void _tellLength(PageInk page, Offset at, double? length) =>
-      drawnAlong.value = length == null || length == 0
+  void _tellMeasured(PageInk page, Offset at, ToolMeasure? measured) =>
+      drawnAlong.value = measured == null || measured.isNothing
       ? null
-      : DrawnAlong(page: page, at: at, length: length);
+      : DrawnAlong(page: page, at: at, measured: measured);
 
-  /// The edge of the ruler that ink is being drawn beside, if it's out.
-  RulerEdge? _edge;
+  /// What keeps what's being drawn to the tool that lies on the page, such as
+  /// the ruler, if one is out.
+  Guide? _guide;
 
-  /// Whether ink is being drawn while the ruler is out.
-  bool get drawsByRuler => _edge != null;
+  /// Whether something is being drawn that a tool on the page guides.
+  bool get isGuided => _guide != null;
 
-  /// [pointer] where the ruler lets its gesture draw.
-  InkPointer besideRuler(InkPointer pointer) =>
-      _gesture?.pointer == pointer.pointer
-      ? _edge?.follow(pointer) ?? pointer
+  /// [pointer] where the tool on the page lets its gesture draw.
+  InkPointer guided(InkPointer pointer) => _gesture?.pointer == pointer.pointer
+      ? _guide?.follow(pointer) ?? pointer
       : pointer;
 
-  /// The edge of [ruler] that the picked tool draws beside from [start] on.
-  /// Null for tools that don't draw: they work under it.
-  RulerEdge? _edgeOf(RulerOnPage ruler, InkPointer start) =>
-      tool.drawsFreely || tool == EditorTool.shapes
-      ? RulerEdge(
-          start,
-          ruler,
-          width: toolSize,
-          holds: tool.drawsFreely || runsAlong(_tools.shape),
-        )
-      : null;
+  /// How [along], a tool on the page, guides what the picked tool draws from
+  /// [start] on. Null for tools that don't draw: they work under it.
+  Guide? _guideOf(ToolOnPage along, InkPointer start) {
+    final kind = switch (tool) {
+      EditorTool.shapes =>
+        runsAlong(_tools.shape) ? LineKind.straight : LineKind.box,
+      _ when tool.drawsFreely => LineKind.free,
+      _ => null,
+    };
+    return kind == null
+        ? null
+        : along.guide(start, width: toolSize, kind: kind);
+  }
+
+  /// Adds what [gesture] passed on its way to where [guide] has it now.
+  void _addBends(_Gesture gesture, Guide guide) {
+    if (gesture is! _StrokeDraft || gesture.neat != null) return;
+    for (final bend in guide.bends) {
+      _addPoint(gesture, bend);
+    }
+  }
 
   void _startGesture(
     PageInk page,
     InkPointer pointer,
-    ValueGetter<RulerEdge?>? edgeThere,
+    ValueGetter<Guide?>? guideThere,
   ) {
-    _edge = null;
+    _guide = null;
     // The pen's eraser end erases whatever tool is picked, and so does its
     // side button unless another tool is picked for it.
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
@@ -4290,9 +4310,9 @@ class EditorViewModel extends ChangeNotifier {
     // place straight away. Touching elsewhere lets go of it.
     if (_startSelectionDrag(page, pointer)) return;
     _deselect();
-    final edge = _edge = edgeThere?.call();
-    if (edge != null) pointer = edge.follow(pointer);
-    final alongRuler = edge?.touched ?? false;
+    final guide = _guide = guideThere?.call();
+    if (guide != null) pointer = guide.follow(pointer);
+    final alongTool = guide?.touched ?? false;
     if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
     } else if (tool == EditorTool.text) {
@@ -4304,7 +4324,7 @@ class EditorViewModel extends ChangeNotifier {
       );
     } else if (tool == EditorTool.shapes) {
       _startShape(page, pointer, kind: _tools.shape);
-    } else if (!alongRuler && _tools.straight.contains(tool)) {
+    } else if (!alongTool && _tools.straight.contains(tool)) {
       _startShape(page, pointer, kind: ShapeKind.line, levels: true);
     } else {
       _startDraft(page, pointer);
@@ -4314,7 +4334,7 @@ class EditorViewModel extends ChangeNotifier {
   void _cancelGesture() {
     final gesture = _gesture;
     _gesture = null;
-    _edge = null;
+    _guide = null;
     drawnAlong.value = null;
     _holdTimer?.cancel();
     switch (gesture) {
@@ -4460,7 +4480,10 @@ class EditorViewModel extends ChangeNotifier {
       startTime: pointer.timeStamp,
       pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
       roundEnds: tool == EditorTool.tape ? _tools.tapeRoundEnds : 0,
-      steady: steadiness > 0 ? SteadyInk(steadiness) : null,
+      // It would take the bends out of a line round a tool.
+      steady: steadiness > 0 && (_guide?.isStraight ?? true)
+          ? SteadyInk(steadiness)
+          : null,
     );
     _gesture = draft;
     _addPoint(draft, pointer);
@@ -4513,8 +4536,8 @@ class EditorViewModel extends ChangeNotifier {
   /// Starts counting how long the pointer drawing [draft] holds still, or
   /// starts over if it moved on.
   void _watchForHold(_StrokeDraft draft, InkPointer pointer) {
-    // Along the ruler it's neat already.
-    if (!_tools.holdForShapes || (_edge?.touched ?? false)) {
+    // Along a tool it's neat already.
+    if (!_tools.holdForShapes || (_guide?.touched ?? false)) {
       _holdTimer?.cancel();
       return;
     }
@@ -4743,23 +4766,34 @@ class EditorViewModel extends ChangeNotifier {
     _showShape(draft);
   }
 
-  /// Drags [draft] to [at], as big as the ruler lets it be, whose [edge] is
-  /// beside it.
-  void _dragShape(_ShapeDraft draft, Offset at, RulerEdge? edge) {
+  /// Drags [draft] to [at], as big as the tool on the page lets it be, which
+  /// [guide] keeps it off.
+  void _dragShape(_ShapeDraft draft, Offset at, Guide? guide) {
     draft.dragTo(at);
-    if (edge == null) return;
-    if (runsAlong(draft.kind)) {
-      // Made level, it could end past the edge.
-      if (edge.isPast(draft.to)) draft.to = at;
+    if (guide == null) return;
+    bool fits(Offset to) {
+      if (runsAlong(draft.kind)) return !guide.blocks(draft.from, to);
+      final points = [
+        for (final point in shapePoints(
+          draft.kind,
+          draft.from,
+          to,
+          width: draft.width,
+        ))
+          Offset(point.x, point.y),
+      ];
+      for (var i = 1; i < points.length; i++) {
+        if (guide.blocks(points[i - 1], points[i])) return false;
+      }
+      return true;
+    }
+
+    // Made level, a line could end past the edge.
+    if (fits(draft.to)) return;
+    if (fits(at)) {
+      draft.to = at;
       return;
     }
-    bool fits(Offset to) => !shapePoints(
-      draft.kind,
-      draft.from,
-      to,
-      width: draft.width,
-    ).any((point) => edge.isPast(Offset(point.x, point.y)));
-    if (fits(at)) return;
     var (small, big) = (0.0, 1.0);
     for (var i = 0; i < 10; i++) {
       final between = (small + big) / 2;

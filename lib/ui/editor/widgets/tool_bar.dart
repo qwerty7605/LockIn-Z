@@ -76,6 +76,8 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.table => 'Add a table',
     ToolBarShortcut.link => 'Add a link',
     ToolBarShortcut.pageDesigns => 'Page designs',
+    ToolBarShortcut.protractor => 'Protractor',
+    ToolBarShortcut.compass => 'Compass',
   };
 
   IconData get icon => switch (this) {
@@ -104,6 +106,8 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.table => LucideIcons.table,
     ToolBarShortcut.link => LucideIcons.link,
     ToolBarShortcut.pageDesigns => LucideIcons.layoutTemplate,
+    ToolBarShortcut.protractor => LucideIcons.gauge,
+    ToolBarShortcut.compass => LucideIcons.draftingCompass,
   };
 }
 

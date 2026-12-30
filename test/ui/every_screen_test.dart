@@ -1661,7 +1661,7 @@ class _Walk {
     await back();
     await see('second toolbar, empty');
     await tap(find.widgetWithText(TextButton, 'Add tools'));
-    for (final tool in const ['Pencil', 'Ruler', 'Laser pointer']) {
+    for (final tool in const ['Pencil', 'Laser pointer', 'Ruler']) {
       await downTo(find.text(tool), last: true);
       await tap(find.text(tool));
     }
@@ -1685,6 +1685,25 @@ class _Walk {
       await tap(find.bySemanticsLabel('One degree more'));
       await see('ruler, its angle');
       await tap(find.byTooltip('Put the ruler away'));
+    }
+    if (await useTool('Protractor')) {
+      await see('protractor');
+      await tap(find.byTooltip('Set the angle'));
+      await tap(find.text('30°'));
+      await see('protractor, its arm');
+      await tap(find.byTooltip('Set the angle'));
+      await tap(find.byTooltip('Turn the protractor'));
+      await tap(find.bySemanticsLabel('One degree more'));
+      await see('protractor, turned');
+      await tap(find.byTooltip('Turn the protractor'));
+      await tap(find.byTooltip('Put the protractor away'));
+    }
+    if (await useTool('Compass')) {
+      await see('compass');
+      await tap(find.byTooltip('Set the radius'));
+      await tap(find.bySemanticsLabel('One millimeter more'));
+      await see('compass, its radius');
+      await tap(find.byTooltip('Put the compass away'));
     }
     if (await useTool('Zoom box')) {
       await see('Zoom box');

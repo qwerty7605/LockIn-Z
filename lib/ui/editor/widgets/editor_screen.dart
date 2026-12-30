@@ -47,15 +47,20 @@ import '../../straighten/widgets/straighten_screen.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../ink/ink_pointer.dart';
-import '../ink/ruler_edge.dart';
+import '../ink/guide.dart';
+import '../view_models/compass_view_model.dart';
+import '../view_models/drawing_tool_view_model.dart';
 import '../view_models/editor_view_model.dart';
 import '../view_models/find_view_model.dart';
 import '../view_models/page_ink.dart';
+import '../view_models/protractor_view_model.dart';
 import '../view_models/ruler_view_model.dart';
 import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
+import 'compass.dart';
 import 'drawing_settings.dart';
+import 'drawing_tool_parts.dart';
 import 'drawn_along_label.dart';
 import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
@@ -75,6 +80,7 @@ import 'planner_tabs.dart';
 import 'page_scroller.dart';
 import 'paper_sheet.dart';
 import 'player_bar.dart';
+import 'protractor.dart';
 import 'ruler.dart';
 import 'recordings_sheet.dart';
 import 'selection_bar.dart';
@@ -150,8 +156,8 @@ class _EditorScreenState extends State<EditorScreen> {
   /// What reads the pages aloud, while something does.
   ReadingViewModel? _reading;
 
-  /// The ruler, while it's on the pages.
-  RulerViewModel? _ruler;
+  /// The ruler, the protractor or the compass, while one is on the pages.
+  DrawingToolViewModel? _drawingTool;
   StreamSubscription<void>? _zoomBoxMoves;
   String? _zoomBoxPage;
 
@@ -185,7 +191,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _calculator?.pageTouched(this, _addCalculation);
     _cancelFinger = () {
       viewModel.cancelFinger();
-      if (_pens.lastAt case final at?) _ruler?.penLanded(at);
+      if (_pens.lastAt case final at?) _drawingTool?.penLanded(at);
     };
     _pens.addListener(_cancelFinger);
     _penFirstUsed = viewModel.onPenFirstUsed.listen((_) => _explainPenMode());
@@ -554,7 +560,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _finder?.dispose();
     unawaited(_zoomBoxMoves?.cancel());
     _zoomBox?.dispose();
-    _ruler?.dispose();
+    _drawingTool?.dispose();
     _reading?.dispose();
     _lifecycle.dispose();
     _penFirstUsed.cancel();
@@ -759,7 +765,13 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
         ToolBarShortcut.readAloud => _toggleReading(viewModel),
         ToolBarShortcut.calculator => _openCalculator(),
-        ToolBarShortcut.ruler => _toggleRuler(),
+        ToolBarShortcut.ruler => _toggleDrawingTool(RulerViewModel.new),
+        ToolBarShortcut.protractor => _toggleDrawingTool(
+          ProtractorViewModel.new,
+        ),
+        ToolBarShortcut.compass => _toggleDrawingTool(
+          () => CompassViewModel(viewModel.rulerUnit),
+        ),
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
@@ -782,7 +794,9 @@ class _EditorScreenState extends State<EditorScreen> {
   }) => ToolBarActions(
     run: (shortcut) => _runShortcut(shortcut, viewModel),
     isOn: (shortcut) => switch (shortcut) {
-      ToolBarShortcut.ruler => _ruler != null,
+      ToolBarShortcut.ruler => _drawingTool is RulerViewModel,
+      ToolBarShortcut.protractor => _drawingTool is ProtractorViewModel,
+      ToolBarShortcut.compass => _drawingTool is CompassViewModel,
       ToolBarShortcut.zoomBox => _zoomBox != null,
       ToolBarShortcut.readAloud => _reading != null,
       _ => false,
@@ -1686,7 +1700,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Does what [touch] is set to do, and says so for a moment.
   void _onQuickTouch(QuickTouch touch, EditorViewModel viewModel) {
-    if (_ruler?.wasTouchedLast ?? false) return;
+    if (_drawingTool?.wasTouchedLast ?? false) return;
     final action = viewModel.quickTouches[touch];
     final page = viewModel.currentPage;
     final done = switch (action) {
@@ -1831,7 +1845,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 holdsFingers: () =>
                     viewModel.dragsWithFinger ||
                     (_zoomBox?.isHeld ?? false) ||
-                    (_ruler?.isHeld ?? false),
+                    (_drawingTool?.isHeld ?? false),
                 pens: _pens,
                 quickTouches: viewModel.quickTouches.used,
                 onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
@@ -1841,37 +1855,44 @@ class _EditorScreenState extends State<EditorScreen> {
                 cornerRoom: kMinInteractiveDimension,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
-                overlayBuilder: _zoomBox == null && _ruler == null
+                overlayBuilder: _zoomBox == null && _drawingTool == null
                     ? null
                     : (context, view, pageRect) => Stack(
                         children: [
-                          if (_ruler case final ruler?)
+                          if (_drawingTool case final tool?) ...[
                             Positioned.fill(
-                              child: RulerOverPages(
-                                ruler: ruler,
-                                view: view,
-                                pointSize: _pointSize(viewModel, pageRect),
-                                pens: _pens,
-                                fingersDraw: viewModel.drawWithFinger,
-                                isDrawnAlong: () => viewModel.drawsByRuler,
-                                stopFinger: viewModel.cancelFinger,
-                                unit: viewModel.rulerUnit,
-                                onUnit: viewModel.setRulerUnit,
-                                onAngleOpen: (open) =>
-                                    viewModel.setToolOptionsOpen(ruler, open),
-                                onClose: _toggleRuler,
+                              child: _drawingToolOverPages(
+                                tool,
+                                ToolSurroundings(
+                                  view: view,
+                                  pointSize: _pointSize(viewModel, pageRect),
+                                  pens: _pens,
+                                  fingersDraw: viewModel.drawWithFinger,
+                                  isDrawnAlong: () => viewModel.isGuided,
+                                  stopFinger: viewModel.cancelFinger,
+                                  unit: viewModel.rulerUnit,
+                                  onUnit: (unit) {
+                                    if (tool is CompassViewModel) {
+                                      tool.measureIn(unit);
+                                    }
+                                    viewModel.setRulerUnit(unit);
+                                  },
+                                  onCardOpen: (open) =>
+                                      viewModel.setToolOptionsOpen(tool, open),
+                                  onClose: _putDrawingToolAway,
+                                ),
                               ),
                             ),
-                          if (_ruler != null)
                             Positioned.fill(
                               child: DrawnAlongLabel(
                                 drawn: viewModel.drawnAlong,
                                 words: (drawn) =>
-                                    viewModel.rulerUnit.lengthOf(drawn.length),
+                                    drawn.measured.words(viewModel.rulerUnit),
                                 pageRect: (page) =>
                                     pageRect(viewModel.pages.indexOf(page)),
                               ),
                             ),
+                          ],
                           if (_zoomBox case final zoomBox?)
                             Positioned.fill(
                               child: ZoomFrameOnPage(
@@ -2294,11 +2315,32 @@ class _EditorScreenState extends State<EditorScreen> {
     reading?.dispose();
   }
 
-  void _toggleRuler() {
-    final ruler = _ruler;
-    setState(() => _ruler = ruler == null ? RulerViewModel() : null);
-    ruler?.dispose();
+  /// Lays a tool to draw along on the pages, in place of another one, or puts
+  /// it away if it's there.
+  void _toggleDrawingTool<T extends DrawingToolViewModel>(T Function() make) {
+    final before = _drawingTool;
+    setState(() => _drawingTool = before is T ? null : make());
+    before?.dispose();
   }
+
+  void _putDrawingToolAway() {
+    final tool = _drawingTool;
+    setState(() => _drawingTool = null);
+    tool?.dispose();
+  }
+
+  static Widget _drawingToolOverPages(
+    DrawingToolViewModel tool,
+    ToolSurroundings around,
+  ) => switch (tool) {
+    RulerViewModel() => RulerOverPages(ruler: tool, around: around),
+    ProtractorViewModel() => ProtractorOverPages(
+      protractor: tool,
+      around: around,
+    ),
+    CompassViewModel() => CompassOverPages(compass: tool, around: around),
+    _ => const SizedBox.shrink(),
+  };
 
   /// How big a point of the page in view is on the screen.
   double _pointSize(
@@ -2321,11 +2363,11 @@ class _EditorScreenState extends State<EditorScreen> {
       onPointerDown: (pointer) {
         // The hand of a pen that writes in the notebook beside this one.
         if (pointer.kind == PointerDeviceKind.touch && _pens.isDown) return;
-        final ruler = _ruler;
+        final tool = _drawingTool;
         // Fingers on it move it.
-        if (ruler?.holds(pointer.pointer) ?? false) return;
-        ruler?.wasTouchedLast = false;
-        viewModel.pointerDown(page, pointer, ruler: _rulerOn(page, viewModel));
+        if (tool?.holds(pointer.pointer) ?? false) return;
+        tool?.wasTouchedLast = false;
+        viewModel.pointerDown(page, pointer, along: _toolOn(page, viewModel));
       },
       onPointerMove: (pointer, at) {
         final (onPage, carried) = _follow(viewModel, page, pointer, at);
@@ -2334,7 +2376,7 @@ class _EditorScreenState extends State<EditorScreen> {
             onPage,
             next,
             onNext,
-            ruler: _rulerOn(next, viewModel),
+            along: _toolOn(next, viewModel),
           );
         } else {
           viewModel.pointerMove(onPage);
@@ -2346,10 +2388,11 @@ class _EditorScreenState extends State<EditorScreen> {
     ),
   );
 
-  /// Where the ruler lies on [page], if it's out.
-  RulerOnPage? _rulerOn(PageInk page, EditorViewModel viewModel) =>
+  /// Where the ruler, or the tool in its place, lies on [page], if one is
+  /// out.
+  ToolOnPage? _toolOn(PageInk page, EditorViewModel viewModel) =>
       switch (_scroller.currentState?.pageRect(viewModel.pages.indexOf(page))) {
-        final at? => _ruler?.on(at, page.width),
+        final at? => _drawingTool?.on(at, page.width),
         null => null,
       };
 
@@ -2384,7 +2427,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (!viewModel.carriesAcross(pointer.pointer)) return (onCurrent, null);
     // The page the ink is on, which the ruler may keep from where the finger
     // or pen is.
-    final drawn = viewModel.besideRuler(onCurrent);
+    final drawn = viewModel.guided(onCurrent);
     final moved = Offset(drawn.x - onCurrent.x, drawn.y - onCurrent.y);
     final under = scroller.pointAt(at + moved / onCurrent.pixel);
     if (under == null || under.index >= pages.length) return (onCurrent, null);

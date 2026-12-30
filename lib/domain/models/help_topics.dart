@@ -153,6 +153,32 @@ const helpGroups = [
         'If you draw with your finger, start beside the ruler or on its '
             'marks. A finger on its middle moves it.',
       ], also: 'straight line measure length angle degrees cm mm inch unit'),
+      HelpTopic('Measure and draw angles with the protractor', [
+        'Tap + at the end of the toolbar, then *Protractor*. Its button is on '
+            'the toolbar now: tap that to show the protractor, and again to '
+            'put it away.',
+        'To measure an angle, put the small circle on its corner and swing '
+            'the arm by the button at its end. The numbers beside the arm '
+            'are the degrees on both sides of it.',
+        'To draw an angle, tap that button and set the degrees. Then draw '
+            'from the small circle along the arm, and once more along the '
+            'bottom line. Both lines come out straight, with exactly that '
+            'angle between them.',
+        'Drag the protractor with one finger to move it. Turn it with two, '
+            'or by the button on its left.',
+      ], also: 'degrees corner triangle geometry math'),
+      HelpTopic('Draw circles with the compass', [
+        'Tap + at the end of the toolbar, then *Compass*. Its button is on '
+            'the toolbar now: tap that to show the compass, and again to put '
+            'it away.',
+        'Drag the small circle in its middle to where the middle of yours '
+            'goes. Drag the number to make it bigger or smaller, or tap it to '
+            'set the exact radius, in *Centimeters* or *Inches*.',
+        'Draw along its circle with any pen: the line runs right on it, for '
+            'a whole circle or a part of one. How far round you are shows '
+            'beside your pen, in degrees.',
+        'Everywhere else you draw as always, also right through it.',
+      ], also: 'circle round arc curve radius diameter geometry math'),
       HelpTopic(
         'Make words bold, or lists with checkboxes',
         [

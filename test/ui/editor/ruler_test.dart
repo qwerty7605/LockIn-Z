@@ -14,11 +14,12 @@ import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/core/floating_pill.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/ruler_view_model.dart';
+import 'package:lockin_z/ui/editor/widgets/drawing_tool_cards.dart';
 import 'package:lockin_z/ui/editor/widgets/drawn_along_label.dart';
 import 'package:lockin_z/ui/editor/widgets/options_card.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/ruler.dart';
-import 'package:lockin_z/ui/editor/widgets/ruler_angle.dart';
+import 'package:lockin_z/ui/editor/widgets/strip_dial.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -163,7 +164,7 @@ void main() {
           viewModel.clearSelection();
         }
       }
-      expect(viewModel.drawsByRuler, isFalse);
+      expect(viewModel.isGuided, isFalse);
     }
   });
 
@@ -553,10 +554,10 @@ void main() {
     // The dial stops at each degree on its way.
     final seen = <int>[];
     final dial = await tester.startGesture(
-      tester.getCenter(find.byType(AngleDial)),
+      tester.getCenter(find.byType(StripDial)),
     );
     await dial.moveBy(const Offset(-20, 0));
-    for (var i = 0; i < 10 * AngleDial.step; i++) {
+    for (var i = 0; i < 10 * StripDial.step; i++) {
       await dial.moveBy(const Offset(-1, 0));
       await tester.pump(const Duration(milliseconds: 16));
       if (seen.lastOrNull != degrees()) seen.add(degrees());
@@ -571,7 +572,7 @@ void main() {
     expect(_ruler(tester).angle, closeTo(-degrees() * math.pi / 180, 1e-9));
 
     // A flick goes on, and ends at a whole degree.
-    await tester.fling(find.byType(AngleDial), const Offset(-60, 0), 900);
+    await tester.fling(find.byType(StripDial), const Offset(-60, 0), 900);
     await tester.pumpAndSettle();
     expect(degrees(), greaterThan(seen.last + 7));
 
@@ -934,7 +935,7 @@ void main() {
       Offset(20, -90),
     ]) {
       await lasso.moveTo(middle + to);
-      expect(viewModel.drawsByRuler, isFalse);
+      expect(viewModel.isGuided, isFalse);
     }
     await lasso.up();
     await tester.pump();

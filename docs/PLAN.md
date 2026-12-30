@@ -530,6 +530,13 @@ Asked for by the owner. Branch `feature/ruler-length`.
 2. In centimeters, to the millimeter, or in inches, to the sixteenth. The ruler's marks are of the same, and the card its number opens has the choice (`RulerUnit`). Until it's picked, phones in the United States start with inches and all others with centimeters.
 3. It counts only what lies on the edge. A line of the shapes tool has one while all of it does.
 
+## 70. A protractor and a compass, 2026-12-30
+Asked for by the owner. Branch `feature/protractor-and-compass`. Both are in + under "Geometry", with the ruler, and one of the three is out at a time (`DrawingToolViewModel`, `DrawingToolOverPages`).
+1. Protractor: its arm swings to every whole degree from 0 to 180, by the button at its end or in the card that opens, and the degrees on both sides of it show. Lines that start at its corner run along the arm or the base line, whichever way the hand goes, so the angle between them is exact. Nothing else is drawn through it (`ProtractorOnPage`).
+2. Compass: a circle to draw along with any pen, all of it or a part. Its needle moves it, and the button with its radius opens it, to the millimeter or the sixteenth of an inch, up to 20 cm or 8 inches. Only lines that start near its circle are held on it (`CompassOnPage`).
+3. How long a line along the protractor is, or how many degrees round the compass, shows by the pen like the ruler's lengths.
+4. What a tool does with a line is a `Guide`: on a rail (`RailGuide`), round something solid (`SolidGuide`) or along the ruler (`RulerEdge`). A new tool only needs a shape and one of those.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

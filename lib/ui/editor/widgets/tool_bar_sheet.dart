@@ -46,8 +46,12 @@ const _groups = <String, List<ToolBarButton>>{
     ToolBarButton.tool(EditorTool.lasso),
     ToolBarButton.tool(EditorTool.text),
     ToolBarButton.tool(EditorTool.laser),
-    ToolBarButton.shortcut(ToolBarShortcut.ruler),
     ToolBarButton.shortcut(ToolBarShortcut.zoomBox),
+  ],
+  'Geometry': [
+    ToolBarButton.shortcut(ToolBarShortcut.ruler),
+    ToolBarButton.shortcut(ToolBarShortcut.protractor),
+    ToolBarButton.shortcut(ToolBarShortcut.compass),
   ],
   'Add to page': [
     ToolBarButton.shortcut(ToolBarShortcut.takePhoto),
