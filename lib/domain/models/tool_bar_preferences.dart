@@ -108,7 +108,7 @@ class ToolBarButton {
   int get hashCode => Object.hash(tool, shortcut, favorite);
 }
 
-/// Where the user wants the tool bar, remembered on this device.
+/// Where the user wants a tool bar, and what's on it.
 class ToolBarPreferences {
   const ToolBarPreferences({
     this.place,
@@ -134,9 +134,26 @@ class ToolBarPreferences {
 
   /// Reads saved preferences. Anything missing or unknown falls back to the
   /// default.
-  factory ToolBarPreferences.fromJson(Object? json) {
+  factory ToolBarPreferences.fromJson(Object? json) =>
+      json is Map<String, Object?>
+      ? ToolBarPreferences._read(
+          json,
+          _withNewTools(_savedButtons(json['buttons']), json['hiddenTools']),
+        )
+      : const ToolBarPreferences();
+
+  /// Reads the second tool bar, which has just the buttons saved, or none.
+  factory ToolBarPreferences.secondFromJson(Map<String, Object?> json) =>
+      ToolBarPreferences._read(
+        json,
+        _savedButtons(json['buttons']) ?? const [],
+      );
+
+  factory ToolBarPreferences._read(
+    Map<String, Object?> json,
+    List<ToolBarButton> buttons,
+  ) {
     const defaults = ToolBarPreferences();
-    if (json is! Map<String, Object?>) return defaults;
     double fraction(Object? value, double fallback) =>
         value is num ? value.toDouble().clamp(0.0, 1.0) : fallback;
     return ToolBarPreferences(
@@ -147,7 +164,7 @@ class ToolBarPreferences {
         final bool vertical => vertical,
         _ => defaults.vertical,
       },
-      buttons: _buttonsFrom(json['buttons'], json['hiddenTools']),
+      buttons: buttons,
       quickPicks: switch (json['quickPicks']) {
         final bool on => on,
         _ => null,
@@ -155,16 +172,21 @@ class ToolBarPreferences {
     );
   }
 
-  /// The buttons saved, in their order. Tools that are neither on the bar
-  /// nor hidden, such as ones new since, are added at the end; a bar
-  /// without a tool gets the usual buttons.
-  static List<ToolBarButton> _buttonsFrom(Object? saved, Object? hidden) {
-    if (saved is! List<Object?>) return standardButtons;
-    final buttons = <ToolBarButton>[];
-    for (final id in saved) {
-      final button = ToolBarButton.fromId(id);
-      if (button != null && !buttons.contains(button)) buttons.add(button);
-    }
+  /// The buttons saved, in their order; null if none ever were.
+  static List<ToolBarButton>? _savedButtons(Object? saved) =>
+      saved is List<Object?>
+      ? [...saved.map(ToolBarButton.fromId).nonNulls.toSet()]
+      : null;
+
+  /// [saved] with the tools that are neither on the bar nor [hidden], such
+  /// as ones new since, at the end. A bar without a tool gets the usual
+  /// buttons.
+  static List<ToolBarButton> _withNewTools(
+    List<ToolBarButton>? saved,
+    Object? hidden,
+  ) {
+    if (saved == null) return standardButtons;
+    final buttons = [...saved];
     final hiddenTools = hidden is List<Object?>
         ? hidden.toSet()
         : const <Object?>{};
@@ -182,7 +204,7 @@ class ToolBarPreferences {
   }
 
   /// Null until the user picks one: phones then have it at the bottom,
-  /// tablets at the top.
+  /// tablets at the top, and a second bar is across from the first.
   final ToolBarPlace? place;
 
   /// Where the bar floats: how far it is from the left and the top, as a
@@ -194,7 +216,8 @@ class ToolBarPreferences {
   /// Whether the floating bar stands up rather than lying down.
   final bool vertical;
 
-  /// The buttons after the hand, in their order. At least one is a tool.
+  /// The buttons, in their order: after the hand on the first bar, where at
+  /// least one is a tool.
   final List<ToolBarButton> buttons;
 
   /// Whether the picked tool's quick colors and saved sizes are on the bar,

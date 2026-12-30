@@ -59,6 +59,7 @@ import '../../../domain/models/page_change.dart';
 import '../../../domain/models/page_design.dart';
 import '../../../domain/models/text_preferences.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
@@ -811,7 +812,7 @@ class EditorViewModel extends ChangeNotifier {
 
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
-  ToolBarPreferences _toolBar = const ToolBarPreferences();
+  ToolBars _toolBars = const ToolBars();
   ColorPreferences _colors = const ColorPreferences();
   TextPreferences _text = const TextPreferences();
   bool _colorsSaveQueued = false;
@@ -980,8 +981,8 @@ class EditorViewModel extends ChangeNotifier {
         selected?.texts.firstOrNull?.color;
   }
 
-  /// Where the tool bar is.
-  ToolBarPreferences get toolBar => _toolBar;
+  /// Where the tool bars are, and what's on them.
+  ToolBars get toolBars => _toolBars;
 
   /// The picked tool, or while a pen's side button is held, the one picked
   /// for it.
@@ -1737,11 +1738,19 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
-  void setToolBar(ToolBarPreferences value) {
-    _toolBar = value;
+  /// Moves the tool bar [which], or changes what it shows besides its
+  /// buttons.
+  void setToolBar(WhichToolBar which, ToolBarPreferences value) =>
+      _setToolBars(_toolBars.withBar(which, value));
+
+  /// Switches the second tool bar on or off.
+  void setSecondToolBar(bool on) => _setToolBars(_toolBars.withSecond(on));
+
+  void _setToolBars(ToolBars value) {
+    _toolBars = value;
     notifyListeners();
     _tellWritingChange(value);
-    _enqueue(() => _settings.setToolBarPreferences(value));
+    _enqueue(() => _settings.setToolBars(value));
   }
 
   /// The tool picked before the one picked now, for switching back.
@@ -1781,11 +1790,10 @@ class EditorViewModel extends ChangeNotifier {
     if (identical(next, _tools)) return null;
     _tools = next;
     _saveTools();
-    setToolBar(
-      _toolBar.copyWith(
-        buttons: [..._toolBar.buttons, ToolBarButton.favorite(pen.id)],
-      ),
-    );
+    setToolBarButtons(WhichToolBar.first, [
+      ..._toolBars.first.buttons,
+      ToolBarButton.favorite(pen.id),
+    ]);
     return pen;
   }
 
@@ -1804,33 +1812,30 @@ class EditorViewModel extends ChangeNotifier {
   bool isUsingFavorite(FavoritePen pen) =>
       !handPicked && _buttonTool == null && _tools.isUsing(pen);
 
-  /// Deletes the favorite pen [id], and takes it off the tool bar.
+  /// Deletes the favorite pen [id], and takes it off the tool bars.
   void deleteFavoritePen(String id) {
     _tools = _tools.withoutFavorite(id);
     _saveTools();
-    setToolBar(
-      _toolBar.copyWith(
-        buttons: [
-          for (final button in _toolBar.buttons)
-            if (button.favorite != id) button,
-        ],
-      ),
-    );
+    _setToolBars(_toolBars.withoutFavorite(id));
   }
 
-  /// Puts [buttons] on the tool bar, in their order, if one of them is a
-  /// tool. A tool taken off the bar while picked gives way to the first
-  /// one on it.
-  void setToolBarButtons(List<ToolBarButton> buttons) {
-    final shown = [...buttons.toSet()];
-    final tools = [for (final button in shown) ?button.tool];
-    if (tools.isEmpty) return;
+  /// Puts [buttons] on the tool bar [which], in their order, unless that
+  /// leaves the first one without a tool. Those on the other bar move here.
+  /// A tool taken off the bars while picked gives way to the first one on
+  /// them.
+  void setToolBarButtons(WhichToolBar which, List<ToolBarButton> buttons) {
+    final bars = _toolBars.withButtons(which, buttons);
+    if (bars == null) return;
+    final tools = [
+      for (final bar in bars.shown)
+        for (final button in bars.at(bar).buttons) ?button.tool,
+    ];
     if (!tools.contains(_tools.tool)) {
       _deselect();
       _tools = _tools.withTool(tools.first);
       _saveTools();
     }
-    setToolBar(_toolBar.copyWith(buttons: shown));
+    _setToolBars(bars);
   }
 
   void setShape(ShapeKind shape) {
@@ -1936,8 +1941,8 @@ class EditorViewModel extends ChangeNotifier {
         if (!text.auto) _forgetUnread();
         _readyFonts([?text.font]);
         _text = text;
-      case final ToolBarPreferences toolBar:
-        _toolBar = toolBar;
+      case final ToolBars toolBars:
+        _toolBars = toolBars;
       case penFound:
         _penDetected = true;
         // The hand that writes there may rest on this one.
@@ -4809,7 +4814,7 @@ class EditorViewModel extends ChangeNotifier {
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
       _openWritingSound(_tools.writingSound);
-      _toolBar = await _settings.toolBarPreferences();
+      _toolBars = await _settings.toolBars();
       _colors = await _settings.colorPreferences();
       _text = await _settings.textPreferences();
       for (final page in await _pageRepository.getPages(notebookId)) {

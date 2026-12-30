@@ -21,7 +21,7 @@ import '../../domain/models/side_by_side.dart';
 import '../../domain/models/study_stats.dart';
 import '../../domain/models/study_timer.dart';
 import '../../domain/models/text_preferences.dart';
-import '../../domain/models/tool_bar_preferences.dart';
+import '../../domain/models/tool_bars.dart';
 import '../../domain/models/tool_preferences.dart';
 import '../../domain/models/window_place.dart';
 import '../../domain/models/zoom_box.dart';
@@ -276,12 +276,10 @@ class SettingsRepository {
   Future<void> setTextPreferences(TextPreferences value) =>
       _write(_text, value.toJson());
 
-  /// Where the tool bar is.
-  Future<ToolBarPreferences> toolBarPreferences() async =>
-      ToolBarPreferences.fromJson(await _read(_toolBar));
+  /// Where the tool bars are, and what's on them.
+  Future<ToolBars> toolBars() async => ToolBars.fromJson(await _read(_toolBar));
 
-  Future<void> setToolBarPreferences(ToolBarPreferences value) =>
-      _write(_toolBar, value.toJson());
+  Future<void> setToolBars(ToolBars value) => _write(_toolBar, value.toJson());
 
   /// How the zoom box is set up. It suits this screen, so like the tool bar
   /// it isn't in backups.

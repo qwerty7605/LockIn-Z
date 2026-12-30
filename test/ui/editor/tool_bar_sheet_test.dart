@@ -3,6 +3,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/widgets/ruler.dart';
 import 'package:lockin_z/ui/editor/widgets/side_by_side.dart';
@@ -36,7 +37,7 @@ Future<List<ToolBarButton>> _saved(WidgetTester tester, AppDatabase db) async {
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 100)),
   );
-  return (await SettingsRepository(db).toolBarPreferences()).buttons;
+  return (await SettingsRepository(db).toolBars()).first.buttons;
 }
 
 void main() {
@@ -51,15 +52,17 @@ void main() {
       for (final place in ToolBarPlace.values) {
         for (final long in [false, true]) {
           final why = '$place, $long';
-          await settings.setToolBarPreferences(
-            ToolBarPreferences(
-              place: place,
-              buttons: [
-                ...ToolBarPreferences.standardButtons,
-                if (long)
-                  for (final shortcut in ToolBarShortcut.values)
-                    ToolBarButton.shortcut(shortcut),
-              ],
+          await settings.setToolBars(
+            ToolBars(
+              first: ToolBarPreferences(
+                place: place,
+                buttons: [
+                  ...ToolBarPreferences.standardButtons,
+                  if (long)
+                    for (final shortcut in ToolBarShortcut.values)
+                      ToolBarButton.shortcut(shortcut),
+                ],
+              ),
             ),
           );
           await tester.pumpWidget(const SizedBox.shrink());
@@ -162,12 +165,14 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await SettingsRepository(db).setToolBarPreferences(
-      const ToolBarPreferences(
-        buttons: [
-          ToolBarButton.tool(EditorTool.pen),
-          ToolBarButton.shortcut(ToolBarShortcut.calculator),
-        ],
+    await SettingsRepository(db).setToolBars(
+      const ToolBars(
+        first: ToolBarPreferences(
+          buttons: [
+            ToolBarButton.tool(EditorTool.pen),
+            ToolBarButton.shortcut(ToolBarShortcut.calculator),
+          ],
+        ),
       ),
     );
     await pumpEditor(tester, db, notebook.id, size: _phone);
@@ -201,15 +206,17 @@ void main() {
     db,
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await SettingsRepository(db).setToolBarPreferences(
-      const ToolBarPreferences(
-        buttons: [
-          ToolBarButton.tool(EditorTool.pen),
-          ToolBarButton.shortcut(ToolBarShortcut.table),
-          ToolBarButton.shortcut(ToolBarShortcut.note),
-          ToolBarButton.shortcut(ToolBarShortcut.link),
-          ToolBarButton.shortcut(ToolBarShortcut.pageDesigns),
-        ],
+    await SettingsRepository(db).setToolBars(
+      const ToolBars(
+        first: ToolBarPreferences(
+          buttons: [
+            ToolBarButton.tool(EditorTool.pen),
+            ToolBarButton.shortcut(ToolBarShortcut.table),
+            ToolBarButton.shortcut(ToolBarShortcut.note),
+            ToolBarButton.shortcut(ToolBarShortcut.link),
+            ToolBarButton.shortcut(ToolBarShortcut.pageDesigns),
+          ],
+        ),
       ),
     );
     await pumpEditor(tester, db, notebook.id, size: _phone);

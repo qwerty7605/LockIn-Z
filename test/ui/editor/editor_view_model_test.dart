@@ -41,6 +41,7 @@ import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
@@ -760,7 +761,10 @@ void main() {
       expect(viewModel.saveFavoritePen(), isNull, reason: 'saved already');
       expect(viewModel.favoritePens, [pen]);
       expect(viewModel.isUsingFavorite(pen), isTrue);
-      expect(viewModel.toolBar.buttons.last, ToolBarButton.favorite(pen.id));
+      expect(
+        viewModel.toolBars.first.buttons.last,
+        ToolBarButton.favorite(pen.id),
+      );
 
       viewModel
         ..setTool(EditorTool.pen)
@@ -781,7 +785,7 @@ void main() {
       reopened.deleteFavoritePen(pen.id);
       expect(reopened.favoritePens, isEmpty);
       expect(
-        reopened.toolBar.buttons,
+        reopened.toolBars.first.buttons,
         isNot(contains(ToolBarButton.favorite(pen.id))),
       );
     },
@@ -830,17 +834,51 @@ void main() {
       const undo = ToolBarButton.shortcut(ToolBarShortcut.undo);
 
       // The brush is taken off while picked, so the first tool left is.
-      viewModel.setToolBarButtons([undo, eraser, pen, undo]);
-      expect(viewModel.toolBar.buttons, [undo, eraser, pen]);
+      viewModel.setToolBarButtons(WhichToolBar.first, [
+        undo,
+        eraser,
+        pen,
+        undo,
+      ]);
+      expect(viewModel.toolBars.first.buttons, [undo, eraser, pen]);
       expect(viewModel.tool, EditorTool.eraser);
 
       // Without a tool, nothing changes.
-      viewModel.setToolBarButtons([undo]);
-      expect(viewModel.toolBar.buttons, [undo, eraser, pen]);
+      viewModel.setToolBarButtons(WhichToolBar.first, [undo]);
+      expect(viewModel.toolBars.first.buttons, [undo, eraser, pen]);
 
       await viewModel.saved;
       final reopened = await openEditor();
-      expect(reopened.toolBar.buttons, [undo, eraser, pen]);
+      expect(reopened.toolBars.first.buttons, [undo, eraser, pen]);
+      expect(reopened.tool, EditorTool.eraser);
+    },
+  );
+
+  test(
+    'the picked tool stays picked when it moves to the second tool bar',
+    () async {
+      final viewModel = await openEditor();
+      const eraser = ToolBarButton.tool(EditorTool.eraser);
+      const pen = ToolBarButton.tool(EditorTool.pen);
+      viewModel
+        ..setToolBarButtons(WhichToolBar.first, [pen, eraser])
+        ..setSecondToolBar(true)
+        ..setTool(EditorTool.eraser)
+        ..setToolBarButtons(WhichToolBar.second, [eraser]);
+      expect(viewModel.toolBars.first.buttons, [pen]);
+      expect(viewModel.toolBars.second.buttons, [eraser]);
+      expect(viewModel.tool, EditorTool.eraser);
+
+      // The first one keeps the pen.
+      viewModel.setToolBarButtons(WhichToolBar.second, [eraser, pen]);
+      expect(viewModel.toolBars.first.buttons, [pen]);
+
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.toolBars.hasSecond, isTrue);
+      expect(reopened.toolBars.second.buttons, [eraser]);
+      reopened.setSecondToolBar(false);
+      expect(reopened.toolBars.first.buttons, [pen, eraser]);
       expect(reopened.tool, EditorTool.eraser);
     },
   );
@@ -2884,12 +2922,15 @@ void main() {
         ..setSizeOf(EditorTool.pen, 7)
         ..setColorOf(EditorTool.pen, 0xFF00AA00)
         ..setDefaultFont('caveat')
-        ..setToolBar(const ToolBarPreferences(place: ToolBarPlace.left));
+        ..setToolBar(
+          WhichToolBar.first,
+          const ToolBarPreferences(place: ToolBarPlace.left),
+        );
       await pumpEventQueue();
       expect(right.sizeOf(EditorTool.pen), 7);
       expect(right.colorOf(EditorTool.pen), 0xFF00AA00);
       expect(right.textPreferences.font, left.textPreferences.font);
-      expect(right.toolBar.place, ToolBarPlace.left);
+      expect(right.toolBars.first.place, ToolBarPlace.left);
       expect((left.tool, right.tool), (EditorTool.highlighter, EditorTool.pen));
 
       // The other's next change doesn't bring back how it was before.

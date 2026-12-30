@@ -9,6 +9,7 @@ import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/notebook_start.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/domain/models/zoom_box.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
@@ -483,12 +484,14 @@ void main() {
     db,
   ) async {
     final settings = SettingsRepository(db);
-    await settings.setToolBarPreferences(
-      const ToolBarPreferences().copyWith(
-        buttons: const [
-          ToolBarButton.tool(EditorTool.pen),
-          ToolBarButton.shortcut(ToolBarShortcut.zoomBox),
-        ],
+    await settings.setToolBars(
+      const ToolBars(
+        first: ToolBarPreferences(
+          buttons: [
+            ToolBarButton.tool(EditorTool.pen),
+            ToolBarButton.shortcut(ToolBarShortcut.zoomBox),
+          ],
+        ),
       ),
     );
     await settings.setToolPreferences(

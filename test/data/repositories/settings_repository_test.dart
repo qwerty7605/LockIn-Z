@@ -34,6 +34,7 @@ import 'package:lockin_z/domain/models/color_preferences.dart';
 import 'package:lockin_z/domain/models/picture_place.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/side_by_side.dart';
 import 'package:lockin_z/domain/models/study_timer.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -246,21 +247,30 @@ void main() {
     expect((await settings.colorPreferences()).favorites, [0xFF445566]);
   });
 
-  test('remembers where the tool bar is, on this device only', () async {
-    expect((await settings.toolBarPreferences()).place, isNull);
+  test('remembers where the tool bars are, on this device only', () async {
+    expect((await settings.toolBars()).first.place, isNull);
+    expect((await settings.toolBars()).hasSecond, isFalse);
 
-    await settings.setToolBarPreferences(
-      const ToolBarPreferences(
-        place: ToolBarPlace.floating,
-        x: 0.25,
-        y: 0.75,
-        vertical: false,
+    const ruler = ToolBarButton.shortcut(ToolBarShortcut.ruler);
+    await settings.setToolBars(
+      ToolBars(
+        first: const ToolBarPreferences(
+          place: ToolBarPlace.floating,
+          x: 0.25,
+          y: 0.75,
+          vertical: false,
+        ),
+        second: ToolBars.empty.copyWith(buttons: [ruler]),
+        hasSecond: true,
       ),
     );
 
-    final saved = await SettingsRepository(db).toolBarPreferences();
-    expect(saved.place, ToolBarPlace.floating);
-    expect((saved.x, saved.y, saved.vertical), (0.25, 0.75, false));
+    final saved = await SettingsRepository(db).toolBars();
+    expect(saved.first.place, ToolBarPlace.floating);
+    expect((saved.first.x, saved.first.y), (0.25, 0.75));
+    expect(saved.first.vertical, isFalse);
+    expect(saved.hasSecond, isTrue);
+    expect(saved.second.buttons, [ruler]);
     expect((await settings.userSettings()).keys, isNot(contains('tool_bar')));
   });
 

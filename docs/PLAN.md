@@ -507,6 +507,14 @@ Asked for by the owner: what goes on the toolbar was picked deep in ⋮, which n
 4. "Toolbar" isn't in ⋮ anymore.
 5. A tablet held upright has room for all of the usual buttons now: they get a little narrower before they scroll. And picking another tool doesn't move them anymore: one with fewer colors or sizes on the toolbar leaves their room empty.
 
+## 67. A second toolbar, 2026-12-30
+Asked for by the owner: with many tools, one toolbar gets crowded. Branch `feature/second-toolbar`.
+1. + → "Arrange" → "Second toolbar" adds one. Each has its own +, place, order, and colors and sizes. Until it's moved, the second is across from the first. At the same place, they're side by side.
+2. A tool is on one of the two at a time (`ToolBars`). Putting it on one takes it off the other; a 1 or 2 on each tile says where it is now.
+3. Switched off, its tools go to the end of the first one, so none is lost. Switched on again, it gets them back.
+4. The first keeps a tool to write with. The hand is only there, and the laser too while it's on neither.
+5. Remembered on this device only, as before. What was saved before there were two is the first one.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
