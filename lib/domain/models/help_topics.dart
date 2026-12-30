@@ -46,9 +46,8 @@ const helpGroups = [
             'scanned pages and handwriting.',
         'In an open notebook, use ⋮ → *Find in notebook*. What it finds is '
             'marked in yellow, and the arrows go from one to the next.',
-        'Handwriting needs a download, once: in a notebook, tap + at the end '
-            'of the toolbar, then *Settings* → *Writing to text*, and turn it '
-            'on. You can turn it off again afterwards.',
+        'Your handwriting needs a small download, once: when a search says '
+            "that handwriting isn't searched yet, tap *Search it*.",
       ], also: 'search look words lost missing'),
       HelpTopic('Give a notebook a label, a cover or a pin', [
         'Tap ⋮ on its card, then *Labels*, *Change cover* or *Pin to '
@@ -392,7 +391,8 @@ const helpGroups = [
       HelpTopic('Get a summary, flashcards or a quiz from your notes', [
         'Open the notebook, then tap ⋮ → *Study tools* → *Study guide*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
-            'photos of printed pages. It needs internet.',
+            'photos of printed pages. It needs internet. For handwriting the '
+            'app asks for a small download first, once.',
         "Your notes' words are sent to OpenAI for this. Photos themselves are "
             'never sent.',
         'It can make mistakes, so check what matters in your notes.',

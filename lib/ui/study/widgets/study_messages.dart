@@ -38,7 +38,8 @@ Future<void> makeWithAi<T>(
       if (made.source.cutShort)
         'The notebook is longer than the AI reads at once, so its last '
             'pages were left out.',
-      if (made.source.handwritingUnread) _handwritingLeftOut,
+      if (made.source.handwritingUnread && !viewModel.leavesHandwritingOut)
+        "Handwriting was left out, as it couldn't be read.",
       if (plans.yours case final yours? when plans.isOn)
         yours.isUsedUp
             // The user may have left the screen by now.
@@ -55,9 +56,11 @@ Future<void> makeWithAi<T>(
     ];
     if (news.isNotEmpty) tell(news.join('\n'));
   } on NothingToStudyException catch (error) {
+    // Asks about the handwriting again next time.
+    viewModel.leavesHandwritingOut = false;
     tell(
       error.notebookText.handwritingUnread
-          ? "This notebook's handwriting can't be read yet. $_handwritingLeftOut"
+          ? 'Without the handwriting, this notebook has no words to study.'
           : error.notebookText.hasPictures
           ? "No words could be read in this notebook's pictures or scanned "
                 'pages. Sharp photos and scans of printed pages work best. '
@@ -72,10 +75,6 @@ Future<void> makeWithAi<T>(
     tell(aiProblemText(error, withCause: viewModel.showsCosts));
   }
 }
-
-const _handwritingLeftOut =
-    "Handwriting was left out, as its language isn't downloaded yet. Turn on "
-    'Writing to text in the notebook to download it.';
 
 /// Says the AI can't be used in this build, which has no AI server.
 class AiOffCard extends StatelessWidget {

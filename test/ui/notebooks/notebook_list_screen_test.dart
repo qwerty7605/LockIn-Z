@@ -98,6 +98,7 @@ Future<void> _pumpScreen(
   FakePhoneBackups? phoneBackups,
   DateTime Function()? clock,
   FakeScannedPdf? scannedPdf,
+  FakeHandwritingReader? handwriting,
 }) async {
   if (!isFirstTime) await SettingsRepository(db).setAskedForPermissions();
   tester.view
@@ -173,7 +174,7 @@ Future<void> _pumpScreen(
                         reader: FakePdfReader(),
                       ),
                       handwritingRepository: HandwritingRepository(
-                        reader: FakeHandwritingReader(),
+                        reader: handwriting ?? FakeHandwritingReader(),
                       ),
                       settingsRepository: SettingsRepository(db),
                     ),
@@ -251,6 +252,11 @@ Future<void> _pumpScreen(
       providers: [
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        Provider(
+          create: (_) => HandwritingRepository(
+            reader: handwriting ?? FakeHandwritingReader(),
+          ),
+        ),
         ChangeNotifierProvider(
           create: (context) =>
               CalculatorViewModel(settingsRepository: context.read()),
@@ -1937,6 +1943,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Physics · page 2'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgetsWithDatabase('search offers to search handwriting too', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Physics');
+    await writeByHand(db, notebook.id);
+    final reader = FakeHandwritingReader()..ready.clear();
+    await _pumpScreen(tester, db, handwriting: reader);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    // Under what's found.
+    await tester.enterText(find.byType(TextField), 'physics');
+    await _waitForNoteSearch(tester);
+    expect(find.text("Handwriting isn't searched yet."), findsOneWidget);
+    // And when nothing is.
+    await tester.enterText(find.byType(TextField), 'force');
+    await _waitForNoteSearch(tester);
+    expect(find.text('Nothing found'), findsOneWidget);
+    expect(find.text("Handwriting isn't searched yet."), findsOneWidget);
+
+    await tester.tap(find.text('Search it'));
+    await tester.pumpAndSettle();
+    reader.answers.add('Force is mass times speed-up');
+    await tester.tap(find.text('Download'));
+    await _waitForNoteSearch(tester);
+    expect(find.text('Physics · page 1'), findsOneWidget);
+    expect(find.text("Handwriting isn't searched yet."), findsNothing);
   });
 
   testWidgetsWithDatabase('scrolling through what was found puts the keyboard '

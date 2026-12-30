@@ -2678,6 +2678,16 @@ class EditorViewModel extends ChangeNotifier {
     _enqueue(() => _settings.setTextPreferences(value));
   }
 
+  /// Takes over the text settings as they're saved, as when the language of
+  /// the handwriting was picked outside the notebook.
+  Future<void> reloadTextPreferences() async {
+    await saved;
+    final text = await _settings.textPreferences();
+    if (_disposed) return;
+    _text = text;
+    notifyListeners();
+  }
+
   /// Whether the selection has handwriting to turn into text.
   bool get canConvert =>
       _selectionPage?.selection.value?.strokes.any(

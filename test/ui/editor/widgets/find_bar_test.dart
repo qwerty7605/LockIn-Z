@@ -383,6 +383,46 @@ void main() {
     });
   });
 
+  testWidgetsWithDatabase('offers to search handwriting, once its language '
+      'is there', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await writeByHand(db, notebook.id);
+    final reader = FakeHandwritingReader()..ready.clear();
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      size: const Size(360, 780),
+      handwriting: reader,
+    );
+    Future<void> until(Finder what) async {
+      await readFilesUntil(tester, () async {
+        await tester.pump(const Duration(milliseconds: 50));
+        return what.evaluate().isNotEmpty;
+      });
+      await tester.pumpAndSettle();
+      expect(what, findsOneWidget);
+    }
+
+    await pickInMenu(tester, 'Find in notebook');
+    await tester.enterText(find.byType(TextField), 'cells');
+    await tester.pump();
+    // It hasn't looked yet, so it doesn't say there's nothing.
+    expect(find.text('Looking…'), findsOneWidget);
+    expect(find.text('Not found'), findsNothing);
+    await tester.pump(FindViewModel.delay);
+    await until(find.text('Not found'));
+    expect(find.text("Handwriting isn't searched yet."), findsOneWidget);
+
+    await tester.tap(find.text('Search it'));
+    await tester.pumpAndSettle();
+    reader.answers.add('Plant cells');
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+    await until(find.text('1 of 1'));
+    expect(find.text('Search it'), findsNothing);
+  });
+
   testWidgetsWithDatabase("finds what was read before when the pages can't be "
       'read now', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');

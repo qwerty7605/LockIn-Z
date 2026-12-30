@@ -1,5 +1,38 @@
+import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/services/handwriting_lines.dart';
 import 'package:lockin_z/data/services/handwriting_reader.dart';
+import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/stroke.dart';
+
+/// Writes a line by hand on the first page of the notebook [notebookId], [y]
+/// from its top.
+Future<void> writeByHand(
+  AppDatabase db,
+  String notebookId, {
+  double y = 400,
+}) async {
+  final pages = PageRepository(db);
+  final page = (await pages.getPages(notebookId)).first;
+  await pages.applyChange(
+    PageChange(
+      addedStrokes: [
+        Stroke(
+          id: 'by hand $y',
+          pageId: page.id,
+          tool: StrokeTool.pen,
+          color: 0xFF000000,
+          width: 2,
+          points: [
+            StrokePoint(x: 40, y: y, pressure: 0.5),
+            StrokePoint(x: 140, y: y + 10, pressure: 0.5, time: 50),
+          ],
+          startedAt: DateTime.utc(2026, 12, 19),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Reads each line as the next of [answers], or as "text".
 class FakeHandwritingReader implements HandwritingReader {

@@ -549,6 +549,7 @@ Asked for by the owner: going through the app from its first opening, and fixing
 1. *Add page* is also below the last page, where people are when a page is full (`AddPageButton`). It copies the last page's paper.
 2. The phone's Back closes what's open first: a tool's options, the browser, a selection, the search (`BackCloses`). It used to leave the notebook. The arrow at the top still leaves at once.
 3. Changing a class changes it in the calendar and its alarm too (`ScheduleRepository`). What the user changed in the calendar, such as an entry's note, stays.
+4. Handwriting asks for its download where it's needed: before a study guide, when searching, and before reading aloud (`showHandwritingSheet`). It used to be left out without a word, with the download hidden in a tool's settings. The language starts as the phone's.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

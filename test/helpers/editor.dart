@@ -100,6 +100,11 @@ Future<void> pumpEditor(
         Provider.value(value: keptFonts),
         Provider(create: (_) => SettingsRepository(db)),
         Provider(create: (_) => ReminderRepository(FakeReminders())),
+        Provider(
+          create: (_) => HandwritingRepository(
+            reader: handwriting ?? FakeHandwritingReader(),
+          ),
+        ),
         if (voice != null) ...[
           Provider<PhoneVoice>.value(value: voice),
           Provider(

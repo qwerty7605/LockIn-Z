@@ -51,6 +51,28 @@ const handwritingLanguages = [
   HandwritingLanguage('vi', 'Vietnamese'),
 ];
 
+/// The one of [handwritingLanguages] that fits a phone set to [language],
+/// such as "de", in the [script] and [country] it has for it; null if there's
+/// none.
+String? handwritingLanguageFor(
+  String language, {
+  String? script,
+  String? country,
+}) => switch (language) {
+  'zh' =>
+    script == 'Hant' ||
+            script == null && const {'TW', 'HK', 'MO'}.contains(country)
+        ? 'zh-Hani-TW'
+        : 'zh-Hani-CN',
+  'nb' || 'nn' => 'no',
+  'tl' => 'fil-Latn',
+  _ =>
+    handwritingLanguages
+        .where((each) => each.tag.split('-').first == language)
+        .firstOrNull
+        ?.tag,
+};
+
 /// How handwriting turns into text: whether by itself, the language it's
 /// read in, and the font new text gets.
 class TextPreferences {

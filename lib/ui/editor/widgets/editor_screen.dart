@@ -35,6 +35,7 @@ import '../../core/measured.dart';
 import '../../core/picture_files.dart';
 import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
 import '../../reading/view_models/pages_reading.dart';
 import '../../reading/view_models/reading_view_model.dart';
@@ -692,12 +693,16 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _openStudy(EditorViewModel viewModel) async {
+    await context.push(Routes.studyPath(viewModel.notebookId));
+    // The language of the handwriting may have been picked there.
+    if (mounted) await viewModel.reloadTextPreferences();
+  }
+
   /// Does what [item] in one of the notebook's menus does.
   void _onMenuItem(EditorMenuItem item, EditorViewModel viewModel) =>
       switch (item) {
-        EditorMenuItem.study => unawaited(
-          context.push(Routes.studyPath(viewModel.notebookId)),
-        ),
+        EditorMenuItem.study => unawaited(_openStudy(viewModel)),
         EditorMenuItem.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
@@ -712,7 +717,7 @@ class _EditorScreenState extends State<EditorScreen> {
         EditorMenuItem.pages => _openPageOverview(),
         EditorMenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
         EditorMenuItem.find => _openFind(),
-        EditorMenuItem.readAloud => _toggleReading(viewModel),
+        EditorMenuItem.readAloud => unawaited(_toggleReading(viewModel)),
         EditorMenuItem.calculator => _openCalculator(),
         EditorMenuItem.goToPage => unawaited(_goToPage(viewModel)),
         EditorMenuItem.addPage => _addPage(viewModel),
@@ -764,7 +769,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.sharePage => _sharePageImage(viewModel),
         ToolBarShortcut.scanPages => _scanPages(viewModel),
         ToolBarShortcut.zoomBox => _toggleZoomBox(viewModel),
-        ToolBarShortcut.readAloud => _toggleReading(viewModel),
+        ToolBarShortcut.readAloud => unawaited(_toggleReading(viewModel)),
         ToolBarShortcut.calculator => _openCalculator(),
         ToolBarShortcut.ruler => _toggleDrawingTool(RulerViewModel.new),
         ToolBarShortcut.protractor => _toggleDrawingTool(
@@ -776,9 +781,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
-        ToolBarShortcut.study => unawaited(
-          context.push(Routes.studyPath(viewModel.notebookId)),
-        ),
+        ToolBarShortcut.study => unawaited(_openStudy(viewModel)),
         ToolBarShortcut.note => unawaited(_addNote(viewModel)),
         ToolBarShortcut.table => unawaited(_addTable(viewModel)),
         ToolBarShortcut.link => unawaited(_addLink(viewModel)),
@@ -1620,6 +1623,17 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// Asks for what it takes to search handwriting too, then does.
+  Future<void> _searchHandwriting(EditorViewModel viewModel) async {
+    final canRead = await showHandwritingSheet(
+      context,
+      why: 'To search what you wrote by hand,',
+    );
+    if (canRead != true || !mounted) return;
+    await viewModel.reloadTextPreferences();
+    await _finder?.findAgain();
+  }
+
   /// Opens the zoom box where the user is, or closes it.
   Future<void> _toggleZoomBox(EditorViewModel viewModel) async {
     if (_zoomBox != null) return _closeZoomBox();
@@ -1984,6 +1998,8 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: finder,
                   child: FindBar(
                     onReplace: (find) => unawaited(_replace(viewModel, find)),
+                    onReadHandwriting: () =>
+                        unawaited(_searchHandwriting(viewModel)),
                     onClose: _closeFind,
                   ),
                 ),
@@ -2294,8 +2310,9 @@ class _EditorScreenState extends State<EditorScreen> {
       (context.read<PhoneVoice?>()?.isAvailable ?? false) &&
       context.read<NotebookTextRepository?>() != null;
 
-  /// Reads the pages aloud from the one in view on, or stops.
-  void _toggleReading(EditorViewModel viewModel) {
+  /// Reads the pages aloud from the one in view on, or stops. Handwriting that
+  /// can't be read yet is asked about first.
+  Future<void> _toggleReading(EditorViewModel viewModel) async {
     if (_reading != null) return _stopReading();
     if (!_canRead(context) || viewModel.pages.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -2306,13 +2323,26 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       return;
     }
+    final texts = context.read<NotebookTextRepository>();
+    await viewModel.saved;
+    if (await texts.hasUnreadHandwriting(viewModel.notebookId)) {
+      if (!mounted) return;
+      final canRead = await showHandwritingSheet(
+        context,
+        why: 'Some of these notes are written by hand. To read them,',
+        without: 'Leave them out',
+      );
+      if (canRead == null) return;
+      await viewModel.reloadTextPreferences();
+    }
+    if (!mounted || _reading != null) return;
     final from = viewModel.currentPage;
     var at = from;
     final reading = ReadingViewModel(
       voice: context.read(),
       settings: context.read(),
       source: PagesReading(
-        texts: context.read(),
+        texts: texts,
         notebookId: viewModel.notebookId,
         pageIds: () => [for (final page in viewModel.pages) page.pageId],
         save: () => viewModel.saved,

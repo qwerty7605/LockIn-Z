@@ -21,6 +21,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/sheet.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
@@ -154,9 +155,13 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               icon: LucideIcons.searchX,
               title: 'Nothing found',
               subtitle: viewModel.handwritingUnread
-                  ? "Some handwriting isn't searched yet. To download its "
-                        'language, open a notebook, tap + on the toolbar, '
-                        'then Settings.'
+                  ? "Handwriting isn't searched yet."
+                  : null,
+              action: viewModel.handwritingUnread
+                  ? TextButton(
+                      onPressed: () => _searchHandwriting(context, viewModel),
+                      child: const Text('Search it'),
+                    )
                   : null,
             )
           : _LibraryGrid(
@@ -931,29 +936,59 @@ List<Widget> _noteMatchSlivers(
       SliverPadding(
         padding: EdgeInsets.fromLTRB(side, 8, side, 0),
         sliver: SliverToBoxAdapter(
-          child: Text(
-            "Some handwriting isn't searched yet. To download its language, "
-            'open a notebook, tap + on the toolbar, then Settings.',
-            style: theme.textTheme.bodySmall,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  "Handwriting isn't searched yet.",
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _searchHandwriting(context, viewModel),
+                child: const Text('Search it'),
+              ),
+            ],
           ),
         ),
       ),
   ];
 }
 
+/// Asks for what it takes to search handwriting too, then does.
+Future<void> _searchHandwriting(
+  BuildContext context,
+  NotebookListViewModel viewModel,
+) async {
+  final canRead = await showHandwritingSheet(
+    context,
+    why: 'To search what you wrote by hand,',
+  );
+  if (canRead == true) await viewModel.startSearching();
+}
+
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.title, this.subtitle});
+  const _Message({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+  });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+
+  /// A button under them.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final covers = CoverColors.of(context);
     return Center(
-      child: Padding(
+      // The keyboard leaves little room on a phone on its side.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -988,6 +1023,10 @@ class _Message extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+            ],
+            if (action case final action?) ...[
+              const SizedBox(height: 8),
+              action,
             ],
           ],
         ),

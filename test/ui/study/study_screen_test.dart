@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/ai.dart';
 import '../../helpers/database.dart';
+import '../../helpers/handwriting.dart';
 import '../../helpers/study.dart';
 
 void main() {
@@ -82,6 +83,96 @@ void main() {
       }
     });
   }
+
+  group("handwriting that can't be read yet", () {
+    late FakeHandwritingReader reader;
+
+    FakeOpenAi openAi() => FakeOpenAi(
+      (_) => chatAnswer({
+        'sections': [
+          {
+            'heading': 'Energy',
+            'points': ['Mitochondria make ATP.'],
+          },
+        ],
+      }),
+    );
+
+    setUp(() => reader = FakeHandwritingReader()..ready.clear());
+
+    Future<void> make(WidgetTester tester) async {
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgetsWithDatabase('is asked about before the AI is used, and then '
+        'read', (tester, db) async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      await writeByHand(db, notebook.id);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai, handwriting: reader);
+
+      // Closing the question makes nothing.
+      await make(tester);
+      expect(find.text('Read your handwriting'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Make it'), findsNothing);
+      expect(ai.chats, isEmpty);
+
+      await make(tester);
+      reader.answers.add('ATP is energy');
+      await tester.tap(find.text('Download'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(notesOf(ai.chats.single), contains('ATP is energy'));
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgetsWithDatabase('can be left out, and is not asked about again', (
+      tester,
+      db,
+    ) async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      await writeByHand(db, notebook.id);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai, handwriting: reader);
+      await make(tester);
+      await tester.tap(find.text('Leave them out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(ai.chats, hasLength(1));
+      // They know.
+      expect(find.byType(SnackBar), findsNothing);
+
+      await tester.tap(find.text('Make again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Read your handwriting'), findsNothing);
+      expect(find.text('Make it'), findsOneWidget);
+    });
+
+    testWidgetsWithDatabase('is asked about again when there is nothing else', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await writeByHand(db, notebook.id);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai, handwriting: reader);
+      await make(tester);
+      await tester.tap(find.text('Leave them out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(ai.chats, isEmpty);
+      expect(find.textContaining('Without the handwriting'), findsOneWidget);
+
+      await make(tester);
+      expect(find.text('Read your handwriting'), findsOneWidget);
+    });
+  });
 
   testWidgetsWithDatabase('tells the AI what to focus on', (tester, db) async {
     final notebook = await notebookWith(db, 'Mitochondria make ATP.');

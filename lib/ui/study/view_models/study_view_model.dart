@@ -82,6 +82,15 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   Future<int?> aboutNotes() async =>
       plans.isOn ? await studyRepository.aboutNotes(notebookId) : null;
 
+  /// Whether the user said to go on without the handwriting, which can't be
+  /// read before its language is downloaded.
+  bool leavesHandwritingOut = false;
+
+  /// Whether to ask about that first: whether there is any.
+  Future<bool> hasUnreadHandwriting() async =>
+      !leavesHandwritingOut &&
+      await studyRepository.hasUnreadHandwriting(notebookId);
+
   /// About how much of a plan it takes to make something of notes of [notes]
   /// tokens, in the PDFs plans are counted in; see [aboutTokensFor]. Null when
   /// what the AI costs isn't known.

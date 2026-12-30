@@ -96,8 +96,10 @@ class FindViewModel extends ChangeNotifier {
   /// Which match is shown, from 0.
   int get index => _index;
 
-  /// Whether the pages' words are being read, so there may be more matches.
-  bool get isReading => _reading || _scans.progress != null;
+  /// Whether it hasn't looked everywhere yet, so there may be more matches:
+  /// it's about to look, or the pages' words are being read.
+  bool get isLooking =>
+      _reading || (_timer?.isActive ?? false) || _scans.progress != null;
 
   /// How far reading the scanned pages has come, while it's reading.
   ({int done, int total})? get readingScans => _scans.progress;
@@ -123,6 +125,9 @@ class FindViewModel extends ChangeNotifier {
   /// the phone.
   bool get handwritingUnread => _handwritingUnread;
 
+  /// Looks again, as when the handwriting can be read now.
+  Future<void> findAgain() => _find();
+
   /// Each match to show, as they're found or gone to. One comes a second time
   /// if where on its page it is only turned out later.
   Stream<MatchToShow> get toShow => _toShow.stream;
@@ -143,6 +148,7 @@ class FindViewModel extends ChangeNotifier {
       return;
     }
     _timer = Timer(delay, () => unawaited(_find()));
+    notifyListeners();
   }
 
   Future<void> _find() async {
