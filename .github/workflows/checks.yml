@@ -1,6 +1,6 @@
-# The checks AGENTS.md asks for before every commit, run again on GitHub for
-# every push, so each commit and branch shows whether they passed. Free for
-# public repositories. Nothing here needs a secret.
+# Every check and all the tests, run on GitHub for every push, so each commit
+# and branch shows whether they passed. AGENTS.md asks for that before a branch
+# is merged. Free for public repositories. Nothing here needs a secret.
 #
 # Steps others wrote are pinned to one commit: a version's name can be moved
 # to other code by whoever takes over its account. To upgrade one, look up
@@ -23,12 +23,16 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The version in AGENTS.md; change both when upgrading.
+  FLUTTER_VERSION: 3.50.3
+
 jobs:
-  app:
-    name: App (analyze and test)
+  analyze:
+    name: App (analyze)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -36,21 +40,54 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
-          # The version in AGENTS.md; change both when upgrading.
-          flutter-version: 3.50.3
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       # Stops if a package isn't the one pubspec.lock has the fingerprint of.
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
-      - run: flutter test --file-reporter json:test-results.json
-      # Names each failed test, with its error, in the run's annotations,
-      # which anyone can read without signing in.
-      - name: Name failed tests
-        if: failure()
+
+  # One computer takes a quarter of an hour for all the tests, so six share
+  # them, each with test files of its own.
+  tests:
+    name: App (tests, part ${{ matrix.part }} of 6)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # The others go on when one fails, so everything that's wrong shows.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      # The sound, PDF and database libraries, as built for the tests. That
+      # takes minutes, and they only change with the packages or Flutter.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .dart_tool/hooks_runner
+          key: libraries-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
+      # As many at a time as the computer has cores. By itself Flutter uses
+      # half of them.
+      - run: >-
+          flutter test -j "$(nproc)" --timeout 3x
+          --file-reporter json:test-results.json
+          $(python3 tool/test_part.py ${{ matrix.part }} 6)
+      # Says how many tests ran and names each failed one, with its error, in
+      # the run's annotations, which anyone can read without signing in.
+      - name: Count the tests and name failed ones
+        if: ${{ !cancelled() && hashFiles('test-results.json') != '' }}
         run: |
           python3 - <<'PY'
           import json
-          names, errors, prints = {}, {}, {}
+          names, errors, prints, passed = {}, {}, {}, 0
           for line in open('test-results.json'):
               event = json.loads(line)
               if event.get('type') == 'testStart':
@@ -59,6 +96,9 @@ jobs:
                   errors.setdefault(event['testID'], event['error'])
               elif event.get('type') == 'print':
                   prints.setdefault(event['testID'], []).append(event['message'])
+              elif event.get('type') == 'testDone' and not event['hidden']:
+                  passed += event['result'] == 'success'
+          print(f'::notice title=Tests::{passed} passed, {len(errors)} failed')
           # Flutter prints what went wrong, and the error only points to it.
           for test, error in errors.items():
               printed = '\n'.join(prints.get(test, []))
