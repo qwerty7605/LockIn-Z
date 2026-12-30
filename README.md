@@ -85,7 +85,7 @@ test/                        mirrors lib/
 
 - More than 1,600 automated tests: repositories and view models run against an in-memory database, and widget tests cover phone and tablet layouts
 - `flutter analyze`, the app's tests and the server's tests run on GitHub Actions for every push
-- `main` holds tested work and `develop` collects finished work; every change gets its own branch, merged with `--no-ff`, with [Conventional Commits](https://www.conventionalcommits.org/) messages
+- Every change gets its own branch, which has to pass all of that before it's merged into `main`, with [Conventional Commits](https://www.conventionalcommits.org/) messages
 
 ## Running it
 
