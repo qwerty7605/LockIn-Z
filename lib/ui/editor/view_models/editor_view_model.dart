@@ -2302,20 +2302,23 @@ class EditorViewModel extends ChangeNotifier {
   /// Deletes design [id]. Pages made from it stay as they are.
   Future<void> deleteDesign(String id) async => _designRepository?.delete(id);
 
-  /// Adds a page after the one being viewed, with the same paper and size,
-  /// makes it the page being viewed, and returns its index.
-  int addPage() {
-    final current = _pages.isEmpty ? null : _pages[_currentPage];
-    final template = current?.paper.template;
+  /// Adds a page after the one being viewed, or after the last one if [last],
+  /// with the same paper and size, makes it the page being viewed, and
+  /// returns its index.
+  int addPage({bool last = false}) {
+    final index = last ? _pages.length : _currentPage + 1;
+    final before = _pages.isEmpty ? null : _pages[index - 1];
+    final paper = before?.paper ?? const PagePaper();
+    final template = paper.template;
     return _insertPage(
-      current == null ? 0 : _currentPage + 1,
+      before == null ? 0 : index,
       // A planner's page added for notes doesn't repeat its date; a binder
       // planner's keeps its cover and tabs.
       template != null && template.binder
           ? paper.withTemplate(template.notesPage(template))
           : paper.withoutTemplate,
-      width: current?.width,
-      height: current?.height,
+      width: before?.width,
+      height: before?.height,
     );
   }
 

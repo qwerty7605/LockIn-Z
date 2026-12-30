@@ -326,8 +326,9 @@ const helpGroups = [
     'Adding pages, paper, photos, stickers, two notebooks at once',
     [
       HelpTopic('Add, move or delete pages', [
-        'Tap the page number at the top right, such as 1 / 5. *Add page* puts '
-            "one after the page you're on.",
+        'Tap *Add page* below the last page. To put one in between, tap the '
+            'page number at the top right, such as 1 / 5: *Add page* there '
+            "puts one after the page you're on.",
         '*All pages* there shows them all. Hold a page and drag it to move '
             'it, or tap *Pick pages* to delete some.',
         '*Go to page* takes you to the page you type the number of.',

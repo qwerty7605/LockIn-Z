@@ -58,6 +58,7 @@ import '../view_models/ruler_view_model.dart';
 import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
+import 'add_page_button.dart';
 import 'compass.dart';
 import 'drawing_settings.dart';
 import 'drawing_tool_parts.dart';
@@ -1556,8 +1557,8 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
-  void _addPage(EditorViewModel viewModel) {
-    final index = viewModel.addPage();
+  void _addPage(EditorViewModel viewModel, {bool last = false}) {
+    final index = viewModel.addPage(last: last);
     // Scroll once the new page is laid out.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scroller.currentState?.showPage(index),
@@ -1853,6 +1854,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 coveredTop: _findBarHeight,
                 // The page number's, which would hide a corner for good.
                 cornerRoom: kMinInteractiveDimension,
+                // A planner has a page for every day already.
+                end: viewModel.isPlanner
+                    ? null
+                    : AddPageButton(
+                        pens: _pens,
+                        onPressed: () => _addPage(viewModel, last: true),
+                      ),
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
                 overlayBuilder: _zoomBox == null && _drawingTool == null

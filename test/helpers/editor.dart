@@ -286,8 +286,10 @@ Future<void> pickInMenu(
   Finder? button,
 }) async {
   await openMenuWith(tester, item, button: button);
-  await tester.ensureVisible(find.text(item));
+  // The pages under it may have a button called the same.
+  final line = find.text(item).last;
+  await tester.ensureVisible(line);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(item));
+  await tester.tap(line);
   await tester.pumpAndSettle();
 }

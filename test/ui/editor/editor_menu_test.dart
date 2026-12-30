@@ -131,7 +131,8 @@ void main() {
       expect(line('Delete page').enabled, isFalse);
       expect(line('Paper').enabled, isTrue);
 
-      await tester.tap(find.text('Add page'));
+      // Not the button below the last page.
+      await tester.tap(find.text('Add page').last);
       await tester.pumpAndSettle();
       expect(find.byType(PageCanvas), findsWidgets);
       expect(await db.select(db.pages).get(), hasLength(2));

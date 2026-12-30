@@ -25,19 +25,24 @@ final _add = find.byTooltip('Add tools');
 /// The ready-made toolbars.
 const _sets = ['Standard', 'Math', 'Reading', 'Drawing'];
 
+/// What says [label] in the sheet: the notebook under it has an "Add page"
+/// too.
+Finder _inSheet(String label) =>
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(label));
+
 /// The tile of the tool [label] in the sheet.
 Finder _tile(String label) => find.ancestor(
-  of: find.text(label),
+  of: _inSheet(label),
   matching: find.byWidgetPredicate(
     (widget) => widget is Semantics && (widget.properties.button ?? false),
   ),
 );
 
 Future<void> _show(WidgetTester tester, String label) =>
-    showInToolBarSheet(tester, find.text(label));
+    showInToolBarSheet(tester, _inSheet(label));
 
 Future<void> _tap(WidgetTester tester, String label) =>
-    tapInToolBarSheet(tester, find.text(label));
+    tapInToolBarSheet(tester, _inSheet(label));
 
 Future<List<ToolBarButton>> _saved(WidgetTester tester, AppDatabase db) async {
   await tester.runAsync(
@@ -159,7 +164,7 @@ void main() {
         if (shortcut != ToolBarShortcut.openAnother) shortcut.label,
     ]) {
       await _show(tester, label);
-      expect(find.text(label), findsOne, reason: label);
+      expect(_inSheet(label), findsOne, reason: label);
       sizes.add(tester.getSize(_tile(label)));
     }
     expect(sizes, hasLength(1));
