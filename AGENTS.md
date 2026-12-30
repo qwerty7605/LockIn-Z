@@ -48,16 +48,16 @@ The owner wants the app to withstand common attacks, now and as it grows. What i
 - Keep this file short. Status goes in `docs/PLAN.md` and reasons in `docs/DECISIONS.md`; update them when things change.
 
 ## Git workflow
-One developer, so there are no pull requests. Each branch is merged on the developer's machine once GitHub's checks pass.
-- `main` is stable. It only gets work the owner has tested, merged in from `develop` when they say so. Never commit to it directly.
-- `develop` holds finished work until the owner has tested it. Never commit to it directly either. Status: `docs/PLAN.md`.
+Every change is a branch: it's pushed, GitHub checks it, and the owner merges it into `main` on GitHub, with a pull request they open there.
+- `main` is the only branch that stays. Only the owner merges into it. Never commit to it, push to it or merge into it yourself. Status: `docs/PLAN.md`.
 - `gh-pages` is the app's website, a home page and privacy policy served by GitHub Pages. It has its own history and is never merged with the others; site changes are committed to it directly. Update the privacy policy whenever what the app sends off the device changes.
-- Every change gets its own branch from `develop`, named `<type>/<short-description>` in kebab-case, e.g. `feature/pen-drawing`, `fix/eraser-gaps`. Types: `feature`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`.
+- Every change gets its own branch from the newest `main`, named `<type>/<short-description>` in kebab-case, e.g. `feature/pen-drawing`, `fix/eraser-gaps`. Types: `feature`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`.
 - Commits follow Conventional Commits: `<type>(<optional scope>): <summary>`, imperative mood, under 72 characters, e.g. `feat(canvas): add pressure-sensitive pen`. Types: `feat`, `fix`, `docs`, `chore`, `build`, `refactor`, `test`, `perf`, `style`, `ci`.
 - One logical change per commit. Before each, run `flutter analyze` and the tests of what changed, and `npm test` in `server/ai` when it changes.
 - Push the branch. GitHub Actions (`.github/workflows/checks.yml`) runs every check and all the tests for each push, shared by several computers.
-- Only once all of them pass there, merge with `git merge --no-ff <branch>` into `develop`, so the branch's commits stay together behind one merge commit.
-- Push `develop`, then delete the branch, locally and on GitHub.
+- Once all of them pass there, give the owner the branch's name and its link. A merge waits for nothing else: GitHub runs the checks once more on `main` after it, by itself.
+- If `main` got something else since the branch was made, merge `main` into the branch and push that first, so what was checked is what `main` gets.
+- The owner merges with a merge commit, which keeps the branch's commits together, and deletes the branch.
 - Never squash, rebase or force-push history that's been pushed.
 
 ## Code layout and state management
