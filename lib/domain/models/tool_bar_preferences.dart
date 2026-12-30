@@ -252,6 +252,17 @@ class ToolBarPreferences {
     quickPicks: quickPicks ?? this.quickPicks,
   );
 
+  /// This bar with [quickPicks] as given: null for as it is until the user
+  /// picks.
+  ToolBarPreferences withQuickPicks(bool? quickPicks) => ToolBarPreferences(
+    place: place,
+    x: x,
+    y: y,
+    vertical: vertical,
+    buttons: buttons,
+    quickPicks: quickPicks,
+  );
+
   Map<String, Object?> toJson() => {
     'place': place?.name,
     'x': x,

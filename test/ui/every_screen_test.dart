@@ -1705,6 +1705,16 @@ class _Walk {
       await see('compass, its radius');
       await tap(find.byTooltip('Put the compass away'));
     }
+    await tap(find.byTooltip('Add tools'));
+    await tap(find.text('Drawing'));
+    await see('replacing the toolbar');
+    await tap(find.text('Replace'));
+    await see('a ready-made toolbar');
+    await back();
+    await see('the toolbar for drawing');
+    await tap(find.byTooltip('Add tools'));
+    await tap(find.text('Standard'));
+    await back();
     if (await useTool('Zoom box')) {
       await see('Zoom box');
       final box = tester.getRect(find.byType(ZoomBox));

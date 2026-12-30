@@ -568,6 +568,11 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **No set square.** The ruler turns to every angle one has, and a fourth tool only makes the list longer.
 - **Lines round the compass aren't steadied**: that takes the middle of points near each other, which makes circles smaller.
 
+## Ready-made toolbars (2026-12-30)
+- **They're in +, over the tools**, where people are when they wonder what to put on the bar. Asked at the first start, it would only be in the way.
+- **Three, and the one everybody starts with.** More would be another list to choose from, and that's what the tools under them are.
+- **They only fill the bar.** Nothing remembers which one was picked, so a changed one is simply the user's own.
+
 ## Adding tools from the toolbar itself (2026-12-30)
 - **A + at the end of the toolbar** is where drawing apps have it, and where people look when a tool is missing from the bar. ⋮ is for what's used seldom.
 - **It opens a sheet with all the tools, not a list to search**: a picture and a name each, as with the apps of a phone. A tap adds or takes off right away, so there's nothing to save.

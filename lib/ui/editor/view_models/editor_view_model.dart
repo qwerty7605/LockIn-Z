@@ -1829,8 +1829,13 @@ class EditorViewModel extends ChangeNotifier {
   /// A tool taken off the bars while picked gives way to the first one on
   /// them.
   void setToolBarButtons(WhichToolBar which, List<ToolBarButton> buttons) {
-    final bars = _toolBars.withButtons(which, buttons);
-    if (bars == null) return;
+    if (_toolBars.withButtons(which, buttons) case final bars?) {
+      setToolBarsFilled(bars);
+    }
+  }
+
+  /// Changes what's on the tool bars to what's on [bars].
+  void setToolBarsFilled(ToolBars bars) {
     final tools = [
       for (final bar in bars.shown)
         for (final button in bars.at(bar).buttons) ?button.tool,

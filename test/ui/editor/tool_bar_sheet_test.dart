@@ -1,7 +1,9 @@
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/ready_made_tool_bar.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -11,6 +13,7 @@ import 'package:lockin_z/ui/editor/widgets/tool_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/drawing_tools.dart';
 import '../../helpers/editor.dart';
 import '../../helpers/voice.dart';
 
@@ -18,6 +21,9 @@ const _phone = Size(360, 780);
 const _tablet = Size(800, 1280);
 
 final _add = find.byTooltip('Add tools');
+
+/// The ready-made toolbars.
+const _sets = ['Standard', 'Math', 'Reading', 'Drawing'];
 
 /// The tile of the tool [label] in the sheet.
 Finder _tile(String label) => find.ancestor(
@@ -146,6 +152,7 @@ void main() {
     await openToolBarSheet(tester);
     final sizes = <Size>{};
     for (final label in [
+      ..._sets,
       for (final tool in EditorTool.values) tool.label,
       for (final shortcut in ToolBarShortcut.values)
         // The editor is alone here, without room for another notebook.
@@ -234,5 +241,119 @@ void main() {
       await tester.pumpAndSettle();
       expect(_add.hitTestable(), findsOne, reason: label);
     }
+  });
+
+  for (final (name, size) in const [('phones', _phone), ('tablets', _tablet)]) {
+    testWidgetsWithDatabase('a ready-made toolbar takes one tap, and Standard '
+        'brings back the usual one, on $name', (tester, db) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await pumpEditor(tester, db, notebook.id, size: size);
+      final viewModel = editorOf(tester)..setTool(EditorTool.pencil);
+      await openToolBarSheet(tester);
+      SemanticsNode tile(String label) => tester.getSemantics(_tile(label));
+      expect(tile('Standard'), isSemantics(isSelected: true));
+      expect(tile('Math'), isSemantics(isSelected: false));
+
+      await _tap(tester, 'Math');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tile('Standard'), isSemantics(isSelected: false));
+      expect(tile('Math'), isSemantics(isSelected: true));
+      for (final (tool, isOn) in const [('Pencil', false), ('Compass', true)]) {
+        await _show(tester, tool);
+        expect(tile(tool), isSemantics(isSelected: isOn));
+      }
+      expect(await _saved(tester, db), ReadyMadeToolBar.math.buttons);
+      // What was picked isn't on it.
+      expect(viewModel.tool, EditorTool.pen);
+
+      await _tap(tester, 'Standard');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await _saved(tester, db), ToolBarPreferences.standardButtons);
+      await closeToolBarSheet(tester);
+      expect(find.byTooltip('Pencil'), findsOne);
+      expect(find.byTooltip('Compass'), findsNothing);
+    });
+  }
+
+  testWidgetsWithDatabase('what the user arranged is only replaced when they '
+      'say so', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: _phone);
+    await openToolBarSheet(tester);
+    await _tap(tester, 'Tape');
+    final theirs = await _saved(tester, db);
+    expect(theirs, hasLength(ToolBarPreferences.standardButtons.length - 1));
+    for (final set in _sets) {
+      await _show(tester, set);
+      expect(tester.getSemantics(_tile(set)), isSemantics(isSelected: false));
+    }
+    for (final no in [
+      () => tester.tap(find.text('Cancel')),
+      () => tester.tapAt(const Offset(4, 4)),
+    ]) {
+      await _tap(tester, 'Reading');
+      expect(find.text('Replace your toolbar?'), findsOne);
+      await no();
+      await tester.pumpAndSettle();
+      expect(await _saved(tester, db), theirs);
+    }
+    await _tap(tester, 'Reading');
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    // Nothing reads aloud here.
+    expect(await _saved(tester, db), [
+      for (final button in ReadyMadeToolBar.reading.buttons)
+        if (button.shortcut != ToolBarShortcut.readAloud) button,
+    ]);
+    expect(
+      tester.getSemantics(_tile('Reading')),
+      isSemantics(isSelected: true),
+    );
+  });
+
+  testWidgetsWithDatabase('a second toolbar gets what the first one has not', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await SettingsRepository(db).setToolBars(const ToolBars(hasSecond: true));
+    await pumpEditor(tester, db, notebook.id, size: _tablet);
+    await tester.tap(find.widgetWithText(TextButton, 'Add tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('Standard'), findsNothing);
+    await _tap(tester, 'Math');
+    await closeToolBarSheet(tester);
+    final bars = editorOf(tester).toolBars;
+    expect(bars.first.buttons, ToolBarPreferences.standardButtons);
+    expect(bars.second.buttons, const [
+      ToolBarButton.shortcut(ToolBarShortcut.ruler),
+      ToolBarButton.shortcut(ToolBarShortcut.protractor),
+      ToolBarButton.shortcut(ToolBarShortcut.compass),
+      ToolBarButton.shortcut(ToolBarShortcut.calculator),
+    ]);
+    for (final tool in ['Pen', 'Ruler', 'Calculator']) {
+      expect(find.byTooltip(tool).hitTestable(), findsOne);
+    }
+  });
+
+  testWidgetsWithDatabase("Drawing has the colors on a phone's toolbar too, "
+      'until another takes its place', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: _phone);
+    bool? colors() => editorOf(tester).toolBars.first.quickPicks;
+    await openToolBarSheet(tester);
+    await _tap(tester, 'Drawing');
+    expect(colors(), isTrue);
+    await closeToolBarSheet(tester);
+    await openToolBarSheet(tester, arrange: true);
+    final colorsHere = find.widgetWithText(
+      SwitchListTile,
+      'Colors and sizes on the toolbar',
+    );
+    expect(tester.widget<SwitchListTile>(colorsHere).value, isTrue);
+    await tester.tap(find.text('Add tools'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Math');
+    expect(colors(), isNull);
   });
 }

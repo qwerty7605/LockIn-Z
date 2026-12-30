@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+import 'ready_made_tool_bar.dart';
 import 'tool_bar_preferences.dart';
 
 /// Which of the two tool bars.
@@ -106,6 +109,70 @@ class ToolBars {
       second: second.copyWith(buttons: ofSecond),
       hasSecond: hasSecond,
     );
+  }
+
+  /// What [set] fills the bar [which] with, of what [works] on this device.
+  /// What's on the other bar stays there, but for a tool to write with if the
+  /// first bar would have none. Empty if there's nothing left to bring.
+  List<ToolBarButton> broughtBy(
+    ReadyMadeToolBar set,
+    WhichToolBar which, {
+    required bool Function(ToolBarShortcut shortcut) works,
+  }) {
+    final all = [
+      for (final button in set.buttons)
+        if (button.shortcut == null || works(button.shortcut!)) button,
+    ];
+    if (which == WhichToolBar.second) {
+      // It starts without any, so there's no standard one.
+      return set == ReadyMadeToolBar.standard
+          ? const []
+          : _without(all, first.buttons);
+    }
+    if (!hasSecond) return all;
+    final rest = _without(all, second.buttons);
+    return _hasTool(rest)
+        ? rest
+        : [all.firstWhere((button) => button.tool != null), ...rest];
+  }
+
+  /// The ready-made bar that the one [which] is now; null once the user
+  /// changed its buttons.
+  ReadyMadeToolBar? readyMadeOn(
+    WhichToolBar which, {
+    required bool Function(ToolBarShortcut shortcut) works,
+  }) {
+    final buttons = at(which).buttons;
+    if (buttons.isEmpty) return null;
+    for (final set in ReadyMadeToolBar.values) {
+      if (listEquals(buttons, broughtBy(set, which, works: works))) return set;
+    }
+    return null;
+  }
+
+  /// These bars with the one [which] filled by [set], in place of what's on
+  /// it. Its colors come along unless they're on the other bar already, as
+  /// [colorsElsewhere] says, and they go again with it.
+  ToolBars withReadyMade(
+    ReadyMadeToolBar set,
+    WhichToolBar which, {
+    required bool Function(ToolBarShortcut shortcut) works,
+    required bool colorsElsewhere,
+  }) {
+    final before = readyMadeOn(which, works: works);
+    final bars = withButtons(which, broughtBy(set, which, works: works));
+    if (bars == null) return this;
+    final bar = bars.at(which);
+    if (set.hasColors) {
+      return colorsElsewhere
+          ? bars
+          : bars.withBar(which, bar.withQuickPicks(true));
+    }
+    if (!(before?.hasColors ?? false) || bar.quickPicks != true) return bars;
+    final usual = which == WhichToolBar.first
+        ? const ToolBarPreferences()
+        : empty;
+    return bars.withBar(which, bar.withQuickPicks(usual.quickPicks));
   }
 
   /// These bars with the second one or without. Switched off, its buttons go

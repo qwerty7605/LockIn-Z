@@ -301,7 +301,11 @@ void main() {
     double left(String tool) => tester.getRect(find.byTooltip(tool)).left;
     expect(left('Eraser'), lessThan(left('Pen')));
 
-    await tapInToolBarSheet(tester, find.text('Back to the usual buttons'));
+    await tester.tap(find.text('Add tools'));
+    await tester.pumpAndSettle();
+    await tapInToolBarSheet(tester, find.text('Standard'));
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
     expect(left('Eraser'), greaterThan(left('Pen')));
   });
 }

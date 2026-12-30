@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/ready_made_tool_bar.dart';
 import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
 import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
@@ -220,5 +221,175 @@ void main() {
       expect(now.first.buttons.any((button) => button.tool != null), isTrue);
       expect(ToolBars.fromJson(now.toJson()).toJson(), now.toJson());
     }
+  });
+
+  group('a ready-made bar', () {
+    bool all(ToolBarShortcut shortcut) => true;
+    ToolBars fill(
+      ToolBars bars,
+      ReadyMadeToolBar set, {
+      WhichToolBar which = first,
+      bool colorsElsewhere = false,
+    }) => bars.withReadyMade(
+      set,
+      which,
+      works: all,
+      colorsElsewhere: colorsElsewhere,
+    );
+
+    test('has a tool to write with, and no button twice', () {
+      for (final set in ReadyMadeToolBar.values) {
+        expect(set.buttons.first.tool, isNotNull, reason: '$set');
+        expect(set.buttons.toSet(), hasLength(set.buttons.length));
+      }
+    });
+
+    test('replaces the buttons and leaves the bar where it is', () {
+      final mine = const ToolBars().withBar(
+        first,
+        const ToolBarPreferences(
+          place: ToolBarPlace.floating,
+          x: 0.2,
+          y: 0.7,
+          vertical: false,
+          quickPicks: false,
+        ),
+      );
+      final math = fill(mine, ReadyMadeToolBar.math);
+      expect(math.first.toJson(), {
+        ...mine.first.copyWith(buttons: ReadyMadeToolBar.math.buttons).toJson(),
+      });
+      expect(math.readyMadeOn(first, works: all), ReadyMadeToolBar.math);
+      // Read again, the tools it hasn't stay off.
+      expect(ToolBars.fromJson(math.toJson()).toJson(), math.toJson());
+    });
+
+    test("is the user's own once they change it", () {
+      final math = fill(const ToolBars(), ReadyMadeToolBar.math);
+      final buttons = math.first.buttons;
+      for (final changed in [
+        buttons.skip(1).toList(),
+        [...buttons, undo],
+        [...buttons.skip(1), buttons.first],
+      ]) {
+        final mine = math.withButtons(first, changed)!;
+        expect(mine.readyMadeOn(first, works: all), isNull);
+      }
+    });
+
+    test("leaves out what doesn't work here", () {
+      bool some(ToolBarShortcut shortcut) =>
+          shortcut != ToolBarShortcut.readAloud;
+      final reading = const ToolBars().withReadyMade(
+        ReadyMadeToolBar.reading,
+        first,
+        works: some,
+        colorsElsewhere: false,
+      );
+      expect(
+        reading.first.buttons,
+        hasLength(ReadyMadeToolBar.reading.buttons.length - 1),
+      );
+      expect(reading.readyMadeOn(first, works: some), ReadyMadeToolBar.reading);
+    });
+
+    test('brings only what the other bar has not', () {
+      final two = const ToolBars().withSecond(true);
+      final math = fill(two, ReadyMadeToolBar.math, which: second);
+      expect(math.first.buttons, ToolBarPreferences.standardButtons);
+      expect(math.second.buttons, const [
+        ruler,
+        ToolBarButton.shortcut(ToolBarShortcut.protractor),
+        ToolBarButton.shortcut(ToolBarShortcut.compass),
+        ToolBarButton.shortcut(ToolBarShortcut.calculator),
+      ]);
+      final drawing = fill(math, ReadyMadeToolBar.drawing);
+      expect(drawing.second.buttons, math.second.buttons);
+      expect(drawing.first.buttons, isNot(contains(ruler)));
+      // The first has all of it, so there's nothing to bring.
+      final same = fill(
+        const ToolBars(),
+        ReadyMadeToolBar.math,
+      ).withSecond(true);
+      expect(
+        same.broughtBy(ReadyMadeToolBar.math, second, works: all),
+        isEmpty,
+      );
+      // A second bar starts empty, so that has no standard one.
+      expect(
+        same.broughtBy(ReadyMadeToolBar.standard, second, works: all),
+        isEmpty,
+      );
+    });
+
+    test('always leaves the first bar a tool to write with', () {
+      final all = [
+        for (final tool in EditorTool.values)
+          if (tool != EditorTool.laser) ToolBarButton.tool(tool),
+      ];
+      final two = bars(const [ToolBarButton.tool(EditorTool.laser)], all);
+      final drawing = fill(two, ReadyMadeToolBar.drawing);
+      expect(drawing.first.buttons.first.tool, EditorTool.pencil);
+      expect(drawing.second.buttons, hasLength(all.length - 1));
+    });
+
+    test("has its colors with it, unless they're there already", () {
+      const usual = ToolBars();
+      final drawing = fill(usual, ReadyMadeToolBar.drawing);
+      expect(drawing.first.quickPicks, isTrue);
+      expect(fill(drawing, ReadyMadeToolBar.math).first.quickPicks, isNull);
+      expect(
+        fill(
+          usual,
+          ReadyMadeToolBar.drawing,
+          colorsElsewhere: true,
+        ).first.quickPicks,
+        isNull,
+      );
+      // What the user picked stays.
+      for (final on in [true, false]) {
+        final mine = usual.withBar(first, usual.first.copyWith(quickPicks: on));
+        expect(fill(mine, ReadyMadeToolBar.math).first.quickPicks, on);
+      }
+      final two = usual.withSecond(true);
+      final withDrawing = fill(two, ReadyMadeToolBar.drawing, which: second);
+      expect(withDrawing.second.quickPicks, isTrue);
+      expect(
+        fill(
+          withDrawing,
+          ReadyMadeToolBar.reading,
+          which: second,
+        ).second.quickPicks,
+        isFalse,
+      );
+    });
+
+    test('never puts a button on both bars, whatever was there', () {
+      final random = math.Random(3);
+      final buttons = [
+        for (final tool in EditorTool.values) ToolBarButton.tool(tool),
+        for (final shortcut in ToolBarShortcut.values)
+          ToolBarButton.shortcut(shortcut),
+      ];
+      for (var i = 0; i < 2000; i++) {
+        buttons.shuffle(random);
+        final cut = random.nextInt(buttons.length);
+        final one = buttons.take(cut).toList();
+        if (one.every((button) => button.tool == null)) continue;
+        final two = buttons.skip(cut).take(random.nextInt(9)).toList();
+        final before = bars(one, two);
+        final which = random.nextBool() ? first : second;
+        final set = ReadyMadeToolBar.values[random.nextInt(4)];
+        final after = fill(before, set, which: which);
+        final shown = [...after.first.buttons, ...after.second.buttons];
+        expect(shown.toSet(), hasLength(shown.length));
+        expect(
+          after.first.buttons.any((button) => button.tool != null),
+          isTrue,
+        );
+        // All of it can be reached now.
+        if (which == first) expect(shown, containsAll(set.buttons));
+      }
+    });
   });
 }
