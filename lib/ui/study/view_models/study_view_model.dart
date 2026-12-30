@@ -80,10 +80,12 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   /// What day it is for them.
   DateTime get planNow => _planRepository.now;
 
-  /// About how many tokens the notes are, for [aboutPdfs]; null while nobody
-  /// has to know, as the study tools are free for everyone.
-  Future<int?> aboutNotes() async =>
-      plans.isOn ? await studyRepository.aboutNotes(notebookId) : null;
+  /// How many pages the notebook has, and whether any are a PDF's.
+  Future<({int count, bool hasPdf})> pages() =>
+      studyRepository.pagesOf(notebookId);
+
+  /// About how much there is on them for the AI to read.
+  Future<NotesSize> sizeOfNotes() => studyRepository.sizeOfNotes(notebookId);
 
   /// Whether the user said to go on without the handwriting, which can't be
   /// read before its language is downloaded.
@@ -120,6 +122,10 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   /// What the student last asked the AI to focus on, for each kind of
   /// thing it makes, while this screen is open.
   final Map<String, String> lastFocus = {};
+
+  /// The pages the student last had something made of, while this screen is
+  /// open; null for all of them.
+  PageRange? lastPages;
 
   /// How many the student last asked for, for each kind of thing it makes
   /// that they can say how many of, while this screen is open.
@@ -209,17 +215,21 @@ class StudyViewModel extends ChangeNotifier with CardReview {
     _notify();
   }
 
-  /// Has the AI summarize the notes, in place of the summary before.
-  /// Throws [NothingToStudyException] or [AiException] if it can't, or
-  /// [ReadingStoppedException] if the user left while scanned pages were
-  /// being read.
-  Future<Made<NotebookSummary>> makeSummary({String? focus}) => _making(
+  /// Has the AI summarize the notes, or only [pages] of them, in place of the
+  /// summary before. Throws [NothingToStudyException] or [AiException] if it
+  /// can't, or [ReadingStoppedException] if the user left while scanned pages
+  /// were being read.
+  Future<Made<NotebookSummary>> makeSummary({
+    String? focus,
+    PageRange? pages,
+  }) => _making(
     () => _isMakingSummary,
     (making) => _isMakingSummary = making,
     () async {
       final made = await studyRepository.makeSummary(
         notebookId,
         focus: focus,
+        pages: pages,
         onScan: _onScan,
       );
       _summary = made.value;
@@ -227,10 +237,11 @@ class StudyViewModel extends ChangeNotifier with CardReview {
     },
   );
 
-  /// Has the AI make about [count] flashcards of the notes, unlike the
-  /// ones there are. Throws like [makeSummary].
+  /// Has the AI make about [count] flashcards of the notes, or only [pages]
+  /// of them, unlike the ones there are. Throws like [makeSummary].
   Future<Made<List<Flashcard>>> makeFlashcards({
     String? focus,
+    PageRange? pages,
     int count = StudyRepository.flashcardsAtOnce,
   }) => _making(
     () => _isMakingFlashcards,
@@ -239,6 +250,7 @@ class StudyViewModel extends ChangeNotifier with CardReview {
       final made = await studyRepository.makeFlashcards(
         notebookId,
         focus: focus,
+        pages: pages,
         count: count,
         onScan: _onScan,
       );
@@ -302,10 +314,11 @@ class StudyViewModel extends ChangeNotifier with CardReview {
   @override
   void changed() => _notify();
 
-  /// Has the AI write a new quiz of up to [count] questions on the notes.
-  /// Throws like [makeSummary].
+  /// Has the AI write a new quiz of up to [count] questions on the notes, or
+  /// only [pages] of them. Throws like [makeSummary].
   Future<Made<Quiz>> makeQuiz({
     String? focus,
+    PageRange? pages,
     int count = StudyRepository.quizLength,
   }) => _making(
     () => _isMakingQuiz,
@@ -314,6 +327,7 @@ class StudyViewModel extends ChangeNotifier with CardReview {
       final made = await studyRepository.makeQuiz(
         notebookId,
         focus: focus,
+        pages: pages,
         count: count,
         onScan: _onScan,
       );

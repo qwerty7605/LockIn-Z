@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/services/screen_awake.dart';
 import 'package:lockin_z/domain/models/notebook_text.dart';
 import 'package:lockin_z/ui/study/widgets/study_messages.dart';
@@ -214,8 +215,9 @@ void main() {
 
     await tester.tap(find.text('Make summary'));
     await tester.pumpAndSettle();
-    // There's one summary, so there's no number to pick.
+    // There's one summary, so there's no number to pick, and one page.
     expect(find.textContaining('How many'), findsNothing);
+    expect(find.text('From page'), findsNothing);
     // Nobody has a plan it could use some of.
     expect(find.textContaining('Making this uses'), findsNothing);
     expect(
@@ -238,6 +240,225 @@ void main() {
     await tester.tap(find.text('Make again'));
     await tester.pumpAndSettle();
     expect(find.text('Only ATP. In simple words'), findsOneWidget);
+    expect(
+      find.text('The new summary takes the place of the one you have.'),
+      findsOneWidget,
+    );
+  });
+
+  group('from one page to another', () {
+    final from = find.widgetWithText(TextField, 'From page');
+    final to = find.widgetWithText(TextField, 'To page');
+
+    String typedIn(WidgetTester tester, Finder field) =>
+        tester.widget<TextField>(field).controller!.text;
+
+    bool canMake(WidgetTester tester) => tester
+        .widget<ButtonStyleButton>(
+          find.ancestor(
+            of: find.text('Make it'),
+            matching: find.bySubtype<ButtonStyleButton>(),
+          ),
+        )
+        .enabled;
+
+    Future<void> type(WidgetTester tester, Finder field, String page) async {
+      await tester.enterText(field, page);
+      await tester.pumpAndSettle();
+    }
+
+    FakeOpenAi openAi() => FakeOpenAi(
+      (_) => chatAnswer({
+        'sections': [
+          {
+            'heading': 'Energy',
+            'points': ['Mitochondria make ATP.'],
+          },
+        ],
+        'questions': [
+          {
+            'question': 'What makes ATP?',
+            'right': 'Mitochondria',
+            'wrong': ['Ribosomes', 'Nuclei', 'Vacuoles'],
+            'explanation': 'The notes say so.',
+          },
+        ],
+      }),
+    );
+
+    testWidgetsWithDatabase('sends the AI only those, and remembers them', (
+      tester,
+      db,
+    ) async {
+      final notebook = await notebookWithPages(db, [
+        'Cells',
+        'Osmosis',
+        'Diffusion',
+        'Enzymes',
+      ]);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai);
+
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      // All of them, unless the student says so.
+      expect((typedIn(tester, from), typedIn(tester, to)), ('1', '4'));
+      expect(find.text('This notebook has 4 pages.'), findsOneWidget);
+      expect(
+        find.text(
+          'It covers all of these pages, unless you say what to focus on.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text("Your notes' words are sent to OpenAI for this."),
+        findsOneWidget,
+      );
+      await type(tester, from, '2');
+      await type(tester, to, '3');
+      expect(
+        find.text('The words on these pages are sent to OpenAI for this.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(notesOf(ai.chats.single), 'Page 2\nOsmosis\n\nPage 3\nDiffusion');
+
+      // A quiz is most likely about the same pages.
+      await tester.tap(find.widgetWithText(Tab, 'Quiz'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make quiz'));
+      await tester.pumpAndSettle();
+      expect((typedIn(tester, from), typedIn(tester, to)), ('2', '3'));
+      await type(tester, from, '1');
+      await type(tester, to, '4');
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(notesOf(ai.chats.last), startsWith('Page 1\nCells'));
+      expect(notesOf(ai.chats.last), endsWith('Page 4\nEnzymes'));
+    });
+
+    testWidgetsWithDatabase("can't be pages there aren't", (tester, db) async {
+      final notebook = await notebookWithPages(db, [
+        for (var page = 0; page < 12; page++) 'Cells $page',
+      ]);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai);
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      final button = tester.getRect(find.text('Make it'));
+
+      for (final (first, last, problem) in [
+        ('', '12', 'Type page numbers from 1 to 12.'),
+        ('0', '12', 'Type page numbers from 1 to 12.'),
+        ('3', '13', 'Type page numbers from 1 to 12.'),
+        ('9', '4', 'Page 9 comes after page 4.'),
+      ]) {
+        await type(tester, from, first);
+        await type(tester, to, last);
+        expect(find.text(problem), findsOneWidget, reason: '$first to $last');
+        expect(canMake(tester), isFalse, reason: '$first to $last');
+        // And nothing moves.
+        expect(tester.getRect(find.text('Make it')), button);
+      }
+
+      // Only digits get in, and no more of them than there are.
+      await type(tester, from, '-1a');
+      expect(typedIn(tester, from), '1');
+      await type(tester, to, '1234');
+      expect(typedIn(tester, to), '12');
+      expect(canMake(tester), isTrue);
+      // One page is fine too.
+      await type(tester, from, '12');
+      expect(canMake(tester), isTrue);
+      expect(ai.requests, isEmpty);
+    });
+
+    testWidgetsWithDatabase('says before when it is more than the AI reads', (
+      tester,
+      db,
+    ) async {
+      const longest = NotebookTextRepository.maxLength;
+      final notebook = await notebookWithPages(db, [
+        'a' * (longest - 100),
+        'b' * 1000,
+        'Osmosis',
+      ]);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai);
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      const warning =
+          "That's more than the AI reads at once: it would stop at about "
+          'page 2. Choose fewer pages.';
+      expect(find.text(warning), findsOneWidget);
+
+      // It can be made all the same, and says where it stopped.
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'That was more than the AI reads at once, so it stopped at page 2. '
+          'What comes after that was left out.',
+        ),
+        findsOneWidget,
+      );
+      expect(notesOf(ai.chats.single), isNot(contains('Osmosis')));
+
+      await tester.tap(find.text('Make again'));
+      await tester.pumpAndSettle();
+      await type(tester, from, '2');
+      expect(find.text(warning), findsNothing);
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(notesOf(ai.chats.last), endsWith('Page 3\nOsmosis'));
+    });
+
+    testWidgetsWithDatabase('says when those have no words', (
+      tester,
+      db,
+    ) async {
+      final notebook = await notebookWithPages(db, ['Cells', ' ']);
+      final ai = openAi();
+      await pumpStudy(tester, db, notebook.id, openAi: ai);
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      await type(tester, from, '2');
+      await tester.tap(find.text('Make it'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('These pages have no words to study. Choose other pages.'),
+        findsOneWidget,
+      );
+      expect(ai.requests, isEmpty);
+    });
+
+    testWidgetsWithDatabase('tells that a book may have other numbers', (
+      tester,
+      db,
+    ) async {
+      final scan = FakeScannedPdf(db, [
+        ['Osmosis moves water.'],
+        ['Diffusion moves the rest.'],
+      ]);
+      final notebook = await scan.import();
+      await pumpStudy(
+        tester,
+        db,
+        notebook.id,
+        openAi: openAi(),
+        scannedPdf: scan,
+      );
+      await tester.tap(find.text('Make summary'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'This notebook has 2 pages. '
+          "A book's printed page numbers can differ.",
+        ),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgetsWithDatabase('says when there are only pictures without words', (

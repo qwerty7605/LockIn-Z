@@ -71,6 +71,72 @@ void main() {
     },
   );
 
+  group('only some of the pages', () {
+    const some = (first: 2, last: 3);
+
+    test('are all the AI gets, for whatever it makes', () async {
+      final notebook = await notebookWithPages(db, [
+        'My diary',
+        'Mitochondria make ATP.',
+        'Cells use ATP.',
+        'My password',
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({}));
+      final repository = study(openAi);
+
+      for (final make in [
+        repository.makeSummary,
+        repository.makeFlashcards,
+        repository.makeQuiz,
+      ]) {
+        await expectLater(
+          make(notebook.id, pages: some),
+          throwsA(isA<AiException>()),
+        );
+      }
+
+      expect(openAi.chats, hasLength(3));
+      for (final chat in openAi.chats) {
+        expect(
+          notesOf(chat),
+          'Page 2\nMitochondria make ATP.\n\nPage 3\nCells use ATP.',
+        );
+        expect(jsonEncode(chat), isNot(contains('My diary')));
+        expect(jsonEncode(chat), isNot(contains('My password')));
+      }
+    });
+
+    test('share the cards among them', () async {
+      final notebook = await notebookWithPages(db, [
+        for (var page = 0; page < 6; page++) 'x' * 100,
+      ]);
+      final openAi = FakeOpenAi((_) => chatAnswer({}));
+
+      await expectLater(
+        study(openAi).makeFlashcards(notebook.id, pages: some, count: 30),
+        throwsA(isA<AiException>()),
+      );
+
+      expect(
+        taskOf(openAi.chats.single),
+        contains('fair share: page 2: 15 cards; page 3: 15 cards.'),
+      );
+    });
+
+    test('cost nothing when they have no words', () async {
+      final notebook = await notebookWithPages(db, ['Cells', ' ', ' ']);
+      final openAi = FakeOpenAi((_) => chatAnswer({}));
+
+      await expectLater(
+        study(openAi).makeSummary(notebook.id, pages: some),
+        throwsA(
+          isA<NothingToStudyException>().having((e) => e.pages, 'pages', some),
+        ),
+      );
+      expect(openAi.requests, isEmpty);
+    });
+  });
+
   group('fair shares', () {
     test('ask each part of the notes for its share, by its text', () async {
       final notebook = await notebookWithPages(db, [

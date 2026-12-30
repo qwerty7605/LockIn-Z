@@ -36,8 +36,9 @@ Future<void> makeWithAi<T>(
     final plans = viewModel.plans;
     final news = [
       if (made.source.cutShort)
-        'The notebook is longer than the AI reads at once, so its last '
-            'pages were left out.',
+        'That was more than the AI reads at once, so it stopped at page '
+            '${made.source.pages.last.number}. What comes after that was '
+            'left out.',
       if (made.source.handwritingUnread && !viewModel.leavesHandwritingOut)
         "Handwriting was left out, as it couldn't be read.",
       if (plans.yours case final yours? when plans.isOn)
@@ -58,16 +59,22 @@ Future<void> makeWithAi<T>(
   } on NothingToStudyException catch (error) {
     // Asks about the handwriting again next time.
     viewModel.leavesHandwritingOut = false;
+    final read = error.notebookText;
+    final all = error.pages == null;
     tell(
-      error.notebookText.handwritingUnread
-          ? 'Without the handwriting, this notebook has no words to study.'
-          : error.notebookText.hasPictures
-          ? "No words could be read in this notebook's pictures or scanned "
-                'pages. Sharp photos and scans of printed pages work best. '
-                'Neat handwriting can work too, but joined-up letters mostly '
-                "don't."
-          : 'This notebook has no words to study yet. Type or write some '
-                'notes first, or add photos of printed pages.',
+      read.handwritingUnread
+          ? 'Without the handwriting, '
+                '${all ? 'this notebook has' : 'these pages have'} no words '
+                'to study.'
+          : read.hasPictures
+          ? "No words could be read in ${all ? "this notebook's" : 'the'} "
+                'pictures or scanned pages. Sharp photos and scans of printed '
+                'pages work best. Neat handwriting can work too, but '
+                "joined-up letters mostly don't."
+          : all
+          ? 'This notebook has no words to study yet. Type or write some '
+                'notes first, or add photos of printed pages.'
+          : 'These pages have no words to study. Choose other pages.',
     );
   } on ReadingStoppedException {
     // They left the screen, which is how to stop it.

@@ -351,15 +351,128 @@ void main() {
     ]);
   });
 
+  group('with only some of the pages asked for', () {
+    test('reads those, by their own numbers', () async {
+      final notebook = await notebookWithPages(db, [
+        'Cells',
+        'Osmosis',
+        'Diffusion',
+        'Enzymes',
+      ]);
+
+      Future<NotebookText> read(int first, int last) =>
+          notebookText.read(notebook.id, range: (first: first, last: last));
+
+      final some = await read(2, 3);
+      expect(some.text, 'Page 2\nOsmosis\n\nPage 3\nDiffusion');
+      expect(some.pages.map((page) => page.number), [2, 3]);
+      expect(some.cutShort, isFalse);
+      expect((await read(4, 4)).text, 'Page 4\nEnzymes');
+      expect(
+        (await read(1, 4)).text,
+        (await notebookText.read(notebook.id)).text,
+      );
+      expect((await read(5, 9)).isEmpty, isTrue);
+    });
+
+    test('scans no others, which can take minutes', () async {
+      final scan = FakeScannedPdf(db, [
+        ['Cells'],
+        ['Osmosis'],
+        ['Diffusion'],
+        ['Enzymes'],
+      ]);
+      final notebook = await scan.import();
+      final progress = <ScanProgress?>[];
+
+      final text =
+          await NotebookTextRepository(
+            pageRepository: pages,
+            pdfRepository: scan.pdfs,
+            handwritingRepository: HandwritingRepository(reader: handwriting),
+            settingsRepository: SettingsRepository(db),
+            pdfScanWordsRepository: scan.newRepository(),
+          ).read(
+            notebook.id,
+            range: (first: 3, last: 4),
+            onScan: (page) {
+              progress.add(page);
+              return true;
+            },
+          );
+
+      expect(text.text, 'Page 3\nDiffusion\n\nPage 4\nEnzymes');
+      expect(scan.scanner.scanned, hasLength(2));
+      // Counted among those asked for.
+      expect(progress, [(page: 1, pages: 2), (page: 2, pages: 2), null]);
+    });
+
+    test('gets to pages the AI could not read after all before them', () async {
+      final notebook = await notebookWithPages(db, [
+        'a' * NotebookTextRepository.maxLength,
+        'Osmosis',
+      ]);
+
+      final all = await notebookText.read(notebook.id);
+      expect(all.cutShort, isTrue);
+      expect(all.text, isNot(contains('Osmosis')));
+      final last = await notebookText.read(
+        notebook.id,
+        range: (first: 2, last: 2),
+      );
+      expect(last.text, 'Page 2\nOsmosis');
+      expect(last.cutShort, isFalse);
+    });
+  });
+
+  test('knows how many pages there are, and if some are a PDF', () async {
+    final notebook = await notebookWithPages(db, ['Cells', 'Osmosis']);
+    expect(await notebookText.pagesOf(notebook.id), (count: 2, hasPdf: false));
+    final pdf = await pdfs.importPdf('/book.pdf', fileName: 'Book.pdf');
+    expect(await notebookText.pagesOf(pdf.id), (count: 2, hasPdf: true));
+  });
+
   group('about how many tokens there are', () {
+    Future<int> tokensOf(
+      String notebookId, [
+      PageRange pages = (first: 1, last: 99),
+    ]) async => (await notebookText.sizeOf(notebookId)).tokens(pages);
+
     Future<int> aboutTyped(String text) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       final page = (await pages.getPages(notebook.id)).single;
       await pages.applyChange(
         PageChange(addedTexts: [typed(page.id, text, y: 10)]),
       );
-      return notebookText.aboutTokens(notebook.id);
+      return tokensOf(notebook.id);
     }
+
+    test('goes by the pages asked for', () async {
+      final notebook = await notebookWithPages(db, [
+        'a' * 400,
+        'b' * 800,
+        'c' * 1200,
+      ]);
+      expect(await tokensOf(notebook.id), 600);
+      expect(await tokensOf(notebook.id, (first: 1, last: 1)), 100);
+      expect(await tokensOf(notebook.id, (first: 2, last: 3)), 500);
+    });
+
+    test('tells where the AI would stop', () async {
+      const longest = NotebookTextRepository.maxLength;
+      final notebook = await notebookWithPages(db, [
+        'a' * (longest ~/ 2),
+        'b' * (longest ~/ 2),
+        'c' * (longest ~/ 2),
+        'd' * 100,
+      ]);
+      final size = await notebookText.sizeOf(notebook.id);
+      expect(size.stopsAt((first: 1, last: 4)), 3);
+      expect(size.stopsAt((first: 1, last: 2)), isNull);
+      expect(size.stopsAt((first: 2, last: 4)), 4);
+      expect(size.stopsAt((first: 3, last: 4)), isNull);
+      expect(size.tokens((first: 1, last: 4)), longest ~/ 4);
+    });
 
     test('goes by the letters, more in other alphabets', () async {
       expect(await aboutTyped('a' * 400), 100);
@@ -375,8 +488,8 @@ void main() {
 
     test('is nothing in an empty notebook, or one that is gone', () async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
-      expect(await notebookText.aboutTokens(notebook.id), 0);
-      expect(await notebookText.aboutTokens('gone'), 0);
+      expect(await tokensOf(notebook.id), 0);
+      expect(await tokensOf('gone'), 0);
     });
 
     test('is told without reading handwriting', () async {
@@ -390,7 +503,7 @@ void main() {
         ),
       );
 
-      expect(await notebookText.aboutTokens(notebook.id), 2);
+      expect(await tokensOf(notebook.id), 2);
       expect(handwriting.lines, isEmpty);
     });
 
@@ -400,10 +513,7 @@ void main() {
         '/lecture.pdf',
         fileName: 'Lecture 3.pdf',
       );
-      expect(
-        await notebookText.aboutTokens(notebook.id),
-        (19 * 40 + 1700) ~/ 4,
-      );
+      expect(await tokensOf(notebook.id), (19 * 40 + 1700) ~/ 4);
     });
   });
 }
