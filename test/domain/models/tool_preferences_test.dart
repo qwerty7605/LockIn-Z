@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/ruler_unit.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 
@@ -205,6 +206,21 @@ void main() {
       }).writingSoundVolume,
       0.7,
     );
+  });
+
+  test('what the ruler measures in is left to where the phone is, until '
+      'picked', () {
+    const none = ToolPreferences();
+    expect(none.rulerUnit, isNull);
+    expect(none.toJson().containsKey('rulerUnit'), isFalse);
+    final set = none.withRulerUnit(RulerUnit.inches).withWritingSound(true);
+    final restored = ToolPreferences.fromJson(
+      jsonDecode(jsonEncode(set.toJson())),
+    );
+    expect(restored.rulerUnit, RulerUnit.inches);
+    for (final odd in ['miles', 3, null]) {
+      expect(ToolPreferences.fromJson({'rulerUnit': odd}).rulerUnit, isNull);
+    }
   });
 
   test('highlights snap to PDF text unless switched off', () {

@@ -524,6 +524,12 @@ Asked for by the owner. Branch `feature/notebook-menu-eight-lines`.
 3. Tools to write and draw with are on the toolbar only, put there with +: also the ruler, the zoom box and the laser. How they work (writing to text, writing sound, perfect shapes, straight lines, the pen's button, quick touches) is in + → "Settings", which was "Drawing settings" in ⋮.
 4. The first page can be pulled down below the page number and the last one up, so that it never hides a corner to write in (`PageScroller.cornerRoom`).
 
+## 69. How long a line along the ruler is, 2026-12-30
+Asked for by the owner. Branch `feature/ruler-length`.
+1. While a line is drawn along the ruler, its length shows over the pen's tip and stays for a moment after lifting (`DrawnAlongLabel`). It's the length on the page, so on paper or in a PDF at full size.
+2. In centimeters, to the millimeter, or in inches, to the sixteenth. The ruler's marks are of the same, and the card its number opens has the choice (`RulerUnit`). Until it's picked, phones in the United States start with inches and all others with centimeters.
+3. It counts only what lies on the edge. A line of the shapes tool has one while all of it does.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

@@ -6,15 +6,23 @@ import 'package:flutter/physics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/ruler_unit.dart';
 import '../../core/choice_bar.dart';
 import '../view_models/ruler_view_model.dart';
 
 /// Turns the ruler to any whole degree: with a dial, one at a time, or to
-/// one of the angles used most.
+/// one of the angles used most. Also has what it measures in.
 class RulerAngle extends StatelessWidget {
-  const RulerAngle({super.key, required this.ruler});
+  const RulerAngle({
+    super.key,
+    required this.ruler,
+    required this.unit,
+    required this.onUnit,
+  });
 
   final RulerViewModel ruler;
+  final RulerUnit unit;
+  final ValueChanged<RulerUnit> onUnit;
 
   /// The room around it in its card.
   static const _margin = 16.0;
@@ -64,6 +72,18 @@ class RulerAngle extends StatelessWidget {
                 choices: const {0: '0°', 45: '45°', 90: '90°', 135: '135°'},
                 picked: degrees,
                 onPicked: ruler.turnTo,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _margin),
+              child: ChoiceBar(
+                choices: const {
+                  RulerUnit.centimeters: 'Centimeters',
+                  RulerUnit.inches: 'Inches',
+                },
+                picked: unit,
+                onPicked: onUnit,
               ),
             ),
           ],

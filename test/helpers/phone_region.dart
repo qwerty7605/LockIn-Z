@@ -1,10 +1,13 @@
 import 'package:lockin_z/data/services/phone_region.dart';
 
-/// Stands in for the phone's clock, which is elsewhere unless it's said to be
-/// in the Philippines.
+/// Stands in for the phone's clock and language, which are of elsewhere
+/// unless it's said to be in the Philippines, or where inches are used.
 class FakePhoneRegion implements PhoneRegion {
-  const FakePhoneRegion({this.isPhilippines = false});
+  const FakePhoneRegion({this.isPhilippines = false, this.usesInches = false});
 
   @override
   final bool isPhilippines;
+
+  @override
+  final bool usesInches;
 }

@@ -60,7 +60,13 @@ class RulerEdge {
       holds = before.holds,
       _side = before._side,
       _hold = before._hold,
-      _touched = before._touched;
+      _touched = before._touched {
+    // A page beside another can be shown at another size.
+    final scale = _ruler.halfThickness / before._ruler.halfThickness;
+    if (before._drawn case (final least, final most)) {
+      _drawn = (least * scale, most * scale);
+    }
+  }
 
   /// The same edge where the ruler lies on the next page, for a line that
   /// goes on there.
@@ -97,6 +103,23 @@ class RulerEdge {
   bool get touched => _touched;
   bool _touched = false;
 
+  /// Between which places along the ruler the line on the edge runs.
+  (double, double)? _drawn;
+
+  /// How long the line on the edge is, in page points; null while it isn't
+  /// on it.
+  double? get length => switch (_drawn) {
+    (final least, final most) => most - least,
+    null => null,
+  };
+
+  /// How long the straight line from [from] to [to] is; null if it isn't one
+  /// along the edge.
+  double? lengthBetween(Offset from, Offset to) =>
+      _isBeside(from) && _isBeside(to) ? (to - from).distance : null;
+
+  bool _isBeside(Offset at) => _away(at).abs() < 0.01;
+
   /// How far ink with its middle at [at] is from touching the edge, in page
   /// points; less than 0 on the ruler and beyond.
   double _away(Offset at) =>
@@ -112,7 +135,14 @@ class RulerEdge {
     final drawn = holds
         ? _held(away, _ruler.from(at).dx, pointer.pixel)
         : math.max(0.0, away);
-    if (drawn == 0) _touched = true;
+    if (drawn == 0) {
+      _touched = true;
+      final along = _ruler.from(at).dx;
+      final (least, most) = _drawn ?? (along, along);
+      _drawn = (math.min(least, along), math.max(most, along));
+    } else {
+      _drawn = null;
+    }
     if (drawn == away) return pointer;
     final to = at + _ruler.across * (_side * (drawn - away));
     return pointer.onAnotherPage(to.dx, to.dy, 1 / pointer.pixel);
