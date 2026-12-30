@@ -25,6 +25,7 @@ class NotebookFileEntry {
     required this.updatedAt,
     this.isDeleted = false,
     this.existing,
+    this.isDeletedHere = false,
   });
 
   final String id;
@@ -36,6 +37,10 @@ class NotebookFileEntry {
 
   /// The same notebook here, if it's here already.
   final Notebook? existing;
+
+  /// Whether that one is in Recently deleted. It makes room for this one
+  /// without asking, unless it's newer: then it stays there.
+  final bool isDeletedHere;
 }
 
 /// What a notebook file holds, read before importing it.
@@ -61,10 +66,11 @@ class NotebookFileSummary {
   /// in the `LockIn Z` folder the backup is in.
   final int filesElsewhere;
 
-  /// The notebooks in the file that are here already.
+  /// The notebooks in the file that are here already, but for those in
+  /// Recently deleted.
   List<NotebookFileEntry> get existing => [
     for (final notebook in notebooks)
-      if (notebook.existing != null) notebook,
+      if (notebook.existing != null && !notebook.isDeletedHere) notebook,
   ];
 }
 

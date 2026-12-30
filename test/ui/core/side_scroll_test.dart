@@ -79,4 +79,64 @@ void main() {
     expect(left, 255);
     expect(tester.getSize(find.byType(SideScroll)).width, 200);
   });
+
+  for (final axis in Axis.values) {
+    testWidgets('one just added comes into view, along the ${axis.name} axis', (
+      tester,
+    ) async {
+      final isColumn = axis == Axis.vertical;
+      Future<void> showAlong(List<String> boxes) async {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: isColumn ? 20 : 200,
+                height: isColumn ? 200 : 20,
+                child: SideScroll(
+                  axis: axis,
+                  showsNew: true,
+                  children: [
+                    for (final box in boxes)
+                      SizedBox(
+                        key: ValueKey(box),
+                        width: isColumn ? 20 : 60,
+                        height: isColumn ? 60 : 20,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      double at(String box) {
+        final corner = tester.getTopLeft(find.byKey(ValueKey(box)));
+        return isColumn ? corner.dy : corner.dx;
+      }
+
+      await showAlong(['a', 'b', 'c']);
+      expect(find.byType(ShaderMask), findsNothing);
+      await showAlong(['a', 'b', 'c', 'd', 'e']);
+      // Two at once: from the beginning.
+      expect(at('a'), 0);
+      expect(find.byType(ShaderMask), findsOneWidget);
+
+      await showAlong(['a', 'b', 'c', 'd', 'e', 'f']);
+      expect(at('f'), 140);
+      // Clear of the fade, as there's more after it.
+      await showAlong(['a', 'b', 'c', 'd', 'e', 'x', 'f']);
+      expect(at('x'), inInclusiveRange(28, 200 - 60 - 28));
+      await showAlong(['a', 'y', 'b', 'c', 'd', 'e', 'x', 'f']);
+      expect(at('y'), inInclusiveRange(28, 200 - 60 - 28));
+
+      // Taking one away moves nothing.
+      final before = at('b');
+      await showAlong(['a', 'y', 'b', 'c', 'd', 'e', 'x']);
+      expect(at('b'), before);
+    });
+  }
 }

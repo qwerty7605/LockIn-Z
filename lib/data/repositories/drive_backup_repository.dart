@@ -524,20 +524,15 @@ class DriveBackupRepository {
     final manifest = await _readManifest(drive);
     if (manifest == null) return const NotebookFileSummary([]);
     final ids = {for (final entry in manifest.notebooks) entry.id};
-    final here = {
-      if (ids.isNotEmpty)
-        for (final row in await (_db.select(
-          _db.notebooks,
-        )..where((row) => row.id.isIn(ids))).get())
-          row.id: _notebookOf(row),
-    };
+    final here = await NotebookHere.among(_db, ids);
     final notebooks = [
       for (final entry in manifest.notebooks)
         NotebookFileEntry(
           id: entry.id,
           title: entry.title,
           updatedAt: entry.updatedAt,
-          existing: here[entry.id],
+          existing: here[entry.id]?.notebook,
+          isDeletedHere: here[entry.id]?.isDeleted ?? false,
         ),
     ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return NotebookFileSummary(
@@ -776,13 +771,6 @@ class DriveBackupRepository {
       throw DriveBackupException(DriveBackupProblem.damaged, error);
     }
   }
-
-  static Notebook _notebookOf(NotebookRow row) => Notebook(
-    id: row.id,
-    title: row.title,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  );
 
   /// Backs up [notebook], whose last backup is [entry], if any, and returns
   /// what the backup now holds of it. [live] gets the folders made.

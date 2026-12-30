@@ -97,11 +97,11 @@ abstract class RestoreViewModel<P extends Object> extends ChangeNotifier {
   /// Whether the settings are picked too.
   bool get withSettings => _withSettings;
 
-  /// The notebooks picked that are on this phone already.
+  /// The notebooks picked that are on this phone already, but for those in
+  /// Recently deleted.
   List<NotebookFileEntry> get selectedHere => [
-    for (final notebook in notebooks)
-      if (notebook.existing != null && _selected.contains(notebook.id))
-        notebook,
+    for (final notebook in _contents.existing)
+      if (_selected.contains(notebook.id)) notebook,
   ];
 
   bool get isRestoring => _isRestoring;

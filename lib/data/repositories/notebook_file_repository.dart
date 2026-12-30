@@ -503,7 +503,9 @@ class NotebookFileRepository {
   /// [NotebookFileException] if it can't be imported.
   Future<NotebookFileSummary> readSummary(String path) async {
     final manifest = await _readManifest(path);
-    final here = await _notebooksHere({for (final entry in manifest) entry.id});
+    final here = await NotebookHere.among(_db, {
+      for (final entry in manifest) entry.id,
+    });
     final settings = await _readEntries(path, {
       _settings,
     }, maxSize: maxSettingsSize);
@@ -523,7 +525,8 @@ class NotebookFileRepository {
             title: entry.title,
             updatedAt: entry.updatedAt,
             isDeleted: entry.isDeleted,
-            existing: here[entry.id],
+            existing: here[entry.id]?.notebook,
+            isDeletedHere: here[entry.id]?.isDeleted ?? false,
           ),
       ],
       hasSettings: settings.isNotEmpty,
@@ -550,11 +553,19 @@ class NotebookFileRepository {
   }) async {
     final manifest = await _readManifest(path);
     final stickers = await _readStickers(path);
-    final here = await _notebooksHere({for (final entry in manifest) entry.id});
+    final here = await NotebookHere.among(_db, {
+      for (final entry in manifest) entry.id,
+    });
     final titles = {
       for (final row in await _db.select(_db.notebooks).get()) row.title,
     };
     final keepBoth = existing == ExistingNotebooks.keepBoth;
+    final staying = {
+      for (final entry in manifest)
+        if (here[entry.id] case final notebook?
+            when notebook.staysBeside(entry.updatedAt, keepBoth: keepBoth))
+          entry.id: notebook,
+    };
     final imported = <Notebook>[];
     // The files copied out, by ID, to move into the stores only once the
     // database has their records, so a cleanup in between can't take them
@@ -570,21 +581,20 @@ class NotebookFileRepository {
       final keptAudio = await _recordingStore.finishedIds();
       Set<String>? keptImages;
       await _db.transaction(() async {
-        if (!keepBoth) {
-          for (final id in here.keys) {
-            await (_db.delete(
-              _db.notebooks,
-            )..where((row) => row.id.equals(id))).go();
-          }
+        for (final id in here.keys) {
+          if (staying.containsKey(id)) continue;
+          await (_db.delete(
+            _db.notebooks,
+          )..where((row) => row.id.equals(id))).go();
         }
         // One notebook at a time, so a big backup fits in memory. If one
         // can't be read, the transaction undoes the rest.
         for (final entry in manifest) {
           var notebook = await _readNotebook(path, entry.id);
-          if (keepBoth && here.containsKey(entry.id)) {
+          if (staying[entry.id] case final here?) {
             notebook = notebook.copy(
               newId: _uuid.v7,
-              title: NotebookData.copyTitle(notebook.notebook.title, titles),
+              title: here.titleBeside(notebook.notebook.title, titles),
             );
           }
           if (notebook.imageFiles.isNotEmpty) {
@@ -922,22 +932,6 @@ class NotebookFileRepository {
     } on FormatException catch (error) {
       throw NotebookFileException(NotebookFileProblem.unreadable, error);
     }
-  }
-
-  Future<Map<String, Notebook>> _notebooksHere(Set<String> ids) async {
-    if (ids.isEmpty) return {};
-    final rows = await (_db.select(
-      _db.notebooks,
-    )..where((row) => row.id.isIn(ids))).get();
-    return {
-      for (final row in rows)
-        row.id: Notebook(
-          id: row.id,
-          title: row.title,
-          createdAt: row.createdAt,
-          updatedAt: row.updatedAt,
-        ),
-    };
   }
 
   /// Runs [read] on what a notebook file holds, turning what isn't as

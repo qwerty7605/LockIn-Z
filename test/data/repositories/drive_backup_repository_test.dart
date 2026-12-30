@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/drive_files.dart';
 import 'package:lockin_z/data/services/font_store.dart';
@@ -1019,6 +1020,23 @@ void main() {
       expect(drive.downloads, hasLength(2));
       expect(phone.pdfStore.files, hasLength(2));
       expect(await phone.backups.hasChanges(settings: _settings), isTrue);
+    });
+
+    test('brings back a notebook in Recently deleted here', () async {
+      await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+      await NotebookRepository(phone.db).moveToBin(_id(1));
+
+      final [listed] = (await phone.backups.contents()).notebooks;
+      expect((listed.existing?.title, listed.isDeletedHere), ('Biology', true));
+      final back = await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.keepBoth);
+
+      final notebook = back.notebooks.single;
+      expect((notebook.id, notebook.title), (_id(1), 'Biology'));
+      expect(await phone.db.select(phone.db.binnedNotebooks).get(), isEmpty);
     });
 
     test('restores what it can of notebooks whose files are gone', () async {

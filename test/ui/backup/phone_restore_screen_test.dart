@@ -97,6 +97,7 @@ NotebookFileEntry _entry(
   bool isDeleted = false,
   int day = 1,
   int? hereSince,
+  bool isDeletedHere = false,
 }) => NotebookFileEntry(
   id: title,
   title: title,
@@ -110,6 +111,7 @@ NotebookFileEntry _entry(
           createdAt: DateTime(2026, 12),
           updatedAt: DateTime(2026, 12, hereSince),
         ),
+  isDeletedHere: isDeletedHere,
 );
 
 void main() {
@@ -152,6 +154,40 @@ void main() {
     expect(find.text('Notebook list'), findsOneWidget);
     // The copy it read is gone.
     expect(backups.isOpen, isFalse);
+  });
+
+  testWidgetsWithDatabase('brings back what is in Recently deleted without '
+      'saying it is already here', (tester, db) async {
+    final backups = FakePhoneBackups()
+      ..here = FakeBackupPlace({
+        _backup(0): NotebookFileSummary([
+          _entry('Biology', hereSince: 1, isDeletedHere: true),
+          _entry('Physics', hereSince: 4, isDeletedHere: true),
+        ], hasSettings: true),
+      });
+    await _pumpScreen(tester, db, backups);
+
+    expect(
+      find.textContaining('In Recently deleted on this tablet'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('A newer copy is in Recently deleted'),
+      findsOneWidget,
+    );
+    // It was deleted, so it's not picked by itself.
+    expect(_ticked(tester, 'Biology'), isFalse);
+    expect(find.text('Restore'), findsOneWidget);
+    await _tap(tester, 'Calendar, folders and settings');
+    expect(find.text('Restore settings'), findsOneWidget);
+    await _tap(tester, 'Calendar, folders and settings');
+
+    await _tap(tester, 'Biology');
+    await _tap(tester, 'Restore 1 notebook');
+
+    expect(find.text('Replace "Biology"?'), findsNothing);
+    expect(backups.restored.single.ids, {'Biology'});
+    expect(find.text('Restored 1 notebook.'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('goes back to how things were on another day', (

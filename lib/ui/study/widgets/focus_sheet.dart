@@ -261,10 +261,15 @@ class _FocusSheetState extends State<_FocusSheet> {
                   ),
               ],
             ),
-            if (widget.viewModel.plans.isOn) ...[
-              const SizedBox(height: 16),
+            const SizedBox(height: 16),
+            if (widget.viewModel.plans.isOn)
               _Use(plans: widget.viewModel.plans, part: _use),
-            ],
+            Text(
+              "Your notes' words are sent to OpenAI for this.",
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

@@ -130,6 +130,23 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
+    testWidgetsWithDatabase('is looked for before a button is tapped, as the '
+        "phone's first answer takes a while", (tester, db) async {
+      final notebook = await notebookWith(db, 'Mitochondria make ATP.');
+      await writeByHand(db, notebook.id);
+
+      await pumpStudy(
+        tester,
+        db,
+        notebook.id,
+        openAi: openAi(),
+        handwriting: reader,
+      );
+
+      expect(reader.asked, 1);
+      expect(find.text('Read your handwriting'), findsNothing);
+    });
+
     testWidgetsWithDatabase('can be left out, and is not asked about again', (
       tester,
       db,
@@ -201,6 +218,10 @@ void main() {
     expect(find.textContaining('How many'), findsNothing);
     // Nobody has a plan it could use some of.
     expect(find.textContaining('Making this uses'), findsNothing);
+    expect(
+      find.text("Your notes' words are sent to OpenAI for this."),
+      findsOneWidget,
+    );
     await tester.enterText(find.byType(TextField), 'Only ATP');
     await tester.tap(find.text('In simple words'));
     await tester.pumpAndSettle();
