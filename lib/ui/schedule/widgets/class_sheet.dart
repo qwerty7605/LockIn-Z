@@ -162,8 +162,8 @@ class _ClassSheetState extends State<_ClassSheet> {
       context,
       title: 'Delete this class?',
       text:
-          'It goes from this schedule. If your classes are in your calendar, '
-          'tap Update afterwards and it goes from there too.',
+          'It goes from this schedule, and from your calendar if your classes '
+          'are in there.',
       yes: 'Delete',
     );
     if (sure && mounted) {

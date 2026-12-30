@@ -495,7 +495,8 @@ const helpGroups = [
         [
           'Tap ☰ → *Class schedule*. Take a photo of the one your school gave '
               'you, or tap *Type it in*. Then check the classes it found.',
-          '*Add classes to your calendar* shows them on their days.',
+          '*Add classes to your calendar* shows them on their days. When you '
+              'change a class in the schedule, it changes there too.',
           '*Picture* makes a picture of your schedule, also for your '
               'wallpaper.',
         ],

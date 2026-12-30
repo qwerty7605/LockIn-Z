@@ -485,10 +485,40 @@ void main() {
         ),
       ],
       look: ScheduleLook(design: scheduleDesignOf('night')!, showTeacher: true),
-      plannerItemIds: const ['p1', 'p2'],
+      plannerItems: const {
+        'c1': ['p1', 'p2'],
+      },
       lastDay: DateTime(2027, 5, 28),
     );
     expect(ClassSchedule.fromJson(schedule.toJson()), schedule);
+    // As it was saved before the app kept which class each entry is from.
+    final older = ClassSchedule.fromJson({
+      ...schedule.toJson(),
+      'planner': ['p1', 3, '', 'p2'],
+    })!;
+    expect(older.isInPlanner, isTrue);
+    expect(older.plannerItems, {
+      ClassSchedule.unknownClass: ['p1', 'p2'],
+    });
+    expect(ClassSchedule.fromJson(older.toJson()), older);
+    // Entries of classes it doesn't have, and too many of one it has.
+    final odd = ClassSchedule.fromJson({
+      ...schedule.toJson(),
+      'planner': {
+        'c1': [for (var i = 0; i < 500; i++) 'p$i'],
+        'c9': ['p1'],
+        'c2': 'p2',
+      },
+    })!;
+    expect(odd.plannerItems.keys, ['c1']);
+    expect(odd.plannerItemIds, hasLength(ScheduleClass.maxMeetings));
+    for (final nothing in [null, 'p1', 4, <String>[], <String, Object?>{}]) {
+      final out = ClassSchedule.fromJson({
+        ...schedule.toJson(),
+        'planner': nothing,
+      })!;
+      expect(out.isInPlanner, isFalse, reason: '$nothing');
+    }
     final damaged = ClassSchedule.fromJson({
       'id': 's2',
       'classes': [

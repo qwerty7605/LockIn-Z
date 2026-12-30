@@ -548,6 +548,7 @@ Asked for by the owner. Branch `feature/ready-made-toolbars`.
 Asked for by the owner: going through the app from its first opening, and fixing what's broken, slow or confusing. Nothing broke or was slow. Branch `fix/new-user-round`.
 1. *Add page* is also below the last page, where people are when a page is full (`AddPageButton`). It copies the last page's paper.
 2. The phone's Back closes what's open first: a tool's options, the browser, a selection, the search (`BackCloses`). It used to leave the notebook. The arrow at the top still leaves at once.
+3. Changing a class changes it in the calendar and its alarm too (`ScheduleRepository`). What the user changed in the calendar, such as an entry's note, stays.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
