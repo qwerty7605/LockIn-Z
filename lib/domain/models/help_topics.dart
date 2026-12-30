@@ -20,6 +20,17 @@ const helpGroups = [
             'practice tutorial sample example demo learn begin beginner new '
             'start guide tour',
       ),
+      HelpTopic(
+        'See the guide again',
+        [
+          'The guide lights up the buttons one by one and says what each is '
+              'for: on the home screen now, and in the next notebook you open.',
+        ],
+        opens: HelpPlace.guide,
+        also:
+            'show around tutorial introduction tour explain buttons icons '
+            'first time beginner new start learn',
+      ),
       HelpTopic('Make a notebook', [
         'Tap + on the home screen, then *New notebook*. Pick its name, page '
             'size and paper, then tap *Create*.',

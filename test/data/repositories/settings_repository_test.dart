@@ -2,6 +2,7 @@ import '../../helpers/hostile_notebook.dart';
 import '../../helpers/images.dart';
 
 import 'package:lockin_z/domain/models/flashcard_reminder.dart';
+import 'package:lockin_z/domain/models/guide_part.dart';
 import 'package:lockin_z/domain/models/holiday_settings.dart';
 import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
@@ -51,6 +52,51 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  test('each part of the guide shows once, for new people and those who ask '
+      'for it', () async {
+    final due = <Set<GuidePart>>[];
+    final watching = settings.watchGuide().listen(due.add);
+    // Not for those who had the app before.
+    expect(await settings.takeGuidePart(GuidePart.home), isFalse);
+
+    for (var i = 0; i < 2; i++) {
+      await settings.startGuide();
+      expect(await settings.takeGuidePart(GuidePart.home), isTrue);
+      expect(await settings.takeGuidePart(GuidePart.home), isFalse);
+      // The other is for when a notebook opens.
+      expect(await settings.takeGuidePart(GuidePart.notebook), isTrue);
+      expect(await settings.takeGuidePart(GuidePart.notebook), isFalse);
+    }
+    await pumpEventQueue();
+    expect(due.first, isEmpty);
+    expect(due.last, isEmpty);
+    expect(due, contains(equals(GuidePart.values.toSet())));
+
+    await settings.startGuide();
+    await settings.endGuide();
+    expect(await settings.takeGuidePart(GuidePart.notebook), isFalse);
+    await watching.cancel();
+
+    // Only for the first who asks, as when two notebooks open at once.
+    await settings.startGuide();
+    final taken = await Future.wait([
+      for (var i = 0; i < 3; i++) settings.takeGuidePart(GuidePart.notebook),
+    ]);
+    expect(taken, [true, false, false]);
+  });
+
+  test('a guide that was saved badly does not show', () async {
+    for (final saved in ['{}', '"home"', '[1, null, "nowhere"]']) {
+      await db
+          .into(db.settings)
+          .insertOnConflictUpdate(SettingRow(key: 'guide', value: saved));
+      expect(await settings.watchGuide().first, isEmpty, reason: saved);
+      for (final part in GuidePart.values) {
+        expect(await settings.takeGuidePart(part), isFalse, reason: saved);
+      }
+    }
+  });
 
   test('reads the timer again after something else changed it', () async {
     final seen = <bool>[];

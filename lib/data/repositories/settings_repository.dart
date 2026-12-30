@@ -9,6 +9,7 @@ import '../../domain/models/app_look.dart';
 import '../../domain/models/ai_usage.dart';
 import '../../domain/models/color_preferences.dart';
 import '../../domain/models/flashcard_reminder.dart';
+import '../../domain/models/guide_part.dart';
 import '../../domain/models/holiday_settings.dart';
 import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
@@ -55,6 +56,7 @@ class SettingsRepository {
   static const _askedForPermissions = 'asked_for_permissions';
   static const _askedAboutDrive = 'asked_about_drive';
   static const _practice = 'practice_notebook';
+  static const _guide = 'guide';
   static const _spacedReview = 'spaced_review';
   static const _reading = 'reading_aloud';
   static const _flashcardReminder = 'flashcard_reminder';
@@ -265,6 +267,39 @@ class SettingsRepository {
 
   Future<void> setPractice(PracticeState value) =>
       _write(_practice, value.toJson());
+
+  /// The parts of the guide that are still to be shown, and again after each
+  /// change. They're for this device only, so backups don't have them.
+  Stream<Set<GuidePart>> watchGuide() =>
+      (_db.select(
+        _db.settings,
+      )..where((s) => s.key.equals(_guide))).watchSingleOrNull().map(
+        (row) => _guideParts(row == null ? null : jsonDecode(row.value)),
+      );
+
+  /// Has the guide show, each part when its screen is there.
+  Future<void> startGuide() => _setGuide(GuidePart.values);
+
+  /// Has what's left of the guide not show.
+  Future<void> endGuide() => _setGuide(const []);
+
+  /// Whether to show [part] of the guide now. It doesn't show again after
+  /// that, whatever happens.
+  Future<bool> takeGuidePart(GuidePart part) => _db.transaction(() async {
+    final parts = _guideParts(await _read(_guide));
+    if (!parts.remove(part)) return false;
+    await _setGuide(parts);
+    return true;
+  });
+
+  Future<void> _setGuide(Iterable<GuidePart> parts) =>
+      _write(_guide, [for (final part in parts) part.name]);
+
+  static Set<GuidePart> _guideParts(Object? json) => {
+    if (json is List<Object?>)
+      for (final part in GuidePart.values)
+        if (json.contains(part.name)) part,
+  };
 
   /// The picked tool and the size and color of each tool.
   Future<ToolPreferences> toolPreferences() async =>

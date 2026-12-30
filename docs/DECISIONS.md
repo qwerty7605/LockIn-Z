@@ -569,7 +569,7 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **Lines round the compass aren't steadied**: that takes the middle of points near each other, which makes circles smaller.
 
 ## A notebook to try things in (2026-12-30)
-- **A real notebook, not slides or arrows over the screen.** People skip those, and forget what they said by the time they need it. In a notebook they do it once themselves, when they like.
+- **A real notebook, not slides.** People skip those, and forget what they said by the time they need it. In a notebook they do it once themselves, when they like.
 - **It isn't opened by itself.** Whoever knows what they want makes their own notebook right away.
 - **It's drawn by the app, not kept as a file**, so its words and the names of the buttons in it are checked with the rest of the app.
 - **Its lines and pictures are shapes, not pen strokes.** The app would take those for handwriting, and ask to download a language to read them.
@@ -591,6 +591,13 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **Fewer tools fit on a phone at once, and the bar slides.** Two rows of tools would take that from the page. Half a button at the end shows that there's more, better than a fade does.
 - **One size for all names of a bar.** Fitting each one by itself made "Bookmark" smaller than "Undo" beside it.
 - **Only in notebooks.** The home screen's few icons are the ones people know, and tablets have their names there already.
+
+## A guide for new people (2026-12-30)
+- **Short, and one thing at a time**: three on the home screen and four in a notebook, each when that screen is there. Tours of more than a few steps are left halfway.
+- **It can be skipped at any time, and seen again when someone asks for it.** Tours that people start themselves are the ones they finish.
+- **A tap in the dark does nothing**, so a touch by accident doesn't skip anything. A tap on the thing itself goes on, and on the notebook opens it, as the card says.
+- **It counts as seen once it starts.** Should it ever fail on some phone, that phone's app still opens the next time.
+- **Our own code, not a package**: it has to follow what it lights when a phone is turned, fit any size of text and work with a screen reader, and it's one file.
 
 ## Ready-made toolbars (2026-12-30)
 - **They're in +, over the tools**, where people are when they wonder what to put on the bar. Asked at the first start, it would only be in the way.

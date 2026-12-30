@@ -13,11 +13,14 @@ enum HelpPlace {
   storage('Storage'),
 
   /// The notebook to try things in.
-  practice('Getting started');
+  practice('Getting started'),
+
+  /// The guide that new people see.
+  guide('the guide');
 
   const HelpPlace(this.label);
 
-  /// Its name in the app's menu, or the notebook's.
+  /// Its name in the app's menu, or what it is.
   final String label;
 }
 

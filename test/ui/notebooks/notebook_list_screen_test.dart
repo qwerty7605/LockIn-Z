@@ -1351,6 +1351,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Getting started'), findsOneWidget);
     expect(find.text('No notebooks yet'), findsNothing);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
 
     // Once it's deleted it stays away.
     await _chooseFromMenu(tester, 'Delete');
@@ -1381,6 +1383,8 @@ void main() {
 
     expect(tester.takeException(), isNotNull);
     expect(find.text('No notebooks yet'), findsOneWidget);
+    // The guide leaves it out.
+    expect(find.text('1 of 2'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('asks about Google Drive backup the first time it '

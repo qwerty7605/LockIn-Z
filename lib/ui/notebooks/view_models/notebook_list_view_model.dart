@@ -23,6 +23,7 @@ import '../../../data/repositories/schedule_photo_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
+import '../../../domain/models/guide_part.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
@@ -76,6 +77,12 @@ class NotebookListViewModel extends ChangeNotifier {
       _selectedFolders.removeWhere((id) => !library.folders.containsKey(id));
       // The notebooks loading tell when they're there.
       if (!_isLoading) notifyListeners();
+    }, onError: _report);
+    _guideSubscription = _settingsRepository.watchGuide().listen((parts) {
+      final isDue = parts.contains(GuidePart.home);
+      if (isDue == _isGuideDue) return;
+      _isGuideDue = isDue;
+      notifyListeners();
     }, onError: _report);
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
@@ -172,6 +179,7 @@ class NotebookListViewModel extends ChangeNotifier {
   final Uuid _uuid;
   final DateTime Function() _clock;
   late final StreamSubscription<List<Notebook>> _subscription;
+  late final StreamSubscription<Set<GuidePart>> _guideSubscription;
   late final StreamSubscription<Library> _librarySubscription;
   Library _library = const Library();
   String? _folderId;
@@ -928,8 +936,41 @@ class NotebookListViewModel extends ChangeNotifier {
   }
 
   /// The app was opened for the first time. Once the first questions are
-  /// over, [addPracticeNotebook] puts something in the list.
-  Future<void> appIsNew() async => _tryPractice((it) => it.appIsNew());
+  /// over, [addPracticeNotebook] puts something in the list, and the user is
+  /// shown around.
+  Future<void> appIsNew() async {
+    await _tryPractice((it) => it.appIsNew());
+    await _tryGuide(_settingsRepository.startGuide);
+  }
+
+  /// Whether to show the user around the home screen: when the app is new,
+  /// and when Help was asked to.
+  bool get isGuideDue => _isGuideDue;
+  bool _isGuideDue = false;
+
+  /// The same, once: it isn't due anymore after this.
+  Future<bool> takeGuide() async =>
+      await _tryGuide(
+        () => _settingsRepository.takeGuidePart(GuidePart.home),
+      ) ??
+      false;
+
+  /// The user doesn't want to see the rest of the guide.
+  Future<void> skipGuide() async => _tryGuide(_settingsRepository.endGuide);
+
+  /// The app works as well without it.
+  Future<T?> _tryGuide<T>(Future<T> Function() act) async {
+    try {
+      return await act();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return null;
+    }
+  }
+
+  /// The notebook to try things in, if there ever was one.
+  Future<String?> practiceNotebookId() async =>
+      (await _tryGuide(_settingsRepository.practice))?.notebookId;
 
   /// Puts the notebook to try things in in the list, if the app is new and
   /// the list is empty.
@@ -1302,6 +1343,7 @@ class NotebookListViewModel extends ChangeNotifier {
     _isDisposed = true;
     _subscription.cancel();
     _librarySubscription.cancel();
+    _guideSubscription.cancel();
     _openedSubscription.cancel();
     _backupSubscription.cancel();
     _phoneBackupSubscription?.cancel();

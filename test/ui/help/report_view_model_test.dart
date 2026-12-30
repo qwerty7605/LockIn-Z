@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/problem_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/ui/help/view_models/help_view_model.dart';
 import 'package:lockin_z/ui/help/view_models/report_view_model.dart';
 
@@ -72,7 +73,10 @@ void main() {
     final gathering = report.gather(screen);
     final picking = report.addPictures();
     report.dispose();
-    HelpViewModel(problemRepository: problems).dispose();
+    HelpViewModel(
+      settingsRepository: SettingsRepository(db),
+      problemRepository: problems,
+    ).dispose();
 
     picker.answer.complete(const []);
     await gathering;

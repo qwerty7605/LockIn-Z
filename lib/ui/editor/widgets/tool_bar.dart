@@ -11,11 +11,13 @@ import '../ink/rendered_stroke.dart';
 import '../../core/color_choice.dart';
 import '../../core/color_labels.dart';
 import '../../core/even.dart';
+import '../../core/guide.dart';
 import '../../core/readable_color.dart';
 import '../../core/side_scroll.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
+import 'editor_guide.dart';
 import 'named_button.dart';
 import 'options_card.dart';
 import 'shape_picker.dart';
@@ -559,6 +561,8 @@ class _BarLine extends StatelessWidget {
       quickPicks,
     ].where((part) => part.isNotEmpty).toList();
     final addLabel = isFirst ? _addTools : 'Add tools to the second toolbar';
+    Widget lit(EditorSpot spot, Widget child) =>
+        isFirst ? GuideSpot(spot, child: child) : child;
     final bar = LayoutBuilder(
       builder: (context, constraints) {
         final room =
@@ -635,12 +639,15 @@ class _BarLine extends StatelessWidget {
                   )
                 else
                   slot(
-                    _ToolBarButton(
-                      label: addLabel,
-                      name: _addTools,
-                      icon: LucideIcons.plus,
-                      picked: false,
-                      onPressed: onAdd,
+                    lit(
+                      EditorSpot.addTools,
+                      _ToolBarButton(
+                        label: addLabel,
+                        name: _addTools,
+                        icon: LucideIcons.plus,
+                        picked: false,
+                        onPressed: onAdd,
+                      ),
                     ),
                     lengths.button,
                   ),
@@ -653,7 +660,10 @@ class _BarLine extends StatelessWidget {
     // A part of its own for screen readers. Without that, Flutter loses the
     // last button when the notebook goes from half of the screen to all of
     // it.
-    return Semantics(container: true, explicitChildNodes: true, child: bar);
+    return lit(
+      EditorSpot.tools,
+      Semantics(container: true, explicitChildNodes: true, child: bar),
+    );
   }
 }
 

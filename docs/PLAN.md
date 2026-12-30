@@ -575,6 +575,13 @@ The owner's wish, after going through the app as a new user: icons alone leave p
 3. Phones show as many tools as fit with a name, and half of the next one, so it's clear that the bar slides. The picked tool is always in sight. Tablets have room for all of them, with the colors.
 4. *Names under the icons* under +, *Arrange* hides them. The bars are as they were then.
 
+## 76. A guide for new people, 2026-12-30
+The owner's wish. Branch `feature/startup-guide`.
+1. The first time the app opens, after its questions, the home screen goes dark but for one thing at a time, and a card beside it says what that's for: the button that makes things, the menu, and the notebook to try things in, which a tap opens. The first notebook that's opened has four more: the toolbar, its +, the page number and the icons at the top.
+2. *Skip* ends all of it, and so does going back. It never shows by itself again, and never to someone who had the app before or who brings back a backup.
+3. *Show me around* at the top of Help shows it again.
+4. `showGuide` (`ui/core/guide.dart`) does it for any screen: things are marked with a `GuideSpot`, and what isn't there is left out. The words are in `home_guide.dart` and `editor_guide.dart`.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
