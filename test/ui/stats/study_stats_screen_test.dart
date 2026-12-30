@@ -87,6 +87,7 @@ void main() {
           Provider(create: (_) => SubjectRepository(db)),
           Provider(create: (_) => ReminderRepository(FakeReminders())),
           Provider(create: (_) => StudySoundRepository(FakeStudySoundPlayer())),
+          Provider(create: (_) => ownSounds(db)),
           ChangeNotifierProvider(
             create: (_) => StudyStatsViewModel(settingsRepository: settings),
           ),

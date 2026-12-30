@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../data/repositories/own_sound_repository.dart';
 import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_sound_repository.dart';
@@ -17,12 +18,17 @@ class StudyTimerViewModel extends ChangeNotifier {
     required this._reminderRepository,
     SubjectRepository? subjectRepository,
     this._soundRepository,
+    this._ownSoundRepository,
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
     _subjectsSubscription = subjectRepository?.watchSubjects().listen((
       subjects,
     ) {
       _subjects = subjects;
+      notifyListeners();
+    }, onError: _report);
+    _soundsSubscription = _ownSoundRepository?.watchSounds().listen((sounds) {
+      _ownSounds = sounds;
       notifyListeners();
     }, onError: _report);
     _subscription = _settingsRepository.watchStudyTimer().listen((timer) {
@@ -36,10 +42,15 @@ class StudyTimerViewModel extends ChangeNotifier {
   final SettingsRepository _settingsRepository;
   final ReminderRepository _reminderRepository;
   final StudySoundRepository? _soundRepository;
+  final OwnSoundRepository? _ownSoundRepository;
   final DateTime Function() _clock;
   late final StreamSubscription<StudyTimer> _subscription;
   StreamSubscription<List<Subject>>? _subjectsSubscription;
   List<Subject> _subjects = const [];
+  StreamSubscription<List<OwnSound>>? _soundsSubscription;
+  List<OwnSound> _ownSounds = const [];
+  bool _isAddingSound = false;
+  String? _soundProblem;
   final _finished = StreamController<TimerPhase>.broadcast();
   Timer? _ticker;
   bool _isLoading = true;
@@ -124,12 +135,59 @@ class StudyTimerViewModel extends ChangeNotifier {
 
   /// Picks the calm sound to focus with. When focus isn't running, it
   /// plays for a few seconds, to hear it.
-  Future<void> setCalm(CalmSound calm) {
+  Future<void> setCalm(BackgroundSound calm) {
+    _soundProblem = null;
     final timer = _timer.finishedAt(_clock());
     if (!(timer.isRunning && timer.phase == TimerPhase.focus)) {
       _soundRepository?.tryCalm(calm, timer.calmVolume);
     }
     return _change((timer) => timer.withChoices(calm: calm));
+  }
+
+  /// The sound files the user added, oldest first.
+  List<OwnSound> get ownSounds => _ownSounds;
+
+  /// Whether a file is being added, which takes a moment for a long one.
+  bool get isAddingSound => _isAddingSound;
+
+  /// What went wrong last with a file, to show the user.
+  String? get soundProblem => _soundProblem;
+
+  /// Adds the sound file the user picks with [pick], and studies with it from
+  /// now on. Nothing happens if they pick none.
+  Future<void> addSound(
+    Future<({String path, String name})?> Function() pick,
+  ) async {
+    final sounds = _ownSoundRepository;
+    if (sounds == null || _isAddingSound) return;
+    _isAddingSound = true;
+    _soundProblem = null;
+    notifyListeners();
+    String? problem;
+    try {
+      if (await pick() case (:final path, :final name)) {
+        await setCalm(await sounds.add(path, name: name));
+      }
+    } on NotASoundException {
+      problem = "That file can't be played. Try an MP3 or M4A file.";
+    } on SoundTooBigException {
+      problem =
+          'That file is too big. A sound can take up to '
+          '${OwnSoundRepository.biggest ~/ 1000000} MB.';
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      problem = "Couldn't add the sound. Try again.";
+    }
+    if (_isDisposed) return;
+    _isAddingSound = false;
+    _soundProblem = problem;
+    notifyListeners();
+  }
+
+  /// Deletes [sound] from the app. The file it came from stays.
+  Future<void> deleteSound(OwnSound sound) async {
+    if (_timer.calm == sound) await setCalm(CalmSound.none);
+    await _ownSoundRepository?.delete(sound);
   }
 
   /// The calm sound gets [volume] loud while the user drags its slider.
@@ -215,6 +273,7 @@ class StudyTimerViewModel extends ChangeNotifier {
     _ticker?.cancel();
     _subscription.cancel();
     _subjectsSubscription?.cancel();
+    _soundsSubscription?.cancel();
     _finished.close();
     super.dispose();
   }

@@ -1,3 +1,7 @@
+import 'background_sound.dart';
+
+export 'background_sound.dart';
+
 /// A part of a study round: focus, then a break.
 enum TimerPhase {
   focus('Focus'),
@@ -21,20 +25,6 @@ enum TimerAlarm {
   silent('No sound');
 
   const TimerAlarm(this.label);
-
-  final String label;
-}
-
-/// A calm sound to study with, which plays while focus runs.
-enum CalmSound {
-  none('None'),
-  rain('Rain'),
-  waves('Waves'),
-  fire('Fireplace'),
-  fan('Fan'),
-  hum('Soft hum');
-
-  const CalmSound(this.label);
 
   final String label;
 }
@@ -106,7 +96,7 @@ class StudyTimer {
       subjectLog: subjectLogFromJson(json['subjectLog']),
       autoStart: json['autoStart'] == true,
       alarm: TimerAlarm.values.asNameMap()[json['alarm']] ?? TimerAlarm.phone,
-      calm: CalmSound.values.asNameMap()[json['calm']] ?? CalmSound.none,
+      calm: BackgroundSound.fromJson(json['calm']),
       calmVolume: calmVolume is num
           ? calmVolume.toDouble().clamp(0.05, 1)
           : defaultCalmVolume,
@@ -174,8 +164,8 @@ class StudyTimer {
   /// The sound when a part ends.
   final TimerAlarm alarm;
 
-  /// The calm sound that plays while focus runs, and how loud, from 0 to 1.
-  final CalmSound calm;
+  /// The sound that plays while focus runs, and how loud, from 0 to 1.
+  final BackgroundSound calm;
   final double calmVolume;
 
   bool get isRunning => endsAt != null;
@@ -284,7 +274,7 @@ class StudyTimer {
   StudyTimer withChoices({
     bool? autoStart,
     TimerAlarm? alarm,
-    CalmSound? calm,
+    BackgroundSound? calm,
     double? calmVolume,
   }) => _copy(
     autoStart: autoStart,
@@ -373,7 +363,7 @@ class StudyTimer {
     Map<String, Map<String, int>>? subjectLog,
     bool? autoStart,
     TimerAlarm? alarm,
-    CalmSound? calm,
+    BackgroundSound? calm,
     double? calmVolume,
   }) => StudyTimer(
     focus: focus ?? this.focus,
@@ -411,7 +401,7 @@ class StudyTimer {
     'subjectLog': subjectLog,
     if (autoStart) 'autoStart': true,
     if (alarm != TimerAlarm.phone) 'alarm': alarm.name,
-    if (calm != CalmSound.none) 'calm': calm.name,
+    if (calm != CalmSound.none) 'calm': calm.toJson(),
     if (calmVolume != defaultCalmVolume) 'calmVolume': calmVolume,
   };
 }

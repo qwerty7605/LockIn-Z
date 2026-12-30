@@ -155,6 +155,11 @@ Reviewing the cards of all notebooks in one go shares its code with a notebook's
 ## The study timer's sounds are made by the app (2026-12-22)
 Like the writing sound, the alarm and calm sounds are made in Dart from filtered noise and tones, so they're the app's own and cost nothing. Android plays a notification's sound only from a file in the app, so `tool/make_timer_sounds.dart` writes each alarm to `android/app/src/main/res/raw`, and a test checks the files still match. Android fixes a notification channel's sound once it's used, so each alarm has its own channel, made the first time it rings. Calm sounds are made when picked, off the screen's thread, and loop every 12 seconds. They play only while the app is open: playing in the background needs a foreground service with its own notification, which can come later if wanted. The focus view keeps the screen on with Android's window flag through `MainActivity.kt`, one line, rather than a plugin.
 
+## The user's own sounds beside them (2026-12-31)
+- **Played by `just_audio`, the phone's own player**, not by SoLoud like the app's sounds: it knows M4A, which voice recorders make, and reads a long file bit by bit instead of holding it in the memory. It has no fading, so the app turns its volume up and down in small steps.
+- **It plays beside other apps' sounds and doesn't pause them**, as the app's own calm sounds do.
+- **The files stay on the device.** Nothing else about the timer but the time studied is in the backups, and a few songs would make a backup many times bigger.
+
 ## One accent color on plain grays, light and dark (2026-12-24)
 The owner found the dark look's words too pastel, and asked for white ones, normal colors, fewer colors in the light look too, and to follow what other apps do. Google's guide to dark themes says dark gray (#121212) instead of black, with lighter grays for what's nearer, white words at 87% and 60%, and little of the accent; GitHub's design system keeps its accent for links, focus and what's picked, never for running text. So:
 - Grays have no tint. Before, Material 3 made them from the main color (`ColorScheme.fromSeed`), which colored every surface a little and gave words on buttons a pastel.

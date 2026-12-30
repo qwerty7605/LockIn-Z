@@ -7,6 +7,8 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 import '../../domain/models/study_timer.dart';
 import 'calm_sounds.dart';
 import 'sound_engine.dart';
+import 'sound_file_player.dart';
+import 'sound_store.dart';
 import 'timer_sounds.dart';
 
 // Made in top-level functions, as a function sent to another isolate takes
@@ -21,20 +23,24 @@ Future<Uint8List> makeCalmSoundAway(CalmSound sound) =>
 Future<Uint8List> makeTimerAlarmAway(TimerAlarm alarm) =>
     Isolate.run(() => makeTimerAlarm(alarm)!);
 
-/// The study timer's sounds that play in the app: a calm sound while the
-/// user focuses, and each alarm sound once, to hear it. Tests use a fake.
+/// The study timer's sounds that play in the app: a calm sound or one of the
+/// user's files while they focus, and each alarm sound once, to hear it.
+/// Tests use a fake.
 abstract interface class StudySoundPlayer {
-  factory StudySoundPlayer() = SoloudStudySoundPlayer;
+  factory StudySoundPlayer({SoundStore? files}) = DeviceStudySoundPlayer;
 
   /// Plays [sound] over and over at [volume], from 0 to 1, fading in, in
   /// place of the one playing.
-  Future<void> playCalm(CalmSound sound, double volume);
+  Future<void> playCalm(BackgroundSound sound, double volume);
 
-  /// Makes the calm sound playing [volume] loud.
+  /// Makes the sound that [playCalm] plays [volume] loud.
   void setCalmVolume(double volume);
 
-  /// Fades the calm sound out.
+  /// Fades the sound that [playCalm] plays out.
   Future<void> stopCalm();
+
+  /// Whether this phone can play the file kept of [sound].
+  Future<bool> canPlay(OwnSound sound);
 
   /// Plays [alarm] once.
   Future<void> playAlarm(TimerAlarm alarm);
@@ -43,11 +49,15 @@ abstract interface class StudySoundPlayer {
   Future<void> close();
 }
 
-/// [StudySoundPlayer] with SoLoud, the sound engine the writing sound uses.
-class SoloudStudySoundPlayer implements StudySoundPlayer {
-  SoloudStudySoundPlayer({SoundEngine? engine})
-    : _engine = engine ?? SoundEngine.shared;
+/// [StudySoundPlayer] with SoLoud, the sound engine the writing sound uses,
+/// for the app's own sounds, and with the phone's player for the user's files.
+class DeviceStudySoundPlayer implements StudySoundPlayer {
+  DeviceStudySoundPlayer({SoundStore? files, SoundEngine? engine})
+    : _files = files ?? SoundStore(),
+      _engine = engine ?? SoundEngine.shared;
 
+  final SoundStore _files;
+  final _filePlayer = SoundFilePlayer();
   final SoundEngine _engine;
 
   /// Not touched until a sound plays.
@@ -57,8 +67,8 @@ class SoloudStudySoundPlayer implements StudySoundPlayer {
   final _sources = <String, AudioSource>{};
   Future<void> _queue = Future.value();
   bool _isOpen = false;
-  SoundHandle? _calm;
-  CalmSound? _calmSound;
+  LoopingSound? _calm;
+  BackgroundSound? _calmSound;
   double _calmVolume = StudyTimer.defaultCalmVolume;
   SoundHandle? _alarm;
   Timer? _closer;
@@ -69,40 +79,53 @@ class SoloudStudySoundPlayer implements StudySoundPlayer {
       _queue = _queue.then((_) => step()).catchError(_report);
 
   @override
-  Future<void> playCalm(CalmSound sound, double volume) {
+  Future<void> playCalm(BackgroundSound sound, double volume) {
     _calmVolume = volume.clamp(0.0, 1.0);
     if (sound == CalmSound.none) return stopCalm();
     return _then(() async {
       _closer?.cancel();
-      if (_calmSound == sound && _calm != null) {
-        _fade(_calm!, _calmVolume, const Duration(milliseconds: 300));
+      if (_calm case final playing? when _calmSound == sound) {
+        playing.fade(_calmVolume, const Duration(milliseconds: 300));
         return;
       }
       _fadeOutCalm();
-      final source = await _source(
-        'calm-${sound.name}',
-        () => makeCalmSoundAway(sound),
-      );
-      final handle = _soloud.play(source, volume: 0, looping: true);
-      _fade(handle, _calmVolume, const Duration(milliseconds: 1500));
-      _calm = handle;
+      if (sound is OwnSound) _closeSoon(_afterFade);
+      final playing = switch (sound) {
+        final CalmSound sound => await _loop(sound),
+        final OwnSound sound => await _filePlayer.loop(
+          await _files.pathOf(sound),
+        ),
+      };
+      playing.fade(_calmVolume, const Duration(milliseconds: 1500));
+      _calm = playing;
       _calmSound = sound;
     });
+  }
+
+  /// Starts [sound], which can't be heard until it's faded in.
+  Future<LoopingSound> _loop(CalmSound sound) async {
+    final source = await _source(
+      'calm-${sound.name}',
+      () => makeCalmSoundAway(sound),
+    );
+    return _EngineLoop(this, _soloud.play(source, volume: 0, looping: true));
   }
 
   @override
   void setCalmVolume(double volume) {
     _calmVolume = volume.clamp(0.0, 1.0);
-    final handle = _calm;
-    if (handle == null) return;
-    _fade(handle, _calmVolume, const Duration(milliseconds: 60));
+    _calm?.fade(_calmVolume, const Duration(milliseconds: 60));
   }
 
   @override
   Future<void> stopCalm() => _then(() async {
     _fadeOutCalm();
-    _closeSoon(const Duration(seconds: 3));
+    _closeSoon(_afterFade);
   });
+
+  @override
+  Future<bool> canPlay(OwnSound sound) async =>
+      _filePlayer.canPlay(await _files.pathOf(sound));
 
   @override
   Future<void> playAlarm(TimerAlarm alarm) => _then(() async {
@@ -124,18 +147,19 @@ class SoloudStudySoundPlayer implements StudySoundPlayer {
     _calm = null;
     _calmSound = null;
     _alarm = null;
+    await _filePlayer.close();
     await _letGo();
   });
 
   static const _shortFade = Duration(milliseconds: 40);
 
+  /// When a sound that's fading out is over for sure.
+  static const _afterFade = Duration(seconds: 3);
+
   void _fadeOutCalm() {
-    final handle = _calm;
+    _calm?.end(const Duration(milliseconds: 900));
     _calm = null;
     _calmSound = null;
-    if (handle != null) {
-      _fade(handle, 0, const Duration(milliseconds: 900), stop: true);
-    }
   }
 
   void _fade(
@@ -166,15 +190,16 @@ class SoloudStudySoundPlayer implements StudySoundPlayer {
     return _sources[name] = await _soloud.loadMem('$name.wav', bytes);
   }
 
-  /// Lets go of the engine after [wait], unless a calm sound plays by then.
+  /// Lets go of the engine after [wait], unless it plays a calm sound by
+  /// then.
   void _closeSoon(Duration wait) {
-    if (_calm != null) return;
+    if (_calm is _EngineLoop) return;
     _closer?.cancel();
     _closer = Timer(wait, () {
       _closer = null;
       unawaited(
         _then(() async {
-          if (_calm == null && _closer == null) await _letGo();
+          if (_calm is! _EngineLoop && _closer == null) await _letGo();
         }),
       );
     });
@@ -202,4 +227,19 @@ class SoloudStudySoundPlayer implements StudySoundPlayer {
       ),
     );
   }
+}
+
+/// One of the app's calm sounds, playing in the engine.
+class _EngineLoop implements LoopingSound {
+  _EngineLoop(this._player, this._handle);
+
+  final DeviceStudySoundPlayer _player;
+  final SoundHandle _handle;
+
+  @override
+  void fade(double volume, Duration time) =>
+      _player._fade(_handle, volume, time);
+
+  @override
+  void end(Duration time) => _player._fade(_handle, 0, time, stop: true);
 }

@@ -186,6 +186,8 @@ void main() {
     expect(find.textContaining('5.0 MB. How your notebooks'), findsOneWidget);
 
     // One notebook's.
+    await tester.ensureVisible(find.text('Physics'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Physics'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete its old versions'));

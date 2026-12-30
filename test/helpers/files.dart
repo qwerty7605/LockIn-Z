@@ -11,6 +11,16 @@ class FakeFileSelector extends FileSelectorPlatform {
   List<XTypeGroup>? acceptedTypeGroups;
 
   @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async {
+    this.acceptedTypeGroups = acceptedTypeGroups;
+    return files.firstOrNull;
+  }
+
+  @override
   Future<List<XFile>> openFiles({
     List<XTypeGroup>? acceptedTypeGroups,
     String? initialDirectory,

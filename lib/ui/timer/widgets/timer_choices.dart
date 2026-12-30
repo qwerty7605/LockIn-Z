@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/study_timer.dart';
+import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/problem_text.dart';
 import '../view_models/study_timer_view_model.dart';
 
 /// Tells the user a part of the study timer ended: what's next, and a way
@@ -137,7 +142,22 @@ class AlarmChoice extends StatelessWidget {
   }
 }
 
-/// The calm sound that plays while focus runs, and how loud.
+/// What [sound] is called in the middle of a sentence. The user's files keep
+/// the names they gave them, but for the end of a long one.
+String calmName(BackgroundSound sound) => switch (sound) {
+  CalmSound() => sound.label.toLowerCase(),
+  OwnSound() => '"${shortened(sound.label, 30).text}"',
+};
+
+const _soundFiles = XTypeGroup(
+  label: 'Sounds',
+  // Phones don't agree on what the last two are.
+  mimeTypes: ['audio/*', 'application/ogg', 'application/x-flac'],
+  uniformTypeIdentifiers: ['public.audio'],
+);
+
+/// The sound that plays while focus runs, one of the app's or a file of the
+/// user's, and how loud.
 class CalmSoundChoice extends StatefulWidget {
   const CalmSoundChoice({super.key, required this.viewModel, this.titleStyle});
 
@@ -163,12 +183,28 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
     CalmSound.hum => LucideIcons.audioWaveform,
   };
 
+  Future<void> _add() => widget.viewModel.addSound(() async {
+    final file = await openFile(acceptedTypeGroups: const [_soundFiles]);
+    return file == null ? null : (path: file.path, name: file.name);
+  });
+
+  Future<void> _delete(OwnSound sound) async {
+    final delete = await ask(
+      context,
+      title: 'Delete "${sound.label}"?',
+      text: "Only the app's copy is deleted, not the file you picked.",
+      yes: 'Delete',
+    );
+    if (delete) await widget.viewModel.deleteSound(sound);
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewModel = widget.viewModel;
     final timer = viewModel.timer;
     final theme = Theme.of(context);
     final volume = _dragged ?? timer.calmVolume;
+    final problem = viewModel.soundProblem;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -187,6 +223,23 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
                 selected: timer.calm == sound,
                 onSelected: (_) => viewModel.setCalm(sound),
               ),
+            for (final sound in viewModel.ownSounds)
+              _OwnSoundChip(
+                sound: sound,
+                isPicked: timer.calm == sound,
+                onPicked: () => viewModel.setCalm(sound),
+                onDelete: () => _delete(sound),
+              ),
+            ActionChip(
+              avatar: viewModel.isAddingSound
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(LucideIcons.plus, size: 18),
+              label: const Text('Add your own'),
+              onPressed: _add,
+            ),
           ],
         ),
         if (timer.calm != CalmSound.none)
@@ -214,12 +267,50 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
             ],
           ),
         const SizedBox(height: 4),
-        Text(
-          'It plays while focus runs and the app is open, and stops for '
-          'breaks. Picking one plays a little of it.',
-          style: theme.textTheme.bodySmall,
-        ),
+        if (problem != null)
+          ProblemText(problem)
+        else
+          Text(
+            'It plays while focus runs and the app is open, and stops for '
+            'breaks. Picking one plays a little of it.',
+            style: theme.textTheme.bodySmall,
+          ),
       ],
     );
   }
+}
+
+/// A sound file the user added, to pick or delete.
+class _OwnSoundChip extends StatelessWidget {
+  const _OwnSoundChip({
+    required this.sound,
+    required this.isPicked,
+    required this.onPicked,
+    required this.onDelete,
+  });
+
+  final OwnSound sound;
+  final bool isPicked;
+  final VoidCallback onPicked;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) => InputChip(
+    avatar: const Icon(LucideIcons.music, size: 18),
+    label: ConstrainedBox(
+      // Files can have long names.
+      constraints: BoxConstraints(
+        maxWidth: math.min(
+          MediaQuery.textScalerOf(context).scale(180),
+          MediaQuery.sizeOf(context).width * 0.5,
+        ),
+      ),
+      child: Text(sound.label, overflow: TextOverflow.ellipsis),
+    ),
+    selected: isPicked,
+    onSelected: (_) => onPicked(),
+    deleteIcon: const Icon(LucideIcons.x, size: 18),
+    deleteButtonTooltipMessage: 'Delete ${sound.label}',
+    onDeleted: onDelete,
+  );
 }

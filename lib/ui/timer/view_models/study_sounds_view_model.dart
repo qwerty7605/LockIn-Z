@@ -42,7 +42,7 @@ class StudySoundsViewModel extends ChangeNotifier {
   Timer? _partEnd;
 
   /// The calm sound playing now, or none.
-  CalmSound get playing => _soundRepository.playing;
+  BackgroundSound get playing => _soundRepository.playing;
 
   void _update() {
     _partEnd?.cancel();

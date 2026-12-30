@@ -100,18 +100,24 @@ class _FocusScreenState extends State<FocusScreen> {
                     icon: const Icon(LucideIcons.x),
                     onPressed: () => Navigator.maybePop(context),
                   ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () => _chooseSound(context),
-                    icon: Icon(
-                      timer.calm == CalmSound.none
-                          ? LucideIcons.volumeX
-                          : LucideIcons.volume2,
-                    ),
-                    label: Text(
-                      timer.calm == CalmSound.none
-                          ? 'Background sound'
-                          : timer.calm.label,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton.icon(
+                        onPressed: () => _chooseSound(context),
+                        icon: Icon(
+                          timer.calm == CalmSound.none
+                              ? LucideIcons.volumeX
+                              : LucideIcons.volume2,
+                        ),
+                        label: Text(
+                          timer.calm == CalmSound.none
+                              ? 'Background sound'
+                              : timer.calm.label,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   ),
                 ],

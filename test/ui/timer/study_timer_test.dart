@@ -1,3 +1,4 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
@@ -10,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
+import '../../helpers/files.dart';
 import '../../helpers/reminders.dart';
 import '../../helpers/study_sounds.dart';
 
@@ -106,6 +108,7 @@ void main() {
           Provider.value(value: settings),
           Provider(create: (_) => ReminderRepository(FakeReminders())),
           Provider(create: (_) => StudySoundRepository(FakeStudySoundPlayer())),
+          Provider(create: (_) => ownSounds(db)),
           Provider(create: (_) => SubjectRepository(db)),
         ],
         child: MaterialApp(
@@ -166,6 +169,7 @@ void main() {
           Provider.value(value: settings),
           Provider(create: (_) => ReminderRepository(FakeReminders())),
           Provider(create: (_) => StudySoundRepository(FakeStudySoundPlayer())),
+          Provider(create: (_) => ownSounds(db)),
           Provider(create: (_) => SubjectRepository(db)),
         ],
         child: MaterialApp(
@@ -242,6 +246,7 @@ void main() {
           Provider.value(value: settings),
           Provider(create: (_) => ReminderRepository(FakeReminders())),
           Provider(create: (_) => StudySoundRepository(player)),
+          Provider(create: (_) => ownSounds(db, player: player)),
           Provider(create: (_) => SubjectRepository(db)),
         ],
         child: MaterialApp(
@@ -283,5 +288,99 @@ void main() {
     // Focus isn't running, so the rain was only a taste.
     await tester.pump(StudySoundRepository.previewLength);
     expect(player.events.last, 'stop');
+  });
+
+  testWidgetsWithDatabase('adds a sound file of the user, plays it and '
+      'deletes it', (tester, db) async {
+    final player = FakeStudySoundPlayer();
+    final own = ownSounds(db, player: player);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider.value(value: SettingsRepository(db)),
+          Provider(create: (_) => ReminderRepository(FakeReminders())),
+          Provider(create: (_) => StudySoundRepository(player)),
+          Provider.value(value: own),
+          Provider(create: (_) => SubjectRepository(db)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(appBar: AppBar(actions: const [StudyTimerButton()])),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Study timer'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sounds'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sounds'));
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder found) async {
+      await tester.ensureVisible(found);
+      await tester.pumpAndSettle();
+      await tester.tap(found);
+      await tester.pumpAndSettle();
+    }
+
+    /// Picks [files] in the phone's file picker, and waits for the app to
+    /// have looked at them.
+    Future<FakeFileSelector> add(List<XFile> files) async {
+      final picker = pickFiles(files);
+      await tester.ensureVisible(find.text('Add your own'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add your own'));
+      await tester.pump();
+      final ring = find.byType(CircularProgressIndicator);
+      expect(ring, files.isEmpty ? findsNothing : findsOneWidget);
+      await readFilesUntil(tester, () async {
+        await tester.pump();
+        return ring.evaluate().isEmpty;
+      });
+      await tester.pumpAndSettle();
+      return picker;
+    }
+
+    bool isPicked(String name) => tester
+        .widget<RawChip>(
+          find.ancestor(of: find.text(name), matching: find.byType(RawChip)),
+        )
+        .selected;
+
+    // The phone only offers sounds.
+    final picker = await add([XFile(soundFile().path)]);
+    expect(picker.acceptedTypeGroups!.single.mimeTypes, contains('audio/*'));
+    expect(isPicked('Cafe'), isTrue);
+    expect(player.events, ['play Cafe 0.5']);
+    expect(
+      find.text('The tablet\'s sound, "Cafe" while you focus'),
+      findsOneWidget,
+    );
+    expect(find.byType(Slider), findsOneWidget);
+
+    // Something else that's called a sound.
+    await add([XFile(soundFile(bytes: '<!DOCTYPE html>'.codeUnits).path)]);
+    const problem = "That file can't be played. Try an MP3 or M4A file.";
+    expect(find.text(problem), findsOneWidget);
+    expect(isPicked('Cafe'), isTrue);
+    // None at all, after all.
+    await add([]);
+    expect(find.text(problem), findsNothing);
+    expect(find.byType(InputChip), findsOneWidget);
+
+    await tap(find.text('Rain'));
+    expect(isPicked('Cafe'), isFalse);
+    await tap(find.text('Cafe'));
+    expect(isPicked('Cafe'), isTrue);
+
+    await tap(find.byTooltip('Delete Cafe'));
+    await tap(find.text('Cancel'));
+    expect(find.text('Cafe'), findsOneWidget);
+    await tap(find.byTooltip('Delete Cafe'));
+    await tap(find.text('Delete'));
+    expect(find.text('Cafe'), findsNothing);
+    expect(isPicked('None'), isTrue);
+    expect(player.events.last, 'stop');
+    expect(await whileAppRuns(tester, own.sounds), isEmpty);
   });
 }

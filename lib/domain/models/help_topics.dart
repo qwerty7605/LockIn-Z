@@ -475,7 +475,10 @@ const helpGroups = [
         'It keeps going while you use other notebooks or close the app.',
         '*Full screen* shows only the time left. *Background sound* there '
             'plays rain, waves and more while you focus.',
-      ], also: 'pomodoro clock concentrate break music rain'),
+        'To focus with a sound or song of your own, tap *Add your own* there '
+            'and pick its file, such as an MP3. It repeats until the break, '
+            'and goes on where it stopped the next time.',
+      ], also: 'pomodoro clock concentrate break music rain song noise mp3'),
       HelpTopic(
         'See how long you studied',
         [

@@ -26,6 +26,7 @@ import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/phone_calendar.dart';
 import 'package:lockin_z/domain/models/problem_report.dart';
 import 'package:lockin_z/routing/routes.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -120,6 +121,14 @@ void main() {
         withText(await goodSettings(notebookId: hostileId(1), now: now), text)!
             as Map<String, Object?>,
       );
+      // Whoever made a sound file named it.
+      final file = soundFile();
+      final sound = await tester.runAsync(
+        () => ownSounds(db).add(file.path, name: '$text.mp3'),
+      );
+      await settings.changeStudyTimer(
+        (timer) => timer.withChoices(calm: sound),
+      );
       final server = FakeFriendsServer()
         ..me = {'id': 'me', 'name': text, 'tag': '4821'}
         ..overview = {
@@ -193,6 +202,7 @@ void main() {
               coverStore: MemoryImageStore(),
               schedulePhotoStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
+              soundStore: MemorySoundStore(),
               scanStore: MemoryScanStore(),
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
@@ -307,6 +317,12 @@ void main() {
           await tester.tap(sent);
           await settle();
           check("$route, what's sent");
+        }
+        if (route == Routes.focusPath) {
+          await tester.tap(find.byIcon(LucideIcons.volume2).first);
+          await settle();
+          check('$route, sounds');
+          expect(find.text('Add your own'), findsOneWidget);
         }
         if (route != Routes.schedulePath) continue;
         // Its other half, with the names and notes on the picture itself.

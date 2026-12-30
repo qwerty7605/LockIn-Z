@@ -4,7 +4,8 @@ import '../../domain/models/study_timer.dart';
 import '../services/study_sound_player.dart';
 
 /// The study timer's sounds in the app: the calm sound that goes with
-/// focus, a few seconds of one to hear it, and the alarm sounds.
+/// focus, which may be a file of the user's, a few seconds of one to hear it,
+/// and the alarm sounds.
 class StudySoundRepository {
   StudySoundRepository([StudySoundPlayer? player])
     : _player = player ?? StudySoundPlayer();
@@ -14,20 +15,20 @@ class StudySoundRepository {
   /// How long a calm sound plays when picked while focus isn't running.
   static const previewLength = Duration(seconds: 6);
 
-  CalmSound _wanted = CalmSound.none;
+  BackgroundSound _wanted = CalmSound.none;
   double _wantedVolume = StudyTimer.defaultCalmVolume;
-  CalmSound? _preview;
+  BackgroundSound? _preview;
   double _previewVolume = StudyTimer.defaultCalmVolume;
   Timer? _previewEnd;
-  CalmSound _playing = CalmSound.none;
+  BackgroundSound _playing = CalmSound.none;
   double _playingVolume = StudyTimer.defaultCalmVolume;
 
   /// The calm sound playing now, or none.
-  CalmSound get playing => _playing;
+  BackgroundSound get playing => _playing;
 
   /// Plays [sound] at [volume] from now on, or none, as focus starts and
   /// stops. A sound being tried keeps playing until its time is up.
-  void setCalm(CalmSound sound, double volume) {
+  void setCalm(BackgroundSound sound, double volume) {
     _wanted = sound;
     _wantedVolume = volume;
     _update();
@@ -35,7 +36,7 @@ class StudySoundRepository {
 
   /// Plays [sound] at [volume] for [previewLength], to hear it, unless
   /// it's what plays anyway.
-  void tryCalm(CalmSound sound, double volume) {
+  void tryCalm(BackgroundSound sound, double volume) {
     _previewEnd?.cancel();
     if (sound == CalmSound.none || sound == _wanted) {
       _preview = null;

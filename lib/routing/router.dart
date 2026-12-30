@@ -312,6 +312,7 @@ GoRouter createRouter() => GoRouter(
               reminderRepository: context.read(),
               subjectRepository: context.read(),
               soundRepository: context.read(),
+              ownSoundRepository: context.read(),
             ),
             child: const FocusScreen(),
           ),

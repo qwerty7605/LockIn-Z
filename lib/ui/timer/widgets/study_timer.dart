@@ -50,6 +50,7 @@ Future<void> showStudyTimer(BuildContext context) => showSheet<void>(
       reminderRepository: context.read(),
       subjectRepository: context.read(),
       soundRepository: context.read(),
+      ownSoundRepository: context.read(),
     ),
     child: const _TimerSheet(),
   ),
@@ -316,7 +317,7 @@ class _TimerSheet extends StatelessWidget {
               summary: [
                 alarmName(context, timer.alarm),
                 if (timer.calm != CalmSound.none)
-                  '${timer.calm.label.toLowerCase()} while you focus',
+                  '${calmName(timer.calm)} while you focus',
               ].join(', '),
               children: [
                 Padding(

@@ -597,6 +597,13 @@ The owner wants a summary of pages 500 to 550 of a book with 755, without paying
 3. When there's more than the AI reads at once, the sheet says at about which page it would stop, and after making it, at which one it did.
 4. A new summary or quiz still takes the place of the one before; the sheet says so now.
 
+## 79. Your own background sounds, 2026-12-31
+Asked for by the owner: not only the five sounds that are there. Branch `feature/own-background-sounds`.
+1. *Add your own* after them opens the phone's sound files. The one picked plays a little, and from then on while focus runs, over and over, as loud as the slider says (`own_sound_repository.dart`, `sound_file_player.dart`).
+2. The app keeps a copy of its own, so the file can be moved or deleted. It's called what the file was, and ✕ deletes the copy after asking.
+3. A long one goes on where it stopped, as long as the app is open, instead of starting anew with every session.
+4. MP3, M4A, AAC, WAV, OGG, FLAC, AMR and WebM, up to 200 MB. Anything else is refused, with what to try instead.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
