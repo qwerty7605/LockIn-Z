@@ -1623,6 +1623,13 @@ class _Walk {
     await tap(find.byTooltip('Bookmarks'));
     await see('bookmarks');
     await back();
+    if (await more('Ruler')) {
+      await see('ruler');
+      await tap(find.byTooltip('Set the angle'));
+      await tap(find.bySemanticsLabel('One degree more'));
+      await see('ruler, its angle');
+      await tap(find.byTooltip('Put the ruler away'));
+    }
     if (await more('Zoom box')) {
       await see('Zoom box');
       final box = tester.getRect(find.byType(ZoomBox));
