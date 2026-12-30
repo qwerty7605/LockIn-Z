@@ -624,65 +624,58 @@ class _EditorScreenState extends State<EditorScreen> {
   );
 
   /// Does what the ⋮ menu's [item] does.
-  void _onMenuItem(
-    EditorMenuItem item,
-    EditorViewModel viewModel,
-    ToolBarPlace place, {
-    required bool isPhone,
-  }) => switch (item) {
-    EditorMenuItem.study => unawaited(
-      context.push(Routes.studyPath(viewModel.notebookId)),
-    ),
-    EditorMenuItem.openAnother => SideBySide.maybeOf(
-      context,
-    )?.onOpenAnother?.call(),
-    EditorMenuItem.showOther => _shared?.onShowOther?.call(),
-    EditorMenuItem.swapSides => _shared?.onSwap(),
-    EditorMenuItem.turnSides => _shared?.onTurn?.call(),
-    EditorMenuItem.closeSide => _shared?.onClose(),
-    EditorMenuItem.studyTimer => showStudyTimer(context),
-    EditorMenuItem.webSearch => _toggleBrowser(),
-    EditorMenuItem.bookmarks => _showBookmarks(viewModel),
-    EditorMenuItem.versions => _openVersions(viewModel),
-    EditorMenuItem.pages => _openPageOverview(),
-    EditorMenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
-    EditorMenuItem.find => _openFind(),
-    EditorMenuItem.zoomBox => _toggleZoomBox(viewModel),
-    EditorMenuItem.readAloud => _toggleReading(viewModel),
-    EditorMenuItem.calculator => _openCalculator(),
-    EditorMenuItem.ruler => _toggleRuler(),
-    EditorMenuItem.laser => viewModel.switchTool(EditorTool.laser),
-    EditorMenuItem.drawWithFinger => viewModel.setDrawWithFinger(
-      !viewModel.drawWithFinger,
-    ),
-    EditorMenuItem.addPage => _addPage(viewModel),
-    EditorMenuItem.pageDesigns => _openPageDesigns(viewModel),
-    EditorMenuItem.deletePage => _deletePage(viewModel),
-    EditorMenuItem.paper => showPaperSheet(context, viewModel),
-    EditorMenuItem.dayPages => _editDayPages(viewModel),
-    EditorMenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
-    EditorMenuItem.autoText => showAutoTextSheet(context, viewModel),
-    EditorMenuItem.drawingSettings => showDrawingSettings(context, viewModel),
-    EditorMenuItem.toolBar => showToolBarSheet(
-      context,
-      viewModel,
-      place: place,
-      wideBar: !isPhone,
-    ),
-    EditorMenuItem.takePhoto => _takePhoto(viewModel),
-    EditorMenuItem.scanPages => _scanPages(viewModel),
-    EditorMenuItem.insertImage => _insertImages(viewModel),
-    EditorMenuItem.paste => _paste(viewModel),
-    EditorMenuItem.stickers => _addSticker(viewModel),
-    EditorMenuItem.table => unawaited(_addTable(viewModel)),
-    EditorMenuItem.contents => unawaited(_makeContents(viewModel)),
-    EditorMenuItem.note => unawaited(_addNote(viewModel)),
-    EditorMenuItem.link => unawaited(_addLink(viewModel)),
-    EditorMenuItem.recordings => _showRecordings(viewModel),
-    EditorMenuItem.exportPdf => _exportPdf(viewModel),
-    EditorMenuItem.sharePageImage => _sharePageImage(viewModel),
-    EditorMenuItem.feedback => unawaited(context.push(Routes.reportPath)),
-  };
+  void _onMenuItem(EditorMenuItem item, EditorViewModel viewModel) =>
+      switch (item) {
+        EditorMenuItem.study => unawaited(
+          context.push(Routes.studyPath(viewModel.notebookId)),
+        ),
+        EditorMenuItem.openAnother => SideBySide.maybeOf(
+          context,
+        )?.onOpenAnother?.call(),
+        EditorMenuItem.showOther => _shared?.onShowOther?.call(),
+        EditorMenuItem.swapSides => _shared?.onSwap(),
+        EditorMenuItem.turnSides => _shared?.onTurn?.call(),
+        EditorMenuItem.closeSide => _shared?.onClose(),
+        EditorMenuItem.studyTimer => showStudyTimer(context),
+        EditorMenuItem.webSearch => _toggleBrowser(),
+        EditorMenuItem.bookmarks => _showBookmarks(viewModel),
+        EditorMenuItem.versions => _openVersions(viewModel),
+        EditorMenuItem.pages => _openPageOverview(),
+        EditorMenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
+        EditorMenuItem.find => _openFind(),
+        EditorMenuItem.zoomBox => _toggleZoomBox(viewModel),
+        EditorMenuItem.readAloud => _toggleReading(viewModel),
+        EditorMenuItem.calculator => _openCalculator(),
+        EditorMenuItem.ruler => _toggleRuler(),
+        EditorMenuItem.laser => viewModel.switchTool(EditorTool.laser),
+        EditorMenuItem.drawWithFinger => viewModel.setDrawWithFinger(
+          !viewModel.drawWithFinger,
+        ),
+        EditorMenuItem.addPage => _addPage(viewModel),
+        EditorMenuItem.pageDesigns => _openPageDesigns(viewModel),
+        EditorMenuItem.deletePage => _deletePage(viewModel),
+        EditorMenuItem.paper => showPaperSheet(context, viewModel),
+        EditorMenuItem.dayPages => _editDayPages(viewModel),
+        EditorMenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
+        EditorMenuItem.autoText => showAutoTextSheet(context, viewModel),
+        EditorMenuItem.drawingSettings => showDrawingSettings(
+          context,
+          viewModel,
+        ),
+        EditorMenuItem.takePhoto => _takePhoto(viewModel),
+        EditorMenuItem.scanPages => _scanPages(viewModel),
+        EditorMenuItem.insertImage => _insertImages(viewModel),
+        EditorMenuItem.paste => _paste(viewModel),
+        EditorMenuItem.stickers => _addSticker(viewModel),
+        EditorMenuItem.table => unawaited(_addTable(viewModel)),
+        EditorMenuItem.contents => unawaited(_makeContents(viewModel)),
+        EditorMenuItem.note => unawaited(_addNote(viewModel)),
+        EditorMenuItem.link => unawaited(_addLink(viewModel)),
+        EditorMenuItem.recordings => _showRecordings(viewModel),
+        EditorMenuItem.exportPdf => _exportPdf(viewModel),
+        EditorMenuItem.sharePageImage => _sharePageImage(viewModel),
+        EditorMenuItem.feedback => unawaited(context.push(Routes.reportPath)),
+      };
 
   /// Does what the tool bar's [shortcut] does: undoes, redoes, or what
   /// the same thing in the ⋮ menu does.
@@ -710,7 +703,41 @@ class _EditorScreenState extends State<EditorScreen> {
         ToolBarShortcut.openAnother => SideBySide.maybeOf(
           context,
         )?.onOpenAnother?.call(),
+        ToolBarShortcut.study => unawaited(
+          context.push(Routes.studyPath(viewModel.notebookId)),
+        ),
+        ToolBarShortcut.note => unawaited(_addNote(viewModel)),
+        ToolBarShortcut.table => unawaited(_addTable(viewModel)),
+        ToolBarShortcut.link => unawaited(_addLink(viewModel)),
+        ToolBarShortcut.pageDesigns => _openPageDesigns(viewModel),
       };
+
+  /// What the tool bar needs from here, being at [place].
+  ToolBarActions _toolBarActions(
+    EditorViewModel viewModel,
+    ToolBarPlace place, {
+    required bool isPhone,
+  }) => ToolBarActions(
+    run: (shortcut) => _runShortcut(shortcut, viewModel),
+    isOn: (shortcut) => switch (shortcut) {
+      ToolBarShortcut.ruler => _ruler != null,
+      ToolBarShortcut.zoomBox => _zoomBox != null,
+      ToolBarShortcut.readAloud => _reading != null,
+      _ => false,
+    },
+    addTools: () => showToolBarSheet(
+      context,
+      viewModel,
+      place: place,
+      wideBar: !isPhone,
+      canAdd: (shortcut) => switch (shortcut) {
+        ToolBarShortcut.readAloud => _canRead(context),
+        ToolBarShortcut.find => context.read<SearchRepository?>() != null,
+        ToolBarShortcut.openAnother => SideBySide.maybeOf(context) != null,
+        _ => true,
+      },
+    ),
+  );
 
   /// Takes a photo with the camera, and puts it on the page in view.
   Future<void> _takePhoto(EditorViewModel viewModel) async {
@@ -1693,6 +1720,8 @@ class _EditorScreenState extends State<EditorScreen> {
         viewModel.toolBar.place ??
         (screen == WindowSize.compact ? ToolBarPlace.bottom : ToolBarPlace.top);
 
+    final toolBarActions = _toolBarActions(viewModel, place, isPhone: isPhone);
+
     final Widget body;
     var canEdit = false;
     final browserFloats = context.select<BrowserViewModel, bool>(
@@ -1855,7 +1884,7 @@ class _EditorScreenState extends State<EditorScreen> {
             Positioned.fill(
               child: FloatingToolBar(
                 viewModel: viewModel,
-                onShortcut: (shortcut) => _runShortcut(shortcut, viewModel),
+                actions: toolBarActions,
               ),
             ),
           if (viewModel.imagesDraggedOver)
@@ -1932,7 +1961,7 @@ class _EditorScreenState extends State<EditorScreen> {
       final sideBar = _SideToolBar(
         viewModel: viewModel,
         onLeft: onLeft,
-        onShortcut: (shortcut) => _runShortcut(shortcut, viewModel),
+        actions: toolBarActions,
       );
       body = LayoutBuilder(
         builder: (context, constraints) {
@@ -2079,6 +2108,7 @@ class _EditorScreenState extends State<EditorScreen> {
               canEdit,
               isPhone,
               place,
+              toolBarActions,
               showBrowser,
             ),
           ),
@@ -2288,14 +2318,13 @@ class _EditorScreenState extends State<EditorScreen> {
     bool canEdit,
     bool isPhone,
     ToolBarPlace place,
+    ToolBarActions toolBarActions,
     bool showBrowser,
   ) {
     final notebook = viewModel.notebook;
-    void onShortcut(ToolBarShortcut shortcut) =>
-        _runShortcut(shortcut, viewModel);
     final PreferredSizeWidget levelBar = isPhone
-        ? CompactToolBar(viewModel: viewModel, onShortcut: onShortcut)
-        : WideToolBar(viewModel: viewModel, onShortcut: onShortcut);
+        ? CompactToolBar(viewModel: viewModel, actions: toolBarActions)
+        : WideToolBar(viewModel: viewModel, actions: toolBarActions);
     final shared = _shared;
     // Between the phone's own bars, which are at its sides when it's held
     // that way.
@@ -2442,8 +2471,7 @@ class _EditorScreenState extends State<EditorScreen> {
             _ => null,
           },
           isStacked: shared?.isStacked ?? false,
-          onPicked: (item) =>
-              _onMenuItem(item, viewModel, place, isPhone: isPhone),
+          onPicked: (item) => _onMenuItem(item, viewModel),
         ),
       ],
       bottom: canEdit && place == ToolBarPlace.top
@@ -2606,12 +2634,12 @@ class _SideToolBar extends StatelessWidget {
   const _SideToolBar({
     required this.viewModel,
     required this.onLeft,
-    required this.onShortcut,
+    required this.actions,
   });
 
   final EditorViewModel viewModel;
   final bool onLeft;
-  final ShortcutAction onShortcut;
+  final ToolBarActions actions;
 
   @override
   Widget build(BuildContext context) {
@@ -2626,7 +2654,7 @@ class _SideToolBar extends StatelessWidget {
           child: Center(
             child: CompactToolBar(
               viewModel: viewModel,
-              onShortcut: onShortcut,
+              actions: actions,
               axis: Axis.vertical,
               optionsSide: onLeft
                   ? ToolOptionsSide.right

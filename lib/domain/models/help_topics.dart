@@ -146,8 +146,8 @@ const helpGroups = [
             'the dial, one degree at a time.',
         'If you draw with your finger, start beside the ruler or on its '
             'marks. A finger on its middle moves it.',
-        'Tap the × on it to put it away. ⋮ → *Writing and drawing* → *Toolbar* '
-            'puts its button on the toolbar.',
+        'Tap the × on it to put it away. To have its button on the toolbar, '
+            'tap + at the end of the toolbar, then *Ruler*.',
       ], also: 'straight line measure angle degrees centimeters protractor'),
       HelpTopic(
         'Make words bold, or lists with checkboxes',
@@ -243,8 +243,8 @@ const helpGroups = [
             'The lines fade by themselves and are never saved, so you can '
             'explain something to classmates without marking your notes.',
         'Pick another tool, or tap ⋮ → *Writing and drawing* → *Laser pointer* '
-            'again, to go on writing. ⋮ → *Writing and drawing* → *Toolbar* '
-            'puts it on the toolbar for good.',
+            'again, to go on writing. + at the end of the toolbar puts it on '
+            'the toolbar for good.',
       ], also: 'present presentation show teach red light fade'),
       HelpTopic('Type instead of writing', [
         'Pick *Text* in the toolbar and tap the page. To change it later, '
@@ -261,10 +261,17 @@ const helpGroups = [
             'under it, and tap again to cover it.',
         'Its options cover or show everything at once.',
       ], also: 'memorize recall cover secret test study'),
-      HelpTopic('Set up the toolbar', [
-        'Tap ⋮ → *Writing and drawing* → *Toolbar* to pick where it is, which '
-            'buttons it has, and in what order.',
-      ], also: 'buttons move top bottom floating customize shortcut tools'),
+      HelpTopic(
+        'Add tools to the toolbar',
+        [
+          'Tap + at the end of the toolbar. Tap a tool there to put it on the '
+              'toolbar, and tap it again to take it off: pens, the ruler, '
+              'pictures, stickers, the calculator and more.',
+          '*Arrange* beside *Add tools* has where the toolbar is, the order of '
+              'its buttons, and *Colors and sizes on the toolbar*.',
+        ],
+        also: 'buttons move top bottom floating customize shortcut plus set up',
+      ),
       HelpTopic('Use the button on your pen', [
         'Tap ⋮ → *Writing and drawing* → *Drawing settings*, then *Pen '
             'button*: pick the tool you get while you hold it.',
@@ -314,8 +321,8 @@ const helpGroups = [
         'In a notebook, tap ⋮ → *Open another notebook*. On a wide screen '
             'there is also a button for it above the page. Or hold one on '
             'the home screen, tap a second one, then tap *Open both*.',
-        'To have the button on the toolbar, tap ⋮ → *Writing and drawing* → '
-            '*Toolbar*, then *Open another notebook* under *More buttons*.',
+        'To have the button on the toolbar, tap + at the end of the toolbar, '
+            'then *Open another notebook*.',
         'Drag the line between them to give one more room. *Swap places* '
             'and *Close this notebook* are in ⋮.',
       ], also: 'split screen side by side beside pdf compare'),

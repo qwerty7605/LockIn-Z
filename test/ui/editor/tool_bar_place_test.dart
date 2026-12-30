@@ -16,14 +16,12 @@ import '../../helpers/editor.dart';
 const _phone = Size(375, 800);
 const _tablet = Size(1280, 800);
 
-/// Picks [place] in the Toolbar sheet, then closes it.
+/// Picks [place] where the toolbar is arranged, then closes that.
 Future<void> _pick(WidgetTester tester, String place) async {
-  await pickInMenu(tester, 'Toolbar');
-  final chip = find.widgetWithText(ChoiceChip, place);
-  await tester.tap(chip);
+  await openToolBarSheet(tester, arrange: true);
+  await tester.tap(find.widgetWithText(ChoiceChip, place));
   await tester.pumpAndSettle();
-  Navigator.of(tester.element(chip)).pop();
-  await tester.pumpAndSettle();
+  await closeToolBarSheet(tester);
 }
 
 Rect _pen(WidgetTester tester) => tester.getRect(find.byTooltip('Pen'));
@@ -221,16 +219,12 @@ void main() {
     ) async {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       await pumpEditor(tester, db, notebook.id, size: size);
-      await pickInMenu(tester, 'Toolbar');
-
-      await tester.tap(find.byTooltip('Take Pencil off'));
+      await openToolBarSheet(tester);
+      await tapInToolBarSheet(tester, find.text('Add page'));
+      await tester.tap(find.text('Arrange'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.widgetWithText(ActionChip, 'Add page'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ActionChip, 'Add page'));
-      await tester.pumpAndSettle();
-      Navigator.of(tester.element(find.text('Buttons'))).pop();
-      await tester.pumpAndSettle();
+      await tapInToolBarSheet(tester, find.byTooltip('Take Pencil off'));
+      await closeToolBarSheet(tester);
 
       expect(find.byTooltip('Pencil'), findsNothing);
       // At the end.
@@ -255,11 +249,35 @@ void main() {
     });
   }
 
+  testWidgetsWithDatabase("picking a tool leaves the toolbar's buttons where "
+      'they are', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id, size: const Size(800, 1280));
+    final tools = EditorTool.values.where((tool) => tool.startsOnBar);
+    Map<String, Rect> places() => {
+      for (final label in [
+        'Scroll with finger',
+        ...tools.map((tool) => tool.label),
+        'Add tools',
+      ])
+        label: tester.getRect(find.byTooltip(label)),
+    };
+    final before = places();
+    // All fit, though their colors and sizes are there as well.
+    expect(before['Scroll with finger']!.left, greaterThanOrEqualTo(0));
+    expect(before['Add tools']!.right, lessThanOrEqualTo(800));
+    for (final tool in [...tools.skip(1), EditorTool.pen]) {
+      await tester.tap(find.byTooltip(tool.label));
+      await tester.pumpAndSettle();
+      expect(places(), before, reason: tool.label);
+    }
+  });
+
   testWidgetsWithDatabase('buttons move by their handles, and the usual ones '
       'come back', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id, size: _tablet);
-    await pickInMenu(tester, 'Toolbar');
+    await openToolBarSheet(tester, arrange: true);
     final handle = find.descendant(
       of: find.widgetWithText(ListTile, 'Eraser'),
       matching: find.byIcon(LucideIcons.gripVertical),
@@ -279,10 +297,7 @@ void main() {
     double left(String tool) => tester.getRect(find.byTooltip(tool)).left;
     expect(left('Eraser'), lessThan(left('Pen')));
 
-    await tester.ensureVisible(find.text('Back to the usual buttons'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Back to the usual buttons'));
-    await tester.pumpAndSettle();
+    await tapInToolBarSheet(tester, find.text('Back to the usual buttons'));
     expect(left('Eraser'), greaterThan(left('Pen')));
   });
 }

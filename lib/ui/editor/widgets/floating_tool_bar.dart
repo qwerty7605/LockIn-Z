@@ -7,10 +7,14 @@ import 'tool_bar.dart';
 /// The tools floating over the pages. Dragging the handle moves them
 /// anywhere, and tapping it turns them between standing and lying.
 class FloatingToolBar extends StatefulWidget {
-  const FloatingToolBar({super.key, required this.viewModel, this.onShortcut});
+  const FloatingToolBar({
+    super.key,
+    required this.viewModel,
+    required this.actions,
+  });
 
   final EditorViewModel viewModel;
-  final ShortcutAction? onShortcut;
+  final ToolBarActions actions;
 
   @override
   State<FloatingToolBar> createState() => _FloatingToolBarState();
@@ -71,7 +75,7 @@ class _FloatingToolBarState extends State<FloatingToolBar> {
           clipBehavior: Clip.antiAlias,
           child: CompactToolBar(
             viewModel: viewModel,
-            onShortcut: widget.onShortcut,
+            actions: widget.actions,
             axis: vertical ? Axis.vertical : Axis.horizontal,
             handle: Tooltip(
               message: 'Move toolbar',

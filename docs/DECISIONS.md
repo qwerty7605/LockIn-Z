@@ -557,3 +557,8 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **It never jumps to an angle by itself.** Where other apps do that, people ask how to turn it off, since 44° can't be set. The usual angles are one tap away instead, and can be felt.
 - **A dial besides two fingers**, for a single degree, for people who can't use two fingers, and for a mouse.
 - **The side a line is on never changes.** It's settled where the line starts, so a fast stroke right across the ruler can't come out on its other side.
+
+## Adding tools from the toolbar itself (2026-12-30)
+- **A + at the end of the toolbar** is where drawing apps have it, and where people look when a tool is missing from the bar. ⋮ is for what's used seldom.
+- **It opens a sheet with all the tools, not a list to search**: a picture and a name each, as with the apps of a phone. A tap adds or takes off right away, so there's nothing to save.
+- **It isn't for using a tool once.** A tile that did that and also stayed on the toolbar would do two things with one tap. Everything can still be used from ⋮ without having it on the toolbar.

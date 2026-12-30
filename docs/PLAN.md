@@ -499,6 +499,14 @@ Asked for by the owner: lines went through it unless they started at its edge, a
 4. A pen's hand doesn't move it, and it lies still while something is drawn beside it. When a finger draws, its marks along both edges are for drawing and its middle is for moving it.
 5. Lines along it go on on the next page.
 
+## 66. A button that adds tools to the toolbar, 2026-12-30
+Asked for by the owner: what goes on the toolbar was picked deep in ⋮, which nobody finds. Branch `feature/toolbar-plus`.
+1. + is at the end of the toolbar, wherever that is, and stays there when the tools scroll. It opens every tool as a tile, by what it's for; a tap puts it on the toolbar, and another takes it off. The groups are in `tool_bar_sheet.dart`, and a test fails when a new tool isn't in one.
+2. "Arrange" beside it has what was there before: where the toolbar is, the order of its buttons, colors and sizes, deleting favorite pens, and the usual buttons again.
+3. New for the toolbar: study guide, page designs, a sticky note, a table and a link. The ruler, the zoom box and reading aloud are marked on it while they're on.
+4. "Toolbar" isn't in ⋮ anymore.
+5. A tablet held upright has room for all of the usual buttons now: they get a little narrower before they scroll. And picking another tool doesn't move them anymore: one with fewer colors or sizes on the toolbar leaves their room empty.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

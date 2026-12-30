@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,6 +70,11 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.ruler => 'Ruler',
     ToolBarShortcut.readAloud => 'Read aloud',
     ToolBarShortcut.calculator => 'Calculator',
+    ToolBarShortcut.study => 'Study guide',
+    ToolBarShortcut.note => 'Add a sticky note',
+    ToolBarShortcut.table => 'Add a table',
+    ToolBarShortcut.link => 'Add a link',
+    ToolBarShortcut.pageDesigns => 'Page designs',
   };
 
   IconData get icon => switch (this) {
@@ -91,11 +98,31 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.ruler => LucideIcons.ruler,
     ToolBarShortcut.readAloud => LucideIcons.volume2,
     ToolBarShortcut.calculator => LucideIcons.calculator,
+    ToolBarShortcut.study => LucideIcons.graduationCap,
+    ToolBarShortcut.note => LucideIcons.stickyNote,
+    ToolBarShortcut.table => LucideIcons.table,
+    ToolBarShortcut.link => LucideIcons.link,
+    ToolBarShortcut.pageDesigns => LucideIcons.layoutTemplate,
   };
 }
 
-/// What a tool bar's shortcut buttons do, from the screen that has it.
-typedef ShortcutAction = void Function(ToolBarShortcut shortcut);
+/// What a tool bar's buttons need the screen for that has it.
+class ToolBarActions {
+  const ToolBarActions({
+    required this.run,
+    required this.isOn,
+    required this.addTools,
+  });
+
+  /// Does what a shortcut does.
+  final ValueChanged<ToolBarShortcut> run;
+
+  /// Whether what a shortcut switches on and off is on, such as the ruler.
+  final bool Function(ToolBarShortcut shortcut) isOn;
+
+  /// Opens the choice of what's on the bar.
+  final VoidCallback addTools;
+}
 
 /// What [pen] is, in words, such as "Pen, blue, size 2".
 String favoritePenName(FavoritePen pen) =>
@@ -106,17 +133,13 @@ String favoritePenName(FavoritePen pen) =>
 List<Widget> _buttons(
   EditorViewModel viewModel,
   ToolOptionsSide optionsSide,
-  ShortcutAction? onShortcut,
+  ToolBarActions actions,
 ) => [
   for (final button in viewModel.toolBar.buttons)
     if (button.tool case final tool?)
       ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide)
     else if (button.shortcut case final shortcut?)
-      ShortcutButton(
-        viewModel: viewModel,
-        shortcut: shortcut,
-        onPressed: onShortcut,
-      )
+      ShortcutButton(viewModel: viewModel, shortcut: shortcut, actions: actions)
     else if (_favorite(viewModel, button.favorite) case final pen?)
       FavoritePenButton(viewModel: viewModel, pen: pen),
   // Picked from the menu: shown while it's in use, so it's clear why lines
@@ -133,31 +156,49 @@ List<Widget> _buttons(
 ];
 
 /// The picked tool's quick colors and saved sizes, to change them with one
-/// tap from the bar, as in other note apps; empty if it has neither.
+/// tap from the bar, as in other note apps. A tool with fewer than the others
+/// leaves their room empty, so that the bar stays as it is when another tool
+/// is picked.
 List<Widget> _quickPicks(EditorViewModel viewModel) {
   final tool = viewModel.tool;
   final color = viewModel.colorOf(tool);
   final size = viewModel.sizeOf(tool);
+  final (colors, sizes) = _quickChoices(viewModel, tool);
+  final most = EditorTool.values
+      .map((tool) => _quickChoices(viewModel, tool))
+      .map((choices) => choices.$1.length + choices.$2.length)
+      .reduce(math.max);
   return [
-    if (color != null)
-      for (final option in ToolColors.quickColors(viewModel, tool).take(5))
-        _QuickColor(
-          color: option,
-          picked: option == color,
-          onTap: () => viewModel.setColorOf(tool, option),
-        ),
-    if (tool.hasSize)
-      for (final option in viewModel.pinnedSizesOf(tool).take(4))
-        _QuickSize(
-          tool: tool,
-          size: option,
-          largest: viewModel.pinnedSizesOf(tool).take(4).last,
-          color: color,
-          picked: option == size,
-          onTap: () => viewModel.setSizeOf(tool, option),
-        ),
+    for (final option in colors)
+      _QuickColor(
+        color: option,
+        picked: option == color,
+        onTap: () => viewModel.setColorOf(tool, option),
+      ),
+    for (final option in sizes)
+      _QuickSize(
+        tool: tool,
+        size: option,
+        largest: sizes.last,
+        color: color,
+        picked: option == size,
+        onTap: () => viewModel.setSizeOf(tool, option),
+      ),
+    for (var i = colors.length + sizes.length; i < most; i++)
+      const SizedBox.shrink(),
   ];
 }
+
+/// The quick colors and saved sizes of [tool] that the bar has.
+(List<int> colors, List<double> sizes) _quickChoices(
+  EditorViewModel viewModel,
+  EditorTool tool,
+) => (
+  viewModel.colorOf(tool) == null
+      ? const []
+      : [...ToolColors.quickColors(viewModel, tool).take(5)],
+  tool.hasSize ? [...viewModel.pinnedSizesOf(tool).take(4)] : const [],
+);
 
 /// A color on the bar.
 class _QuickColor extends StatelessWidget {
@@ -288,66 +329,56 @@ FavoritePen? _favorite(EditorViewModel viewModel, String? id) {
   return null;
 }
 
+/// How high tool bars along the top and bottom are, and how wide those
+/// along the sides.
+const toolBarThickness = 56.0;
+
 /// The hand and the tools in one row, along the top or bottom of tablets.
 /// A tool's color, size and other options open beside it when it's tapped
 /// again.
 class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
-  const WideToolBar({super.key, required this.viewModel, this.onShortcut});
+  const WideToolBar({
+    super.key,
+    required this.viewModel,
+    required this.actions,
+  });
 
   final EditorViewModel viewModel;
-  final ShortcutAction? onShortcut;
+  final ToolBarActions actions;
 
   @override
   Size get preferredSize => const Size.fromHeight(toolBarThickness);
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: preferredSize.height,
-      child: Center(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              HandButton(viewModel: viewModel),
-              const SizedBox(height: 24, child: VerticalDivider(width: 17)),
-              ..._buttons(viewModel, ToolOptionsSide.below, onShortcut),
-              if (viewModel.toolBar.quickPicks ?? true)
-                if (_quickPicks(viewModel) case final picks
-                    when picks.isNotEmpty) ...[
-                  const SizedBox(height: 24, child: VerticalDivider(width: 17)),
-                  ...picks,
-                ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Center(
+    child: _BarLine(
+      margin: 16,
+      divider: 17,
+      buttons: _buttons(viewModel, ToolOptionsSide.below, actions),
+      quickPicks: viewModel.toolBar.quickPicks ?? true
+          ? _quickPicks(viewModel)
+          : const [],
+      viewModel: viewModel,
+      onAdd: actions.addTools,
+    ),
+  );
 }
 
-/// How high tool bars along the top and bottom are, and how wide those
-/// along the sides.
-const toolBarThickness = 56.0;
-
 /// The hand and the tools, for phones, for the sides of the screen, and for
-/// floating. The buttons share the length of the bar, so every one fits on
-/// narrow phones too; where even that is too long, such as beside the pages
-/// of a phone on its side, the bar scrolls.
+/// floating.
 class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   const CompactToolBar({
     super.key,
     required this.viewModel,
+    required this.actions,
     this.axis = Axis.horizontal,
     this.optionsSide = ToolOptionsSide.below,
     this.handle,
-    this.onShortcut,
   });
 
   final EditorViewModel viewModel;
+  final ToolBarActions actions;
   final Axis axis;
-  final ShortcutAction? onShortcut;
 
   /// Where the tools' options open.
   final ToolOptionsSide optionsSide;
@@ -355,48 +386,96 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   /// What the bar is dragged by, if it floats.
   final Widget? handle;
 
-  static const _minButton = 30.0;
-  static const _maxButton = 48.0;
-  static const _divider = 7.0;
-  static const _handle = 24.0;
-  static const _padding = 4.0;
-
   @override
   Size get preferredSize => const Size.fromHeight(toolBarThickness);
 
   @override
+  Widget build(BuildContext context) => _BarLine(
+    axis: axis,
+    margin: 4,
+    divider: 7,
+    handle: handle,
+    buttons: _buttons(viewModel, optionsSide, actions),
+    quickPicks: viewModel.toolBar.quickPicks ?? false
+        ? _quickPicks(viewModel)
+        : const [],
+    viewModel: viewModel,
+    onAdd: actions.addTools,
+  );
+}
+
+/// What's on a tool bar, in one line: the hand, the buttons, the colors and
+/// sizes, and the button that adds tools. They share the length of the bar,
+/// so every one fits on narrow phones too; where even that is too long, such
+/// as beside the pages of a phone on its side, those between the ends
+/// scroll.
+class _BarLine extends StatelessWidget {
+  const _BarLine({
+    required this.viewModel,
+    required this.buttons,
+    required this.quickPicks,
+    required this.onAdd,
+    required this.margin,
+    required this.divider,
+    this.axis = Axis.horizontal,
+    this.handle,
+  });
+
+  final EditorViewModel viewModel;
+  final List<Widget> buttons;
+  final List<Widget> quickPicks;
+  final VoidCallback onAdd;
+
+  /// The room at both ends of the bar.
+  final double margin;
+
+  /// The room a line between two parts of the bar takes.
+  final double divider;
+  final Axis axis;
+  final Widget? handle;
+
+  static const _button = 48.0;
+  static const _leastButton = 30.0;
+
+  /// The room a color or a size takes, when there's enough.
+  static const _quickPick = 40.0;
+  static const _handle = 24.0;
+
+  @override
   Widget build(BuildContext context) {
     final vertical = axis == Axis.vertical;
-    final buttons = [
-      ..._buttons(viewModel, optionsSide, onShortcut),
-      if (viewModel.toolBar.quickPicks ?? false) ..._quickPicks(viewModel),
-    ];
-    return LayoutBuilder(
+    final bar = LayoutBuilder(
       builder: (context, constraints) {
         final room =
             (vertical ? constraints.maxHeight : constraints.maxWidth) -
-            2 * _padding -
-            _divider -
+            2 * margin -
+            (quickPicks.isEmpty ? 2 : 3) * divider -
             (handle == null ? 0 : _handle);
-        final length = (room / (buttons.length + 1)).clamp(
-          _minButton,
-          _maxButton,
-        );
-        Widget slot(Widget child) => SizedBox(
-          width: vertical ? _maxButton : length,
-          height: vertical ? length : _maxButton,
+        // The hand and the button that adds tools are always there.
+        final all =
+            (buttons.length + 2) * _button + quickPicks.length * _quickPick;
+        final share = (room / all).clamp(_leastButton / _button, 1.0);
+        Widget slot(Widget child, [double length = _button]) => SizedBox(
+          width: vertical ? _button : length * share,
+          height: vertical ? length * share : _button,
           child: child,
         );
+        final line = vertical
+            ? SizedBox(width: 24, child: Divider(height: divider))
+            : SizedBox(height: 24, child: VerticalDivider(width: divider));
+        final ends = margin - 4;
         return Padding(
-          padding: const EdgeInsets.all(_padding),
+          padding: vertical
+              ? EdgeInsets.symmetric(horizontal: 4, vertical: 4 + ends)
+              : EdgeInsets.symmetric(horizontal: 4 + ends, vertical: 4),
           child: Flex(
             direction: axis,
             mainAxisSize: MainAxisSize.min,
             children: [
               if (handle case final handle?)
                 SizedBox(
-                  width: vertical ? _maxButton : _handle,
-                  height: vertical ? _handle : _maxButton,
+                  width: vertical ? _button : _handle,
+                  height: vertical ? _handle : _button,
                   child: handle,
                 ),
               Flexible(
@@ -407,18 +486,23 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       slot(HandButton(viewModel: viewModel)),
-                      vertical
-                          ? const SizedBox(
-                              width: 24,
-                              child: Divider(height: _divider),
-                            )
-                          : const SizedBox(
-                              height: 24,
-                              child: VerticalDivider(width: _divider),
-                            ),
+                      line,
                       ...buttons.map(slot),
+                      if (quickPicks.isNotEmpty) ...[
+                        line,
+                        for (final pick in quickPicks) slot(pick, _quickPick),
+                      ],
                     ],
                   ),
+                ),
+              ),
+              line,
+              slot(
+                _ToolBarButton(
+                  label: 'Add tools',
+                  icon: LucideIcons.plus,
+                  picked: false,
+                  onPressed: onAdd,
                 ),
               ),
             ],
@@ -426,6 +510,10 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
         );
       },
     );
+    // A part of its own for screen readers. Without that, Flutter loses the
+    // last button when the notebook goes from half of the screen to all of
+    // it.
+    return Semantics(container: true, explicitChildNodes: true, child: bar);
   }
 }
 
@@ -761,36 +849,35 @@ class HandButton extends StatelessWidget {
   }
 }
 
-/// Does something otherwise in the ⋮ menu, or undoes or redoes.
+/// Does something otherwise in the ⋮ menu, or undoes or redoes. It's picked
+/// while what it switches on is on.
 class ShortcutButton extends StatelessWidget {
   const ShortcutButton({
     super.key,
     required this.viewModel,
     required this.shortcut,
-    required this.onPressed,
+    required this.actions,
   });
 
   final EditorViewModel viewModel;
   final ToolBarShortcut shortcut;
-  final ShortcutAction? onPressed;
+  final ToolBarActions actions;
 
   @override
   Widget build(BuildContext context) {
-    final enabled =
-        onPressed != null &&
-        switch (shortcut) {
-          ToolBarShortcut.undo => viewModel.canUndo,
-          ToolBarShortcut.redo => viewModel.canRedo,
-          // No more than two fit.
-          ToolBarShortcut.openAnother =>
-            SideBySide.maybeOf(context)?.onOpenAnother != null,
-          _ => true,
-        };
+    final enabled = switch (shortcut) {
+      ToolBarShortcut.undo => viewModel.canUndo,
+      ToolBarShortcut.redo => viewModel.canRedo,
+      // No more than two fit.
+      ToolBarShortcut.openAnother =>
+        SideBySide.maybeOf(context)?.onOpenAnother != null,
+      _ => true,
+    };
     return _ToolBarButton(
       label: shortcut.label,
       icon: shortcut.icon,
-      picked: false,
-      onPressed: enabled ? () => onPressed!(shortcut) : null,
+      picked: actions.isOn(shortcut),
+      onPressed: enabled ? () => actions.run(shortcut) : null,
     );
   }
 }

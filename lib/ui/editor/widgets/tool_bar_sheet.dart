@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
+import '../../core/choice_bar.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
@@ -28,57 +31,396 @@ extension on ToolBarPlace {
   };
 }
 
-/// Where the tool bar is and which buttons it has, in what order, [place]
-/// being where it is now. [wideBar] is whether the screen has room for a
-/// long bar along its top or bottom, as tablets do. Changes show at once.
+/// Everything that can go on the tool bar, by what it's for.
+const _groups = <String, List<ToolBarButton>>{
+  'Writing and drawing': [
+    ToolBarButton.tool(EditorTool.pen),
+    ToolBarButton.tool(EditorTool.pencil),
+    ToolBarButton.tool(EditorTool.brush),
+    ToolBarButton.tool(EditorTool.highlighter),
+    ToolBarButton.tool(EditorTool.eraser),
+    ToolBarButton.tool(EditorTool.tape),
+    ToolBarButton.tool(EditorTool.shapes),
+    ToolBarButton.tool(EditorTool.lasso),
+    ToolBarButton.tool(EditorTool.text),
+    ToolBarButton.tool(EditorTool.laser),
+    ToolBarButton.shortcut(ToolBarShortcut.ruler),
+    ToolBarButton.shortcut(ToolBarShortcut.zoomBox),
+  ],
+  'Add to page': [
+    ToolBarButton.shortcut(ToolBarShortcut.takePhoto),
+    ToolBarButton.shortcut(ToolBarShortcut.insertImage),
+    ToolBarButton.shortcut(ToolBarShortcut.pasteImage),
+    ToolBarButton.shortcut(ToolBarShortcut.stickers),
+    ToolBarButton.shortcut(ToolBarShortcut.note),
+    ToolBarButton.shortcut(ToolBarShortcut.table),
+    ToolBarButton.shortcut(ToolBarShortcut.link),
+  ],
+  'Pages': [
+    ToolBarButton.shortcut(ToolBarShortcut.addPage),
+    ToolBarButton.shortcut(ToolBarShortcut.pages),
+    ToolBarButton.shortcut(ToolBarShortcut.pageDesigns),
+    ToolBarButton.shortcut(ToolBarShortcut.paper),
+    ToolBarButton.shortcut(ToolBarShortcut.scanPages),
+    ToolBarButton.shortcut(ToolBarShortcut.find),
+    ToolBarButton.shortcut(ToolBarShortcut.exportPdf),
+    ToolBarButton.shortcut(ToolBarShortcut.sharePage),
+  ],
+  'Study and more': [
+    ToolBarButton.shortcut(ToolBarShortcut.study),
+    ToolBarButton.shortcut(ToolBarShortcut.studyTimer),
+    ToolBarButton.shortcut(ToolBarShortcut.readAloud),
+    ToolBarButton.shortcut(ToolBarShortcut.recordings),
+    ToolBarButton.shortcut(ToolBarShortcut.calculator),
+    ToolBarButton.shortcut(ToolBarShortcut.openAnother),
+    ToolBarButton.shortcut(ToolBarShortcut.undo),
+    ToolBarButton.shortcut(ToolBarShortcut.redo),
+  ],
+};
+
+/// The two pages of the sheet.
+enum _Page { add, arrange }
+
+/// Opens what can go on the tool bar, to put there or take off with a tap.
+/// Its second page has where the bar is, [place] being where it is now, and
+/// the order of what's on it. [wideBar] is whether the screen has room for a
+/// long bar along its top or bottom, as tablets do, and [canAdd] whether a
+/// shortcut works on this device. Changes show at once.
 Future<void> showToolBarSheet(
   BuildContext context,
   EditorViewModel viewModel, {
   required ToolBarPlace place,
   required bool wideBar,
+  required bool Function(ToolBarShortcut shortcut) canAdd,
 }) => showSheet<void>(
   context,
+  // Eight tools fit side by side on a tablet.
+  constraints: const BoxConstraints(maxWidth: 760),
   builder: (context) => ListenableBuilder(
     listenable: viewModel,
-    builder: (context, _) => _ToolBarChoices(
+    builder: (context, _) => _ToolBarSheet(
       viewModel: viewModel,
       // Until the user picks a place, it's the one the screen picked.
       place: viewModel.toolBar.place ?? place,
       wideBar: wideBar,
+      canAdd: canAdd,
     ),
   ),
 );
 
-class _ToolBarChoices extends StatelessWidget {
-  const _ToolBarChoices({
+class _ToolBarSheet extends StatefulWidget {
+  const _ToolBarSheet({
     required this.viewModel,
     required this.place,
     required this.wideBar,
+    required this.canAdd,
   });
 
   final EditorViewModel viewModel;
   final ToolBarPlace place;
   final bool wideBar;
+  final bool Function(ToolBarShortcut shortcut) canAdd;
+
+  @override
+  State<_ToolBarSheet> createState() => _ToolBarSheetState();
+}
+
+class _ToolBarSheetState extends State<_ToolBarSheet> {
+  _Page _page = _Page.add;
+
+  FavoritePen? _pen(ToolBarButton button) {
+    for (final pen in widget.viewModel.favoritePens) {
+      if (pen.id == button.favorite) return pen;
+    }
+    return null;
+  }
 
   /// The bar's buttons, but for favorites deleted elsewhere, as by
   /// restoring a backup.
   List<ToolBarButton> get _buttons => [
-    for (final button in viewModel.toolBar.buttons)
+    for (final button in widget.viewModel.toolBar.buttons)
       if (button.favorite == null || _pen(button) != null) button,
   ];
 
-  FavoritePen? _pen(ToolBarButton button) {
-    for (final pen in viewModel.favoritePens) {
-      if (pen.id == button.favorite) return pen;
-    }
-    return null;
+  /// Whether [button] can't be taken off: the bar keeps a tool, so the pages
+  /// can be written on.
+  bool _isLastTool(ToolBarButton button) =>
+      button.tool != null &&
+      !_buttons.any((other) => other.tool != null && other != button);
+
+  void _take(ToolBarButton button) => widget.viewModel.setToolBarButtons([
+    for (final other in _buttons)
+      if (other != button) other,
+  ]);
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    // As high for both pages, so what's under the finger stays there.
+    height: math.min(
+      _mostHeight,
+      MediaQuery.sizeOf(context).height * _mostOfScreen,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetTitle('Toolbar'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(sheetMargin, 4, sheetMargin, 8),
+          child: ChoiceBar(
+            choices: const {_Page.add: 'Add tools', _Page.arrange: 'Arrange'},
+            picked: _page,
+            onPicked: (page) => setState(() => _page = page),
+          ),
+        ),
+        Expanded(
+          child: switch (_page) {
+            _Page.add => _addPage(context),
+            _Page.arrange => _arrangePage(context),
+          },
+        ),
+      ],
+    ),
+  );
+
+  static const _mostHeight = 860.0;
+  static const _mostOfScreen = 0.85;
+
+  Widget _addPage(BuildContext context) {
+    final theme = Theme.of(context);
+    final viewModel = widget.viewModel;
+    final on = _buttons;
+    final groups = {
+      for (final MapEntry(key: name, value: buttons) in _groups.entries)
+        name: [
+          for (final button in buttons)
+            if (button.shortcut == null || widget.canAdd(button.shortcut!))
+              button,
+        ],
+      'Favorite pens': [
+        for (final pen in viewModel.favoritePens)
+          ToolBarButton.favorite(pen.id),
+      ],
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tiles = _TileSize.of(
+          context,
+          constraints.maxWidth - 2 * sheetMargin,
+          [
+            for (final group in groups.values)
+              for (final button in group) _label(button),
+          ],
+        );
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            sheetMargin,
+            4,
+            sheetMargin,
+            16 + coveredBottom(context),
+          ),
+          children: [
+            Text(
+              'Tap a tool to put it on the toolbar, or to take it off.',
+              style: theme.textTheme.bodyMedium,
+            ),
+            for (final MapEntry(key: name, value: buttons) in groups.entries)
+              if (buttons.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 16, bottom: 8),
+                  child: Text(name, style: theme.textTheme.titleMedium),
+                ),
+                Wrap(
+                  spacing: _TileSize.gap,
+                  runSpacing: _TileSize.gap,
+                  children: [
+                    for (final button in buttons)
+                      SizedBox.fromSize(
+                        size: tiles.size,
+                        child: _ToolTile(
+                          icon: _icon(button),
+                          label: _label(button),
+                          isOn: on.contains(button),
+                          onTap: !on.contains(button)
+                              ? () =>
+                                    viewModel.setToolBarButtons([...on, button])
+                              : _isLastTool(button)
+                              ? null
+                              : () => _take(button),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _arrangePage(BuildContext context) {
+    final theme = Theme.of(context);
+    final viewModel = widget.viewModel;
+    final place = widget.place;
+    final buttons = _buttons;
+    final pens = viewModel.favoritePens;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(sheetMargin, 16, sheetMargin, 4),
+      child: Text(text, style: theme.textTheme.titleMedium),
+    );
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          heading('Where'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final option in ToolBarPlace.values)
+                  ChoiceChip(
+                    avatar: Icon(option.icon),
+                    label: Text(option.label),
+                    selected: option == place,
+                    onSelected: (_) => viewModel.setToolBar(
+                      viewModel.toolBar.copyWith(place: option),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (place == ToolBarPlace.floating)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                sheetMargin,
+                8,
+                sheetMargin,
+                0,
+              ),
+              child: Text(
+                'Drag it anywhere by its dotted handle. Tap the handle to '
+                'turn it.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          SwitchListTile(
+            title: const Text('Colors and sizes on the toolbar'),
+            subtitle: const Text(
+              "The picked tool's colors and saved sizes, after its "
+              'buttons, to change with one tap.',
+            ),
+            value:
+                viewModel.toolBar.quickPicks ??
+                (widget.wideBar &&
+                    (place == ToolBarPlace.top ||
+                        place == ToolBarPlace.bottom)),
+            onChanged: (on) => viewModel.setToolBar(
+              viewModel.toolBar.copyWith(quickPicks: on),
+            ),
+          ),
+          heading('Buttons'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
+            child: Text(
+              'After the hand, in this order. Drag one by its handle to '
+              'move it.',
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
+      itemCount: buttons.length,
+      onReorderItem: (from, to) {
+        final moved = [...buttons];
+        moved.insert(to, moved.removeAt(from));
+        viewModel.setToolBarButtons(moved);
+      },
+      itemBuilder: (context, i) {
+        final button = buttons[i];
+        final label = _label(button);
+        return ListTile(
+          key: ValueKey(button.id),
+          contentPadding: sheetRowWithButton,
+          leading: _icon(button),
+          title: Text(label),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip:
+                    'Take ${button.favorite == null ? label : 'this favorite'} '
+                    'off',
+                onPressed: _isLastTool(button) ? null : () => _take(button),
+                icon: const Icon(LucideIcons.circleMinus),
+              ),
+              ReorderableDragStartListener(
+                index: i,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Icon(
+                    LucideIcons.gripVertical,
+                    semanticLabel: 'Move $label',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (pens.isNotEmpty) ...[
+            heading('Favorite pens'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
+              child: Text(
+                'Saved from a pen\'s options with the star. Deleting one '
+                'takes it off the toolbar too.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+            for (final pen in pens)
+              ListTile(
+                contentPadding: sheetRowWithButton,
+                leading: _PenSwatch(pen),
+                title: Text(favoritePenName(pen)),
+                trailing: IconButton(
+                  tooltip: 'Delete ${favoritePenName(pen)}',
+                  onPressed: () => viewModel.deleteFavoritePen(pen.id),
+                  icon: const Icon(LucideIcons.trash2),
+                ),
+              ),
+          ],
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed:
+                    _listEquals(buttons, ToolBarPreferences.standardButtons)
+                    ? null
+                    : () => viewModel.setToolBarButtons(
+                        ToolBarPreferences.standardButtons,
+                      ),
+                icon: const Icon(LucideIcons.rotateCcw),
+                label: const Text('Back to the usual buttons'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   String _label(ToolBarButton button) =>
       button.tool?.label ??
       button.shortcut?.label ??
       switch (_pen(button)) {
-        final pen? => 'Favorite: ${favoritePenName(pen)}',
+        final pen? => favoritePenName(pen),
         null => 'Favorite pen',
       };
 
@@ -88,212 +430,134 @@ class _ToolBarChoices extends StatelessWidget {
       button.tool?.icon ?? button.shortcut?.icon ?? LucideIcons.star,
     ),
   };
+}
 
-  /// Moves the button at [from] to [to], counted without it.
-  void _move(int from, int to) {
-    final buttons = [..._buttons];
-    buttons.insert(to, buttons.removeAt(from));
-    viewModel.setToolBarButtons(buttons);
+/// How big the tiles of the tools are: all the same, as many side by side as
+/// are easy to read, in rows that fill the width.
+class _TileSize {
+  const _TileSize(this.size);
+
+  /// For tiles with [labels] in [width].
+  factory _TileSize.of(
+    BuildContext context,
+    double width,
+    List<String> labels,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double each(int across) => (width - (across - 1) * gap) / across;
+    final across = const [
+      8,
+      4,
+      3,
+      2,
+    ].firstWhere((many) => each(many) >= scaler.scale(_least), orElse: () => 1);
+    var highest = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: _ToolTile.styleOf(context)),
+        textAlign: TextAlign.center,
+        textScaler: scaler,
+        textDirection: Directionality.of(context),
+      )..layout(maxWidth: math.max(0, each(across) - 2 * _ToolTile.side));
+      highest = math.max(highest, painter.height);
+      painter.dispose();
+    }
+    return _TileSize(
+      // Rounded down, so that a row never holds one less.
+      Size(each(across).floorToDouble(), highest + _ToolTile.aroundWords),
+    );
   }
+
+  final Size size;
+
+  static const gap = 8.0;
+
+  /// The narrowest a tile gets, with words of the usual size.
+  static const _least = 70.0;
+}
+
+/// A tool to put on the bar or take off, with a tick while it's there. It
+/// stays as big either way.
+class _ToolTile extends StatelessWidget {
+  const _ToolTile({
+    required this.icon,
+    required this.label,
+    required this.isOn,
+    required this.onTap,
+  });
+
+  final Widget icon;
+  final String label;
+  final bool isOn;
+  final VoidCallback? onTap;
+
+  /// Beside the words.
+  static const side = 4.0;
+
+  /// What a tile has above, between and under its icon and words.
+  static const aroundWords = _above + _iconSize + _between + _under;
+  static const _above = 12.0;
+  static const _iconSize = 28.0;
+  static const _between = 6.0;
+  static const _under = 10.0;
+
+  static TextStyle? styleOf(BuildContext context) =>
+      Theme.of(context).textTheme.bodySmall;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final buttons = _buttons;
-    final tools = buttons.where((button) => button.tool != null).length;
-    final pens = viewModel.favoritePens;
-    final offBar = [
-      for (final tool in EditorTool.values)
-        if (!buttons.contains(ToolBarButton.tool(tool)))
-          ToolBarButton.tool(tool),
-      for (final shortcut in ToolBarShortcut.values)
-        if (!buttons.contains(ToolBarButton.shortcut(shortcut)))
-          ToolBarButton.shortcut(shortcut),
-      for (final pen in pens)
-        if (!buttons.contains(ToolBarButton.favorite(pen.id)))
-          ToolBarButton.favorite(pen.id),
-    ];
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
-      child: Text(text, style: theme.textTheme.titleMedium),
-    );
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-      ),
-      child: ReorderableListView.builder(
-        shrinkWrap: true,
-        buildDefaultDragHandles: false,
-        padding: EdgeInsets.only(bottom: 16 + coveredBottom(context)),
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text('Toolbar', style: theme.textTheme.titleLarge),
-            ),
-            heading('Where'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final option in ToolBarPlace.values)
-                    ChoiceChip(
-                      avatar: Icon(option.icon),
-                      label: Text(option.label),
-                      selected: option == place,
-                      onSelected: (_) => viewModel.setToolBar(
-                        viewModel.toolBar.copyWith(place: option),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (place == ToolBarPlace.floating)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                child: Text(
-                  'Drag it anywhere by its dotted handle. Tap the handle to '
-                  'turn it.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ),
-            SwitchListTile(
-              title: const Text('Colors and sizes on the toolbar'),
-              subtitle: const Text(
-                "The picked tool's colors and saved sizes, after its "
-                'buttons, to change with one tap.',
-              ),
-              value:
-                  viewModel.toolBar.quickPicks ??
-                  (wideBar &&
-                      (place == ToolBarPlace.top ||
-                          place == ToolBarPlace.bottom)),
-              onChanged: (on) => viewModel.setToolBar(
-                viewModel.toolBar.copyWith(quickPicks: on),
-              ),
-            ),
-            heading('Buttons'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                'After the hand, in this order. Drag one by its handle to '
-                'move it.',
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-          ],
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: isOn,
+      child: Material(
+        color: isOn ? colors.secondaryContainer : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: isOn ? colors.secondaryContainer : colors.outlineVariant,
+          ),
         ),
-        itemCount: buttons.length,
-        onReorderItem: _move,
-        itemBuilder: (context, i) {
-          final button = buttons[i];
-          // The bar keeps a tool, so the pages can be written on.
-          final canTakeOff = button.tool == null || tools > 1;
-          final label = _label(button);
-          return ListTile(
-            key: ValueKey(button.id),
-            contentPadding: sheetRowWithButton,
-            leading: _icon(button),
-            title: Text(label),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip:
-                      'Take ${button.tool?.label ?? button.shortcut?.label ?? 'this favorite'} off',
-                  onPressed: canTakeOff
-                      ? () => viewModel.setToolBarButtons([
-                          for (final other in buttons)
-                            if (other != button) other,
-                        ])
-                      : null,
-                  icon: const Icon(LucideIcons.circleMinus),
-                ),
-                ReorderableDragStartListener(
-                  index: i,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Icon(
-                      LucideIcons.gripVertical,
-                      semanticLabel: 'Move $label',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (offBar.isNotEmpty) ...[
-              heading('More buttons'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text(
-                  'Tap one to add it at the end.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final button in offBar)
-                      ActionChip(
-                        avatar: _icon(button),
-                        label: Text(_label(button)),
-                        onPressed: () =>
-                            viewModel.setToolBarButtons([...buttons, button]),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            if (pens.isNotEmpty) ...[
-              heading('Favorite pens'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text(
-                  'Saved from a pen\'s options with the star. Deleting one '
-                  'takes it off the toolbar too.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ),
-              for (final pen in pens)
-                ListTile(
-                  contentPadding: sheetRowWithButton,
-                  leading: _PenSwatch(pen),
-                  title: Text(favoritePenName(pen)),
-                  trailing: IconButton(
-                    tooltip: 'Delete ${favoritePenName(pen)}',
-                    onPressed: () => viewModel.deleteFavoritePen(pen.id),
-                    icon: const Icon(LucideIcons.trash2),
-                  ),
-                ),
-            ],
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed:
-                      _listEquals(buttons, ToolBarPreferences.standardButtons)
-                      ? null
-                      : () => viewModel.setToolBarButtons(
-                          ToolBarPreferences.standardButtons,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(side, _above, side, 0),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: _iconSize,
+                        child: IconTheme.merge(
+                          data: IconThemeData(color: colors.onSurfaceVariant),
+                          child: Center(child: icon),
                         ),
-                  icon: const Icon(LucideIcons.rotateCcw),
-                  label: const Text('Back to the usual buttons'),
+                      ),
+                      const SizedBox(height: _between),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: styleOf(context),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              if (isOn)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Icon(
+                    LucideIcons.check,
+                    size: 14,
+                    color: colors.onSecondaryContainer,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
