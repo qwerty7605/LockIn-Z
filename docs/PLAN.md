@@ -560,6 +560,21 @@ Asked for by the owner. Branch `feature/practice-notebook`.
 3. Until something is written in it, it doesn't count for the backups on the phone, so nobody is asked to bring back only that.
 4. Help opens it under "Try things out first", and makes a new one if it was deleted.
 
+## 74. What using every part by hand brought up, 2026-12-30
+The rest of going through the app as a new user: stickers, tables, links, the ruler and compass, the study guide, two notebooks at once and bringing back a backup. Branch `fix/found-by-hand`.
+1. Under +, the sentence that says what a tap does stays in sight. A tap on *Take a photo* there puts its button on the toolbar, which wasn't clear once the sentence had scrolled away.
+2. A tool just added to a full toolbar comes into view, and an end of the bar with more behind it fades (`SideScroll`). It looked as if the compass hadn't been added.
+3. A notebook in Recently deleted comes back from a backup or a file under its own name, without the question for notebooks that are "already here" (`NotebookHere`).
+4. The sheet before the AI makes something says that the notes' words are sent to OpenAI. Only Help and the plans' page did.
+5. The study guide asks the phone about handwriting when it opens. After the first tap on *Make flashcards*, nothing seemed to happen for two seconds.
+
+## 75. Names under the icons, 2026-12-30
+The owner's wish, after going through the app as a new user: icons alone leave people guessing. Branch `feature/names-under-icons`.
+1. In a notebook, every icon at the top, on the toolbars and on the bar for what's picked has its name under it (`NamedButton`), and the bars are as high as before. What's picked has a tint behind its icon only, as in the phone's own apps, so that the name is easy to read.
+2. All names in a bar are one size (`EvenNames`): the usual one, or what the longest of them fits. Some have a shorter name there than in lists, such as "Highlight" or "Study".
+3. Phones show as many tools as fit with a name, and half of the next one, so it's clear that the bar slides. The picked tool is always in sight. Tablets have room for all of them, with the colors.
+4. *Names under the icons* under +, *Arrange* hides them. The bars are as they were then.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)
@@ -724,11 +739,3 @@ Done (2026-12-19), branch `feature/web-search`, merged into `develop`. It shows 
 - All sync goes through the user's own Google Drive (Part 4). Fonts sync by name: Google Fonts re-download automatically, and imported font files travel through Drive. Summaries, flashcards and quizzes go along with their notebook.
 - The one exception is `server/ai`, which hides the OpenAI key (Part 6) and, since 2026-12-20, keeps Study with friends' names, study time and friend lists (section 11): sharing between users, which Drive can't do. It holds small data only, never notes, PDFs or recordings. Expected scale: under 1,000 users.
 - Hosting options then: Supabase (Postgres, auth, Flutter SDK; the free tier pauses after 7 idle days), Cloudflare Workers with D1, Vercel (the free plan is non-commercial only), AWS Lambda with Bref (reuses Laravel). Serverless hosts have no permanent disk: files go to object storage, data to a database, secrets to environment variables.
-
-## 74. What using every part by hand brought up, 2026-12-30
-The rest of going through the app as a new user: stickers, tables, links, the ruler and compass, the study guide, two notebooks at once and bringing back a backup. Branch `fix/found-by-hand`.
-1. Under +, the sentence that says what a tap does stays in sight. A tap on *Take a photo* there puts its button on the toolbar, which wasn't clear once the sentence had scrolled away.
-2. A tool just added to a full toolbar comes into view, and an end of the bar with more behind it fades (`SideScroll`). It looked as if the compass hadn't been added.
-3. A notebook in Recently deleted comes back from a backup or a file under its own name, without the question for notebooks that are "already here" (`NotebookHere`).
-4. The sheet before the AI makes something says that the notes' words are sent to OpenAI. Only Help and the plans' page did.
-5. The study guide asks the phone about handwriting when it opens. After the first tap on *Make flashcards*, nothing seemed to happen for two seconds.

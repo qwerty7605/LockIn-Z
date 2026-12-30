@@ -16,6 +16,7 @@ import '../../core/side_scroll.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
+import 'named_button.dart';
 import 'options_card.dart';
 import 'shape_picker.dart';
 import 'side_by_side.dart';
@@ -33,6 +34,13 @@ extension EditorToolLabels on EditorTool {
     EditorTool.lasso => 'Lasso',
     EditorTool.text => 'Text',
     EditorTool.laser => 'Laser pointer',
+  };
+
+  /// The same where there's room for a word, as under its icon.
+  String get shortLabel => switch (this) {
+    EditorTool.highlighter => 'Highlight',
+    EditorTool.laser => 'Laser',
+    _ => label,
   };
 
   IconData get icon => switch (this) {
@@ -79,6 +87,28 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.pageDesigns => 'Page designs',
     ToolBarShortcut.protractor => 'Protractor',
     ToolBarShortcut.compass => 'Compass',
+  };
+
+  /// The same where there's room for a word or two, as under its icon.
+  String get shortLabel => switch (this) {
+    ToolBarShortcut.takePhoto => 'Photo',
+    ToolBarShortcut.insertImage => 'Image',
+    ToolBarShortcut.pages => 'Pages',
+    ToolBarShortcut.find => 'Find',
+    ToolBarShortcut.recordings => 'Audio',
+    ToolBarShortcut.studyTimer => 'Timer',
+    ToolBarShortcut.exportPdf => 'Export',
+    ToolBarShortcut.sharePage => 'Share',
+    ToolBarShortcut.scanPages => 'Scan',
+    ToolBarShortcut.zoomBox => 'Zoom',
+    ToolBarShortcut.openAnother => 'Split',
+    ToolBarShortcut.readAloud => 'Read',
+    ToolBarShortcut.study => 'Study',
+    ToolBarShortcut.note => 'Note',
+    ToolBarShortcut.table => 'Table',
+    ToolBarShortcut.link => 'Link',
+    ToolBarShortcut.pageDesigns => 'Designs',
+    _ => label,
   };
 
   IconData get icon => switch (this) {
@@ -344,6 +374,18 @@ class _QuickSize extends StatelessWidget {
   }
 }
 
+/// The names under the icons of the tool bar [which].
+List<String> _names(EditorViewModel viewModel, WhichToolBar which) => [
+  if (which == WhichToolBar.first) HandButton.name,
+  for (final button in viewModel.toolBars.at(which).buttons)
+    ?button.tool?.shortLabel ??
+        button.shortcut?.shortLabel ??
+        _favorite(viewModel, button.favorite)?.tool.shortLabel,
+  _addTools,
+];
+
+const _addTools = 'Add tools';
+
 FavoritePen? _favorite(EditorViewModel viewModel, String? id) {
   for (final pen in viewModel.favoritePens) {
     if (pen.id == id) return pen;
@@ -371,7 +413,7 @@ class WideToolBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _BarLine(
-    margin: 16,
+    margin: 8,
     divider: 17,
     buttons: _buttons(viewModel, which, ToolOptionsSide.below, actions),
     quickPicks: viewModel.toolBars.at(which).quickPicks ?? true
@@ -455,26 +497,68 @@ class _BarLine extends StatelessWidget {
   final Widget? handle;
 
   static const _button = 48.0;
-  static const _leastButton = 30.0;
-
-  /// The room a color or a size takes, when there's enough.
-  static const _quickPick = 40.0;
   static const _handle = 24.0;
+
+  /// How long a button is along the bar, and a color or a size, where
+  /// [buttons] and [picks] of them share [room]: as long as is comfortable, or
+  /// less so that all fit.
+  static ({double button, double pick}) _lengths(
+    double room, {
+    required int buttons,
+    required int picks,
+    required bool named,
+    required bool vertical,
+  }) {
+    // Names need more room beside each other than below each other.
+    final mostButton = named && !vertical ? 56.0 : _button;
+    final leastButton = named ? 44.0 : 30.0;
+    const mostPick = 40.0;
+    final leastPick = named ? 28.0 : 25.0;
+    final least = buttons * leastButton + picks * leastPick;
+    if (room >= least) {
+      final most = buttons * mostButton + picks * mostPick;
+      final part = math.min(1.0, (room - least) / (most - least));
+      return (
+        button: leastButton + part * (mostButton - leastButton),
+        pick: leastPick + part * (mostPick - leastPick),
+      );
+    }
+    if (!named) return (button: leastButton, pick: leastPick);
+    // It scrolls anyway, so nothing has to be small. It ends in the middle of
+    // a button, which shows best that there are more, before the one that adds
+    // tools.
+    final shown = math.max(1, (room / _button - 1.5).round()) + 1.5;
+    return (button: math.min(room / shown, mostButton), pick: mostPick);
+  }
+
+  /// The key of the picked tool's button, or of the favorite pen in use if
+  /// the bar only has that. It stays in sight, also when the pen's own button
+  /// picked it.
+  Key? get _picked {
+    final keys = {for (final button in buttons) button.key};
+    final tool = ValueKey(ToolBarButton.tool(viewModel.tool).id);
+    if (keys.contains(tool)) return tool;
+    for (final pen in viewModel.favoritePens) {
+      final favorite = ValueKey(ToolBarButton.favorite(pen.id).id);
+      if (viewModel.isUsingFavorite(pen) && keys.contains(favorite)) {
+        return favorite;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final vertical = axis == Axis.vertical;
     final isFirst = which == WhichToolBar.first;
+    final named = IconNames.shownIn(context);
     // With a line after each.
     final parts = [
-      if (isFirst) [(HandButton(viewModel: viewModel), _button)],
-      [for (final button in buttons) (button, _button)],
-      [for (final pick in quickPicks) (pick, _quickPick)],
+      if (isFirst) [HandButton(viewModel: viewModel)],
+      buttons,
+      quickPicks,
     ].where((part) => part.isNotEmpty).toList();
-    final all = parts
-        .expand((part) => part)
-        .fold(_button, (length, each) => length + each.$2);
-    final addLabel = isFirst ? 'Add tools' : 'Add tools to the second toolbar';
+    final addLabel = isFirst ? _addTools : 'Add tools to the second toolbar';
     final bar = LayoutBuilder(
       builder: (context, constraints) {
         final room =
@@ -482,11 +566,17 @@ class _BarLine extends StatelessWidget {
             2 * margin -
             parts.length * divider -
             (handle == null ? 0 : _handle);
-        final share = (room / all).clamp(_leastButton / _button, 1.0);
+        final lengths = _lengths(
+          room,
+          buttons: buttons.length + (isFirst ? 2 : 1),
+          picks: quickPicks.length,
+          named: named,
+          vertical: vertical,
+        );
         Widget slot(Widget child, double length) => SizedBox(
           key: child.key,
-          width: vertical ? _button : length * share,
-          height: vertical ? length * share : _button,
+          width: vertical ? _button : length,
+          height: vertical ? length : _button,
           child: child,
         );
         final line = vertical
@@ -497,53 +587,65 @@ class _BarLine extends StatelessWidget {
           padding: vertical
               ? EdgeInsets.symmetric(horizontal: 4, vertical: 4 + ends)
               : EdgeInsets.symmetric(horizontal: 4 + ends, vertical: 4),
-          child: Flex(
-            direction: axis,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (handle case final handle?)
-                SizedBox(
-                  width: vertical ? _button : _handle,
-                  height: vertical ? _handle : _button,
-                  child: handle,
-                ),
-              if (parts.isNotEmpty) ...[
-                Flexible(
-                  child: SideScroll(
-                    axis: axis,
-                    showsNew: true,
-                    children: [
-                      for (final (i, part) in parts.indexed) ...[
-                        if (i > 0) line,
-                        for (final (child, length) in part) slot(child, length),
+          child: EvenNames(
+            names: _names(viewModel, which),
+            width: vertical ? _button : lengths.button,
+            child: Flex(
+              direction: axis,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (handle case final handle?)
+                  SizedBox(
+                    width: vertical ? _button : _handle,
+                    height: vertical ? _handle : _button,
+                    child: handle,
+                  ),
+                if (parts.isNotEmpty) ...[
+                  Flexible(
+                    child: SideScroll(
+                      axis: axis,
+                      showsNew: true,
+                      current: _picked,
+                      children: [
+                        for (final (i, part) in parts.indexed) ...[
+                          if (i > 0) line,
+                          for (final child in part)
+                            slot(
+                              child,
+                              identical(part, quickPicks)
+                                  ? lengths.pick
+                                  : lengths.button,
+                            ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                line,
+                  line,
+                ],
+                // An empty bar says what it's for, where there's room.
+                if (parts.isEmpty && !vertical)
+                  Tooltip(
+                    message: addLabel,
+                    excludeFromSemantics: true,
+                    child: TextButton.icon(
+                      onPressed: onAdd,
+                      icon: const Icon(LucideIcons.plus),
+                      label: const Text(_addTools),
+                    ),
+                  )
+                else
+                  slot(
+                    _ToolBarButton(
+                      label: addLabel,
+                      name: _addTools,
+                      icon: LucideIcons.plus,
+                      picked: false,
+                      onPressed: onAdd,
+                    ),
+                    lengths.button,
+                  ),
               ],
-              // An empty bar says what it's for, where there's room.
-              if (parts.isEmpty && !vertical)
-                Tooltip(
-                  message: addLabel,
-                  excludeFromSemantics: true,
-                  child: TextButton.icon(
-                    onPressed: onAdd,
-                    icon: const Icon(LucideIcons.plus),
-                    label: const Text('Add tools'),
-                  ),
-                )
-              else
-                slot(
-                  _ToolBarButton(
-                    label: addLabel,
-                    icon: LucideIcons.plus,
-                    picked: false,
-                    onPressed: onAdd,
-                  ),
-                  _button,
-                ),
-            ],
+            ),
           ),
         );
       },
@@ -642,6 +744,7 @@ class _ToolButtonState extends State<ToolButton> {
       ),
       child: _ToolBarButton(
         label: tool.label,
+        name: tool.shortLabel,
         icon: tool.icon,
         // So nobody is surprised when a drawing turns into letters.
         makesText: viewModel.textPreferences.auto && _writes(tool),
@@ -873,6 +976,9 @@ class _ColorDot extends StatelessWidget {
 class HandButton extends StatelessWidget {
   const HandButton({super.key, required this.viewModel});
 
+  /// What's under its icon.
+  static const name = 'Scroll';
+
   final EditorViewModel viewModel;
 
   @override
@@ -880,6 +986,7 @@ class HandButton extends StatelessWidget {
     final draws = viewModel.drawWithFinger;
     return _ToolBarButton(
       label: 'Scroll with finger',
+      name: name,
       icon: LucideIcons.hand,
       picked: !draws,
       onPressed: () => viewModel.setDrawWithFinger(!draws),
@@ -913,6 +1020,7 @@ class ShortcutButton extends StatelessWidget {
     };
     return _ToolBarButton(
       label: shortcut.label,
+      name: shortcut.shortLabel,
       icon: shortcut.icon,
       picked: actions.isOn(shortcut),
       onPressed: enabled ? () => actions.run(shortcut) : null,
@@ -934,6 +1042,7 @@ class FavoritePenButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _ToolBarButton(
     label: 'Favorite: ${favoritePenName(pen)}',
+    name: pen.tool.shortLabel,
     icon: pen.tool.icon,
     picked: viewModel.isUsingFavorite(pen),
     color: pen.color,
@@ -979,6 +1088,7 @@ class SaveFavoriteButton extends StatelessWidget {
 class _ToolBarButton extends StatelessWidget {
   const _ToolBarButton({
     required this.label,
+    required this.name,
     required this.icon,
     required this.picked,
     required this.onPressed,
@@ -988,6 +1098,9 @@ class _ToolBarButton extends StatelessWidget {
   });
 
   final String label;
+
+  /// The same in a word or two, for under the icon.
+  final String name;
   final IconData icon;
   final bool picked;
 
@@ -1006,9 +1119,11 @@ class _ToolBarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return IconButton(
-      tooltip: label,
-      isSelected: picked,
+    return NamedButton(
+      label: label,
+      name: name,
+      picked: picked,
+      isFilled: true,
       icon: Badge(
         isLabelVisible: makesText || favorite,
         backgroundColor: colors.primary,
@@ -1046,22 +1161,6 @@ class _ToolBarButton extends StatelessWidget {
                   ),
                 ],
               ),
-      ),
-      // Leaves the icon its room where buttons are narrow.
-      padding: EdgeInsets.zero,
-      style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? colors.secondaryContainer
-              : null,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.disabled)
-              ? colors.onSurface.withValues(alpha: 0.38)
-              : states.contains(WidgetState.selected)
-              ? colors.onSecondaryContainer
-              : colors.onSurfaceVariant,
-        ),
       ),
       onPressed: onPressed,
     );

@@ -70,6 +70,7 @@ import 'editor_menu.dart';
 import 'floating_tool_bar.dart';
 import 'options_card.dart';
 import 'name_above_bar.dart';
+import 'named_button.dart';
 import 'page_canvas.dart';
 import 'paste_bar.dart';
 import 'pen_watch.dart';
@@ -240,6 +241,20 @@ class _EditorScreenState extends State<EditorScreen> {
       }),
     );
   }
+
+  /// The room at the top between the phone's own bars, which are at its sides
+  /// when it's held that way.
+  static double _topWidth(BuildContext context) =>
+      MediaQuery.sizeOf(context).width -
+      MediaQuery.paddingOf(context).horizontal;
+
+  /// How many of web search and the bookmarks have a place at the top. Undo,
+  /// redo, the menu and recording always do, beside Back. Where the others
+  /// don't, such as on the narrowest phones while recording, they're in the
+  /// menu, web search first.
+  static int _roomForMore(BuildContext context, EditorViewModel viewModel) =>
+      (_topWidth(context) - kToolbarHeight) ~/ kMinInteractiveDimension -
+      (viewModel.isRecording ? 5 : 4);
 
   @override
   void didChangeDependencies() {
@@ -2538,33 +2553,32 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     final above = canEdit ? barsAt(ToolBarPlace.top) : const <WhichToolBar>[];
     final shared = _shared;
-    // Between the phone's own bars, which are at its sides when it's held
-    // that way.
-    final width =
-        MediaQuery.sizeOf(context).width -
-        MediaQuery.paddingOf(context).horizontal;
-    // Undo, redo, the menu and recording always have a place beside Back.
-    // Where the others don't, such as on the narrowest phones while
-    // recording, they're in the menu.
-    final roomForMore =
-        (width - kToolbarHeight) ~/ kMinInteractiveDimension -
-        (viewModel.isRecording ? 5 : 4);
+    final roomForMore = _roomForMore(context, viewModel);
     final bookmarksInMenu = roomForMore < 1;
     final searchInMenu = roomForMore < 2;
     final name = notebook?.title ?? '';
     // A phone held upright has no room for it beside the buttons.
-    final nameIsAbove = width < 500;
+    final nameIsAbove = _topWidth(context) < 500;
     final bar = AppBar(
       primary: !nameIsAbove,
       // Back leaves both.
       leading: shared?.side == NotebookSide.second
-          ? IconButton(
-              tooltip: 'Close this notebook',
-              icon: const Icon(LucideIcons.x),
-              onPressed: shared?.onClose,
+          ? Center(
+              child: NamedButton(
+                label: 'Close this notebook',
+                name: 'Close',
+                icon: const Icon(LucideIcons.x),
+                onPressed: shared?.onClose,
+              ),
             )
           : (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
-          ? BackButton(onPressed: _leave)
+          ? Center(
+              child: NamedButton(
+                label: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const BackButtonIcon(),
+                onPressed: _leave,
+              ),
+            )
           : null,
       toolbarHeight: nameIsAbove ? kMinInteractiveDimension : null,
       scrolledUnderElevation: nameIsAbove ? 0 : null,
@@ -2573,34 +2587,39 @@ class _EditorScreenState extends State<EditorScreen> {
         if (!isPhone && shared?.side != NotebookSide.second)
           const StudyTimerButton(onlyWhenActive: true),
         if (canEdit && !searchInMenu)
-          IconButton(
-            tooltip: showBrowser ? 'Close web search' : 'Web search',
-            isSelected: showBrowser,
+          NamedButton(
+            label: showBrowser ? 'Close web search' : 'Web search',
+            name: 'Web',
+            picked: showBrowser,
             icon: const Icon(LucideIcons.globe),
             onPressed: _toggleBrowser,
           ),
         // On phones it's in the menu, and can go on the tool bar.
         if (!isPhone)
           if (SideBySide.maybeOf(context)?.onOpenAnother case final open?)
-            IconButton(
-              tooltip: 'Open another notebook',
+            NamedButton(
+              label: ToolBarShortcut.openAnother.label,
+              name: ToolBarShortcut.openAnother.shortLabel,
               icon: const Icon(LucideIcons.columns2),
               onPressed: open,
             ),
         if (canEdit && viewModel.isRecording) ...[
           viewModel.isRecordingPaused
-              ? IconButton(
-                  tooltip: 'Resume recording',
+              ? NamedButton(
+                  label: 'Resume recording',
+                  name: 'Resume',
                   icon: const Icon(LucideIcons.mic),
                   onPressed: () => _resumeRecording(viewModel),
                 )
-              : IconButton(
-                  tooltip: 'Pause recording',
+              : NamedButton(
+                  label: 'Pause recording',
+                  name: 'Pause',
                   icon: const Icon(Icons.pause),
                   onPressed: () => _pauseRecording(viewModel),
                 ),
-          IconButton(
-            tooltip: 'Stop recording',
+          NamedButton(
+            label: 'Stop recording',
+            name: 'Stop',
             icon: Icon(
               Icons.stop_circle,
               color: Theme.of(context).colorScheme.error,
@@ -2608,26 +2627,27 @@ class _EditorScreenState extends State<EditorScreen> {
             onPressed: () => _stopRecording(viewModel),
           ),
         ] else if (canEdit)
-          IconButton(
-            tooltip: 'Record',
+          NamedButton(
+            label: 'Record',
             icon: const Icon(LucideIcons.mic),
             onPressed: () => _startRecording(viewModel),
           ),
         if (!bookmarksInMenu)
-          IconButton(
-            tooltip: 'Bookmarks',
-            isSelected: viewModel.bookmarkOf(viewModel.currentPage) != null,
+          NamedButton(
+            label: 'Bookmarks',
+            name: 'Bookmark',
+            picked: viewModel.bookmarkOf(viewModel.currentPage) != null,
             icon: const Icon(LucideIcons.bookmark),
-            selectedIcon: const Icon(LucideIcons.bookmarkCheck),
+            pickedIcon: const Icon(LucideIcons.bookmarkCheck),
             onPressed: () => _showBookmarks(viewModel),
           ),
-        IconButton(
-          tooltip: 'Undo',
+        NamedButton(
+          label: 'Undo',
           icon: const Icon(LucideIcons.undo2),
           onPressed: viewModel.canUndo ? viewModel.undo : null,
         ),
-        IconButton(
-          tooltip: 'Redo',
+        NamedButton(
+          label: 'Redo',
           icon: const Icon(LucideIcons.redo2),
           onPressed: viewModel.canRedo ? viewModel.redo : null,
         ),
@@ -2670,7 +2690,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
     ];
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       appBar: topBar,
       body: body,
@@ -2713,6 +2733,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ),
+    );
+    return IconNames(
+      areShown: viewModel.iconNames,
+      // For the top bar, with the longest name there can be in it, so that
+      // recording doesn't change the others. Toolbars have their own.
+      child: EvenNames(
+        names: const ['Bookmark'],
+        width: NamedButton.size,
+        child: screen,
+      ),
     );
   }
 }

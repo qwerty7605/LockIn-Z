@@ -318,6 +318,12 @@ const helpGroups = [
             'buttons move top bottom floating customize shortcut plus set up '
             'ready-made template reset',
       ),
+      HelpTopic('Hide the names under the icons', [
+        'Tap + at the end of the toolbar, then *Arrange*, and switch off '
+            '*Names under the icons*. More icons fit on a phone then.',
+        'Holding an icon always shows its name.',
+        'When not all of them fit, slide the toolbar sideways to see the rest.',
+      ], also: 'labels words text show swipe more tools missing'),
       HelpTopic('Use two toolbars', [
         'Tap + at the end of the toolbar, then *Arrange*, and switch on '
             '*Second toolbar*.',

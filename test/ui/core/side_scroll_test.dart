@@ -139,4 +139,52 @@ void main() {
       expect(at('b'), before);
     });
   }
+
+  testWidgets('the current one is in view from the start, and when it is '
+      'another', (tester) async {
+    Future<void> showCurrent(String current) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 200,
+            height: 20,
+            child: SideScroll(
+              current: ValueKey(current),
+              children: [
+                for (final box in ['a', 'b', 'c', 'd', 'e', 'f'])
+                  SizedBox(key: ValueKey(box), width: 60, height: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    double at(String box) => tester.getTopLeft(find.byKey(ValueKey(box))).dx;
+
+    // At once, without sliding there.
+    await showCurrent('f');
+    await tester.pump();
+    expect(at('f'), 140);
+    expect(tester.hasRunningAnimations, isFalse);
+
+    await showCurrent('b');
+    await tester.pumpAndSettle();
+    expect(at('b'), inInclusiveRange(28, 200 - 60 - 28));
+
+    // Slid away by hand, it stays there until another one is current.
+    await tester.drag(find.byType(SideScroll), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(at('b'), lessThan(0));
+    await showCurrent('b');
+    await tester.pumpAndSettle();
+    expect(at('b'), lessThan(0));
+
+    // One that isn't there changes nothing.
+    final before = at('f');
+    await showCurrent('z');
+    await tester.pumpAndSettle();
+    expect(at('f'), before);
+  });
 }

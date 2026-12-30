@@ -15,6 +15,7 @@ import '../view_models/editor_view_model.dart';
 import 'color_picker.dart';
 import 'convert_sheet.dart';
 import 'link_picker.dart';
+import 'named_button.dart';
 import 'table_editor.dart';
 import 'note_editor.dart';
 import 'text_editor_dialog.dart';
@@ -185,6 +186,8 @@ class SelectionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final named = IconNames.shownIn(context);
+    const tapeEnds = Icon(LucideIcons.rectangleHorizontal);
     return Material(
       elevation: 3,
       color: colors.surfaceContainer,
@@ -201,55 +204,61 @@ class SelectionBar extends StatelessWidget {
               child: SideScroll(
                 padding: const EdgeInsets.only(left: 8),
                 children: [
-                  IconButton(
-                    tooltip: 'Cut',
+                  NamedButton(
+                    label: 'Cut',
                     icon: const Icon(LucideIcons.scissors),
                     onPressed: () =>
                         copySelection(context, viewModel, cut: true),
                   ),
-                  IconButton(
-                    tooltip: 'Copy',
+                  NamedButton(
+                    label: 'Copy',
                     icon: const Icon(LucideIcons.copy),
                     onPressed: () => copySelection(context, viewModel),
                   ),
                   if (viewModel.canConvert)
-                    IconButton(
-                      tooltip: 'Convert to text',
+                    NamedButton(
+                      label: 'Convert to text',
+                      name: 'To text',
                       icon: const Icon(LucideIcons.scanText),
                       onPressed: () => showConvertSheet(context, viewModel),
                     ),
                   if (viewModel.selectedText?.link case final link?) ...[
-                    IconButton(
-                      tooltip: 'Open link',
+                    NamedButton(
+                      label: 'Open link',
+                      name: 'Open',
                       icon: const Icon(LucideIcons.squareArrowOutUpRight),
                       onPressed: () => viewModel.followLink(link),
                     ),
-                    IconButton(
-                      tooltip: 'Remove link',
+                    NamedButton(
+                      label: 'Remove link',
+                      name: 'Unlink',
                       icon: const Icon(LucideIcons.unlink),
                       onPressed: () => viewModel.setTextLink(null),
                     ),
                   ],
                   if (viewModel.selectedText != null) ...[
-                    IconButton(
-                      tooltip: viewModel.selectedText?.table == null
+                    NamedButton(
+                      label: viewModel.selectedText?.table == null
                           ? 'Edit text'
                           : 'Edit table',
+                      name: 'Edit',
                       icon: const Icon(LucideIcons.squarePen),
                       onPressed: () => _editText(context),
                     ),
-                    IconButton(
-                      tooltip: 'Font',
+                    NamedButton(
+                      label: 'Font',
                       icon: const Icon(LucideIcons.type),
                       onPressed: () => _pickFont(context),
                     ),
-                    IconButton(
-                      tooltip: 'Smaller text',
+                    NamedButton(
+                      label: 'Smaller text',
+                      name: 'Smaller',
                       icon: const Icon(LucideIcons.aArrowDown),
                       onPressed: () => viewModel.resizeText(-2),
                     ),
-                    IconButton(
-                      tooltip: 'Larger text',
+                    NamedButton(
+                      label: 'Larger text',
+                      name: 'Larger',
                       icon: const Icon(LucideIcons.aArrowUp),
                       onPressed: () => viewModel.resizeText(2),
                     ),
@@ -270,8 +279,9 @@ class SelectionBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                    IconButton(
-                      tooltip: 'More colors',
+                    NamedButton(
+                      label: 'More colors',
+                      name: 'Colors',
                       icon: const Icon(LucideIcons.palette),
                       onPressed: () => _pickColor(context),
                     ),
@@ -283,7 +293,10 @@ class SelectionBar extends StatelessWidget {
                   if (viewModel.selectionRoundEnds case final round?)
                     PopupMenuButton<double>(
                       tooltip: 'Tape ends',
-                      icon: const Icon(LucideIcons.rectangleHorizontal),
+                      icon: named
+                          ? const NamedIcon(name: 'Ends', icon: tapeEnds)
+                          : tapeEnds,
+                      style: named ? NamedButton.style : null,
                       initialValue: round,
                       onSelected: viewModel.setSelectionRoundEnds,
                       itemBuilder: (context) => [
@@ -301,44 +314,48 @@ class SelectionBar extends StatelessWidget {
                     ),
                   if (viewModel.selectedText case final text?
                       when text.table == null)
-                    IconButton(
-                      tooltip: 'Link to a page or notebook',
+                    NamedButton(
+                      label: 'Link to a page or notebook',
+                      name: 'Link',
                       icon: const Icon(LucideIcons.link),
                       onPressed: () => _pickLink(context),
                     ),
-                  IconButton(
-                    tooltip: 'Turn right',
+                  NamedButton(
+                    label: 'Turn right',
+                    name: 'Turn',
                     icon: const Icon(LucideIcons.rotateCwSquare),
                     onPressed: viewModel.turnSelection,
                   ),
                   if (viewModel.selectedImage != null)
-                    IconButton(
-                      tooltip: 'Crop',
+                    NamedButton(
+                      label: 'Crop',
                       icon: const Icon(LucideIcons.crop),
                       onPressed: () => _crop(context),
                     ),
                   if (viewModel.selectedImage != null)
-                    IconButton(
-                      tooltip: 'Straighten',
+                    NamedButton(
+                      label: 'Straighten',
                       icon: const Icon(LucideIcons.scan),
                       onPressed: () => _straighten(context),
                     ),
                   if (viewModel.canSaveSticker)
-                    IconButton(
-                      tooltip: 'Save as sticker',
+                    NamedButton(
+                      label: 'Save as sticker',
+                      name: 'Sticker',
                       icon: const Icon(LucideIcons.sticker),
                       onPressed: () => _saveSticker(context),
                     ),
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'Delete',
+            NamedButton(
+              label: 'Delete',
               icon: const Icon(LucideIcons.trash2),
               onPressed: viewModel.deleteSelection,
             ),
-            IconButton(
-              tooltip: 'Deselect',
+            NamedButton(
+              label: 'Deselect',
+              name: 'Close',
               icon: const Icon(LucideIcons.x),
               onPressed: viewModel.clearSelection,
             ),

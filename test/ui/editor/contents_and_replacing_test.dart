@@ -151,7 +151,7 @@ void main() {
     expect(said(), ['A neuron', 'neurons']);
     expect(find.text('Replaced in 2 places on 2 pages.'), findsOneWidget);
 
-    await tap(tester, find.text('Undo'));
+    await tap(tester, textBesideNames('Undo'));
     expect(said(), ['A cell', 'Cells']);
 
     await tester.pumpWidget(const SizedBox());

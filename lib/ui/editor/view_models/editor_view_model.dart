@@ -1633,6 +1633,15 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
+  /// Whether the icons have their names under them.
+  bool get iconNames => _tools.iconNames;
+
+  void setIconNames(bool shown) {
+    _tools = _tools.withIconNames(shown);
+    notifyListeners();
+    _saveTools();
+  }
+
   /// Whether writing makes the sound of its tool on paper.
   bool get writingSound => _tools.writingSound;
 

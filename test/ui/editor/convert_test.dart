@@ -30,8 +30,7 @@ void main() {
       fonts: fakeFonts(google: google),
     );
     await tester.dragFrom(const Offset(150, 400), const Offset(80, 40));
-    await tester.tap(find.byTooltip('Lasso'));
-    await tester.pump();
+    await tapOnToolBar(tester, 'Lasso');
     final lasso = await tester.startGesture(const Offset(100, 350));
     for (final at in const [
       Offset(300, 350),
@@ -149,8 +148,7 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await tester.tap(find.byTooltip('Text'));
-    await tester.pumpAndSettle();
+    await tapOnToolBar(tester, 'Text');
     await tester.tapAt(const Offset(150, 400));
     await tester.pumpAndSettle();
     expect(find.text('Add text'), findsOneWidget);

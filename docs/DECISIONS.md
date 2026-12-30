@@ -585,6 +585,13 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **What someone deleted comes back without a question.** The question for a notebook that's already here only confuses about one in Recently deleted, which nobody sees. It makes room for the backup's copy, unless it was changed later: then it stays where it is, so nothing is lost.
 - **A bar that scrolls says so**, with an end that fades. The buttons could also be made smaller until all fit, but they are as narrow as a finger can hit.
 
+## Names under the icons (2026-12-30)
+- **Icons get a name, whoever designs them.** Only a few are known to everybody, such as the magnifying glass. In tests people know what an icon does far more often with a word beside it.
+- **They show from the start, with one switch to hide them.** Whoever needs them wouldn't find a switch that turns them on.
+- **Fewer tools fit on a phone at once, and the bar slides.** Two rows of tools would take that from the page. Half a button at the end shows that there's more, better than a fade does.
+- **One size for all names of a bar.** Fitting each one by itself made "Bookmark" smaller than "Undo" beside it.
+- **Only in notebooks.** The home screen's few icons are the ones people know, and tablets have their names there already.
+
 ## Ready-made toolbars (2026-12-30)
 - **They're in +, over the tools**, where people are when they wonder what to put on the bar. Asked at the first start, it would only be in the way.
 - **Three, and the one everybody starts with.** More would be another list to choose from, and that's what the tools under them are.

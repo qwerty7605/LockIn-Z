@@ -51,8 +51,7 @@ void main() {
     if (editorOf(tester).pages.single.strokes.value.isEmpty) {
       await drawThrough(tester, [on(0.4, 0.4), on(0.5, 0.45), on(0.6, 0.4)]);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Lasso'));
-      await tester.pumpAndSettle();
+      await tapOnToolBar(tester, 'Lasso');
     }
     await drawThrough(tester, [
       on(0.3, 0.3),
@@ -109,7 +108,7 @@ void main() {
     expect(find.byType(FindBar), findsOneWidget);
 
     await select(tester);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     await expectLeft(tester);
   });
@@ -121,7 +120,7 @@ void main() {
     await openNotebook(tester, db);
     await openToolOptions(tester, 'Pen');
     // A touch elsewhere closes them, and still works there.
-    await tester.tap(find.byType(BackButton), kind: PointerDeviceKind.touch);
+    await tester.tap(find.byTooltip('Back'), kind: PointerDeviceKind.touch);
     await tester.pumpAndSettle();
     expect(find.byType(ToolOptionsPanel), findsNothing);
     await expectLeft(tester);
