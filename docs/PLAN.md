@@ -537,6 +537,13 @@ Asked for by the owner. Branch `feature/protractor-and-compass`. Both are in + u
 3. How long a line along the protractor is, or how many degrees round the compass, shows by the pen like the ruler's lengths.
 4. What a tool does with a line is a `Guide`: on a rail (`RailGuide`), round something solid (`SolidGuide`) or along the ruler (`RulerEdge`). A new tool only needs a shape and one of those.
 
+## 71. Ready-made toolbars, 2026-12-30
+Asked for by the owner. Branch `feature/ready-made-toolbars`.
+1. + starts with four toolbars that fill the bar with one tap: Standard, Math, Reading and Drawing (`ReadyMadeToolBar`). The one that's on is marked. *Standard* took the place of "Back to the usual buttons" under "Arrange".
+2. Buttons the user arranged are only replaced when they say so. Going from one ready-made toolbar to another isn't asked.
+3. On either of two toolbars, it brings only what the other one hasn't, and leaves that one as it is.
+4. Drawing has the colors and sizes with it, also on a phone, until another one takes its place. What doesn't work on the device is left out.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

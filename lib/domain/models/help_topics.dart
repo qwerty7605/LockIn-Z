@@ -296,10 +296,15 @@ const helpGroups = [
           'Tap + at the end of the toolbar. Tap a tool there to put it on the '
               'toolbar, and tap it again to take it off: pens, the ruler, '
               'pictures, stickers, the calculator and more.',
+          '*Math*, *Reading* and *Drawing* fill the whole toolbar with one '
+              'tap, and you can change it after that. *Standard* brings back '
+              'the usual one.',
           '*Arrange* beside *Add tools* has where the toolbar is, the order of '
               'its buttons, and *Colors and sizes on the toolbar*.',
         ],
-        also: 'buttons move top bottom floating customize shortcut plus set up',
+        also:
+            'buttons move top bottom floating customize shortcut plus set up '
+            'ready-made template reset',
       ),
       HelpTopic('Use two toolbars', [
         'Tap + at the end of the toolbar, then *Arrange*, and switch on '

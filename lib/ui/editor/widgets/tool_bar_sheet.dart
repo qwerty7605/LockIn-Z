@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/ready_made_tool_bar.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
 import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
+import '../../core/ask.dart';
 import '../../core/choice_bar.dart';
 import '../../core/color_choice.dart';
 import '../../core/layout/window_size.dart';
@@ -30,6 +32,22 @@ extension on ToolBarPlace {
     ToolBarPlace.left => LucideIcons.panelLeft,
     ToolBarPlace.right => LucideIcons.panelRight,
     ToolBarPlace.floating => LucideIcons.move,
+  };
+}
+
+extension on ReadyMadeToolBar {
+  String get label => switch (this) {
+    ReadyMadeToolBar.standard => 'Standard',
+    ReadyMadeToolBar.math => 'Math',
+    ReadyMadeToolBar.reading => 'Reading',
+    ReadyMadeToolBar.drawing => 'Drawing',
+  };
+
+  IconData get icon => switch (this) {
+    ReadyMadeToolBar.standard => LucideIcons.notebookPen,
+    ReadyMadeToolBar.math => LucideIcons.sigma,
+    ReadyMadeToolBar.reading => LucideIcons.bookOpenText,
+    ReadyMadeToolBar.drawing => LucideIcons.palette,
   };
 }
 
@@ -96,7 +114,8 @@ enum _Page {
 }
 
 /// Opens what can go on the tool bar [which], to put there or take off with a
-/// tap. Its second page has where the bar is, the order of what's on it, and
+/// tap, or to fill it at once with a ready-made one. Its second page has where
+/// the bar is, the order of what's on it, and
 /// whether there's a second bar, and its last one how the tools write and
 /// draw. The first bar is at [usualPlace] until the user picks another.
 /// [wideBar] is whether the screen has room for a long bar along its top or
@@ -118,7 +137,7 @@ Future<void> showToolBarSheet(
     builder: (context, _) => _ToolBarSheet(
       viewModel: viewModel,
       which: which,
-      place: viewModel.toolBars.places(usualPlace)[which] ?? usualPlace,
+      usualPlace: usualPlace,
       wideBar: wideBar,
       canAdd: canAdd,
     ),
@@ -129,14 +148,14 @@ class _ToolBarSheet extends StatefulWidget {
   const _ToolBarSheet({
     required this.viewModel,
     required this.which,
-    required this.place,
+    required this.usualPlace,
     required this.wideBar,
     required this.canAdd,
   });
 
   final EditorViewModel viewModel;
   final WhichToolBar which;
-  final ToolBarPlace place;
+  final ToolBarPlace usualPlace;
   final bool wideBar;
   final bool Function(ToolBarShortcut shortcut) canAdd;
 
@@ -154,7 +173,20 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
     return null;
   }
 
-  ToolBarPreferences get _bar => widget.viewModel.toolBars.at(widget.which);
+  ToolBars get _bars => widget.viewModel.toolBars;
+  ToolBarPreferences get _bar => _bars.at(widget.which);
+
+  ToolBarPlace _place(WhichToolBar which) =>
+      _bars.places(widget.usualPlace)[which] ?? widget.usualPlace;
+
+  /// Whether the bar [which] has the picked tool's colors and sizes.
+  bool _hasColors(WhichToolBar which) =>
+      _bars.at(which).quickPicks ??
+      (widget.wideBar &&
+          switch (_place(which)) {
+            ToolBarPlace.top || ToolBarPlace.bottom => true,
+            _ => false,
+          });
 
   /// The bar's buttons, but for favorites deleted elsewhere, as by
   /// restoring a backup.
@@ -179,6 +211,34 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
     return widget.viewModel.toolBars.withButtons(widget.which, next) == null
         ? null
         : () => _setButtons(next);
+  }
+
+  /// Fills this bar with [set], in place of what's on it. That's asked first
+  /// if the user arranged it.
+  Future<void> _useReadyMade(ReadyMadeToolBar set) async {
+    final which = widget.which;
+    final isTheirs =
+        _buttons.isNotEmpty &&
+        _bars.readyMadeOn(which, works: widget.canAdd) == null;
+    if (isTheirs) {
+      final replace = await ask(
+        context,
+        title: 'Replace your toolbar?',
+        text: 'The buttons you picked, and their order, will be replaced.',
+        yes: 'Replace',
+      );
+      if (!replace || !mounted) return;
+    }
+    widget.viewModel.setToolBarsFilled(
+      _bars.withReadyMade(
+        set,
+        which,
+        works: widget.canAdd,
+        colorsElsewhere: _bars.shown.any(
+          (other) => other != which && _hasColors(other),
+        ),
+      ),
+    );
   }
 
   void _switchSecond(bool on) {
@@ -228,7 +288,13 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
   Widget _addPage(BuildContext context) {
     final theme = Theme.of(context);
     final viewModel = widget.viewModel;
-    final bars = viewModel.toolBars;
+    final bars = _bars;
+    final sets = [
+      for (final set in ReadyMadeToolBar.values)
+        if (bars.broughtBy(set, widget.which, works: widget.canAdd).isNotEmpty)
+          set,
+    ];
+    final setNow = bars.readyMadeOn(widget.which, works: widget.canAdd);
     final groups = {
       for (final MapEntry(key: name, value: buttons) in _groups.entries)
         name: [
@@ -243,14 +309,35 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
     };
     return LayoutBuilder(
       builder: (context, constraints) {
-        final tiles = _TileSize.of(
+        final size = _TileSize.of(
           context,
           constraints.maxWidth - 2 * sheetMargin,
           [
+            for (final set in sets) set.label,
             for (final group in groups.values)
               for (final button in group) _label(button),
           ],
-        );
+        ).size;
+        List<Widget> group(
+          String name,
+          List<_ToolTile> tiles, {
+          double above = 16,
+        }) => [
+          if (tiles.isNotEmpty) ...[
+            Padding(
+              padding: EdgeInsets.only(top: above, bottom: 8),
+              child: Text(name, style: theme.textTheme.titleMedium),
+            ),
+            Wrap(
+              spacing: _TileSize.gap,
+              runSpacing: _TileSize.gap,
+              children: [
+                for (final tile in tiles)
+                  SizedBox.fromSize(size: size, child: tile),
+              ],
+            ),
+          ],
+        ];
         return ListView(
           padding: EdgeInsets.fromLTRB(
             sheetMargin,
@@ -259,6 +346,16 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
             16 + coveredBottom(context),
           ),
           children: [
+            ...group('Ready-made toolbars', above: 0, [
+              for (final set in sets)
+                _ToolTile(
+                  icon: Icon(set.icon),
+                  label: set.label,
+                  isOn: set == setNow,
+                  onTap: set == setNow ? null : () => _useReadyMade(set),
+                ),
+            ]),
+            if (sets.isNotEmpty) const SizedBox(height: 16),
             Text(
               bars.hasSecond
                   ? 'Tap a tool to put it on this toolbar, or to take it off. '
@@ -267,35 +364,22 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
               style: theme.textTheme.bodyMedium,
             ),
             for (final MapEntry(key: name, value: buttons) in groups.entries)
-              if (buttons.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 16, bottom: 8),
-                  child: Text(name, style: theme.textTheme.titleMedium),
-                ),
-                Wrap(
-                  spacing: _TileSize.gap,
-                  runSpacing: _TileSize.gap,
-                  children: [
-                    for (final button in buttons)
-                      SizedBox.fromSize(
-                        size: tiles.size,
-                        child: _ToolTile(
-                          icon: _icon(button),
-                          label: _label(button),
-                          isOn: bars.placeOf(button) == widget.which,
-                          number: !bars.hasSecond
-                              ? null
-                              : switch (bars.placeOf(button)) {
-                                  WhichToolBar.first => 1,
-                                  WhichToolBar.second => 2,
-                                  null => null,
-                                },
-                          onTap: _onTap(button),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+              ...group(name, [
+                for (final button in buttons)
+                  _ToolTile(
+                    icon: _icon(button),
+                    label: _label(button),
+                    isOn: bars.placeOf(button) == widget.which,
+                    number: !bars.hasSecond
+                        ? null
+                        : switch (bars.placeOf(button)) {
+                            WhichToolBar.first => 1,
+                            WhichToolBar.second => 2,
+                            null => null,
+                          },
+                    onTap: _onTap(button),
+                  ),
+              ]),
           ],
         );
       },
@@ -305,7 +389,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
   Widget _arrangePage(BuildContext context) {
     final theme = Theme.of(context);
     final viewModel = widget.viewModel;
-    final place = widget.place;
+    final place = _place(widget.which);
     final buttons = _buttons;
     final pens = viewModel.favoritePens;
     Widget heading(String text) => Padding(
@@ -357,11 +441,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
               "The picked tool's colors and saved sizes, after its "
               'buttons, to change with one tap.',
             ),
-            value:
-                _bar.quickPicks ??
-                (widget.wideBar &&
-                    (place == ToolBarPlace.top ||
-                        place == ToolBarPlace.bottom)),
+            value: _hasColors(widget.which),
             onChanged: (on) => viewModel.setToolBar(
               widget.which,
               _bar.copyWith(quickPicks: on),
@@ -452,23 +532,6 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
                 ),
               ),
           ],
-          if (widget.which == WhichToolBar.first) ...[
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: sheetMargin),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed:
-                      _listEquals(buttons, ToolBarPreferences.standardButtons)
-                      ? null
-                      : () => _setButtons(ToolBarPreferences.standardButtons),
-                  icon: const Icon(LucideIcons.rotateCcw),
-                  label: const Text('Back to the usual buttons'),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -542,7 +605,7 @@ class _ToolTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.isOn,
-    required this.number,
+    this.number,
     required this.onTap,
   });
 
@@ -633,14 +696,6 @@ class _ToolTile extends StatelessWidget {
       ),
     );
   }
-}
-
-bool _listEquals(List<ToolBarButton> a, List<ToolBarButton> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }
 
 /// [pen]'s tool on a dot of its color.
